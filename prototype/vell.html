@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Vell · 检索增强生成</title>
+<style>
+:root{--base:#fff;--side:#f7f8fa;--canvas:#f1f3f6;--paper:#fff;--ink:#1c2028;--body:#383f49;--muted:#636c79;--faint:#757f8d;--line:#e4e6ea;--edge:#d9dce3;--hover:#edf0f4;--chosen:#e6e9ef;--accent:#315dc8;--blue:#416ede;--soft:#edf3ff;--mark:#ffedac;--graph:#8291a7;--green:#287757;--red:#b5544b;--cta:#1e232b;--on:#fff;--font:"SF Pro Text","PingFang SC","Microsoft YaHei UI","Noto Sans CJK SC",sans-serif;--roman:"Iowan Old Style","Times New Roman","Songti SC","SimSun",serif;--left:clamp(202px,16.3vw,246px);--right:clamp(322px,25.2vw,398px);--bar:49px;--pad:clamp(18px,1.65vw,28px)}
+:root[data-theme=dark]{color-scheme:dark;--base:#191c21;--side:#14171b;--canvas:#101216;--paper:#202328;--ink:#ebedf1;--body:#d0d5df;--muted:#a4adba;--faint:#929ba9;--line:#2b3037;--edge:#383e47;--hover:#24282f;--chosen:#2c3139;--accent:#99b8ff;--blue:#86aaff;--soft:#25324b;--mark:#60512a;--graph:#a0aaba;--green:#75c8a6;--red:#f09086;--cta:#edf0f4;--on:#16191d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body,button,input,select,textarea{font:14px/1.55 var(--font);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{background:var(--base);font-variant-numeric:tabular-nums}
+h1,h2,h3,h4,p,figure,ul,blockquote{margin:0}
+button,input,select,textarea{border:0;background:none;padding:0}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;border-radius:6px;white-space:nowrap;transition:opacity .12s}
+button:hover{background:var(--hover);color:var(--ink)}
+button:active{opacity:.76}
+button:disabled{opacity:.34;pointer-events:none}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+textarea{resize:vertical;width:100%;display:block}
+input::placeholder,textarea::placeholder{color:var(--faint)}
+input,textarea{min-width:0}
+textarea:focus,input:focus,[contenteditable]:focus{outline:none}
+[hidden]{display:none!important}
+svg.ico{width:17px;height:17px;stroke-width:1.65;flex-shrink:0}
+.small svg.ico,svg.ico.small{width:15px;height:15px}
+.inline,.row,header,.tabs,.lefttop,.top,.bar,.subbar,.sfoot,.act,.item,.tr,.stat,.toolbar,.nav,.actions{display:flex;align-items:center;gap:9px;min-width:0}
+.row.between{justify-content:space-between}
+.fill{flex:1;min-width:0}
+.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.muted{color:var(--muted)}.quiet{color:var(--faint);font-size:12px}.blue{color:var(--accent)}.good{color:var(--green)}.red{color:var(--red)}
+.ic{width:30px;height:30px;color:var(--muted);gap:0;position:relative}.ic.on,.ic:hover{background:var(--hover);color:var(--ink)}
+.btn{border:1px solid var(--edge);background:var(--base);min-height:33px;padding:5px 11px;color:var(--body);font-size:13px;font-weight:500}
+.btn.primary{background:var(--cta);color:var(--on);border-color:var(--cta)}
+.btn.primary:hover{opacity:.87}
+.ghost{font-size:13px;min-height:30px;padding:4px 8px;color:var(--muted)}
+.link{font-size:13px;color:var(--accent);padding:3px 1px}.link:hover{text-decoration:underline;background:transparent;color:var(--accent)}
+.vr{width:1px;height:17px;background:var(--line);margin:0 5px;flex:none}
+.scroller{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;min-height:0;overscroll-behavior:contain}
+#shell{display:grid;grid-template-columns:var(--left) minmax(0,1fr) var(--right);height:100%;isolation:isolate}
+#shell.noLeft{grid-template-columns:0 minmax(0,1fr) var(--right)}
+#shell.noRight{grid-template-columns:var(--left) minmax(0,1fr) 0}
+#shell.noLeft.noRight{grid-template-columns:0 minmax(0,1fr) 0}
+.noLeft #left,.noRight #right{display:none}
+#left,#middle,#right{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--base)}
+#left{grid-column:1;background:var(--side);border-right:1px solid var(--line);padding:0 12px}
+#middle{grid-column:2}
+#right{grid-column:3;border-left:1px solid var(--line)}
+.lefttop,.top,.bar{height:var(--bar);flex:none}
+.lefttop{margin:7px 1px 10px 8px;gap:7px}
+.brand{font:650 20px/1.2 "SF Pro Display","Helvetica Neue","Segoe UI",sans-serif;letter-spacing:-.65px}
+.logo{width:26px;height:25px;flex:none;display:inline-block;vertical-align:middle;color:var(--ink)}
+.nav{height:36px;padding:0 10px;justify-content:flex-start;width:100%;gap:12px;font-size:13.5px;color:var(--body);margin-bottom:2px}
+.nav .cut{text-align:left}
+.nav svg{color:var(--muted)}
+.nav.active{background:var(--chosen);color:var(--ink);font-weight:550}
+.nav.active svg{color:var(--ink)}
+.count,.key{font-size:11.5px;font-weight:400;margin-left:auto;color:var(--muted)}
+.key{border:1px solid var(--edge);border-radius:4px;padding:0 4px;line-height:18px}
+.sep{border-top:1px solid var(--line);margin:15px 7px}
+.proj{height:34px;font-size:14px;font-weight:600;color:var(--ink);margin:0 0 8px;gap:9px}
+.proj svg:first-child{color:var(--accent)}
+.sectionTitle{font-size:12px;font-weight:500;color:var(--muted);padding:24px 10px 8px}
+.pin{font-size:13px;height:32px;gap:10px}
+.sfoot{border-top:1px solid var(--line);padding:11px 0 13px;gap:2px}
+.sfoot .nav{flex:1;min-width:0;margin:0}
+.switch{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:7px;background:var(--canvas)}
+.switch .ic{width:29px;height:24px;border-radius:4px}
+.switch .ic.on{background:var(--base);color:var(--ink)}
+.top{border-bottom:1px solid var(--line);gap:4px;padding:0 10px}
+.arrows{display:flex;align-items:center;gap:0;margin-right:6px}
+.arrows .ic{width:26px}
+.tabs{height:100%;gap:1px;overflow:auto;scrollbar-width:none}
+.tab{display:flex;height:100%;align-items:center;position:relative;gap:3px;min-width:0;max-width:212px;flex:0 1 auto;padding:0 9px 0 12px;color:var(--muted)}
+.tab>button:first-child{display:flex;justify-content:flex-start;font-size:13px;gap:8px;height:100%;min-width:0;flex:1;color:inherit;background:transparent}
+.tab .close{width:17px;height:20px;opacity:0}
+.tab .close svg{width:13px}
+.tab:hover .close,.tab .close:focus-visible,.tab.active .close{opacity:1}
+.tab.active{color:var(--ink);font-weight:500}
+.tab.active:after{position:absolute;bottom:0;left:7px;right:7px;height:2px;background:var(--ink);content:""}
+.tab:not(.active):hover{background:var(--side)}
+.tab:not(:first-child):before{position:absolute;left:0;height:15px;border-left:1px solid var(--line);content:""}
+.subbar{background:var(--base);height:45px;flex:none;justify-content:space-between;gap:4px;border-bottom:1px solid var(--line);padding:0 14px;font-size:12.5px}
+.actions{gap:3px;flex:none}
+.pageNo{border:1px solid var(--edge);background:var(--base);border-radius:5px;font-size:12.5px;width:31px;height:24px;text-align:center}
+.pageNo:focus{border-color:var(--blue)}
+.reader{flex:1;background:var(--canvas);padding:24px 26px 50px;container-type:inline-size}
+.sheet{margin:auto;max-width:810px;min-height:890px;background:var(--paper);border:1px solid var(--line);font-family:var(--roman);line-height:1.49;letter-spacing:.003em;padding:clamp(34px,6.6cqw,62px) clamp(34px,8.7cqw,88px);font-size:clamp(16px,2.46cqw,19px);color:var(--ink);position:relative}
+.running{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--edge);padding-bottom:9px;margin-bottom:1.8em;color:var(--muted);font-size:.77em;font-style:italic}
+.sheet h1{font:700 1.5em/1.2 var(--roman);letter-spacing:-.018em;margin:0 0 .6em}
+.sheet p{text-align:justify;hyphens:auto;overflow-wrap:anywhere}
+.sheet p+p{text-indent:1.25em}
+.sheet h2{font-size:1.18em;margin:1.15em 0 .4em}
+.sheet mark{color:inherit;background:var(--mark);padding:.07em 0;cursor:pointer}
+.sheet figure{margin:1.55em 0 1.35em}
+.sheet figcaption{font-size:.88em;line-height:1.4;color:var(--body);margin:.35em 0 0;text-align:left}
+.plot{display:block;width:100%;height:auto;font-family:var(--font);overflow:visible}
+.plot text{font-size:12px;fill:var(--muted)}
+.sheet.hit mark{animation:hit 1s ease-out}
+@keyframes hit{0%{outline:3px solid var(--blue);outline-offset:4px}100%{outline:3px solid transparent;outline-offset:0}}
+.bar{padding:0 12px 0 var(--pad);border-bottom:1px solid var(--line);gap:18px}
+.bar .mode{position:relative;border-radius:0;color:var(--muted);font-size:13px;height:100%;padding:0 2px}
+.bar .mode:hover{background:none;color:var(--ink)}
+.bar .mode.on{color:var(--ink);font-weight:600}
+.bar .mode.on:after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--ink)}
+.bar .mode .logo{width:17px;height:17px}
+.chat{padding:24px var(--pad) 10px;flex:1;font-size:14px;line-height:1.8}
+.ask{border-radius:13px 13px 3px 13px;margin:0 0 23px auto;padding:10px 14px;background:var(--hover);max-width:92%;width:fit-content}
+.answer{margin:0 0 27px;overflow-wrap:anywhere;color:var(--body)}
+.answer strong{color:var(--ink);font-weight:600}
+.answerHead{color:var(--ink);font-size:14px;margin-bottom:10px;font-weight:600}
+.answerHead .logo{width:20px;height:20px}
+.answer p+p{margin-top:10px}
+.source{display:inline-flex;align-items:center;gap:5px;color:var(--accent);background:var(--soft);border-radius:5px;padding:2px 7px;font-size:12px;margin-top:13px}
+.source:hover{color:var(--accent);outline:1px solid var(--accent);background:var(--soft)}
+.responseButtons{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:20px 0 0}
+.responseButtons .btn{height:33px}
+.composer{padding:10px 15px 16px;background:var(--base)}
+.inputbox{padding:12px;border:1px solid var(--edge);border-radius:14px;background:var(--base)}
+.inputbox:focus-within{border-color:var(--faint)}
+.inputbox textarea{resize:none;padding:7px 2px 3px;min-height:65px;font-size:14px;line-height:1.55}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:5px;background:var(--side);font-size:12px;color:var(--muted);max-width:100%}
+.tag svg{width:13px;height:13px}
+.send{background:var(--cta);color:var(--on);border-radius:50%;width:29px;height:29px}.send:hover{background:var(--cta);opacity:.88;color:var(--on)}
+.ask-options{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:13px}
+.ask-options .btn{min-height:28px;padding:4px 9px;font-size:12px;color:var(--muted);border-radius:16px}
+
+
+.work{padding:clamp(24px,4vw,68px) clamp(22px,4.1vw,76px);flex:1;container-type:inline-size}
+.page{max-width:910px;margin:0 auto;padding:0 0 64px}
+.page h1{font-size:26px;line-height:1.3;letter-spacing:-.02em;font-weight:650}
+.page h2{font-size:16px;margin:32px 0 11px;font-weight:600}
+.page h3{font-size:15px;font-weight:600}
+.item{padding:14px 0;border-bottom:1px solid var(--line);min-height:48px;gap:13px}
+.item:last-child{border:0}
+.item .text{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.8;overflow-wrap:anywhere}
+.open{display:block;font-size:14px;font-weight:500;line-height:1.6;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.open:hover{text-decoration:underline;text-underline-offset:3px;background:none}
+.sheet .open{font-family:inherit;font-size:1em}
+.topic{font-size:12px;color:var(--muted);letter-spacing:.01em}
+.toolrow{display:flex;gap:5px;margin-top:20px;flex-wrap:wrap}
+.toolrow .chosen{background:var(--chosen);color:var(--ink)}
+.large{font-size:17px;font-weight:600}
+.data{width:100%;border-spacing:0;text-align:left;font-size:13px;margin:16px 0}
+th,td{padding:12px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--muted);background:var(--side)}
+td{color:var(--body)}
+.tinychart{max-width:540px;margin:24px auto}
+.quote{border-left:2px solid var(--accent);padding:5px 0 5px 13px;line-height:1.8;margin:13px 0;font-size:14px;color:var(--body)}
+.noteitem{padding:0 0 18px;margin:0 0 18px;border-bottom:1px solid var(--line)}
+.noteitem:last-child{border:0}
+.doc{max-width:740px;color:var(--body);margin:auto;padding-bottom:4em}
+.docname{margin:14px 0 36px;font-size:12px;font-weight:550;color:var(--muted)}
+.doc h1{font-size:28px;letter-spacing:.02em;margin-bottom:30px;line-height:1.35;color:var(--ink)}
+.doc h2{font-size:18px;margin:28px 0 14px;color:var(--ink)}
+.para{font-size:16px;line-height:2;min-height:2em;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px}
+.ins{background:var(--soft);color:var(--body);padding:11px 14px;margin:5px -14px 12px;border-radius:5px}
+.ins .para{margin:0}
+.doc hr{height:0;border:0;border-top:1px solid var(--line);margin:40px 0 22px}
+.pill{font-size:13px;background:var(--soft);padding:1px 5px;color:var(--accent)}
+.code{font:14px/1.8 "SFMono-Regular",Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--side);border:1px solid var(--line);padding:15px 18px;border-radius:7px;margin:18px 0;color:var(--body)}
+.field{padding:11px;border:1px solid var(--edge);background:var(--base);border-radius:7px;min-height:36px;max-width:100%}
+.field:focus{border-color:var(--blue)}
+label.label{display:block;font-size:13px;font-weight:500;margin-bottom:8px}
+dialog{margin:auto;top:0;bottom:12%;padding:0;background:var(--base);color:var(--ink);border-radius:14px;border:1px solid var(--edge);width:min(508px,92vw);max-height:80dvh;box-shadow:0 15px 60px #0002}
+dialog::backdrop{background:rgb(14 19 28/.26)}
+.dialogtitle{padding:17px 20px 13px 24px;font-size:16px;font-weight:600}
+.dialogbody{padding:6px 24px 23px}
+.dialogbody p{color:var(--body);line-height:1.75;font-size:14px;margin-bottom:13px}
+.dialogbody .field,select{display:block;width:100%;margin-bottom:16px;line-height:1.7}
+select{appearance:auto;color:var(--ink)}
+.dialogfoot{justify-content:flex-end;margin-top:18px;gap:8px}
+.listoption{padding:11px 10px;display:flex;gap:10px;min-height:40px;width:100%;justify-content:flex-start;margin:2px 0;text-align:left}
+.listoption .fill{white-space:normal}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:12px;max-width:90vw;padding:11px 18px;font-size:13px;background:var(--cta);color:var(--on);border-radius:9px}
+#toast button{color:inherit;text-decoration:underline;text-underline-offset:4px}#toast button:hover{background:transparent}
+#scrim{display:none}
+#float{position:fixed;z-index:9;display:flex;align-items:center;gap:4px;padding:5px;background:var(--base);border:1px solid var(--edge);border-radius:8px;box-shadow:0 4px 15px #0001}
+#float .ghost{color:var(--body)}
+.progressLine{display:flex;height:5px;border-radius:6px;overflow:hidden;margin:12px 0 16px;background:var(--hover)}
+.progressLine span{background:var(--accent)}
+@container (max-width:480px){.item>.quiet,.tabdate{display:none}.page h1{font-size:22px}.page .item{gap:9px}.slim{display:none}th,td{padding:9px 5px}}
+@media(min-width:1520px){.chat{font-size:15px}.nav{font-size:14px;height:39px}}
+@media(max-width:1160px){:root{--left:186px;--right:297px;--pad:16px}#left{padding:0 9px}.reader{padding:18px 16px 45px}.sheet{padding:36px 7.6cqw}.subbar{padding:0 9px}.bar{gap:13px}.tab{padding:0 5px 0 9px}.top .arrows{margin:0}.top{padding:0 7px}.work{padding:30px}.tab .close{display:none}.tab.active .close{display:flex}.composer{padding:10px 12px 13px}.btn{padding:5px 9px}.subbar .opt{display:none}}
+@media(max-width:1030px){#shell,#shell.noLeft{grid-template-columns:0 minmax(0,1fr) var(--right)}#shell.noRight{grid-template-columns:0 minmax(0,1fr) 0}#left{position:fixed;inset:0 auto 0 0;z-index:5;width:226px}#shell:not(.noLeft) #scrim{position:fixed;display:block;background:#0003;z-index:4;inset:0}}
+@media(max-width:760px){#shell,#shell.noLeft{grid-template-columns:0 minmax(0,1fr) 0}#right{position:fixed;z-index:5;inset:0 0 0 auto;width:min(390px,95vw)}#shell:not(.noRight) #scrim{position:fixed;display:block;background:#0003;z-index:4;inset:0}.tab:not(.active){display:none}.reader{padding:9px 8px 30px}.sheet{padding:28px 6.6cqw}.work{padding:26px 19px}.top .arrows .forward{display:none}.subbar .vr,.subbar .hideSmall,.hideSmall{display:none}.subbar .actions{gap:1px}.subbar .ic{width:27px}.tab{flex:1}.subbar{padding:0 7px}.code{padding:10px}.item{gap:8px}.sheet h1{font-size:1.32em}.sheet p{text-align:left}.inputbox textarea{font-size:16px}.work .row.between{flex-wrap:wrap}}
+@media(max-width:410px){.subbar .compactHide,.top>.plus{display:none}.top .tab .close{display:none}.subbar .btn{font-size:12px;padding:4px 6px}.dialogbody{padding-left:16px;padding-right:16px}.sheet{font-size:15px}.tab .ico{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.tabs{flex:0 1 auto}.tab{min-width:max-content;max-width:210px;flex:none}.tab>button:first-child{max-width:165px}
+.mode.on,.ghost.on{font-weight:600;color:var(--ink)}
+.ghost.on,.listoption.soft{background:var(--hover)}
+.collate{font:17px/1.62 var(--roman);margin:16px 0 22px;color:var(--ink)}
+.collate mark{background:var(--mark);color:inherit}
+.sourcetitle{font-size:18px;line-height:1.38;font-weight:600;margin:8px 0 15px}
+.resultnum{font-size:14px;color:var(--body);padding-block:12px;border-top:1px solid var(--line)}
+.resultnum b{color:var(--ink)}
+#right .mini .plot text{font-size:16px}
+#right .mini{margin:18px 0 24px}
+#right .mini .plot{overflow:visible}
+#right .mini svg text:nth-last-child(1){font-size:14px}
+.answer strong{font-weight:600}
+@media(max-height:690px){.ask-options{display:none}.inputbox textarea{min-height:34px;height:41px}.composer{padding:6px 12px 11px}.chat{padding-top:15px;line-height:1.64;font-size:13.5px}.ask{margin-bottom:14px;padding:8px 11px;max-width:100%}.answerHead{margin-bottom:6px}.answer p+p{margin-top:6px}.answer .source{margin-top:9px}.responseButtons{margin-top:13px}.answer{margin-bottom:10px}.nav{height:31px}.sectionTitle{padding-top:14px}.lefttop{margin:2px 1px 4px 8px}.sfoot{padding:7px 0}.sep{margin:9px 7px}}
+@media(max-width:1160px){.tab{padding-inline:8px;gap:4px}.tab>button:first-child{font-size:12.5px}.sheet p{text-align:left;hyphens:none}}
+@media(max-width:960px){.arrows .forward{display:none}.top .arrows{margin-right:1px}.tab>button:first-child{max-width:146px}.tabs{gap:0}.tab{min-width:max-content}.sheet{line-height:1.45}}
+@media(max-width:760px){.tab{min-width:0;flex:1}.tab>button:first-child{max-width:190px}.tab .close{display:none}.tabs{flex:0 1 224px}}
+@media(max-width:425px){.item>.btn{padding:4px 7px}.item>.btn svg{display:none}.nav{min-height:35px}.ghost{padding-inline:5px}.bar{gap:13px}.source{white-space:normal}th,td{overflow-wrap:anywhere;font-size:12px}}
+</style></head>
+<body>
+<div id="shell"><aside id="left" aria-label="项目导航"></aside><main id="middle"><div id="top" class="top"></div><div id="main" style="display:contents"></div></main><aside id="right" aria-label="Vell 与资料"></aside><div id="scrim" data-a="scrim"></div></div>
+<dialog id="dialog" aria-labelledby="dt"></dialog><div id="toast" role="status" hidden></div><div id="float" hidden></div>
+<script>
+'use strict';
+const icons={"LayoutGrid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"></rect><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"></rect><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"></rect><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"></rect>","Library":"<path d=\"m16 6 4 14\"></path><path d=\"M12 6v14\"></path><path d=\"M8 8v12\"></path><path d=\"M4 4v16\"></path>","FileText":"<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"></path><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"></path><path d=\"M10 9H8\"></path><path d=\"M16 13H8\"></path><path d=\"M16 17H8\"></path>","FilePenLine":"<path d=\"m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2\"></path><path d=\"M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"></path><path d=\"M8 18h1\"></path>","NotebookPen":"<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\"></path><path d=\"M2 6h4\"></path><path d=\"M2 10h4\"></path><path d=\"M2 14h4\"></path><path d=\"M2 18h4\"></path><path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"></path>","FlaskConical":"<path d=\"M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2\"></path><path d=\"M6.453 15h11.094\"></path><path d=\"M8.5 2h7\"></path>","Send":"<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\"></path><path d=\"m21.854 2.147-10.94 10.939\"></path>","Table2":"<path d=\"M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18\"></path>","PanelLeft":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M9 3v18\"></path>","Search":"<circle cx=\"11\" cy=\"11\" r=\"8\"></circle><path d=\"m21 21-4.3-4.3\"></path>","Layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"></path><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"></path><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"></path>","ChevronsUpDown":"<path d=\"m7 15 5 5 5-5\"></path><path d=\"m7 9 5-5 5 5\"></path>","Wrench":"<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"></path>","Settings2":"<path d=\"M20 7h-9\"></path><path d=\"M14 17H5\"></path><circle cx=\"17\" cy=\"17\" r=\"3\"></circle><circle cx=\"7\" cy=\"7\" r=\"3\"></circle>","Sun":"<circle cx=\"12\" cy=\"12\" r=\"4\"></circle><path d=\"M12 2v2\"></path><path d=\"M12 20v2\"></path><path d=\"m4.93 4.93 1.41 1.41\"></path><path d=\"m17.66 17.66 1.41 1.41\"></path><path d=\"M2 12h2\"></path><path d=\"M20 12h2\"></path><path d=\"m6.34 17.66-1.41 1.41\"></path><path d=\"m19.07 4.93-1.41 1.41\"></path>","Moon":"<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"></path>","ChevronLeft":"<path d=\"m15 18-6-6 6-6\"></path>","ChevronRight":"<path d=\"m9 18 6-6-6-6\"></path>","Plus":"<path d=\"M5 12h14\"></path><path d=\"M12 5v14\"></path>","Minimize2":"<polyline points=\"4 14 10 14 10 20\"></polyline><polyline points=\"20 10 14 10 14 4\"></polyline><line x1=\"14\" x2=\"21\" y1=\"10\" y2=\"3\"></line><line x1=\"3\" x2=\"10\" y1=\"21\" y2=\"14\"></line>","Maximize2":"<polyline points=\"15 3 21 3 21 9\"></polyline><polyline points=\"9 21 3 21 3 15\"></polyline><line x1=\"21\" x2=\"14\" y1=\"3\" y2=\"10\"></line><line x1=\"3\" x2=\"10\" y1=\"21\" y2=\"14\"></line>","PanelRight":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M15 3v18\"></path>","ChevronUp":"<path d=\"m18 15-6-6-6 6\"></path>","ChevronDown":"<path d=\"m6 9 6 6 6-6\"></path>","Minus":"<path d=\"M5 12h14\"></path>","Highlighter":"<path d=\"m9 11-6 6v3h9l3-3\"></path><path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\"></path>","CornerUpLeft":"<polyline points=\"9 14 4 9 9 4\"></polyline><path d=\"M20 20v-7a4 4 0 0 0-4-4H4\"></path>","Quote":"<path d=\"M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path><path d=\"M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path>","SquarePen":"<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"></path><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"></path>","Pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"></path><path d=\"m15 5 4 4\"></path>","BookOpen":"<path d=\"M12 7v14\"></path><path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\"></path>","ArrowUpRight":"<path d=\"M7 7h10v10\"></path><path d=\"M7 17 17 7\"></path>","CircleDashed":"<path d=\"M10.1 2.182a10 10 0 0 1 3.8 0\"></path><path d=\"M13.9 21.818a10 10 0 0 1-3.8 0\"></path><path d=\"M17.609 3.721a10 10 0 0 1 2.69 2.7\"></path><path d=\"M2.182 13.9a10 10 0 0 1 0-3.8\"></path><path d=\"M20.279 17.609a10 10 0 0 1-2.7 2.69\"></path><path d=\"M21.818 10.1a10 10 0 0 1 0 3.8\"></path><path d=\"M3.721 6.391a10 10 0 0 1 2.7-2.69\"></path><path d=\"M6.391 20.279a10 10 0 0 1-2.69-2.7\"></path>","ArrowUp":"<path d=\"m5 12 7-7 7 7\"></path><path d=\"M12 19V5\"></path>","Undo2":"<path d=\"M9 14 4 9l5-5\"></path><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"></path>","Download":"<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"></path><polyline points=\"7 10 12 15 17 10\"></polyline><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"></line>","Columns2":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M12 3v18\"></path>","Trash2":"<path d=\"M3 6h18\"></path><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"></path><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"></path><line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\"></line><line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\"></line>","Check":"<path d=\"M20 6 9 17l-5-5\"></path>","SquareCheck":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"m9 12 2 2 4-4\"></path>","Square":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect>","Paperclip":"<path d=\"M13.234 20.252 21 12.3\"></path><path d=\"m16 6-8.414 8.586a2 2 0 0 0 0 2.828 2 2 0 0 0 2.828 0l8.414-8.586a4 4 0 0 0 0-5.656 4 4 0 0 0-5.656 0l-8.415 8.585a6 6 0 1 0 8.486 8.486\"></path>","MessageSquare":"<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"></path>","MessagesSquare":"<path d=\"M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z\"></path><path d=\"M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1\"></path>","CornerDownRight":"<polyline points=\"15 10 20 15 15 20\"></polyline><path d=\"M4 4v7a4 4 0 0 0 4 4h12\"></path>","ChartNoAxesCombined":"<path d=\"M12 16v5\"></path><path d=\"M16 14v7\"></path><path d=\"M20 10v11\"></path><path d=\"m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15\"></path><path d=\"M4 18v3\"></path><path d=\"M8 14v7\"></path>","FileCheck2":"<path d=\"M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4\"></path><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"></path><path d=\"m3 15 2 2 4-4\"></path>","RotateCcw":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"></path><path d=\"M3 3v5h5\"></path>","ArrowRight":"<path d=\"M5 12h14\"></path><path d=\"m12 5 7 7-7 7\"></path>","ArrowLeft":"<path d=\"m12 19-7-7 7-7\"></path><path d=\"M19 12H5\"></path>"};
+const I=(n,c='')=>`<svg class="ico ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n]||''}</svg>`;
+const logo=`<svg class="logo" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M1.5 4.5H10L20 27.5H11.5Z"/><path d="M22 4.5H30.5L21.3 25.5L17.1 15.8Z"/></svg>`;
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], el=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const b=(a,body,c='',title='',props='')=>`<button type="button" data-a="${a}" class="${c}" ${title?`title="${title}" aria-label="${title}"`:''} ${props}>${body}</button>`;
+const ic=(a,n,t,c='',dis=false)=>b(a,I(n),'ic '+c,t,dis?'disabled':'');
+const btn=(a,t,n='',c='')=>b(a,(n?I(n):'')+t,'btn small '+c);
+const lnk=(a,t)=>b(a,t,'link small');
+const M=()=>matchMedia('(max-width:760px)').matches,N=()=>matchMedia('(max-width:1030px)').matches;
+const meta={home:['LayoutGrid','项目概览'],papers:['Library','文献库'],pdf:['FileText','Retrieval Depth.pdf'],write:['FilePenLine','相关工作.tex'],notes:['NotebookPen','笔记'],exp:['FlaskConical','实验'],review:['Send','投稿'],matrix:['Table2','文献对比']};
+const quote='Accuracy peaked at k = 8 and declined as additional passages were included.';
+const conclusion='Lin 和 Chen 的实验表明，检索 8 个段落时，重排序后的回答准确率达到峰值 74.2%。检索范围扩大到 32 个段落时，准确率降至 66.8%。';
+const materials=[
+['Retrieval Depth in Open-Domain QA','Lin & Chen · 2025','pdf','第 7 页'],
+['Passage Selection for Grounded Answers','Gupta et al. · 2024','matrix','已对比'],
+['Ranking Evidence in Long Contexts','Yang & Ito · 2024','matrix','已对比'],
+['Retrieval with Noisy Contexts','Martin et al. · 2023','matrix','已对比']
+];
+const runData=[['R-01',4,68.1,430],['R-02',8,72.9,595],['R-03',16,70.6,883]];
+const defaults={theme:'light',pg:7,scale:100,notes:[{text:'最优检索深度受数据集和排序方式影响。对比不同研究时，需要同时核对评测集和检索器。',page:7},{text:'复现时保持生成模型和测试集不变，只改变检索段落数。',page:5}],draft:['检索增强生成通过引入外部文献，为模型提供可核对的依据。检索器决定了候选材料的范围，排序与筛选则影响最终送入模型的内容。','检索范围直接影响可用证据的覆盖程度。引入更多段落有助于补充缺失信息，也可能使无关内容占据有限的上下文空间。','为比较检索规模对回答质量的影响，本文在相同生成模型和评测集上改变检索深度，并记录准确率与响应时间。'],inserted:'',reply:'',resolved:false,mode:'assist',view:'pdf',tabs:['papers','pdf','write'],savedMessages:[],check:[true,true,false],darkPaper:true,mark:true};
+let state=structuredClone(defaults);
+const storage='vell.workbench.prototype.v1';
+try{
+ const saved=JSON.parse(localStorage.getItem(storage)??localStorage.getItem('xiaoyan.workbench.prototype.v1')??'{}');
+ const valid=id=>Object.hasOwn(meta,id);
+ for(const key of [...Object.keys(defaults),'history','initialHistory','fresh','job','target','insPage','resume']){
+  if(Object.hasOwn(saved,key))state[key]=saved[key];
+ }
+ state.tabs=Array.isArray(state.tabs)?state.tabs.filter(valid):[...defaults.tabs];
+ if(!valid(state.view))state.view='home';
+ if(!state.tabs.includes(state.view))state.tabs.push(state.view);
+ if(state.resume){
+  if(!valid(state.resume.sourceReturn?.id))state.resume.sourceReturn=null;
+  state.resume.positions=Object.fromEntries(Object.entries(state.resume.positions||{}).filter(([id])=>valid(id)));
+ }
+}catch{}
+if(location.hash==='#dark'||location.hash==='#light')state.theme=location.hash.slice(1);
+let left=!N(),right=!M(),back=[],forward=[],positions={},focusReturn=false,undo=null,code=false,askDraft='',context=true,selection='',lastSelection='',query='',timer,sourceReturn=null,editTarget=1;
+function save(){try{localStorage.setItem(storage,JSON.stringify({...state,resume:{positions,query,askDraft,sourceReturn,caret}}));return true}catch{return false}}
+let caret=null;
+if(state.resume){({positions,query,askDraft,sourceReturn,caret}=state.resume)}
+function rememberCaret(){
+ const sel=getSelection();if(!sel.rangeCount||!sel.isCollapsed)return;
+ let node=sel.anchorNode,block=(node?.nodeType===1?node:node?.parentElement)?.closest?.('[data-edit]');
+ if(!block)return;
+ const r=document.createRange();r.selectNodeContents(block);r.setEnd(node,sel.anchorOffset);caret={key:block.dataset.edit,offset:r.toString().length};
+}
+function restoreCaret(){
+ if(!caret||view()!=='write'||code||el('dialog').open)return;
+ const block=document.querySelector('[data-edit="'+CSS.escape(caret.key)+'"]');if(!block)return;
+ const iter=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);let left=caret.offset,node;
+ while(node=iter.nextNode()){
+  if(left<=node.length){block.focus({preventScroll:true});const s=getSelection();s.collapse(node,left);break}left-=node.length;
+ }
+}
+document.addEventListener('selectionchange',rememberCaret);
+window.addEventListener('pagehide',()=>{cacheScroll();save()});
+
+const view=()=>state.view;
+function nav(id,label,num='',icon=''){return b('go:'+id,I(icon||meta[id][0])+`<span class="cut">${label||meta[id][1]}</span>`+(num!==''?`<span class="count">${num}</span>`:''),'nav '+(view()===id||view()==='pdf'&&id==='papers'?'active':''))}
+function toast(msg,action,label){clearTimeout(timer);el('toast').innerHTML=esc(msg)+(action?b(action,label):'');el('toast').hidden=false;timer=setTimeout(()=>el('toast').hidden=true,3400)}
+function paintShell(){
+ document.documentElement.dataset.theme=state.theme;
+ el('shell').className=(!left?'noLeft ':'')+(!right?'noRight':'');
+ el('left').innerHTML=`<div class="lefttop">${logo}<span class="brand fill">Vell</span>${ic('left','PanelLeft','收起侧栏')}</div>
+ <div class="scroller fill">${b('search',I('Search')+'搜索<span class="key">'+(/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K')+'</span>','nav')}
+ <div class="sep"></div>
+ ${b('project',I('Layers')+'<span class="cut fill">检索增强生成</span>'+I('ChevronsUpDown','small'),'nav proj')}
+ ${nav('home')+nav('papers','文献库',4)+nav('notes','笔记',state.notes.length)+nav('exp','实验',3)+nav('write','写作')+nav('review','投稿')}
+ <div class="sectionTitle">收藏</div>${['matrix','pdf','write'].map(id=>b('go:'+id,I(meta[id][0],id==='pdf'?'red':'')+'<span class="cut">'+meta[id][1]+'</span>','nav pin small')).join('')}</div>
+ ${b('tools',I('Wrench')+'工具','nav')}
+ <div class="sfoot">${b('settings',I('Settings2')+'设置','nav')}<div class="switch">${ic('theme:light','Sun','亮色',state.theme==='light'?'on small':'small')+ic('theme:dark','Moon','暗色',state.theme==='dark'?'on small':'small')}</div></div>`;
+ el('top').innerHTML=(!left?ic('left','PanelLeft','项目导航'):'')+`<div class="arrows">${ic('back','ChevronLeft','后退','',!back.length)+ic('forward','ChevronRight','前进','forward',!forward.length)}</div><div class="tabs">${state.tabs.map(id=>`<div class="tab ${view()===id?'active':''}">${b('go:'+id,I(meta[id][0],id==='pdf'?'red':id==='write'?'blue':'')+'<span class="cut">'+meta[id][1]+'</span>','small',meta[id][1])+ic('close:'+id,'X','关闭 '+meta[id][1],'close')}</div>`).join('')}</div>${ic('search','Plus','打开资料','plus')}<div class="fill"></div>${!left?ic('theme:'+(state.theme==='dark'?'light':'dark'),state.theme==='dark'?'Sun':'Moon','切换亮暗外观'):''}${ic('focus',focusReturn?'Minimize2':'Maximize2','专注模式','small hideSmall')}${ic('right','PanelRight',right?'收起右栏':'打开 Vell')}</div>`;
+ $('.tabs .active')?.scrollIntoView({inline:'nearest',block:'nearest'});
+}
+
+
+function chart(experiment=false){
+ const series=experiment?[[68.1,72.9,70.6],[69.6,74.2,71.3]]:[[55.2,62.8,69.6,74.2,71.3,66.8],[52.1,56.9,61.7,65.8,63.2,59.4]];
+ const labels=experiment?[4,8,16]:[1,2,4,8,16,32],names=experiment?['Replication','Reported']:['Re-ranked','Dense retrieval'];
+ const x=i=>55+405*i/(labels.length-1),y=n=>203-(n-50)*5.9;
+ return `<svg class="plot" viewBox="0 0 496 250" role="img" aria-label="${experiment?'实验与论文准确率对比':'图 3。重排序在检索 8 个段落时准确率最高，达到 74.2%'}">
+ <text x="28" y="18" font-weight="500">Accuracy (%)</text>
+ ${[50,55,60,65,70,75].map(n=>`<line x1="44" x2="472" y1="${y(n)}" y2="${y(n)}" stroke="var(--edge)" stroke-dasharray="${n===50?'0':'3 4'}"/><text x="32" y="${y(n)+4}" text-anchor="end">${n}</text>`).join('')}
+ ${labels.map((n,i)=>`<text x="${x(i)}" y="221" text-anchor="middle">${n}</text>`).join('')}
+ <text x="255" y="246" text-anchor="middle">Retrieved passages (k)</text>
+ ${series.map((s,j)=>{const col=j?'var(--graph)':'var(--blue)',mx=j?340:211;const dot=(cx,cy)=>j?`<rect x="${cx-3.2}" y="${cy-3.2}" width="6.4" height="6.4" fill="${col}"/>`:`<circle cx="${cx}" cy="${cy}" r="4" fill="${col}" stroke="var(--paper)" stroke-width="1.2"/>`;return `<path d="M${mx} 14h26" stroke-width="2.2" stroke="${col}" stroke-dasharray="${j?'5 3':'0'}"/>${dot(mx+13,14)}<text x="${mx+32}" y="18">${names[j]}</text>
+ <polyline points="${s.map((n,i)=>x(i)+','+y(n)).join(' ')}" stroke="${col}" stroke-linejoin="round" stroke-dasharray="${j?'6 4':'0'}" stroke-width="${j?2:2.6}" fill="none"/>
+ ${s.map((n,i)=>`<g><title>${names[j]} · k = ${labels[i]} · ${n}%</title>${dot(x(i),y(n))}</g>`).join('')}`}).join('')}
+ <text x="${x(experiment?1:3)}" y="46" text-anchor="middle" style="fill:var(--accent);font-weight:600">74.2%</text></svg>`
+}
+const sections=[
+ ['Retrieval Depth in Open-Domain QA','We study how retrieval depth affects answering accuracy when a language model is given passages from an external collection. For each query, we vary the number of passages and keep the generator fixed.','Abstract','The experiments compare dense retrieval and re-ranking. We observe a trade-off between evidence coverage and the cost of additional context.'],
+ ['1. Introduction','How many passages should a retrieval system present to the generator? A larger pool can improve recall, but it can also introduce distracting passages.','1.1 Motivation','We examine this question under a fixed evaluation protocol. Each system is given the same questions and uses the same decoding configuration.'],
+ ['2. Related Work','Prior work has studied the quality of individual passages as well as the position of relevant information in long contexts. We focus on the effect of retrieval depth.','2.1 Passage ranking','A second ranking stage can prioritize more useful passages before generation. Its contribution depends on the initial set of candidates.'],
+ ['3. Method','We encode each question and retrieve candidate passages by similarity. In the second condition, a re-ranker orders the same candidate set before truncation.','3.1 Evaluation','We report the share of questions answered correctly and record the number of passages supplied to the model.'],
+ ['3.2 Experimental Protocol','We kept the generator and test set fixed across all runs. The number of retrieved passages was varied between one and thirty-two.','3.3 Conditions','Both systems shared the same index. All runs used the same prompt, and each question was scored against its reference answer.'],
+ ['4.1 Main Results','Re-ranking improved accuracy at each evaluated retrieval depth. The difference was particularly visible when the context contained several passages.','Error analysis','We manually inspected incorrect answers to distinguish missing evidence from interference by unrelated passages.'],
+ ['4.2 Effect of Retrieval Depth',quote,'4.3 Limitations','These results are specific to the test collection and the retrieval settings used in this study. The best depth may differ for other collections and generators.'],
+ ['5. Conclusion','The improvement from additional evidence was limited. For this collection, eight re-ranked passages produced the highest accuracy.','Future work','Future studies should vary the test collection and control both the number of passages and the total number of tokens.']
+];
+function paper(){
+ let p=state.pg,txt=sections[p-1],picked=p===7;
+ let content=picked?`<p>We varied the number of retrieved passages from 1 to 32 while keeping the generator fixed. <mark data-a="explain" style="${state.mark?'':'background:transparent'}">${quote}</mark> Figure 3 compares the two retrieval strategies.</p>
+ <figure>${chart()}<figcaption><b>Figure 3.</b> Answer accuracy as a function of retrieval depth. Both methods reach their highest accuracy with eight passages.</figcaption></figure>
+ <p>At <i>k</i> = 8, the re-ranked system achieved 74.2% accuracy, compared with 65.8% for dense retrieval. Increasing <i>k</i> to 32 reduced the accuracy of the re-ranked system to 66.8%.</p>`:`<p>${txt[1]}</p>`;
+ return `<div class="subbar"><div class="actions">${ic('prev','ChevronUp','上一页','small',p===1)}<input id="pg" aria-label="页码" inputmode="numeric" class="pageNo" value="${p}"><span class="muted" style="margin:0 4px">/ 8</span>${ic('next','ChevronDown','下一页','small',p===8)}</div>
+ <div class="actions">${ic('minus','Minus','缩小','small',state.scale<=80)}${b('zoom',state.scale+'%','ghost','恢复原始比例')}${ic('plus','Plus','放大','small',state.scale>=150)}</div>
+ <div class="actions">${ic('mark','Highlighter',state.mark?'隐藏高亮':'显示高亮',state.mark?'on compactHide':'compactHide')}${ic('clip','NotebookPen','摘录到笔记','')}<span class="vr"></span>${sourceReturn?btn('return',sourceReturn.label,'CornerUpLeft','primary'):btn('quote','引用原文','Quote')}</div></div>
+ <div class="reader scroller" id="scroll"><article class="sheet" lang="en" style="zoom:${state.scale/100}"><div class="running"><span>Retrieval Depth in Open-Domain QA</span><span>${p}</span></div><h1>${picked?'4.2　Effect of Retrieval Depth':txt[0]}</h1>${content}<h2>${txt[2]}</h2><p>${txt[3]}</p></article></div>`
+}
+const ref=(p=7,label)=>b('source:'+p,I('FileText')+(label||'第 '+p+' 页'+(p===7?' · 图 3':'')),'source small')
+function assistant(){
+ let mode=state.mode,p=state.pg, messages=state.savedMessages;
+ const tabs=view()==='write'?[['assist','Vell'],['annotations','批注'],['evidence','来源']]:[['assist','Vell'],['annotations','批注'],['outline','大纲']];
+ const head=`<div class="bar">${tabs.map(([m,t])=>b('mode:'+m,t,'mode '+(mode===m?'on':''))).join('')}<span class="fill"></span>${ic(mode==='assist'?'resetChat':mode==='evidence'?'mode:assist':'right',mode==='assist'?'SquarePen':'X',mode==='assist'?'新建或切换对话':mode==='evidence'?'返回 Vell':'关闭右栏','small')}</div>`;
+ let notes=state.notes.map((n,i)=>`<div class="noteitem"><div class="row between"><span class="topic">${n.page?'文献摘录':'项目笔记'}</span>${ic('edit:'+i,'Pencil','编辑笔记','small')}</div><p>${esc(n.text)}</p>${n.page?ref(n.page):''}</div>`).join('');
+ if(mode==='evidence'){
+ const p=state.inserted?state.insPage||7:7;
+ return head+`<div class="chat scroller"><div class="row topic">${I('BookOpen')} Lin &amp; Chen · 2025</div><h3 class="sourcetitle">Retrieval Depth in Open-Domain QA</h3>
+ ${lnk('source:'+p,'第 '+p+' 页　'+I('ArrowUpRight'))}
+ <p class="collate" lang="en"><mark>${sections[p-1][1]}</mark>${p===7?' At <i>k</i> = 8, the re-ranked system achieved 74.2% accuracy, compared with 65.8% for dense retrieval.':''}</p>
+ ${p===7?'<div class="mini">'+chart().replace('0 0 496 250','0 0 513 258')+'</div><div class="row between resultnum">检索 8 个段落<b>74.2%</b></div><div class="row between resultnum">检索 32 个段落<b>66.8%</b></div>':''}
+ <div class="responseButtons">${btn('source:'+p,'打开原文','BookOpen','primary')+btn('mode:assist','返回对话')}</div></div>`
+ }
+ if(mode!=='assist')return head+`<div class="chat scroller">${mode==='annotations'?notes||'暂无批注':sections.map((s,i)=>b('source:'+(i+1),`<span class="fill">${s[0]}</span><span class="quiet">${i+1}</span>`,'listoption '+(i+1===p?'soft':'') )).join('')}</div>`;
+ let chat=state.fresh?'':`<div class="ask">多检索一些段落，回答会更准吗？</div><div class="answer"><div class="row answerHead">${logo}Vell</div><p><strong>检索 8 个段落时准确率最高。</strong>重排序后达到 74.2%，比直接检索高 8.4 个百分点。</p><p>增加到 32 个段落后，准确率降至 66.8%。这一结果仅适用于本文的测试集。</p>${ref()}<div class="responseButtons">${btn('insert7',state.inserted?'查看文稿':'用于文稿',state.inserted?'ArrowUpRight':'FilePenLine','primary')+btn('keep','存为笔记','NotebookPen')}</div></div>`;
+ chat+=messages.map((m,i)=>`<div class="ask">${esc(m.q)}</div><div class="answer"><div class="row answerHead">${logo}Vell</div><p>${esc(m.a)}</p>${m.pg?ref(m.pg):''}<div class="responseButtons">${m.matrix?btn('go:matrix','查看对比表','Table2','primary'):m.pg?btn('useanswer:'+i,'用于文稿','FilePenLine'):''}${btn('keepanswer:'+i,'存为笔记','NotebookPen')}</div></div>`).join('');
+ const job=state.job;
+ if(job)chat+=`<div class="ask">${esc(job.q)}</div><div class="answer"><div class="row answerHead">${logo}Vell</div><div class="row between">${job.run?['正在读取 4 篇文献','正在核对实验指标','正在整理对比表'][job.step]:'已暂停'}${b('pause',job.run?'暂停':'继续','ghost small')}</div><div class="topic">${['已选 4 篇','已读取 4 篇','1 篇可核对数值'][job.step]}</div></div>`;
+ return head+`<div class="chat scroller" id="chatlog">${chat}</div>
+ <div class="composer"><div class="ask-options">${(view()==='exp'||view()==='review')?btn('ask:3','比较复现结果')+btn('go:review','审稿意见'):view()==='write'?btn('mode:evidence','核对来源')+btn('ask:1','比较两种方法'):btn('ask:4','对比四篇文献')+btn('ask:2','提取实验设置')}</div>
+ <div class="inputbox">
+ ${context?b('detach',I('FileText')+`<span class="cut">${lastSelection?'所选文字':(view()==='pdf'?'当前文献 · 第 '+p+' 页':meta[view()][1])}</span>`+I('X'),'tag small','移除上下文'):''}
+ <textarea id="chatText" rows="2" maxlength="600" placeholder="询问 Vell…" aria-label="询问 Vell">${esc(askDraft)}</textarea><div class="row">${ic('attach','Plus','添加资料')}${b('about',I('CircleDashed')+'示例对话','ghost small')}<span class="fill"></span>${ic('send','ArrowUp','发送','send')}</div></div></div>`
+}
+function writePage(){
+ let p=state.insPage||7;
+ const insert=state.inserted?`<div class="ins"><div class="para" contenteditable="plaintext-only" data-edit="insert" aria-label="插入的段落">${esc(state.inserted)}</div><div class="row between">${lnk('source:'+p,I('BookOpen')+' Lin & Chen, 2025 · 第 '+p+' 页')+b('undo',I('Undo2')+'撤销插入','ghost small')}</div></div>`:'';
+ const para=i=>`<div class="para" contenteditable="plaintext-only" role="textbox" aria-label="段落 ${i+1}" data-edit="${i}">${esc(state.draft[i])}</div>`+(i===(state.target??1)?insert:'');
+ return `<div class="subbar"><div class="actions">${b('prose','正文','ghost '+(!code?'on':'muted'))+b('code','LaTeX','ghost '+(code?'on':''))}</div><div class="actions"><span class="quiet hideSmall" id="saved">${save()?'已保存到本机':'仅当前页面可用'}</span><span class="vr"></span>${ic('export','Download','导出 LaTeX')+btn(state.inserted?'mode:evidence':'insert7',state.inserted?'核对原文':'插入引用','Quote','primary')}</div></div><div id="scroll" class="scroller work"><div class="doc"><div class="docname">检索增强生成　/　相关工作.tex</div>${code?' <pre class="code">'+esc(latex())+'</pre>':`<h1>2　相关工作</h1><h2>2.1　检索增强生成</h2>${para(0)}<h2>2.2　检索深度与证据质量</h2>${para(1)}${para(2)}<hr><div class="row between"><b>参考文献</b>${state.inserted?lnk('bib','查看 BibTeX'):''}</div>${state.inserted?`<p style="margin-top:12px;font-family:var(--roman);font-size:16px">[1] Lin &amp; Chen. Retrieval Depth in Open-Domain QA. 2025. ${ref(p,'第 '+p+' 页')}</p>`:'<p class="quiet" style="margin-top:10px">暂无引用</p>'}`}</div></div>`
+}
+const bib='@misc{lin2025depth,\n  title = {Retrieval Depth in Open-Domain QA},\n  author = {Lin and Chen},\n  year = {2025},\n  note = {示例文献}\n}';
+function latex(){
+ let tex=s=>s.replace(/[\\%$&#{}_~^]/g,m=>m==='\\'?'\\textbackslash{}':m==='~'?'\\textasciitilde{}':m==='^'?'\\textasciicircum{}':'\\'+m)
+ let line=i=>tex(state.draft[i])+(state.inserted&&i===(state.target??1)?'\n\n'+tex(state.inserted)+'\\cite{lin2025depth}':'');
+ return '\\section{相关工作}\n\\subsection{检索增强生成}\n'+line(0)+'\n\n\\subsection{检索深度与证据质量}\n'+line(1)+'\n\n'+line(2)+(state.inserted?'\n\n% references.bib\n% '+bib.replaceAll('\n','\n% '):'')
+}
+
+
+function row(label,sub,a,n='FileText',tail=''){return `<div class="item">${I(n,'muted')}<div class="fill">${b(a,esc(label),'open')}${sub?'<div class="text">'+esc(sub)+'</div>':''}</div>${tail||ic(a,'ChevronRight','打开 '+esc(label),'small')}</div>`}
+function workspace(){
+ let id=view(),title=meta[id][1],action='',content='';
+ if(id==='home'){
+ title='检索增强生成'; action=btn('search','查找资料','Search')
+ content=`<h2>研究问题</h2><p class="para">扩大检索范围，能否持续提高生成式问答的准确率？</p><div class="row">${btn('go:matrix','对比文献','Table2')+btn('go:exp','查看实验','FlaskConical')}</div><h2>继续工作</h2>${row('相关工作.tex','2.2　检索深度与证据质量','go:write','FilePenLine')+row(materials[0][0],'第 '+state.pg+' 页 / 共 8 页','go:pdf','BookOpen')+row('检索深度对比','3 次实验','go:exp','FlaskConical')}<h2>研究任务</h2>${tasks()}`
+ }else if(id==='papers'){
+ action=btn('go:matrix','对比文献','Columns2','primary')
+ content=`<div class="row" style="margin:28px 0 12px">${I('Search','muted')}<input aria-label="筛选文献" class="field fill" id="findpaper" value="${esc(query)}" placeholder="搜索标题或作者"></div><div id="results">${paperResults()}</div>`
+ }else if(id==='matrix'){
+ title='文献对比';action=btn('reviewDraft','生成综述草稿','FilePenLine','primary')
+ content=`<h2>检索条件</h2><table class="data"><thead><tr><th>文献</th><th>策略</th><th>段落数</th><th>准确率</th></tr></thead><tbody>${[['Lin & Chen','重排序','8','74.2%'],['Gupta 等','密集检索','5','未报告'],['Yang & Ito','重排序','10','不同口径'],['Martin 等','过滤噪声','未报告','未报告']].map((r,i)=>`<tr><td>${lnk('material:'+i,r[0])}</td>${r.slice(1).map(x=>'<td>'+x+'</td>').join('')}</tr>`).join('')}</tbody></table><h2>核对来源</h2>${row(quote,'Lin & Chen · 第 7 页','source:7','Quote')}${row('比较限制','四篇文献未使用相同的测试集，不直接比较绝对分数。','matrixNote','NotebookPen',btn('matrixNote','存为笔记'))}`
+ }else if(id==='notes'){
+ action=btn('newnote','新建笔记','Plus','primary')
+ content=`<h2>项目笔记</h2>${state.notes.map((n,i)=>`<div class="item"><div class="fill"><button data-a="edit:${i}" class="open">${esc(n.text)}</button>${n.page?ref(n.page):''}</div>${ic('edit:'+i,'Pencil','编辑笔记')+ic('delete:'+i,'Trash2','删除笔记')}</div>`).join('')||'<p class="muted">暂无笔记</p>'}`
+ }else if(id==='exp'){
+ title='检索深度对比';action=btn('source:7','对照原文','BookOpen')
+ content=`<h2>准确率</h2><div class="tinychart">${chart(true)}</div><h2>运行记录</h2><table class="data"><thead><tr><th>运行</th><th>段落数</th><th>准确率</th><th>延迟</th></tr></thead><tbody>${runData.map((r,i)=>`<tr><td>${lnk('run:'+i,r[0])}</td><td>${r[1]}</td><td>${r[2]}%</td><td>${r[3]} ms</td></tr>`).join('')}</tbody></table>${btn('go:review','查看审稿意见','ArrowUpRight')}`
+ }else if(id==='review'){
+ title='投稿';action=btn('go:write','打开文稿','FilePenLine')
+ content=`<h2>检索深度与证据质量</h2><div class="row muted">第 1 轮 · 意见 2<span class="fill"></span><span class="${state.resolved?'good':'blue'}">${state.resolved?'已处理':'待回复'}</span></div><div class="quote">请说明选择 8 个段落作为默认检索深度的依据，并补充对其他检索规模的比较。</div>${row('检索深度对比','R-01　R-02　R-03','go:exp','FlaskConical')}<h2>回复草稿</h2><textarea id="reply" aria-label="回复草稿" class="field" rows="5" placeholder="填写回复…">${esc(state.reply)}</textarea><div class="row between" style="margin-top:15px">${btn('useRun','引用实验结果','Plus')+btn('resolve',state.resolved?'重新打开':'标为已处理','Check','primary')}</div>`
+ }
+ return `<div class="work scroller" id="scroll"><div class="page"><div class="row between"><h1>${title}</h1>${action}</div>${content}</div></div>`;
+}
+function tasks(){return ['核对四篇参考文献','完成三组对照实验','核对引用并回复审稿意见'].map((x,i)=>`<div class="item">${ic('task:'+i,state.check[i]?'SquareCheck':'Square',state.check[i]?'设为未完成':'完成',state.check[i]?'good':'')}<div class="fill">${b('go:'+['papers','exp','review'][i],x,'open '+(state.check[i]?'muted':''))}</div></div>`).join('')}
+function paperResults(){return materials.map(([t,s,d,f],i)=>(t+s).toLowerCase().includes(query.trim().toLowerCase())?row(t,s,'material:'+i,'FileText','<span class="quiet">'+f+'</span>'):'').join('')||'<p class="muted">未找到文献</p>'}
+function modal(t,content,ok='',label='确认'){
+ const d=el('dialog');d.innerHTML=`<div class="dialogtitle row between"><span id="dt">${t}</span>${ic('dismiss','X','关闭')}</div><div class="dialogbody">${content}${ok?'<div class="row dialogfoot">'+b('dismiss','取消','ghost')+btn(ok,label,'','primary')+'</div>':''}</div>`;
+ if(!d.open)d.showModal();d.querySelector('input, textarea')?.focus()
+}
+function closeModal(){el('dialog').close()}
+const opt=(a,n,t,r='')=>b(a,I(n)+`<span class="fill">${esc(t)}</span><span class="quiet">${esc(r)}</span>`,'listoption');
+function picker(txt=''){return [...Object.keys(meta).map(id=>[meta[id][1],meta[id][0],'go:'+id,id==='pdf'?'第 7 页':'']),...state.notes.map((n,i)=>[n.text,'NotebookPen','edit:'+i,'笔记']),...materials.map(([t,s],i)=>[t,'BookOpen','material:'+i,s])].filter(r=>(r[0]+r[3]).toLowerCase().includes(txt.toLowerCase().trim())).map(([title,icon,act,sub])=>opt(act,icon,title.slice(0,45),sub)).join('')||'<p>未找到资料</p>'}
+function insertModal(text=conclusion,pg=7){
+ const target=state.target??1; editTarget=pg;
+ modal(state.inserted?'替换文稿中的段落':'用于文稿',`<div class="row" style="margin-bottom:16px">${I('FilePenLine','blue')}相关工作.tex</div><label class="label" for="target">插入位置</label><select class="field" id="target">${['2.1　检索增强生成 · 末尾','2.2　检索深度与证据质量 · 第一段后','2.2　检索深度与证据质量 · 末尾'].map((v,i)=>`<option value="${i}" ${target===i?'selected':''}>${v}</option>`).join('')}</select><label class="label" for="newtext">段落预览</label><textarea class="field" id="newtext" rows="4">${esc(text)}</textarea><div class="row" style="font-size:13px">${I('BookOpen','muted')}<span>Lin &amp; Chen, 2025 · 第 ${pg} 页</span><span class="fill"></span><span class="quiet">lin2025depth</span></div>`,'apply',state.inserted?'替换段落':'插入段落与引用');
+}
+let cacheScroll=()=>{if(el('scroll'))positions[view()]=el('scroll').scrollTop};
+function paintRight(end=false){
+ const top=el('chatlog')?.scrollTop||0;
+ el('right').innerHTML=assistant();let c=el('chatlog');if(c)c.scrollTop=end?c.scrollHeight:top
+}
+function render(reset=false){
+ paintShell();if(!state.tabs.includes(view()))state.tabs.push(view());
+ el('main').innerHTML=view()==='pdf'?paper():view()==='write'?writePage():workspace();
+ el('scroll').scrollTop=reset?0:positions[view()]||0;
+ paintRight();save()
+}
+function current(){return {id:view(),pg:state.pg,scroll:el('scroll')?.scrollTop||0,source:sourceReturn}}
+function go(id,pg=null,returnRef=null,history=true){
+ cacheScroll();if(history&&(id!==view()||pg!==null&&pg!==state.pg)){back.push(current());forward=[]}
+ if(!state.tabs.includes(id))state.tabs.push(id);
+ if(pg)state.pg=pg;
+ state.view=id;if(state.mode==='evidence'&&id!=='write'||state.mode==='outline'&&id==='write')state.mode='assist';sourceReturn=returnRef;context=true;lastSelection='';selection='';code=false;el('float').hidden=true;
+ if(N())left=false;if(M())right=false;
+ render(pg!==null);if(pg)flash();if(id==='write')restoreCaret();
+}
+function revisit(stack,other){
+ if(!stack.length)return;let s=stack.pop();other.push(current());go(s.id,s.id==='pdf'?s.pg:null,s.source,false);el('scroll').scrollTop=s.scroll
+}
+function flash(){
+ const m=$('.sheet mark');if(m){$('.sheet').classList.add('hit');if(m.getBoundingClientRect().bottom>innerHeight-20)m.scrollIntoView({block:'center'})}
+}
+function showRight(mode='assist',end=false){right=true;if(N())left=false;state.mode=mode;paintShell();paintRight(end);save()}
+function saveNote(t,page){
+ if(!t.trim())return;
+ if(!state.notes.some(n=>n.text===t&&n.page===page))state.notes.unshift({text:t,page})
+ cacheScroll();render();toast('已存入笔记','go:notes','查看')
+}
+function editNote(i){modal(i===-1?'新建笔记':'编辑笔记',`<textarea id="noteValue" aria-label="笔记内容" class="field" rows="6" placeholder="记录想法…">${i<0?'':esc(state.notes[i].text)}</textarea>`,'savenote:'+i,'保存')}
+let jobTimer;
+function startCompare(q){
+ if(state.job?.run)return;
+ state.job={run:true,step:0,q};showRight('assist',true);advance();
+}
+function advance(){
+ clearTimeout(jobTimer);
+ jobTimer=setTimeout(()=>{
+ const job=state.job;if(!job||!job.run)return;
+ job.step++;if(job.step>=3){
+ state.savedMessages.push({q:job.q,matrix:true,pg:0,a:'四篇文献里，只有 Lin 和 Chen 报告了可直接核对的准确率。两篇缺少数值，另一篇采用不同的评测口径。表格已分列标记。'});
+ state.job=null;
+ }
+ save();if(state.mode==='assist'&&right&&!el('dialog').open)paintRight(true);
+ if(state.job?.run)advance()
+ },1100)
+}
+function ask(q){
+ q=q.trim();if(!q)return;if(state.job){toast('文献对比尚未完成');return}
+ if(/对比文献|比较文献|对比四篇|比较四篇|生成综述|比较这四篇|对比这四篇/.test(q)&&context){
+ startCompare(q);return}
+ const run=/复现|运行|实验结果/.test(q),setup=/设置|条件|控制|实验设计/.test(q),compare=/比较|区别|对比|差异/.test(q),generic=!/实验|段落|比较|区别|对比|差异|检索|结果|图|准确|解释|总结|条件|设置|文献|原文|方法|结论|8/.test(q);
+ const msg=!context?'当前没有选定资料。可从输入框左下角添加文献。':generic?'这是离线演示。可试用“比较两种方法”或“提取实验设置”。':run?'复现记录中，R-02 检索 8 个段落，准确率为 72.9%，比论文报告的 74.2% 低 1.3 个百分点。':setup?'固定生成模型和测试集，改变检索的段落数，对比直接检索与重排序两种策略。':'';
+ state.savedMessages.push({q,a:msg||(compare?'两种方法都在检索 8 个段落时达到峰值。重排序的准确率为 74.2%，直接检索为 65.8%，相差 8.4 个百分点。':conclusion),pg:!context||generic||run?0:setup?5:7});
+ state.fresh=state.fresh||false;askDraft='';showRight('assist',true)
+}
+
+
+function act(a){
+ const [cmd,v]=a.split(':'),i=Number(v),get=id=>el(id)?.value.trim()||'';
+ const selected=selection||lastSelection;el('float').hidden=true;el('toast').hidden=true;
+ if(el('dialog').open&&!['apply','savenote','reset','dismiss'].includes(cmd))closeModal();
+ switch(cmd){
+ case 'go':go(v);break;
+ case 'theme':state.theme=v;paintShell();save();break;
+ case 'left':left=!left;if(M()&&left)right=false;paintShell();break;
+ case 'right':right=!right;if(N()&&right)left=false;paintShell();break;
+ case 'scrim':left=false;if(M())right=false;paintShell();break;
+ case 'focus':if(focusReturn){[left,right]=focusReturn;focusReturn=false}else{focusReturn=[left,right];right=false;left=false}paintShell();break;
+ case 'back':revisit(back,forward);break;
+ case 'forward':revisit(forward,back);break;
+ case 'close':{let t=state.tabs.indexOf(v);state.tabs.splice(t,1);if(view()===v)go(state.tabs[Math.max(0,t-1)]||'home');else{paintShell();save()}break}
+ case 'prev':case 'next':case 'page':{let pg=cmd==='prev'?state.pg-1:cmd==='next'?state.pg+1:i;if(pg>=1&&pg<=8&&Number.isInteger(pg)){state.pg=pg;lastSelection='';selection='';render(true)}else if(el('pg'))el('pg').value=state.pg;break}
+ case 'minus':case 'plus':case 'zoom':{cacheScroll();state.scale=cmd==='zoom'?100:Math.max(80,Math.min(150,state.scale+(cmd==='minus'?-10:10)));render();break}
+ case 'mode':showRight(v);break;
+ case 'mark':cacheScroll();state.mark=!state.mark;render();break;
+ case 'clip':saveNote(selected||sections[state.pg-1][1],state.pg);selection=lastSelection='';getSelection().removeAllRanges();break;
+ case 'explainText':case 'explain':lastSelection=selected||quote;context=true;selection='';getSelection().removeAllRanges();ask('解释所选段落');break;
+ case 'source':{
+ const from=view(),orig=sourceReturn;state.mark=true;
+ go('pdf',i,from==='pdf'?orig:{id:from,label:'返回'+({write:'文稿',notes:'笔记',exp:'实验',matrix:'对比表',home:'项目'}[from]||'上页')});
+ break}
+ case 'return':{let src=sourceReturn;if(src){if(back.at(-1)?.id===src.id)revisit(back,forward);else go(src.id)}break}
+ case 'quote':insertModal('“'+(selected||sections[state.pg-1][1])+'”',state.pg);break;
+ case 'insert':insertModal(selected||(state.pg===7?conclusion:sections[state.pg-1][1]),state.pg);break;
+ case 'insert7':if(state.inserted){if(view()==='write')act('source:'+(state.insPage||7));else{go('write');$('.ins')?.scrollIntoView({block:'center'})}}else insertModal();break;
+ case 'apply':{const text=get('newtext');if(!text){el('newtext').focus();return}undo={inserted:state.inserted,target:state.target,insPage:state.insPage};state.inserted=text;state.insPage=editTarget;state.target=Number(el('target').value);closeModal();caret={key:'insert',offset:text.length};go('write');$('.ins')?.scrollIntoView({block:'center'});toast('已更新文稿和引用','undo','撤销');break}
+ case 'undo':{if(!state.inserted)return;let restore={inserted:state.inserted,target:state.target,insPage:state.insPage};Object.assign(state,undo||{inserted:'',target:1,insPage:7});undo=null;window.vellRedo=restore;cacheScroll();render();toast('已撤销插入','redo','重做');break}
+ case 'redo':{if(window.vellRedo){undo={inserted:state.inserted,target:state.target,insPage:state.insPage};Object.assign(state,window.vellRedo);window.vellRedo=null;cacheScroll();render()}break}
+ case 'keep':saveNote(conclusion,7);break;
+ case 'keepanswer':{const m=state.savedMessages[i];saveNote(m.a,m.pg);break}
+ case 'useanswer':{const m=state.savedMessages[i];insertModal(m.a,m.pg);break}
+ case 'detach':context=false;lastSelection='';paintRight();break;
+ case 'attach':modal('添加资料',opt('attachhere','Paperclip',meta[view()][1],'当前标签')+opt('attachpdf','FileText',materials[0][0],'第 7 页'));break;
+ case 'attachhere':case 'attachpdf':if(cmd==='attachpdf')go('pdf',7);context=true;lastSelection='';showRight();el('chatText').focus();break;
+ case 'send':ask(askDraft);break;
+ case 'pause':if(state.job){state.job.run=!state.job.run;clearTimeout(jobTimer);if(state.job.run)advance();paintRight(true);save()}break;
+ case 'ask':context=true;ask(i===4?'对比四篇文献的实验设置。':i===1?'比较两种检索方法。':i===3?'比较复现实验结果。':'提取实验设置。');break;
+ case 'resetChat':if(state.job){toast('请先完成当前对比');break}modal('对话',opt('fresh','SquarePen','新对话')+opt('history:0','MessageSquare','检索深度与准确率',!state.fresh?'当前':'')+(state.history||[]).map((o,j)=>opt('history:'+(j+1),'MessageSquare',o[0]?.q||'新对话')).join(''));break;
+ case 'fresh':case 'history':{state.history=state.history||[];const saved=cmd==='history'&&i>0?state.history.splice(i-1,1)[0]:null;
+ if(!state.fresh)state.initialHistory=state.savedMessages;
+ else if(state.savedMessages.length)state.history.unshift(state.savedMessages);
+ state.fresh=cmd==='fresh'||i>0;state.savedMessages=saved||(!state.fresh?state.initialHistory:[]);askDraft='';lastSelection='';context=true;paintRight(true);save();el('chatText').focus();break}
+ case 'about':modal('示例对话','<p>使用虚构论文和预设回复。这里不会连接模型、上传文件或修改你的研究资料。</p>'+opt('ask:1','MessagesSquare','比较两种方法')+opt('ask:2','FlaskConical','提取实验设置'));break;
+ case 'code':case 'prose':code=cmd==='code';render(true);break;
+ case 'bib':modal('references.bib','<pre class="code">'+esc(bib)+'</pre>','dismiss','关闭');break;
+ case 'export':{const link=document.createElement('a');link.download='相关工作.tex';link.href=URL.createObjectURL(new Blob([latex()],{type:'text/plain;charset=utf-8'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),800);break}
+ case 'reviewDraft':modal('综述草稿',`<p>${conclusion}</p><p>其余三篇文献采用了不同的筛选策略，部分文献未报告准确率。现有结果不足以直接比较四种方案。</p>${ref(7,'Lin & Chen · 第 7 页')}<div class="row dialogfoot">${btn('reviewNote','存为笔记','NotebookPen')+btn('insertReview','插入已核对段落','FilePenLine','primary')}</div>`);break;
+ case 'reviewNote':saveNote(conclusion+'其余文献采用不同的筛选策略，暂不比较绝对分数。',7);break;
+ case 'insertReview':insertModal();break;
+ case 'matrixNote':saveNote('四篇文献未使用相同的测试集，不直接比较绝对分数。',0);break;
+ case 'newnote':editNote(-1);break;
+ case 'edit':editNote(i);break;
+ case 'savenote':{let t=get('noteValue');if(!t){el('noteValue').focus();return}closeModal();if(i<0)saveNote(t,0);else{state.notes[i].text=t;cacheScroll();render();toast('已保存笔记')}break}
+ case 'delete':modal('删除这条笔记？','<p>'+esc(state.notes[i].text)+'</p>','drop:'+i,'删除笔记');break;
+ case 'drop':state.notes.splice(i,1);cacheScroll();render();break;
+ case 'task':state.check[i]=!state.check[i];if(i===2)state.resolved=state.check[i];cacheScroll();render();break;
+ case 'run':{let r=runData[i];modal('运行记录 · '+r[0],'<p>检索段落数　'+r[1]+'<br>回答准确率　'+r[2]+'%<br>平均延迟　　'+r[3]+' ms</p>'+opt('source:7','BookOpen','查看论文报告值','图 3')+opt('useRun','CornerDownRight','引用到审稿回复'));break}
+ case 'useRun':{const s='我们补充了检索深度对比。分别检索 4、8 和 16 个段落时，准确率为 68.1%、72.9% 和 70.6%。因此在本次测试条件下选用 8 个段落。';if(!state.reply.includes(s))state.reply+=(state.reply?'\n':'')+s;go('review');el('reply').focus();break}
+ case 'resolve':state.resolved=!state.resolved;state.check[2]=state.resolved;cacheScroll();render();break;
+ case 'search':modal('搜索','<input id="query" class="field" aria-label="搜索项目" placeholder="搜索文献、笔记、文稿…"><div id="pick">'+picker().split('</button>').slice(0,7).join('</button>')+'</button></div>');break;
+ case 'project':modal('项目',opt('go:home','Layers','检索增强生成','当前项目')+opt('go:matrix','Columns2','文献对比'));break;
+ case 'tools':modal('工具',opt('go:matrix','Table2','对比文献')+opt('ask:2','FlaskConical','提取实验设置')+opt('go:exp','ChartNoAxesCombined','对照实验结果')+opt('go:review','FileCheck2','处理审稿意见')+opt('go:write','FilePenLine','编辑文稿'));break;
+ case 'material':if(i===0)go('pdf',7,{id:view(),label:'返回列表'});else modal(materials[i][0],'<p>'+materials[i][1]+'</p><p>'+['','先从候选集合选出五个段落，再根据相关性进行排序。','本文按文档而非查询报告结果，不宜与主文献直接比较。','文中关注噪声过滤，没有提供固定的检索段落数。'][i]+'</p>'+opt('go:matrix','Table2','查看文献对比'));break;
+ case 'settings':modal('设置','<div class="row between" style="margin-bottom:20px"><span>外观</span><div class="switch">'+b('theme:light',I('Sun')+'亮色','ghost '+(state.theme==='light'?'on':''))+b('theme:dark',I('Moon')+'暗色','ghost '+(state.theme==='dark'?'on':''))+'</div></div><p>本地交互原型。文献与实验均为示例，问答使用预设内容。'+(save()?'编辑保存在此浏览器。':'浏览器未开启存储，编辑仅在当前页面有效。')+'</p>'+opt('confirmreset','RotateCcw','恢复示例内容'));break;
+ case 'confirmreset':modal('恢复示例内容？','<p>当前原型里的文稿、笔记和对话修改将被清除。</p>','reset','恢复示例');break;
+ case 'reset':closeModal();state={...structuredClone(defaults),theme:state.theme};back=[];forward=[];positions={};undo=null;sourceReturn=null;code=false;lastSelection=selection=askDraft=query='';caret=null;context=true;left=!N();right=!M();focusReturn=false;render(true);break;
+ case 'dismiss':closeModal();break
+ }
+}
+document.addEventListener('click',e=>{if(e.target===el('dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();return}
+ const a=e.target.closest('[data-a]')?.dataset.a;if(a){if(a==='explain'&&getSelection().toString())return;act(a)}
+});
+document.addEventListener('input',e=>{
+ const t=e.target;if(t.id==='chatText')askDraft=t.value;
+ if(t.id==='reply'){state.reply=t.value;save()}
+ if(t.id==='query')el('pick').innerHTML=picker(t.value);
+ if(t.id==='findpaper'){query=t.value;el('results').innerHTML=paperResults()}
+ if(t.dataset.edit!==undefined){if(t.dataset.edit==='insert')state.inserted=t.innerText;else state.draft[Number(t.dataset.edit)]=t.innerText;const ok=save();if(el('saved'))el('saved').textContent=ok?'已保存到本机':'仅当前页面可用'}
+});
+document.addEventListener('change',e=>{if(e.target.id==='pg')act('page:'+e.target.value)});
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.keyCode===229)return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();cacheScroll();toast(save()?'已保存到本机':'当前浏览器未开启存储');return}
+ if(el('dialog').open){if(e.target.id==='query'&&e.key==='Enter')$('#pick button')?.click();return}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();act('search')}
+ else if(e.key==='Escape'){el('float').hidden=true;if(focusReturn)act('focus');else if((M()&&right)||(N()&&left))act('scrim')}
+ else if(e.key==='Enter'&&e.target.id==='pg')e.target.blur();
+ else if(e.key==='Enter'&&e.target.id==='chatText'&&!e.shiftKey){e.preventDefault();act('send')}
+ else if(view()==='pdf'&&!e.target.matches('input,textarea')&&['ArrowRight','ArrowLeft'].includes(e.key))act(e.key==='ArrowRight'?'next':'prev')
+});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#float')){el('float').hidden=true;if(!e.target.closest('[data-a="clip"],[data-a="quote"]'))selection=''}});
+el('top').addEventListener('wheel',e=>{const t=e.target.closest('.tabs');if(t&&t.scrollWidth>t.clientWidth&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();t.scrollLeft+=e.deltaY}},{passive:false});
+document.addEventListener('pointerup',e=>{
+ if(!e.target.closest('.sheet'))return;const s=getSelection();if(!s.rangeCount||!s.toString().trim())return;
+ selection=s.toString().trim().slice(0,3000);
+ const r=s.getRangeAt(0).getBoundingClientRect(), f=el('float');
+ f.innerHTML=b('clip','摘录','ghost')+b('explainText','解释','ghost')+b('insert','用于文稿','ghost');f.hidden=false;
+ f.style.left=Math.max(6,Math.min(innerWidth-f.offsetWidth-7,r.left))+'px';f.style.top=Math.max(7,Math.min(innerHeight-f.offsetHeight-8,r.top-49))+'px'
+});
+document.addEventListener('scroll',e=>{if(e.target?.id==='scroll')el('float').hidden=true},true);
+matchMedia('(max-width:1030px)').onchange=()=>{left=!N();paintShell()};
+matchMedia('(max-width:760px)').onchange=()=>{right=!M();left=!N();paintShell()};
+if(state.job)state.job.run=false;render();restoreCaret()
+</script>
+
+<!-- Lucide v0.469.0
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+-->
+</body></html>
