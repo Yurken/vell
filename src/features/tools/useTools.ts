@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { useRef, useState } from 'react'
 import { currentDraft, type Project } from '../../shared/model'
+import { slides } from './slides'
 import { downloadPackage } from './packages'
 
 export async function openResource(url: string) {
@@ -32,7 +33,7 @@ export function useTools(p: Project, notify: (s: string) => void) {
       const d = currentDraft(p)
       const data =
         format === 'pptx'
-          ? await (await import('./slides')).slides(p, d)
+          ? await slides(p, d)
           : await (await import('./exportProject')).exportProject(p, files)
       await downloadPackage(format, data, format === 'pptx' ? d.title : p.name)
     })

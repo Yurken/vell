@@ -148,6 +148,9 @@ test('本地校验定位段落，汇报和可携带资料包能独立解压且�
 test('快速摘录图片、原件定位、带图成稿和可携带导出', async ({ page }) => {
   await page.goto('/')
   await nav(page, '工具')
+  await page.keyboard.press('Alt+Shift+v')
+  await expect(page.getByRole('dialog', { name: '快速摘录' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await action(page, '快速摘录').click()
   const modal = page.getByRole('dialog')
   await modal.locator('input[type=file]').setInputFiles('src-tauri/icons/128x128.png')

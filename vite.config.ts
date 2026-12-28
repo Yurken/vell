@@ -7,6 +7,8 @@ export default defineConfig({
   clearScreen: false,
   build: {
     target: ['es2022', 'safari16.4'],
-    rollupOptions: { output: { manualChunks: { pdf: ['pdfjs-dist/legacy/build/pdf.mjs'] } } },
+    rollupOptions: {
+      output: { manualChunks: { pdf: ['pdfjs-dist/legacy/build/pdf.mjs'], react: ['react', 'react-dom'] } },
+    },
   },
 })

@@ -11,14 +11,25 @@ export function useCapture(
 ) {
   useEffect(() => {
     function open() {
-      if (document.querySelector('dialog[open]')) {
+      const modal = document.querySelector('dialog[open]')
+      if (modal?.getAttribute('aria-label') === '快速摘录') return
+      if (modal) {
         notify('请先完成当前操作')
         return
       }
       show('capture')
     }
     const onKey = (e: KeyboardEvent) => {
-      if (!desktop && e.altKey && e.shiftKey && e.code === 'KeyV' && !e.isComposing) {
+      if (
+        (!desktop || enabled) &&
+        e.altKey &&
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        e.code === 'KeyV' &&
+        !e.isComposing &&
+        !e.repeat
+      ) {
         e.preventDefault()
         open()
       }
@@ -29,7 +40,7 @@ export function useCapture(
       window.removeEventListener('keydown', onKey)
       void cleanup?.then((fn) => fn())
     }
-  }, [show, notify])
+  }, [show, notify, enabled])
   useEffect(() => {
     if (!desktop || !enabled) return
     let active = true
