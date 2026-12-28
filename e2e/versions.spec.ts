@@ -1,0 +1,42 @@
+import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+test('最近活动可打开命名版本、对照和导出变化、回到被修改段落并还原副本', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const nav = (text: string) => page.locator('#left .nav').filter({ hasText: text }).first().click()
+  await page.goto('/')
+  await page.getByText('开始写作').click()
+  const para = page.getByLabel('段落正文')
+  await para.fill('初始假设。')
+  await click('段落')
+  await para.last().fill('原来的论证。')
+  await click('版本')
+  await page.getByLabel('版本名称').fill('组会稿')
+  await click('保存当前版本')
+  await page.keyboard.press('Escape')
+  await para.last().fill('第二版证据。')
+  await nav('项目概览')
+  await click('最近活动')
+  const group = page.locator('.moment').filter({ hasText: '组会稿' })
+  await group.locator('.link').click()
+  const compare = page.getByRole('dialog', { name: '文稿版本' })
+  await expect(compare).toContainText('1 处变化')
+  await expect(compare).toContainText('第二版证据。')
+  await expect(compare).toContainText('原来的论证。')
+  const download = page.waitForEvent('download')
+  await click('导出修订对照')
+  const report = await readFile(await (await download).path(), 'utf8')
+  expect(report).toContain('原来的论证。')
+  expect(report).not.toContain('初始假设。')
+  await click('定位当前段落')
+  await expect(para.last()).toBeFocused()
+  await click('后退')
+  await group.locator('.link').click()
+  await click('恢复为副本')
+  await expect(para.last()).toHaveValue('原来的论证。')
+  await click('后退')
+  await expect(page.getByRole('button', { name: '时间线', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Usage } from './usage.ts'
 
 const id = z.string().min(1).max(256).regex(/^[^\x00-\x1f\x7f]+$/)
 export const identity = z.object({
@@ -26,6 +27,7 @@ export type Start = z.infer<typeof start>
 export const toolNames = ['read_page', 'propose_draft'] as const
 export type TaskEvent =
   | { type: 'started' | 'done' | 'cancelled' }
+  | { type: 'usage', usage: Usage }
   | { type: 'delta', text: string }
   | { type: 'error', message: string }
   | { type: 'tool', name: typeof toolNames[number] }

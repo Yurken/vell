@@ -1,15 +1,19 @@
 import { useState } from 'react'
 import { currentDraft, type Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
-import type { Insert } from './shared'
+import { references, type Insert } from './shared'
+import { MetadataDialog } from '../library/LibraryDialogs'
+import { citationKeys } from '../library/keys'
+import type { EditProject } from '../../shared/model'
 
 type Props = {
   project: Project
+  edit: EditProject
   insert: Insert
   apply: (item: Insert, after: string) => void
   onClose: () => void
 }
-export function InsertDialog({ project, insert, apply, onClose }: Props) {
+export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
   const [figure, setFigure] = useState(!!insert.source?.rect)
   const [text, setText] = useState(insert.text)
   const [draftId, setDraft] = useState(insert.draftId || project.draftId)
@@ -22,14 +26,49 @@ export function InsertDialog({ project, insert, apply, onClose }: Props) {
   const [reviewedText, setReviewedText] = useState<string>()
   const reviewed = !!target && reviewedText === target.text
   const paper = project.papers.find((f) => f.id === insert.source?.paperId)
+  const [editing, changeMetadata] = useState(false)
+  const frozen = draft.frozenPapers?.find((f) => f.id === paper?.id)
+  const entry = frozen ?? paper
+  const refs = references(project, draft)
+  const existing = entry && refs.find((f) => f.id === entry.id)
+  const key = entry && citationKeys(existing ? refs : [...refs, entry]).get(entry.id)
+  if (editing && paper && !frozen)
+    return (
+      <MetadataDialog
+        paper={paper}
+        onClose={() => changeMetadata(false)}
+        save={(metadata) => {
+          edit((p) => {
+            const target = p.papers.find((f) => f.id === paper.id)
+            if (target) Object.assign(target, metadata)
+          })
+          changeMetadata(false)
+        }}
+      />
+    )
   return (
     <Dialog title="用于文稿" onClose={onClose}>
       {insert.source && (
         <div className="quote">
           <div>{insert.source.quote || (insert.source.rect ? '原文框选' : '')}</div>
           <span className="muted">
-            {paper?.title} · 第 {insert.source.page} 页
+            {entry?.title} · 第 {insert.source.page} 页
           </span>
+        </div>
+      )}
+      {entry && (
+        <div className="row wrap">
+          <span className="muted">
+            {existing ? '沿用引用' : '新增引用'} · <code>{key}</code>
+            {entry.bibKey && entry.bibKey !== key ? '（已调整重复或无效的键）' : ''}
+          </span>
+          {frozen ? (
+            <span className="muted">沿用该版本书目</span>
+          ) : (
+            <button className="ghost" onClick={() => changeMetadata(true)}>
+              {entry.authors && entry.year ? '编辑书目' : '补全书目'}
+            </button>
+          )}
         </div>
       )}
       {insert.source?.rect && (

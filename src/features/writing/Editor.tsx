@@ -1,8 +1,11 @@
 import { Figure } from './Figure'
 import { WritingActions } from './WritingActions'
 import { CompileDialog } from './CompileDialog'
-import { RunLink } from '../experiments/RunPreview'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { RunLink, RunLinks } from '../experiments/RunPreview'
+import { useState } from 'react'
+import { Paragraph } from './Paragraph'
+import { PassageControls } from './PassageControls'
+import { canUndoChange, undoChange, validSelection, type PassageRange } from './passage'
 import {
   BookOpen,
   ChevronDown,
@@ -21,59 +24,15 @@ import {
   type EditProject,
   type Project,
   type Source,
-  type Block,
   type Draft,
   type Prepare,
 } from '../../shared/model'
 import { Cite, Dialog, IconButton } from '../../shared/ui'
 import { ExportDraft } from './ExportDraft'
-import { asTex, snapshot, restoreDraft, undo } from './shared'
+import { VersionDialog } from './VersionDialog'
+import type { Hit } from '../workspace/shared'
+import { asTex, snapshot, undo } from './shared'
 import './editor.css'
-
-function Paragraph({
-  b,
-  onEdit,
-  onCaret,
-  restore,
-}: {
-  b: Block
-  onEdit: (t: string) => void
-  onCaret: (n: number) => void
-  restore?: number
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const initial = useRef(restore)
-  useLayoutEffect(() => {
-    const t = ref.current!
-    const resize = () => {
-      t.style.height = 'auto'
-      t.style.height = t.scrollHeight + 2 + 'px'
-    }
-    resize()
-    const obs = new ResizeObserver(resize)
-    obs.observe(t.parentElement!)
-    return () => obs.disconnect()
-  }, [b.text])
-  useLayoutEffect(() => {
-    const t = ref.current!
-    if (initial.current !== undefined) {
-      t.focus({ preventScroll: true })
-      t.setSelectionRange(initial.current, initial.current)
-    }
-  }, [])
-  return (
-    <textarea
-      ref={ref}
-      rows={1}
-      aria-label={b.section ? '章节标题' : '段落正文'}
-      placeholder={b.section ? '章节标题' : '开始写作…'}
-      value={b.text}
-      onChange={(e) => onEdit(e.target.value)}
-      onSelect={(e) => onCaret(e.currentTarget.selectionStart)}
-      onFocus={(e) => onCaret(e.currentTarget.selectionStart)}
-    />
-  )
-}
 
 type Props = {
   project: Project
@@ -81,12 +40,18 @@ type Props = {
   openSource: (s: Source) => void
   notify: (text: string) => void
   prepare: Prepare
+  pick: (hit: Hit) => void
   showSources: () => void
   openRun: (id: string) => void
 }
-export function Editor({ project, edit, openSource, notify, showSources, openRun, prepare }: Props) {
+export function Editor({ project, edit, openSource, notify, showSources, openRun, prepare, pick }: Props) {
   const d = currentDraft(project)
-  const [dialog, setDialog] = useState<'versions' | 'drafts' | 'actions' | 'export' | 'compile' | 'delete'>()
+  const [range, setRange] = useState<PassageRange>()
+  const activeBlock = d.blocks.find((block) => block.id === d.cursor?.blockId)
+  const selection = activeBlock && validSelection(range, activeBlock)
+  const [dialog, setDialog] = useState<
+    'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'compile' | 'delete'
+  >()
   const [target, setTarget] = useState<string>()
   const [code, setCode] = useState(false)
   const update = (fn: (draft: Draft) => void) => edit((p) => fn(currentDraft(p)))
@@ -115,6 +80,22 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
           </button>
         </div>
         <div className="fill" />
+        {!code && selection && (
+          <button className="ghost" onClick={() => setDialog('passage')}>
+            处理选区
+          </button>
+        )}
+        {canUndoChange(d) && (
+          <IconButton
+            label="撤销修改"
+            onClick={() => {
+              edit((p) => undoChange(currentDraft(p), p.messages))
+              setRange(undefined)
+            }}
+          >
+            <Undo2 />
+          </IconButton>
+        )}
         {d.lastInsert && (
           <IconButton label="撤销插入" onClick={() => update(undo)}>
             <Undo2 />
@@ -165,11 +146,13 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
                 onEdit={(text) =>
                   update((x) => {
                     x.blocks[i].text = text
+                    if (x.lastRewrite?.after.id === b.id) delete x.lastRewrite
                     if (x.lastInsert?.id === b.id || x.lastInsert?.batch?.some((item) => item.id === b.id))
                       delete x.lastInsert
                   })
                 }
-                onCaret={(offset) => {
+                onCaret={(offset, end) => {
+                  setRange(end > offset ? { blockId: b.id, baseline: b.text, start: offset, end } : undefined)
                   if (d.cursor?.blockId !== b.id || d.cursor.offset !== offset)
                     update((x) => {
                       x.cursor = { blockId: b.id, offset }
@@ -177,6 +160,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
                 }}
               />
               {b.source && <Cite project={project} source={b.source} onOpen={openSource} />}
+              {!!b.runIds?.length && <RunLinks project={project} runIds={b.runIds} openRun={openRun} />}
               {b.runId && <RunLink project={project} runId={b.runId} openRun={openRun} />}
               {d.blocks.length > 1 && (
                 <IconButton
@@ -219,6 +203,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
                   x.blocks = x.blocks.filter((b) => b.id !== target)
                   delete x.cursor
                   delete x.lastInsert
+                  if (x.lastRewrite?.after.id === target) delete x.lastRewrite
                 })
                 setDialog(undefined)
                 notify('已保留删除前的版本')
@@ -230,37 +215,14 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
         </Dialog>
       )}
       {dialog === 'versions' && (
-        <Dialog title="文稿版本" onClose={() => setDialog(undefined)}>
-          <button
-            className="btn"
-            onClick={() => {
-              update((x) => snapshot(x, project))
-              notify('已保存当前版本')
-            }}
-          >
-            保存当前版本
-          </button>
-          {d.versions.map((v) => (
-            <div className="list-row" key={v.id}>
-              <span className="fill cut">
-                {v.title} · {new Date(v.created).toLocaleString()}
-              </span>
-              <button
-                className="btn"
-                onClick={() => {
-                  edit((p) => {
-                    const next = restoreDraft(v)
-                    p.drafts.unshift(next)
-                    p.draftId = next.id
-                  })
-                  setDialog(undefined)
-                }}
-              >
-                恢复为副本
-              </button>
-            </div>
-          ))}
-        </Dialog>
+        <VersionDialog
+          draft={d}
+          project={project}
+          edit={edit}
+          notify={notify}
+          pick={pick}
+          onClose={() => setDialog(undefined)}
+        />
       )}
       {dialog === 'drafts' && (
         <Dialog title="项目文稿" onClose={() => setDialog(undefined)}>
@@ -295,8 +257,20 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
           </button>
         </Dialog>
       )}
+      {dialog === 'passage' && selection && activeBlock && (
+        <Dialog title="处理选区" onClose={() => setDialog(undefined)}>
+          <PassageControls
+            draft={d}
+            block={activeBlock}
+            selection={selection}
+            prepare={prepare}
+            onClose={() => setDialog(undefined)}
+          />
+        </Dialog>
+      )}
       {dialog === 'actions' && (
         <WritingActions
+          selection={selection}
           project={project}
           edit={edit}
           prepare={prepare}

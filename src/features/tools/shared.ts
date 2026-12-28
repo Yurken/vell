@@ -16,14 +16,22 @@ export function diagnose(p: Project, draft: Draft = currentDraft(p)) {
       continue
     }
     if (/\b(?:TODO|FIXME|TBD)\b|待补|待核对/u.test(b.text)) report('待补内容')
-    if (!b.source && !b.runId && !b.section && /\d/.test(b.text)) report('数字未关联来源')
+    if (!b.source && !b.runId && !b.runIds?.length && !b.section && /\d/.test(b.text))
+      report('数字未关联来源')
     if (b.source) {
-      const paper = p.papers.find((f) => f.id === b.source?.paperId)
+      const paper =
+        draft.frozenPapers?.find((f) => f.id === b.source?.paperId) ??
+        p.papers.find((f) => f.id === b.source?.paperId)
       if (!paper) report('原文缺失')
       else if (!paper.authors || !paper.year) report('书目信息不全')
       if (!b.source.quote && !b.source.rect) report('仅有页码')
     }
-    if (b.runId && !p.runs.some((r) => r.id === b.runId)) report('实验记录缺失')
+    if (
+      [...(b.runIds ?? []), ...(b.runId ? [b.runId] : [])].some(
+        (id) => !p.runs.some((r) => r.id === id) && !draft.frozenRuns?.some((r) => r.id === id),
+      )
+    )
+      report('实验记录缺失')
   }
   return issues
 }

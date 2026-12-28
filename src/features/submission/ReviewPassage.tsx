@@ -19,7 +19,18 @@ export function ReviewPassage({ project, entry, comment, locked, onChange, pick 
   const live = draft?.blocks.find((b) => b.id === comment.blockId)
   const original = reviewCopy(project, entry)?.blocks.find((b) => b.id === comment.blockId)
   const blocks = draft?.blocks ?? []
-  if (locked) return original ? <blockquote className="quote">{original.text}</blockquote> : null
+  if (locked)
+    return (
+      <>
+        {original && <blockquote className="quote">{original.text}</blockquote>}
+        {comment.reviewed?.paragraph && comment.reviewed.paragraph !== original?.text && (
+          <details>
+            <summary>归档时的段落</summary>
+            <p className="quote">{comment.reviewed.paragraph}</p>
+          </details>
+        )}
+      </>
+    )
 
   function locate() {
     if (!draft || !live) return

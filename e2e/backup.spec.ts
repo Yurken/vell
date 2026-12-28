@@ -51,7 +51,7 @@ test('备份带走文稿和 PDF，在独立工作区中预览、恢复并重启'
     await navigate(target, '工具')
     await button(target, '备份与恢复').click()
     await choose(target, contents)
-    await expect(target.getByRole('dialog')).toContainText('1 份 PDF')
+    await expect(target.getByRole('dialog')).toContainText('1 篇文献 · 0 份送审 PDF')
     await expect(target.locator('#left .proj')).toHaveText('我的研究')
     await button(target, '返回').click()
     await choose(target, contents)

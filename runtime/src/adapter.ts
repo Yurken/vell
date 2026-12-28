@@ -1,16 +1,17 @@
 import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import { endpoint, toolNames, type Start, UserError } from './protocol.ts'
+import { endpoint, toolNames, type Emit, type Start, UserError } from './protocol.ts'
 import { payload } from './messages.ts'
+import { CallUsage, aggregate } from './usage.ts'
 import { decode } from './stream.ts'
 
 /** One provider route per task. Credentials are never part of a DSH session. */
 export class VellAdapter extends LlmAdapter {
   readonly url: URL
   private readonly seen = new Set<string>()
-  private requests = 0
+  private readonly calls: CallUsage[] = []
   failure?: UserError
 
-  constructor(private readonly request: Start) {
+  constructor(private readonly request: Start, private readonly emit: Emit) {
     super()
     this.url = endpoint(request)
   }
@@ -20,7 +21,7 @@ export class VellAdapter extends LlmAdapter {
     const deadline = AbortSignal.timeout(120_000)
     const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
     try {
-      if (++this.requests > 6) throw new UserError('本次请求超过六轮，已停止调用模型。')
+      if (this.calls.length >= 6) throw new UserError('本次请求超过六轮，已停止调用模型。')
       const names = new Set(options.tools?.map(tool => tool.name))
       const allowed = tools ? toolNames.filter(name => name !== 'read_page' || !!page) : []
       if (options.model !== model || options.provider !== provider ||
@@ -32,6 +33,8 @@ export class VellAdapter extends LlmAdapter {
         headers.set('anthropic-version', '2023-06-01')
         if (apiKey) headers.set('x-api-key', apiKey)
       } else if (apiKey) headers.set('authorization', 'Bearer ' + apiKey)
+      const usage = new CallUsage(provider)
+      this.calls.push(usage)
       const response = await fetch(this.url, {
         method: 'POST', headers, body: JSON.stringify(payload(this.request, options)), signal, redirect: 'error',
       })
@@ -42,12 +45,15 @@ export class VellAdapter extends LlmAdapter {
         }
         throw new UserError('模型服务返回 HTTP ' + response.status + '，请检查地址、模型名称及凭据。')
       }
-      yield* decode(response, provider, names, this.seen)
+      yield* decode(response, provider, names, this.seen, usage)
     } catch (error) {
       this.failure = error instanceof UserError ? error : deadline.aborted
         ? new UserError('模型请求超时。')
         : new UserError('无法读取模型响应，请检查服务地址和接口类型。')
       throw this.failure
+    } finally {
+      const usage = aggregate(this.calls)
+      if (usage) this.emit({ type: 'usage', usage })
     }
   }
 }

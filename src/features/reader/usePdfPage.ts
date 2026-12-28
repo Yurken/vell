@@ -7,11 +7,12 @@ import type { GlyphRun, TextMap } from './shared'
 
 type RenderedPage = {
   page: number
+  paired: boolean
   map: TextMap
   problem?: string
 }
 
-function useWidth() {
+export function usePageWidth() {
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -31,24 +32,38 @@ interface PageProps {
   pdf: PDFDocumentProxy
   page: number
   zoom: number
-  onText: (text: string) => void
+  width: number
+  paired: boolean
 }
 
-export function usePdfPage({ pdf, page, zoom, onText }: PageProps) {
-  const { ref: pane, width } = useWidth()
+export function usePdfPage({
+  pdf,
+  page,
+  zoom,
+  onText,
+}: Pick<PageProps, 'pdf' | 'page' | 'zoom'> & { onText: (text: string) => void }) {
+  const { ref: pane, width } = usePageWidth()
+  const state = useSheet({ pdf, page, zoom, width, paired: false })
+  const { current } = state
+  const provide = useLatest(onText)
+  useEffect(() => {
+    provide.current(current?.map.text ?? '')
+  }, [provide, current, page])
+  return { pane, ...state }
+}
+
+export function useSheet({ pdf, page, zoom, width, paired }: PageProps) {
   const sheet = useRef<HTMLDivElement>(null)
   const [rendered, setRendered] = useState<RenderedPage | null>(null)
   const [issue, setIssue] = useState<{ page: number; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const provide = useLatest(onText)
-
-  useEffect(() => {
-    // Prevent content from a previous page being sent with the new page number.
-    provide.current('')
-  }, [page, pdf, provide])
 
   useEffect(() => {
     const host = sheet.current
+    if (!page) {
+      setRendered(null)
+      return
+    }
     if (!host || !width) return
     let stopped = false
     let painting: RenderTask | undefined
@@ -64,7 +79,7 @@ export function usePdfPage({ pdf, page, zoom, onText }: PageProps) {
       const h = viewport.height
       const resolution = Math.min(
         window.devicePixelRatio || 1,
-        Math.sqrt(14_000_000 / (w * h)),
+        Math.sqrt((paired ? 7_000_000 : 14_000_000) / (w * h)),
         8192 / Math.max(w, h),
       )
       const canvas = document.createElement('canvas')
@@ -109,9 +124,8 @@ export function usePdfPage({ pdf, page, zoom, onText }: PageProps) {
       target.style.height = h + 'px'
       target.replaceChildren(canvas, layer)
       const map = { text: indexed.text, runs, layer }
-      setRendered({ page, map, problem })
+      setRendered({ page, map, problem, paired })
       setIssue(null)
-      provide.current(map.text)
     }
 
     void paint(host).catch(() => {
@@ -122,12 +136,12 @@ export function usePdfPage({ pdf, page, zoom, onText }: PageProps) {
       painting?.cancel()
       textLayer?.cancel()
     }
-  }, [pdf, page, zoom, width, attempt, provide])
+  }, [pdf, page, zoom, width, attempt, paired])
 
   return {
-    pane,
+    page,
     sheet,
-    current: rendered?.page === page ? rendered : null,
+    current: rendered?.page === page && rendered.paired === paired ? rendered : null,
     issue: issue?.page === page ? issue.message : null,
     retry: () => {
       setIssue(null)
@@ -146,13 +160,18 @@ export function useReadingProgress(
 ) {
   const initial = useLatest(scroll)
   const publish = useLatest(onScrollChange)
-  const position = useRef({ page: 0, percent: 0 })
+  const position = useRef({ page: 0, percent: 0, paired: false })
   useLayoutEffect(() => {
     const scroller = pane.current
     if (!scroller || !current) return
-    const { page } = current
-    const top = position.current.page === page ? position.current.percent : initial.current
-    position.current = { page, percent: clamp(top, 0, 1) }
+    const { page, paired } = current
+    const top =
+      position.current.page === page && position.current.paired === paired
+        ? position.current.percent
+        : paired
+          ? 0
+          : initial.current
+    position.current = { page, paired, percent: clamp(top, 0, 1) }
     scroller.scrollTop = position.current.percent * (scroller.scrollHeight - scroller.clientHeight)
     let frame = 0
     const update = () => {
@@ -162,7 +181,7 @@ export function useReadingProgress(
       const fraction = clamp(scroller.scrollTop / extent, 0, 1)
       if (Math.abs(position.current.percent - fraction) < 0.001) return
       position.current.percent = fraction
-      publish.current?.(fraction)
+      if (!paired) publish.current?.(fraction)
     }
     const schedule = () => {
       frame ||= requestAnimationFrame(update)

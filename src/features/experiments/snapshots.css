@@ -1,0 +1,117 @@
+dialog:has(.exp-code) {
+  width: min(880px, 94vw);
+}
+.exp-code {
+  flex: none;
+}
+.exp-code-choose {
+  align-self: end;
+  min-height: 38px;
+  margin-inline: auto;
+}
+.exp-code-checks {
+  max-height: min(44vh, 400px);
+  overflow: auto;
+}
+.exp-code-checks label {
+  cursor: pointer;
+  min-height: 38px;
+  padding-block: 6px;
+}
+.exp-code-checks label:hover {
+  background: var(--hover);
+}
+.exp-code-files {
+  display: grid;
+  grid-template-columns: minmax(130px, 28%) minmax(0, 1fr);
+  border-block: 1px solid var(--line);
+  min-width: 0;
+}
+.exp-code-paths {
+  max-height: min(38vh, 420px);
+  overflow: auto;
+  padding: 7px 8px 7px 0;
+  border-right: 1px solid var(--line);
+}
+.exp-code-paths button {
+  display: flex;
+  width: 100%;
+  padding: 7px;
+  font-size: 13px;
+  text-align: left;
+}
+.exp-code-paths button[aria-pressed='true'] {
+  background: var(--chosen);
+  color: var(--ink);
+}
+.exp-code-panel {
+  padding: 10px 0 10px 14px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  height: min(38vh, 420px);
+}
+.exp-code-panel > .row {
+  font-size: 13px;
+  font-weight: 500;
+}
+.exp-code-text {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding-block: 4px;
+  min-height: 0;
+  white-space: pre;
+  color: var(--body);
+  font:
+    12.5px/1.65 ui-monospace,
+    Consolas,
+    monospace;
+  tab-size: 4;
+}
+.exp-code-runs {
+  max-height: 94px;
+  overflow: auto;
+}
+.exp-code-runs .link {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  text-align: left;
+}
+.exp-code-inline summary {
+  color: var(--accent);
+  cursor: pointer;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.exp-code-inline .exp-code-files {
+  grid-template-columns: minmax(0, 1fr);
+}
+.exp-code-inline .exp-code-paths {
+  max-height: 90px;
+  border-right: none;
+  border-bottom: 1px solid var(--line);
+}
+.exp-code-inline .exp-code-panel {
+  padding-left: 0;
+  height: 205px;
+}
+.exp-page .pagehead > .row {
+  flex-wrap: wrap;
+}
+@media (max-width: 590px) {
+  .exp-code-files {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .exp-code-paths {
+    max-height: 110px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .exp-code-panel {
+    padding-left: 0;
+    height: 220px;
+  }
+}

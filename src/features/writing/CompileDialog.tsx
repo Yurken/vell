@@ -1,14 +1,18 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
 import type { Project, Draft } from '../../shared/model'
 import { usePdfDocument } from '../reader/usePdfDocument'
 import { useCompile, useProofCanvas } from './useCompile'
 
-function ProofPreview({ bytes }: { bytes: Uint8Array }) {
-  const { pdf, message } = usePdfDocument(bytes)
+export function ProofPreview({ bytes, onReady }: { bytes: Uint8Array; onReady?: (ready: boolean) => void }) {
+  const { pdf, message, unlock } = usePdfDocument(bytes)
   const [page, setPage] = useState(1)
   const { ref, failed } = useProofCanvas(pdf, page)
+  useEffect(() => {
+    onReady?.(!!pdf && !failed)
+  }, [pdf, failed, onReady])
+  if (unlock) return <div role="alert">请先为送审稿提供未加密的 PDF。</div>
   if (message || failed) return <div role="alert">{message || '无法显示当前页，可以另存 PDF 后查看。'}</div>
   if (!pdf)
     return (

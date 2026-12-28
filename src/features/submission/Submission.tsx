@@ -223,6 +223,10 @@ function ProjectSubmission({
       {(dialog === 'copy' || external) && entry?.snapshot && (
         <SubmittedCopy
           project={project}
+          key={entry.id}
+          entry={entry}
+          edit={edit}
+          locked={locked}
           copy={entry.snapshot}
           openSource={(source) => {
             close()

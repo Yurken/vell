@@ -1,6 +1,6 @@
 [package]
 name = "vell"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 publish = false
 
@@ -11,6 +11,8 @@ name = "vell_desktop"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+regex = "1"
+uuid = {version="1",features= ["v4"] }
 base64 = "0.22.1"
 png = "0.17.16"
 quick-xml = "0.38.4"
@@ -26,5 +28,11 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 tokio = { version = "1", features = ["fs", "io-util", "process", "macros", "net", "rt-multi-thread", "sync", "time"] }
 
 tempfile = "3"
+[target.'cfg(unix)'.dependencies]
+rustix = {version="1",features= ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = {version="0.61",features= ["Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Foundation"] }
+
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

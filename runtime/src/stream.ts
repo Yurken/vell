@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { CallUsage } from './usage.ts'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { ResponsesStream } from './responses.ts'
@@ -52,13 +53,14 @@ async function* events(response: Response) {
 }
 
 interface Call { id: string; name: string; args: string }
-export async function* decode(response: Response, provider: Start['provider'], names: Set<string>, seen: Set<string>): AsyncGenerator<StreamChunk> {
+export async function* decode(response: Response, provider: Start['provider'], names: Set<string>, seen: Set<string>, usage: CallUsage): AsyncGenerator<StreamChunk> {
   const calls = new Map<number, Call>()
   const responses = provider === 'responses' ? new ResponsesStream() : undefined
   let text = ''
   let reasoning = ''
   let stop: string | null | undefined
   for await (const value of events(response)) {
+    usage.observe(value)
     let delta = ''
     if (responses) {
       delta = responses.push(value)

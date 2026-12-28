@@ -1,0 +1,60 @@
+dialog:has(.exp-metrics) {
+  width: min(1000px, 94vw);
+}
+.exp-metrics {
+  flex: none;
+}
+.exp-metric-options {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.8fr 1.2fr;
+  gap: 12px;
+}
+.exp-metric-options label {
+  min-width: 0;
+}
+.exp-metric-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.exp-metric-picker label {
+  cursor: pointer;
+  padding: 6px 4px;
+  min-height: 36px;
+}
+.exp-metric-picker label:hover {
+  background: var(--hover);
+}
+.exp-metric-picker .muted {
+  max-width: 32%;
+}
+.exp-metrics .exp-table-wrap {
+  max-height: 196px;
+}
+.exp-metrics .exp-table {
+  margin: 0;
+  min-width: 684px;
+}
+.exp-metrics .exp-table th {
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+}
+.exp-metrics .exp-table td,
+.exp-metrics .exp-table th {
+  padding: 7px 8px;
+  vertical-align: top;
+}
+.exp-metrics .exp-table td:last-child button {
+  margin-left: 9px;
+}
+@media (max-width: 690px) {
+  .exp-metric-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .exp-metric-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

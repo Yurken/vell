@@ -1,8 +1,25 @@
 import { analysisRequest } from '../experiments/comparisonData'
 import { noteTitle } from '../notes/shared'
-import type { AssistantMaterial, Message, Project, PromptTemplate } from '../../shared/model'
+import type { AssistantMaterial, Message, Project, PromptTemplate, Source } from '../../shared/model'
 
-export type Material = AssistantMaterial & { id: string }
+export type Material = AssistantMaterial & { id: string; memoryId?: string; external?: boolean }
+
+// Changing a saved memory invalidates the selection. Re-index labels after deletions,
+// without silently substituting the newly edited text.
+export function activeMaterials(project: Project, items: Material[]) {
+  if (!items.some((item) => item.memoryId)) return items
+  const memories = new Map(
+    (project.assistantMemories ?? []).map((memory, i) => [
+      memory.id,
+      { text: memory.text, label: '项目记忆 · ' + (i + 1) },
+    ]),
+  )
+  return items.flatMap((item) => {
+    if (!item.memoryId) return [item]
+    const memory = memories.get(item.memoryId)
+    return memory && memory.text === item.text ? [{ ...item, label: memory.label }] : []
+  })
+}
 
 // Use the selected text as a snapshot. Linked PDF excerpts and raw logs are separate records.
 export function projectMaterials(project: Project): Material[] {
@@ -61,7 +78,17 @@ export function shorten(text: string, length: number) {
 export function recentMessages(project: Project) {
   return project.messages
     .filter(
-      (m) => m.sessionId === project.sessionId && !m.busy && m.answer && !m.error && !m.excludeFromHistory,
+      (m) =>
+        m.sessionId === project.sessionId &&
+        !m.busy &&
+        m.answer &&
+        !m.error &&
+        !m.excludeFromHistory &&
+        // Older messages may predate excludeFromHistory. Their materials still have one-use scope.
+        !m.materialLabels?.length &&
+        !m.source &&
+        !m.materialSources?.length &&
+        !m.passage,
     )
     .slice(-6)
     .map((m) => ({
@@ -134,5 +161,70 @@ export function validTemplate(text: string) {
 }
 
 export function renderTemplate(text: string, values: Map<string, string>) {
-  return text.replace(token, (whole, name: string) => values.get(name.trim())?.trim() || whole)
+  // Stop expansion as soon as the model input limit is exceeded. The form refuses oversize input.
+  let output = ''
+  let offset = 0
+  for (const match of text.matchAll(token)) {
+    const index = match.index!
+    const value = values.get(match[1].trim())?.trim() || match[0]
+    output += text.slice(offset, index) + value
+    if (output.length > 64000) return output.slice(0, 64001)
+    offset = index + match[0].length
+  }
+  return output + text.slice(offset)
+}
+
+export function localEndpoint(url: string) {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
+
+export function summarizeUsage(messages: Message[]) {
+  const known = messages.flatMap((m) => m.usage ?? [])
+  const count = (field: 'input' | 'output') => {
+    const values = known.flatMap((usage) => usage[field] ?? [])
+    return values.length ? values.reduce((sum, n) => sum + n, 0) : undefined
+  }
+  const input = count('input')
+  const output = count('output')
+  if (input === undefined && output === undefined) return
+  return {
+    input,
+    output,
+    partial:
+      known.length !== messages.length ||
+      known.some((u) => u.partial || u.input === undefined || u.output === undefined),
+  }
+}
+
+export function usageLabel(usage: Omit<NonNullable<Message['usage']>, 'calls'> | undefined) {
+  if (!usage) return '用量未报告'
+  return (
+    '输入 ' +
+    (usage.input?.toLocaleString() ?? '未报告') +
+    ' · 输出 ' +
+    (usage.output?.toLocaleString() ?? '未报告') +
+    (usage.partial ? ' · 部分' : '')
+  )
+}
+
+// Only attributed materials from the current request participate in citation selection.
+// A missing source is meaningful, even when every other item points to the same excerpt.
+export function sourceScope(sources: (Source | undefined)[], read?: Source) {
+  const unique = new Map<string, Source>()
+  for (const item of [...sources, read]) {
+    if (!item) continue
+    const { paperId, page, start, end, quote, rect } = item
+    const key = JSON.stringify([paperId, page, start, end, quote, rect && [rect.x, rect.y, rect.w, rect.h]])
+    unique.set(key, item)
+  }
+  const anchors = [...unique.values()]
+  const single = anchors.length === 1 && sources.every(Boolean)
+  return {
+    source: single ? anchors[0] : undefined,
+    materialSources: !single && anchors.length ? anchors : undefined,
+  }
 }

@@ -80,6 +80,7 @@ export function payload(request: Start, options: GenerateOptions) {
   }
   return {
     ...common,
+    stream_options: { include_usage: true },
     messages: [{ role: 'system', content: system }, ...history, ...turn.map(chatMessage)],
     tools: request.tools ? tools.map(tool => ({ type: 'function', function: tool })) : undefined,
   }

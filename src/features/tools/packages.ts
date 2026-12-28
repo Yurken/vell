@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { safeName } from './shared'
 
-export async function downloadPackage(format: 'pptx' | 'zip', data: Uint8Array, name: string) {
+export async function downloadPackage(format: 'pptx' | 'zip' | 'pdf', data: Uint8Array, name: string) {
   if (isTauri()) {
     await invoke('export_package', data, { headers: { 'x-vell-format': format } })
     return

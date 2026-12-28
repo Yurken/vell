@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { findMatches, indexPage, locateSource, sourceAt } from './shared'
+import { boundaryHit, searchablePage, findMatches, indexPage, locateSource, sourceAt } from './shared'
 
 describe('PDF text offsets', () => {
+  it('preserves each side of a search through a page break and avoids unrelated pages', () => {
+    const left = searchablePage('office oﬃ\n', 7)
+    const right = searchablePage('  ce notes', 8)
+    expect(boundaryHit(left, right, 'office')).toEqual({
+      page: 7,
+      start: 7,
+      end: 9,
+      continuation: { page: 8, start: 2, end: 4 },
+    })
+    expect(boundaryHit(left, right, 'notes')).toBeUndefined()
+    expect(boundaryHit(left, { ...right, page: 9 }, 'office')).toBeUndefined()
+    expect(boundaryHit(left, { ...right, page: 1 }, 'office')).toBeUndefined()
+  })
   it('matches PDF.js run numbering while keeping line endings in the page text', () => {
     const { text, runs } = indexPage([
       { type: 'beginMarkedContent' },

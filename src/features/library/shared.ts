@@ -15,7 +15,10 @@ export interface LibraryProps {
   onSettings?: () => void
 }
 
-export type Metadata = Pick<Paper, 'title' | 'authors' | 'year' | 'doi' | 'tags' | 'abstract'>
+export type Metadata = Pick<
+  Paper,
+  'title' | 'authors' | 'year' | 'doi' | 'tags' | 'abstract' | 'bibKey' | 'venue'
+>
 export const columns = { method: '方法', dataset: '数据集', result: '结果' } as const
 export type Column = keyof typeof columns
 export const keys = Object.keys(columns) as Column[]
@@ -51,12 +54,15 @@ export function filterPapers(papers: Paper[], notes: Map<string, Extract[]>, que
       [
         paper.title,
         paper.authors,
+        paper.venue,
         paper.year,
         paper.fileName,
         paper.doi,
+        paper.bibKey,
         paper.tags,
         paper.abstract,
         paper.screening?.reason,
+        ...(paper.screeningHistory?.map((s) => s.reason) ?? []),
         ...keys.map((k) => paper[k]),
         ...(notes.get(paper.id) ?? []).flatMap((n) => [n.text, n.source.quote]),
       ].join('\n'),
@@ -121,7 +127,7 @@ function escapeCell(value: string) {
 export function exportMatrix(papers: Paper[]) {
   const quotes: string[] = []
   const rows = papers.map((p) => {
-    const title = [p.title, p.authors, p.year, p.doi].filter(Boolean).join(' · ')
+    const title = [p.title, p.authors, p.venue, p.year, p.doi].filter(Boolean).join(' · ')
     const cells = keys.map((key) => {
       const text = escapeCell(p[key] || '—')
       const source = p.evidence?.[key]

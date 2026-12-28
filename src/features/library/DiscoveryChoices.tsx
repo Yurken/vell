@@ -1,4 +1,8 @@
 import { useMemo, useState } from 'react'
+import { uid } from '../../shared/model'
+import { Dialog } from '../../shared/ui'
+import { Decisions } from './MergeFields'
+import { mergeBlocker, fields } from './merge'
 import {
   accessLabel,
   addCandidates,
@@ -6,9 +10,10 @@ import {
   citationKey,
   statusLabels,
   type ImportRow,
+  type Entry,
 } from './records'
 import type { LibraryProps } from './shared'
-import type { Citation } from './types'
+import type { Citation, Candidate } from './types'
 type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & { onClose: () => void }
 
 const importLabels = { paper: '已有全文', candidate: '已在书目', duplicate: '重复', incomplete: '缺少题名' }
@@ -34,6 +39,7 @@ export function Choices({
     })
   }
   const [page, setPage] = useState(0)
+  const [review, setReview] = useState<{ a: Entry; b: Candidate }>()
   const [selected, setSelected] = useState(
     () => new Set(local ? rows.flatMap((r, i) => (r.status === 'new' ? [i] : [])) : []),
   )
@@ -57,7 +63,7 @@ export function Choices({
     notify('已加入 ' + count + ' 条书目')
     onClose()
   }
-  function recordRow({ item, status, screening }: ImportRow, index: number) {
+  function recordRow({ item, status, screening, existing }: ImportRow, index: number) {
     const checked = status === 'new' && selected.has(index)
     return (
       <div className="list-row lib-choice" key={index}>
@@ -77,7 +83,9 @@ export function Choices({
         <div className="fill">
           {arrivals.has(index) && <span className="lib-new good">新出现</span>}
           <strong>{item.title || '无标题'}</strong>
-          <div className="lib-meta">{[item.authors, item.year, item.doi].filter(Boolean).join(' · ')}</div>
+          <div className="lib-meta">
+            {[item.authors, item.venue, item.year, item.doi].filter(Boolean).join(' · ')}
+          </div>
           {screening && (
             <div className="lib-meta">
               {statusLabels[screening.status]}
@@ -91,13 +99,27 @@ export function Choices({
             </details>
           )}
         </div>
-        <span className="lib-meta">{status === 'new' ? accessLabel(item) : importLabels[status]}</span>
+        <div className="lib-state">
+          <span className="lib-meta">{status === 'new' ? accessLabel(item) : importLabels[status]}</span>
+          {existing &&
+            !mergeBlocker(existing, { ...item, id: 'preview' }) &&
+            [...fields, 'tags' as const].some((key) => item[key] && item[key] !== existing[key]) && (
+              <button className="link" onClick={() => setReview({ a: existing, b: { ...item, id: uid() } })}>
+                核对字段
+              </button>
+            )}
+        </div>
       </div>
     )
   }
   const all = fresh > 0 && added.length === fresh
   return (
     <>
+      {review && (
+        <Dialog title="核对书目" onClose={() => setReview(undefined)}>
+          <Decisions {...review} edit={edit} notify={notify} close={() => setReview(undefined)} incoming />
+        </Dialog>
+      )}
       <div className="row">
         <span className="muted fill">
           共 {rows.length} 条 · 可加入 {fresh} 条{previous && ' · 新出现 ' + arrivals.size + ' 条'}

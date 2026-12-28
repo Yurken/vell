@@ -51,6 +51,7 @@ async fn read_request(listener: &TcpListener) -> (TcpStream, Value) {
     let request: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(request["model"], "local-test");
     assert_eq!(request["stream"], true);
+    assert_eq!(request["stream_options"]["include_usage"], true);
     assert!(!request.to_string().contains("fixture-only"));
     (reader.into_inner(), request)
 }
@@ -79,6 +80,11 @@ async fn reply(socket: &mut TcpStream, frames: &[(Value, Option<&str>)]) {
             .unwrap();
     }
     if frames.last().unwrap().1.is_some() {
+        let counts = json!({"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":3}});
+        socket
+            .write_all(format!("data: {counts}\n\n").as_bytes())
+            .await
+            .unwrap();
         socket.write_all(b"data: [DONE]\n\n").await.unwrap();
         socket.shutdown().await.unwrap();
     }
@@ -139,6 +145,13 @@ async fn page_read_and_draft_proposal() {
     .await
     .unwrap();
     let events = events.into_inner();
+    let reported: Vec<_> = events.iter().filter(|e| e["type"] == "usage").collect();
+    assert_eq!(reported.len(), 3);
+    assert_eq!(
+        reported[2]["usage"],
+        json!({"calls":3,"input":24,"output":9})
+    );
+    let events: Vec<_> = events.iter().filter(|e| e["type"] != "usage").collect();
     let types: Vec<_> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
     assert_eq!(
         types,

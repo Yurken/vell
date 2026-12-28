@@ -71,6 +71,9 @@ describe('送审版本与审稿意见', () => {
         createElement(SubmittedCopy, {
           project: p,
           copy: saved,
+          entry: s,
+          edit: () => {},
+          locked: true,
           openSource: () => {},
           onClose: () => {},
         }),

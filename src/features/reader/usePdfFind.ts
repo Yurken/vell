@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLatest } from './useLatest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { Match } from './shared'
-import { findMatches, indexPage } from './shared'
+import { type FindHit, searchablePage, findInPage, boundaryHit, indexPage } from './shared'
 
 const MAX_MATCHES = 5000
 const textCache = new WeakMap<PDFDocumentProxy, Map<number, string>>()
 
-async function getText(doc: PDFDocumentProxy, page: number) {
+export async function getText(doc: PDFDocumentProxy, page: number) {
   const pages = textCache.get(doc) ?? new Map<number, string>()
   textCache.set(doc, pages)
   if (pages.has(page)) return pages.get(page)!
@@ -21,7 +20,7 @@ async function getText(doc: PDFDocumentProxy, page: number) {
 export function usePdfFind(pdf: PDFDocumentProxy, page: number, onPage: (page: number) => void) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<Match[]>([])
+  const [hits, setHits] = useState<FindHit[]>([])
   const [index, setIndex] = useState(0)
   const [scanning, setScanning] = useState(false)
   const [failed, setFailed] = useState(0)
@@ -32,9 +31,19 @@ export function usePdfFind(pdf: PDFDocumentProxy, page: number, onPage: (page: n
   useEffect(() => {
     if (!open || !query.trim()) return
     let stopped = false
-    const matches: Match[] = []
+    const matches: FindHit[] = []
+    function add(hit?: FindHit) {
+      if (!hit || matches.length >= MAX_MATCHES) return
+      matches.push(hit)
+      if (matches.length === 1) {
+        setHits([...matches])
+        if (hit.page !== startAt.current) go.current(hit.page)
+      }
+    }
     async function scan() {
       const start = startAt.current
+      let first: ReturnType<typeof searchablePage> | undefined
+      let previous: ReturnType<typeof searchablePage> | undefined
       for (let i = 0; i < pdf.numPages && matches.length < MAX_MATCHES; i++) {
         const n = ((start - 1 + i) % pdf.numPages) + 1
         let text: string
@@ -46,13 +55,11 @@ export function usePdfFind(pdf: PDFDocumentProxy, page: number, onPage: (page: n
           continue
         }
         if (stopped) return
-        for (const span of findMatches(text, query, MAX_MATCHES - matches.length)) {
-          matches.push({ page: n, ...span })
-          if (matches.length === 1) {
-            setHits([...matches])
-            if (n !== startAt.current) go.current(n)
-          }
-        }
+        const current = searchablePage(text, n)
+        if (i === 0) first = current
+        if (previous) add(boundaryHit(previous, current, query))
+        for (const span of findInPage(current, query, MAX_MATCHES - matches.length)) add({ page: n, ...span })
+        previous = current
         // Cached long documents must still yield for keyboard input and cancellation.
         if (i % 20 === 19) {
           setHits([...matches])
@@ -61,6 +68,7 @@ export function usePdfFind(pdf: PDFDocumentProxy, page: number, onPage: (page: n
         }
       }
       if (!stopped) {
+        if (previous && first) add(boundaryHit(previous, first, query))
         setHits(matches)
         setScanning(false)
       }
@@ -105,7 +113,11 @@ export function usePdfFind(pdf: PDFDocumentProxy, page: number, onPage: (page: n
         ? '查找中'
         : '无匹配'
       : index + 1 + ' / ' + hits.length + (scanning || hits.length === MAX_MATCHES ? '+' : '')
-  return { open, input, query, status, failed, match: hits[index], change, show, close, step }
+  const hit = hits[index]
+  const second = hit?.continuation
+  const match = second?.page === page ? second : hit
+  const partner = second ? (match === hit ? second : hit) : undefined
+  return { open, input, query, status, failed, match, partner, change, show, close, step }
 }
 
 export type FindState = ReturnType<typeof usePdfFind>

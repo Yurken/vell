@@ -1,4 +1,7 @@
 import {
+  BookOpen,
+  BookText,
+  File,
   ChevronDown,
   ChevronUp,
   CornerUpLeft,
@@ -20,6 +23,7 @@ import type { ReaderProps } from './shared'
 import { clamp } from './shared'
 import type { FindState } from './usePdfFind'
 import type { AnnotationTools } from './useAnnotations'
+import type { pageLayout } from './spread'
 
 function Tool({
   icon: Icon,
@@ -45,7 +49,12 @@ function Tool({
   )
 }
 
-type Props = Pick<ReaderProps, 'page' | 'zoom' | 'onPage' | 'onZoom' | 'onBack' | 'backLabel'> & {
+type Props = Pick<
+  ReaderProps,
+  'page' | 'zoom' | 'onPage' | 'onZoom' | 'onBack' | 'backLabel' | 'spread' | 'onSpread'
+> & {
+  layout: ReturnType<typeof pageLayout>
+  study?: () => void
   count: number
   outline?: () => void
   find: FindState
@@ -69,13 +78,23 @@ export function ReaderToolbar({
   quote,
   tools,
   canAnnotate,
+  layout,
+  spread,
+  onSpread,
+  study,
 }: Props) {
+  const { previous, next, available } = layout
   return (
     <>
       <div className="rd-toolbar" aria-label="阅读工具">
         <div>
           <Tool icon={LayoutGrid} label="页面缩略图" action={() => tools.setMode('thumbs')} />
-          <Tool icon={ChevronUp} label="上一页" disabled={page <= 1} action={() => onPage(page - 1)} />
+          <Tool
+            icon={ChevronUp}
+            label="上一页"
+            disabled={!previous}
+            action={() => previous && onPage(previous)}
+          />
           <input
             className="rd-pagenum"
             aria-label="页码"
@@ -96,9 +115,20 @@ export function ReaderToolbar({
             }}
           />
           <span className="rd-count">/ {count}</span>
-          <Tool icon={ChevronDown} label="下一页" disabled={page >= count} action={() => onPage(page + 1)} />
+          <Tool icon={ChevronDown} label="下一页" disabled={!next} action={() => next && onPage(next)} />
         </div>
         <div>
+          {onSpread && count > 1 && (
+            <IconButton
+              label={spread ? '单页阅读' : '双页阅读'}
+              title={!available ? '窗口较窄，当前以单页显示' : spread ? '单页阅读' : '双页阅读'}
+              disabled={!available && !spread}
+              className={layout.paired ? 'on' : ''}
+              onClick={() => onSpread(!spread)}
+            >
+              {spread ? <File /> : <BookOpen />}
+            </IconButton>
+          )}
           <Tool
             icon={Minus}
             label="缩小"
@@ -118,6 +148,7 @@ export function ReaderToolbar({
         <div>
           {outline && <Tool icon={List} label="文献目录" action={outline} />}
           <Tool icon={Search} label="查找文内文字" action={find.open ? find.close : find.show} />
+          {study && <Tool icon={BookText} label="研读文献" action={study} />}
           {canAnnotate && (
             <IconButton
               label="标注工具"
@@ -192,6 +223,16 @@ export function ReaderToolbar({
             {find.status}
             {find.failed > 0 ? ' · ' + find.failed + ' 页无法检索' : ''}
           </span>
+          {find.partner && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => find.partner && onPage(find.partner.page)}
+              aria-label={'查看跨页匹配 · 第 ' + find.partner.page + ' 页'}
+            >
+              第 {find.partner.page} 页
+            </button>
+          )}
           <Tool icon={ChevronUp} label="上一处" disabled={!find.match} action={() => find.step(-1)} />
           <Tool icon={ChevronDown} label="下一处" disabled={!find.match} action={() => find.step(1)} />
           <Tool icon={X} label="关闭查找" action={find.close} />

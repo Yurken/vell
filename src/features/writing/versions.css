@@ -1,0 +1,54 @@
+.changes-body {
+  min-width: 0;
+}
+.change-pair {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.change-pair .change-old,
+.change-pair .change-new {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  padding: 7px 8px;
+  gap: 4px;
+  margin-top: 5px;
+  border-radius: 5px;
+  font-size: 14px;
+}
+.change-pair .change-old {
+  background: color-mix(in srgb, #d46c72 11%, transparent);
+}
+.change-pair .change-new {
+  background: color-mix(in srgb, #38a480 11%, transparent);
+}
+.change-pair p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  line-height: 1.6;
+}
+.change-pair span[aria-label] {
+  font-weight: 600;
+}
+.v-version .row {
+  flex-wrap: wrap;
+}
+.v-version h3 {
+  margin: 6px 0;
+}
+.v-version details {
+  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+}
+.v-version summary {
+  cursor: pointer;
+}
+.v-version .list-row {
+  flex-wrap: wrap;
+}
+.v-version .list-row .fill {
+  min-width: 120px;
+}
+.v-version .list-row button {
+  flex: none;
+}

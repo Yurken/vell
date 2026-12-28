@@ -45,6 +45,9 @@ function validateProject(project: Project) {
   }
   ids(project.notes)
   ids(project.runs)
+  if (project.assistantMemories) ids(project.assistantMemories)
+  const snapshots = ids(project.codeSnapshots ?? [])
+  for (const r of project.runs) if (r.codeSnapshotId !== undefined) check(snapshots.has(r.codeSnapshotId))
   ids(project.messages)
   ids(project.submissions)
   if (project.candidates) {
@@ -68,6 +71,16 @@ function validateProject(project: Project) {
   for (const sub of project.submissions) {
     strings(sub, 'venue deadline status draftId')
     check(drafts.has(sub.draftId))
+    if (sub.submittedPdf) {
+      const f = sub.submittedPdf
+      check(
+        sub.snapshot &&
+          /^[a-f0-9]{64}$/.test(f.id) &&
+          Number.isSafeInteger(f.size) &&
+          f.size > 0 &&
+          f.size <= MAX_PDF,
+      )
+    }
     ids(sub.comments)
     for (const c of sub.comments) strings(c, 'text reply')
   }
@@ -92,7 +105,10 @@ function safeFields(key: string, value: unknown) {
 export function inventory(projects: Project[]): FileEntry[] {
   const files = new Map<string, number>()
   for (const project of projects)
-    for (const paper of project.papers) {
+    for (const paper of [
+      ...project.papers,
+      ...project.submissions.flatMap((s) => (s.submittedPdf ? [s.submittedPdf] : [])),
+    ]) {
       check(!files.has(paper.id) || files.get(paper.id) === paper.size)
       files.set(paper.id, paper.size)
     }

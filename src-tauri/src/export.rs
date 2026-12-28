@@ -146,6 +146,15 @@ pub async fn export_package<R: tauri::Runtime>(
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(UNSUPPORTED.into());
     };
+    if request
+        .headers()
+        .get("x-vell-format")
+        .and_then(|x| x.to_str().ok())
+        == Some("pdf")
+    {
+        crate::pdf::checked_digest(bytes)?;
+        return show_save_dialog(window, "Vell.pdf".into(), "pdf", "PDF", bytes.clone()).await;
+    }
     if bytes.len() > 256 * 1024 * 1024 || !bytes.starts_with(b"PK\x03\x04") {
         return Err("资料包超过 256 MiB 或内容无效。".into());
     }

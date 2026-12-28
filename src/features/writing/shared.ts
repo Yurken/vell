@@ -11,6 +11,8 @@ import {
   type Block,
 } from '../../shared/model'
 
+import { citationKeys, citeKey } from '../library/keys'
+
 export type Insert = {
   figure?: boolean
   text: string
@@ -65,19 +67,26 @@ export function undo(d: Draft) {
 }
 export function takePlaceholder(d: Draft) {
   const [first] = d.blocks
-  if (d.blocks.length === 1 && first.text === '' && !first.section && !first.runId && !first.source)
+  if (
+    d.blocks.length === 1 &&
+    first.text === '' &&
+    !first.section &&
+    !first.runId &&
+    !first.runIds?.length &&
+    !first.source
+  )
     return d.blocks.pop()
 }
 
 type Inventory = Pick<Project, 'papers' | 'runs'>
-export function makeSnapshot(d: Draft, project: Inventory): Snapshot {
-  const used = new Set(d.blocks.flatMap((b) => (b.runId ? [b.runId] : [])))
+export function currentContent(d: Draft, project: Inventory) {
+  const used = new Set(d.blocks.flatMap((b) => [...(b.runId ? [b.runId] : []), ...(b.runIds ?? [])]))
   return {
-    id: uid(),
     title: d.title,
-    created: Date.now(),
-    blocks: structuredClone(d.blocks),
-    papers: references(project, d).map(({ id, title, authors, year, doi }) => ({
+    blocks: d.blocks,
+    papers: references(project, d).map(({ id, title, authors, year, doi, bibKey, venue }) => ({
+      venue,
+      bibKey,
       id,
       title,
       authors,
@@ -87,8 +96,17 @@ export function makeSnapshot(d: Draft, project: Inventory): Snapshot {
     runs: Array.from(used)
       .map((id) => d.frozenRuns?.find((run) => run.id === id) ?? project.runs.find((run) => run.id === id))
       .filter((run) => !!run)
-      .map(({ id, name, result }) => ({ id, name, result })),
+      .map(({ id, name, result, source }) => ({
+        id,
+        name,
+        result,
+        ...(source && { source: structuredClone(source) }),
+      })),
   }
+}
+export function makeSnapshot(d: Draft, project: Inventory): Snapshot {
+  const content = currentContent(d, project)
+  return { id: uid(), created: Date.now(), ...content, blocks: structuredClone(content.blocks) }
 }
 export function snapshot(d: Draft, project?: Inventory) {
   const version = project
@@ -119,7 +137,6 @@ export const escapeTex = (s: string) =>
         '^': '\\textasciicircum{}',
       })[ch] ?? '\\' + ch,
   )
-export const citeKey = (id: string) => 'ref' + id.slice(0, 16)
 export function references(p: Pick<Project, 'papers'>, draft: Draft) {
   const ids = new Set(draft.blocks.flatMap((b) => (b.source ? [b.source.paperId] : [])))
   return Array.from(ids)
@@ -127,12 +144,20 @@ export function references(p: Pick<Project, 'papers'>, draft: Draft) {
     .filter((p) => !!p)
 }
 export function asBib(p: Project, draft: Draft) {
-  return references(p, draft)
+  const refs = references(p, draft)
+  const keys = citationKeys(refs)
+  return refs
     .map((f) => {
-      const fields = { title: f.title, author: f.authors, year: f.year, doi: f.doi }
+      const fields = {
+        title: f.title,
+        author: f.authors,
+        howpublished: f.venue ?? '',
+        year: f.year,
+        doi: f.doi,
+      }
       return (
         '@misc{' +
-        citeKey(f.id) +
+        keys.get(f.id) +
         ',\n' +
         Object.entries(fields)
           .filter(([, v]) => v.trim())
@@ -144,6 +169,8 @@ export function asBib(p: Project, draft: Draft) {
     .join('\n\n')
 }
 export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
+  const refs = references(p, draft)
+  const keys = citationKeys(refs)
   const lines = draft.blocks.map((b, i) => {
     let text = escapeTex(b.text)
     if (figures?.has(i))
@@ -153,15 +180,18 @@ export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
         '}\\end{center}\n' +
         text
     if (b.section) text = '\\section{' + text + '}'
-    if (b.source) text += '\\cite[p.~' + b.source.page + ']{' + citeKey(b.source.paperId) + '}'
+    if (b.source)
+      text +=
+        '\\cite[p.~' + b.source.page + ']{' + (keys.get(b.source.paperId) ?? citeKey(b.source.paperId)) + '}'
     return text
   })
-  const refs = references(p, draft)
   if (refs.length) {
     lines.push('\\begin{thebibliography}{' + refs.length + '}')
     for (const f of refs) {
-      const meta = [f.authors, f.title, f.year, f.doi ? 'DOI: ' + f.doi : ''].filter(Boolean).join('. ')
-      lines.push('\\bibitem{' + citeKey(f.id) + '} ' + escapeTex(meta))
+      const meta = [f.authors, f.title, f.venue, f.year, f.doi ? 'DOI: ' + f.doi : '']
+        .filter(Boolean)
+        .join('. ')
+      lines.push('\\bibitem{' + keys.get(f.id) + '} ' + escapeTex(meta))
     }
     lines.push('\\end{thebibliography}')
   }

@@ -1,0 +1,127 @@
+import { useState } from 'react'
+import type { PromptTemplate } from '../../shared/model'
+import { renderTemplate, variables } from './shared'
+import { type Skill, type Destination, usedName, validSkill } from './skills'
+
+type FillProps = {
+  item: Skill
+  repeat: boolean
+  apply: (text: string, repeat: boolean) => void
+}
+
+export function FillSkill({ item, repeat, apply }: FillProps) {
+  const template = item.template
+  const [values, setValues] = useState(new Map<string, string>())
+  const [again, setAgain] = useState(repeat)
+  const fields = variables(template.text)
+  const rendered = renderTemplate(template.text, values)
+  return (
+    <>
+      <div className="scroller results stack">
+        {fields.map((field, index) => (
+          <label key={field} className="scope-label">
+            {field}
+            <input
+              className="field"
+              data-focus={index === 0 || undefined}
+              value={values.get(field) ?? ''}
+              onChange={(e) => setValues(new Map(values).set(field, e.target.value))}
+            />
+          </label>
+        ))}
+        <p className="quote">{rendered}</p>
+      </div>
+      {rendered.length > 64000 && (
+        <p role="alert" className="red">
+          内容超过 64,000 字符，请缩短变量值。
+        </p>
+      )}
+      <div className="row between wrap">
+        <label className="row">
+          <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />
+          在本次对话中连续使用
+        </label>
+        <button
+          className="btn primary"
+          disabled={
+            !!template.disabled ||
+            fields.some((field) => !values.get(field)?.trim()) ||
+            rendered.length > 64000
+          }
+          onClick={() => apply(rendered, again)}
+        >
+          填入问题
+        </button>
+      </div>
+    </>
+  )
+}
+
+type EditorProps = {
+  editing: Skill
+  creating: boolean
+  common: PromptTemplate[]
+  personal: PromptTemplate[]
+  cancel: () => void
+  save: (scope: Destination, item: PromptTemplate) => void
+}
+
+export function SkillEditor({ editing, creating, common, personal, cancel, save }: EditorProps) {
+  const [scope, setScope] = useState<Destination>(editing.scope === '通用' ? '通用' : '当前项目')
+  const [name, setName] = useState(editing.template.name)
+  const [text, setText] = useState(editing.template.text)
+  const item = { ...editing.template, name: name.trim(), text: text.trim() }
+  const same = usedName(scope === '通用' ? common : personal, item)
+  const valid = validSkill(item)
+  return (
+    <>
+      <div className="row">
+        <label className="fill">
+          模板名称
+          <input className="field" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          保存范围
+          <select
+            className="field"
+            value={scope}
+            disabled={!creating}
+            onChange={(e) => setScope(e.target.value as Destination)}
+          >
+            <option value="当前项目">当前项目</option>
+            <option value="通用">通用 · 本机</option>
+          </select>
+        </label>
+      </div>
+      <label>
+        模板内容
+        <textarea
+          className="field"
+          rows={7}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="将所选段落翻译为{{目标语言}}，保留引用和公式。"
+        />
+      </label>
+      <p className="muted">{'用 {{变量名}} 标记待填内容。最多 32 个变量、64,000 字符。'}</p>
+      {same && (
+        <p role="alert" className="red">
+          此范围已有同名模板，请换一个名称。
+        </p>
+      )}
+      {!valid && item.text && item.name && (
+        <p role="alert" className="red">
+          请检查变量括号、控制字符或文本长度。
+        </p>
+      )}
+      <div className="actions">
+        <button className="btn" onClick={cancel}>
+          取消
+        </button>
+        <button className="btn primary" disabled={!valid || same} onClick={() => save(scope, item)}>
+          保存模板
+        </button>
+      </div>
+    </>
+  )
+}

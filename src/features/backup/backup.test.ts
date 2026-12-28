@@ -56,6 +56,33 @@ const pdf = '%PDF-1.7\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF'
 const bytes = new TextEncoder().encode(pdf)
 
 describe('project archive', () => {
+  it('备份独立的送审 PDF，重复关联的文件仅写一份，拒绝伪造和孤立关联', async () => {
+    const w = emptyWorkspace(),
+      p = currentProject(w)
+    const id = await token(pdf)
+    p.drafts[0].blocks[0].text = '冻结正文'
+    for (const n of ['1', '2'])
+      p.submissions.push({
+        id: n,
+        venue: '测试',
+        deadline: '',
+        draftId: p.draftId,
+        status: '已投稿',
+        comments: [],
+        snapshot: { id: n, title: '送审稿', created: 2, blocks: structuredClone(p.drafts[0].blocks) },
+        submittedPdf: { origin: 'file', created: 3, id, size: bytes.length },
+      })
+    const raw = manifest(w)
+    const { archive, pdfs } = await unpack(await pack(raw, async () => bytes))
+    expect(archive.files).toEqual([{ id, size: bytes.length }])
+    expect(pdfs.get(id)).toEqual(bytes)
+    expect(archive.projects[0].papers).toHaveLength(0)
+    expect(archive.projects[0].submissions).toEqual(p.submissions)
+    archive.projects[0].submissions[0].submittedPdf!.size++
+    expect(() => decodeManifest(JSON.stringify(archive))).toThrow()
+    delete p.submissions[0].snapshot
+    expect(() => decodeManifest(manifest(w))).toThrow()
+  })
   it('round trips projects and extension fields, writes shared PDFs once, and excludes settings', async () => {
     const original = emptyWorkspace()
     original.settings.baseUrl = 'https://fixture.invalid/private-service'

@@ -1,12 +1,13 @@
 import type { Hit } from '../workspace/shared'
-import { RunLink } from '../experiments/RunPreview'
+import { RunLink, RunLinks } from '../experiments/RunPreview'
 import { History, Settings2, SquarePen } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Cite, Dialog, IconButton } from '../../shared/ui'
+import { Cite, IconButton } from '../../shared/ui'
 import {
   currentDraft,
   paperAt,
   type EditProject,
+  type EditWorkspace,
   type Project,
   type Source,
   type Workspace,
@@ -15,10 +16,12 @@ import type { Insert } from '../writing/shared'
 import type { Mode, Assistant } from './useAssistant'
 import { Composer } from './Composer'
 import { Exchange } from './Exchange'
-import { conversations } from './shared'
+import { HistoryDialog } from './HistoryDialog'
 import './side.css'
 
 type Props = {
+  workspace: Workspace
+  update: EditWorkspace
   project: Project
   edit: EditProject
   assistant: Assistant
@@ -32,6 +35,8 @@ type Props = {
 }
 export function SidePanel({
   project: p,
+  workspace,
+  update,
   assistant: a,
   edit,
   onNote,
@@ -44,7 +49,7 @@ export function SidePanel({
 }: Props) {
   const paper = paperAt(p)
   const notes = p.notes.filter((n) => !paper || n.source?.paperId === paper.id)
-  const blocks = currentDraft(p).blocks.filter((b) => b.source || b.runId)
+  const blocks = currentDraft(p).blocks.filter((b) => b.source || b.runId || b.runIds?.length)
   const [history, setHistory] = useState(false)
   const session = a.archive ?? p.sessionId
   const messages = p.messages.filter((m) => (m.sessionId ?? 'legacy') === session)
@@ -126,6 +131,7 @@ export function SidePanel({
               </button>
               {b.source?.quote && <blockquote className="quote">{b.source.quote}</blockquote>}
               {b.source && <Cite project={p} source={b.source} onOpen={openSource} />}
+              {!!b.runIds?.length && <RunLinks project={p} runIds={b.runIds} openRun={openRun} />}
               {b.runId && <RunLink project={p} runId={b.runId} openRun={openRun} />}
             </div>
           ))}
@@ -145,6 +151,7 @@ export function SidePanel({
               <Exchange
                 key={m.id}
                 message={m}
+                pick={pick}
                 project={p}
                 edit={edit}
                 assistant={a}
@@ -162,31 +169,17 @@ export function SidePanel({
               </button>
             </div>
           ) : (
-            <Composer project={p} edit={edit} assistant={a} settings={settings} configure={configure} />
+            <Composer
+              workspace={workspace}
+              update={update}
+              project={p}
+              edit={edit}
+              assistant={a}
+              settings={settings}
+              configure={configure}
+            />
           )}
-          {history && (
-            <Dialog title="对话记录" onClose={() => setHistory(false)}>
-              <div className="scroller results">
-                {!p.messages.length && <p className="muted">暂无对话</p>}
-                {conversations(p.messages).map(([id, group]) => (
-                  <button
-                    key={id}
-                    className="list-row"
-                    onClick={() => {
-                      a.setArchive(id === p.sessionId ? undefined : id)
-                      setHistory(false)
-                    }}
-                  >
-                    <span className="cut fill">{group[0].question}</span>
-                    <span className="muted">
-                      {id === p.sessionId && '当前 · '}
-                      {group.length} 轮
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </Dialog>
-          )}
+          {history && <HistoryDialog project={p} assistant={a} onClose={() => setHistory(false)} />}
         </>
       )}
     </aside>

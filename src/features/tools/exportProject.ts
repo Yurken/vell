@@ -52,6 +52,8 @@ export async function exportProject(project: Project, files: boolean) {
       authors: f.authors,
       year: f.year,
       doi: f.doi,
+      bibKey: f.bibKey,
+      venue: f.venue,
       tags: f.tags,
       file: files ? path : undefined,
       method: f.method,
@@ -62,12 +64,14 @@ export async function exportProject(project: Project, files: boolean) {
     })
   }
   put('文献.json', JSON.stringify(docs, null, 2))
+  if (project.topics?.length || project.paperVersions?.length)
+    put('文献归类.json', JSON.stringify({ topics: project.topics, versions: project.paperVersions }, null, 2))
   put('候选书目.json', JSON.stringify(project.candidates ?? [], null, 2))
   put(
     '实验.json',
     JSON.stringify(
       project.runs.map(
-        ({ id, name, result, config, source, reported, revision, dataVersion, environment }) => ({
+        ({
           id,
           name,
           result,
@@ -77,6 +81,30 @@ export async function exportProject(project: Project, files: boolean) {
           revision,
           dataVersion,
           environment,
+          group,
+          unit,
+          seed,
+          sampleCount,
+          interpretation,
+          status,
+          failure,
+        }) => ({
+          id,
+          name,
+          result,
+          config,
+          source,
+          reported,
+          revision,
+          dataVersion,
+          environment,
+          group,
+          unit,
+          seed,
+          sampleCount,
+          interpretation,
+          status,
+          failure,
         }),
       ),
       null,
@@ -91,7 +119,7 @@ export async function exportProject(project: Project, files: boolean) {
     put(
       prefix + '-出处.json',
       JSON.stringify(
-        d.blocks.map(({ id, source, runId }) => ({ id, source, runId })),
+        d.blocks.map(({ id, source, runId, runIds }) => ({ id, source, runId, runIds })),
         null,
         2,
       ),

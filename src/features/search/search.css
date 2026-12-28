@@ -1,0 +1,53 @@
+dialog:has(.search-controls) {
+  width: min(700px, 94vw);
+}
+.search-controls select.field {
+  width: auto;
+}
+.search-controls button[aria-pressed='true'] {
+  background: var(--chosen);
+}
+.search-fulltext select {
+  max-width: 240px;
+}
+.search-fulltext label,
+.search-advanced label {
+  white-space: nowrap;
+}
+.search-advanced {
+  display: grid;
+  gap: 11px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.search-advanced input[type='number'] {
+  width: 100px;
+}
+.search-entry > .row {
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.search-results .list-row {
+  border: none;
+  min-width: 0;
+}
+.search-results .list-row .muted {
+  max-width: 42%;
+}
+.search-fragment {
+  padding: 12px 10px;
+  background: var(--canvas);
+}
+.search-fragment p {
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
+.search-fragment .row {
+  justify-content: flex-end;
+}
+.search-advanced > .muted,
+.search-fulltext .muted {
+  font-size: 12px;
+}

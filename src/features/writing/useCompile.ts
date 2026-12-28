@@ -21,7 +21,7 @@ async function manuscript(project: Project, draft: Draft) {
       cite: source ? { number: numbers.get(source.paperId) ?? 0, page: source.page } : undefined,
     })),
     references: papers.map((f) =>
-      [f.authors, f.title, f.year, f.doi && 'DOI: ' + f.doi].filter(Boolean).join('. '),
+      [f.authors, f.title, f.venue, f.year, f.doi && 'DOI: ' + f.doi].filter(Boolean).join('. '),
     ),
   }
 }

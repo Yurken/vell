@@ -1,12 +1,23 @@
-import { ArrowUp, BookOpen, NotebookTabs, Paperclip, Square, X } from 'lucide-react'
+import { ArrowUp, BookOpen, Eye, NotebookTabs, Paperclip, Square, X } from 'lucide-react'
 import { useState } from 'react'
 import { Dialog, IconButton } from '../../shared/ui'
-import { paperAt, type Project, type EditProject, type Workspace } from '../../shared/model'
+import {
+  paperAt,
+  type Project,
+  type EditProject,
+  type Workspace,
+  type EditWorkspace,
+} from '../../shared/model'
 import type { Assistant } from './useAssistant'
 import { Materials } from './Materials'
 import { Templates } from './Templates'
+import { useSkills } from './useSkills'
+import { SendPreview } from './ScopePreview'
+import { localEndpoint, recentMessages } from './shared'
 
 type Props = {
+  workspace: Workspace
+  update: EditWorkspace
   project: Project
   edit: EditProject
   settings: Workspace['settings']
@@ -14,11 +25,23 @@ type Props = {
   assistant: Assistant
 }
 
-export function Composer({ project, edit, settings, configure, assistant: a }: Props) {
+export function Composer({ project, edit, settings, configure, assistant: a, workspace, update }: Props) {
   const paper = paperAt(project)
-  const [dialog, setDialog] = useState<'materials' | 'templates'>()
+  const [dialog, setDialog] = useState<'materials' | 'send'>()
+  const skills = useSkills(project, workspace, a)
   const close = () => setDialog(undefined)
   const attachHistory = project.assistantHistory !== false
+  const rounds = attachHistory ? recentMessages(project).length : 0
+  const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
+  function submit() {
+    if (!a.prompt.trim() || a.running || skills.promptAgain()) return
+    if (
+      a.materials.some((item) => item.memoryId || item.external) ||
+      (remote && (a.include || a.materials.length))
+    )
+      setDialog('send')
+    else void a.send()
+  }
 
   return (
     <div className="composer">
@@ -56,6 +79,16 @@ export function Composer({ project, edit, settings, configure, assistant: a }: P
           ))}
         </div>
       )}
+      {skills.active && (
+        <div className="row selected-quote">
+          <button className="fill" onClick={() => skills.setMenu('repeat')}>
+            <span className="cut">连续使用 · {skills.active.template.name}</span>
+          </button>
+          <IconButton label="停止连续使用" onClick={skills.release}>
+            <X />
+          </IconButton>
+        </div>
+      )}
       <textarea
         id="question"
         rows={3}
@@ -64,9 +97,14 @@ export function Composer({ project, edit, settings, configure, assistant: a }: P
         value={a.prompt}
         onChange={(e) => a.setPrompt(e.target.value)}
         onKeyDown={(e) => {
-          if (!e.nativeEvent.isComposing && e.key === 'Enter' && !e.shiftKey) {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === '/' && (!a.prompt || e.ctrlKey || e.metaKey)) {
             e.preventDefault()
-            void a.send()
+            skills.setMenu('choose')
+          }
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            submit()
           }
         }}
       />
@@ -74,10 +112,25 @@ export function Composer({ project, edit, settings, configure, assistant: a }: P
         <IconButton label="本次资料" onClick={() => setDialog('materials')}>
           <Paperclip />
         </IconButton>
-        <IconButton label="提示模板" onClick={() => setDialog('templates')}>
+        <IconButton
+          label="提示模板"
+          title="技能与提示模板（/）"
+          aria-keyshortcuts="Control+/ Meta+/"
+          onClick={() => skills.setMenu('manage')}
+        >
           <NotebookTabs />
         </IconButton>
+        <IconButton
+          label="发送预览"
+          disabled={!!a.running}
+          onClick={() => {
+            if (!skills.promptAgain()) setDialog('send')
+          }}
+        >
+          <Eye />
+        </IconButton>
         <button className="model fill cut" onClick={configure} title={settings.baseUrl}>
+          {remote && '远端 · '}
           {settings.model || '选择模型'}
         </button>
         <button
@@ -91,14 +144,14 @@ export function Composer({ project, edit, settings, configure, assistant: a }: P
             })
           }
         >
-          {attachHistory ? '附历史' : '仅本轮'}
+          {attachHistory ? (rounds ? '附 ' + rounds + ' 轮' : '附历史') : '仅本轮'}
         </button>
         {a.running ? (
           <IconButton label="停止" onClick={a.stop}>
             <Square />
           </IconButton>
         ) : (
-          <IconButton label="发送" className="send" disabled={!a.prompt.trim()} onClick={a.send}>
+          <IconButton label="发送" className="send" disabled={!a.prompt.trim()} onClick={submit}>
             <ArrowUp />
           </IconButton>
         )}
@@ -106,16 +159,21 @@ export function Composer({ project, edit, settings, configure, assistant: a }: P
       {dialog === 'materials' && (
         <Materials project={project} assistant={a} settings={settings} edit={edit} onClose={close} />
       )}
-      {dialog === 'templates' && (
+      {dialog === 'send' && (
+        <SendPreview project={project} assistant={a} settings={settings} onClose={close} />
+      )}
+      {skills.menu && (
         <Templates
           project={project}
           edit={edit}
-          onClose={close}
-          onApply={(text) => {
-            a.setPrompt(a.prompt.trim() ? a.prompt.trimEnd() + '\n\n' + text : text)
-            close()
-            requestAnimationFrame(() => document.getElementById('question')?.focus())
-          }}
+          workspace={workspace}
+          update={update}
+          manage={skills.menu === 'manage'}
+          onClose={() => skills.setMenu(undefined)}
+          onApply={skills.apply}
+          repeat={skills.active}
+          onRelease={skills.release}
+          current={skills.menu === 'repeat' ? skills.active : undefined}
         />
       )}
       {a.incoming && (

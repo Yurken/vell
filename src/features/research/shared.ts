@@ -1,4 +1,5 @@
 import { uid, type Project, type Source, type PlanItem, type PlanVersion } from '../../shared/model'
+import { blockOrigins } from './timeline'
 import type { Hit } from '../workspace/shared'
 
 export function savePlan(
@@ -50,10 +51,12 @@ export function links(p: Project): Link[] {
     }
   for (const run of p.runs)
     if (run.source) add('实验', run.name, { tab: 'experiments', runId: run.id }, run.source)
+  const runs = new Map(p.runs.map((r) => [r.id, r.source]))
   for (const draft of p.drafts)
     for (const b of draft.blocks) {
-      const source = b.source ?? p.runs.find((r) => r.id === b.runId)?.source
-      if (source || b.runId)
+      const sources = blockOrigins(b, runs)
+      if (!sources.length && !b.runId && !b.runIds?.length) continue
+      for (const source of sources.length ? sources : [undefined])
         add(
           '文稿 · ' + draft.title,
           b.text,
@@ -62,13 +65,16 @@ export function links(p: Project): Link[] {
         )
     }
   for (const s of p.submissions) {
+    const frozen = new Map(s.snapshot?.runs?.map((r) => [r.id, r.source]))
     for (const b of s.snapshot?.blocks ?? []) {
-      if (b.source || b.runId)
+      const sources = blockOrigins(b, frozen)
+      if (!sources.length && !b.runId && !b.runIds?.length) continue
+      for (const source of sources.length ? sources : [undefined])
         add(
           '送审稿 · ' + s.venue,
           b.text,
           { tab: 'submission', review: { submissionId: s.id }, submitted: true },
-          b.source,
+          source,
           true,
         )
     }

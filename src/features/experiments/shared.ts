@@ -1,8 +1,10 @@
+import { isMetadata, metadata, validStatus } from './runMetadata'
 import { hasResult } from './comparisonData'
 import type { Project, Run } from '../../shared/model'
 
 export type RunInput = Omit<Run, 'id' | 'created'>
 export type RunSheet = {
+  codeSnapshotId?: string
   filename: string
   headers: string[]
   rows: string[][]
@@ -16,7 +18,7 @@ const resultField =
 export function defaultSheetColumns(headers: string[]) {
   return {
     nameIndex: headers.findIndex((h) => nameField.test(h)),
-    resultIndices: headers.flatMap((h, i) => (resultField.test(h) ? [i] : [])),
+    resultIndices: headers.flatMap((h, i) => (resultField.test(h) && !isMetadata(h) ? [i] : [])),
   }
 }
 
@@ -70,6 +72,9 @@ export function parseRunSheet(filename: string, text: string): RunSheet {
   }
   const badRow = rows.findIndex((r) => r.length !== headers.length)
   if (badRow >= 0) throw new Error(`第 ${badRow + 1} 条记录的列数与表头不一致。`)
+  const badStatus = rows.findIndex((row) => !validStatus(headers, row))
+  if (badStatus >= 0)
+    throw new Error('第 ' + (badStatus + 1) + ' 条运行状态不明，请改为已记录、计划中或失败。')
   return { filename, headers, rows, original }
 }
 
@@ -80,10 +85,14 @@ export function runInputs(sheet: RunSheet, nameIndex: number, resultIndices: num
     const list = (metrics: boolean) =>
       headers
         .flatMap((key, j) =>
-          j !== nameIndex && row[j] && result.has(j) === metrics ? [key + ' = ' + row[j]] : [],
+          j !== nameIndex && !isMetadata(key) && row[j] && result.has(j) === metrics
+            ? [key + ' = ' + row[j]]
+            : [],
         )
         .join('\n')
     return {
+      ...metadata(headers, row),
+      ...(sheet.codeSnapshotId && { codeSnapshotId: sheet.codeSnapshotId }),
       name: row[nameIndex] || filename.replace(/\.[^.]+$/, '') + ' #' + (i + 1),
       config: list(false),
       result: list(true),
@@ -93,32 +102,32 @@ export function runInputs(sheet: RunSheet, nameIndex: number, resultIndices: num
 }
 
 export function linkedRun(project: Project, runId: string) {
+  const refers = (b: { runId?: string; runIds?: string[] }) => b.runId === runId || b.runIds?.includes(runId)
   return (
     project.runs.some((r) => r.previousId === runId) ||
-    project.drafts.some(
-      (d) =>
-        d.blocks.some((b) => b.runId === runId) ||
-        d.versions.some((v) => v.blocks.some((b) => b.runId === runId)),
-    ) ||
+    project.drafts.some((d) => d.blocks.some(refers) || d.versions.some((v) => v.blocks.some(refers))) ||
     project.submissions.some(
-      (s) => s.comments.some((c) => c.runId === runId) || s.snapshot?.blocks.some((b) => b.runId === runId),
+      (s) => s.comments.some((c) => c.runId === runId) || s.snapshot?.blocks.some(refers),
     )
   )
 }
 
-type Numeric = { value: number; label: string; unit: string }
+export type Numeric = { value: number; label: string; unit: string }
 const metricPattern =
   /^(?:(.+?)\s*[:：=]\s*)?([-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?)\s*(%|％|[a-zμ]+|秒|毫秒|分钟)?$/i
 
-function values(text: string): Map<string, Numeric> {
+export function metricValues(text: string, defaultUnit = ''): Map<string, Numeric> {
   const metrics = new Map<string, Numeric>(),
+    seen = new Set<string>(),
     collisions = new Set<string>()
   for (const line of text.split(/[\n;；]+|[，,](?=\s*[^，,\n;；:=：]+[:=：])/)) {
     const parts = line.trim().match(metricPattern)
+    const key = parts?.[1]?.trim() || line.match(/^([^:：=]+)[:：=]/)?.[1].trim() || '结果'
+    if (seen.has(key)) collisions.add(key)
+    seen.add(key)
     if (!parts || parts[1]?.includes(',') || !Number.isFinite(Number(parts[2]))) continue
     const name = parts[1]?.trim() || '结果'
-    if (metrics.has(name)) collisions.add(name)
-    const unit = (parts[3] || '').replace('％', '%')
+    const unit = (parts[3] || defaultUnit.trim()).replace('％', '%')
     metrics.set(name, { value: Number(parts[2]), label: parts[2] + unit, unit })
   }
   for (const name of collisions) metrics.delete(name)
@@ -128,7 +137,7 @@ function values(text: string): Map<string, Numeric> {
 // A missing value is never a zero. Only compare explicit metrics with matching units.
 export function sharedMetrics(runs: Run[]) {
   if (runs.length < 2 || !runs.every(hasResult)) return []
-  const parsed = runs.map((r) => values(r.result))
+  const parsed = runs.map((r) => metricValues(r.result, r.unit))
   return [...parsed[0].keys()].flatMap((name) => {
     const first = parsed[0].get(name)!
     if (name === '结果' && !first.unit) return []

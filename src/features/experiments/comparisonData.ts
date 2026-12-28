@@ -1,5 +1,5 @@
 import { takePlaceholder } from '../writing/shared'
-import { newBlock, type Project, type Run } from '../../shared/model'
+import { newBlock, type Project, type Run, type Block, type Draft } from '../../shared/model'
 
 export function hasResult(run: Run) {
   return (run.status ?? '已记录') === '已记录' && !!run.result.trim()
@@ -7,9 +7,14 @@ export function hasResult(run: Run) {
 
 const fields = [
   ['status', '状态'],
+  ['group', '分组条件'],
+  ['seed', '随机种子'],
+  ['sampleCount', '样本数'],
+  ['unit', '默认单位'],
   ['config', '参数'],
   ['reported', '论文报告值'],
   ['result', '观测结果'],
+  ['interpretation', '研究者解释'],
   ['revision', '代码版本'],
   ['dataVersion', '数据版本'],
   ['environment', '运行环境'],
@@ -21,7 +26,7 @@ function value(run: Run, field: Field) {
   if (field === 'status') return run.status ?? '已记录'
   if (field === 'result' && !hasResult(run)) return ''
   if (field === 'failure' && run.status !== '失败') return ''
-  return run[field]?.trim() ?? ''
+  return run[field]?.toString().trim() ?? ''
 }
 
 export function comparisonRows(runs: Run[]) {
@@ -55,6 +60,10 @@ export function comparisonCSV(runs: Run[]) {
     ['实验名称', ...rows.map((row) => row.label)],
     ...runs.map((run, i) => [run.name, ...rows.map((row) => row.cells[i])]),
   ]
+  return csvTable(table)
+}
+
+export function csvTable(table: string[][]) {
   function cell(text: string) {
     const safe = /^\s*[=+\-@＝＋－＠]/.test(text) ? "'" + text : text
     return '"' + safe.replaceAll('"', '""') + '"'
@@ -89,6 +98,11 @@ export function insertRuns(
     if (!item.text.trim() || !run || !hasResult(run) || runParagraph(run) !== item.original) return false
   }
   const blocks = entries.map((item) => ({ ...newBlock(item.text.trim()), runId: item.id }))
+  insertBatch(project, draft, after, index, blocks)
+  return true
+}
+
+export function insertBatch(project: Project, draft: Draft, after: string, index: number, blocks: Block[]) {
   const batch = blocks.map(({ id, text }) => ({ id, text }))
   const last = batch[batch.length - 1]
   project.draftId = draft.id
@@ -96,5 +110,4 @@ export function insertRuns(
   draft.blocks.splice(replaced ? 0 : index + 1, 0, ...blocks)
   draft.lastInsert = { ...last, after, batch, replaced }
   draft.cursor = { blockId: last.id, offset: last.text.length }
-  return true
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import type { Source } from '../../shared/model'
-import type { Entry } from './records'
+import { hasPdf, type Entry } from './records'
+import { Recognition } from './RecognitionDialog'
 import { columns, tagsOf, type EditCell, type Extract, type Metadata } from './shared'
 
 export function MetadataDialog({
@@ -14,7 +15,29 @@ export function MetadataDialog({
   save: (metadata: Metadata) => void
 }) {
   const { title, authors, year, doi, tags } = paper
-  const [form, setForm] = useState({ title, authors, year, doi, tags, abstract: paper.abstract ?? '' })
+  const [form, setForm] = useState({
+    title,
+    authors,
+    year,
+    doi,
+    tags,
+    venue: paper.venue ?? '',
+    bibKey: paper.bibKey ?? '',
+    abstract: paper.abstract ?? '',
+  })
+  const [reading, setReading] = useState(false)
+  if (reading && hasPdf(paper))
+    return (
+      <Recognition
+        form={form}
+        paper={paper}
+        close={() => setReading(false)}
+        apply={(changes) => {
+          setForm({ ...form, ...changes })
+          setReading(false)
+        }}
+      />
+    )
   const bind = (key: keyof Metadata) => ({
     value: form[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value }),
@@ -30,6 +53,8 @@ export function MetadataDialog({
           save({
             title: form.title.trim(),
             authors: form.authors.trim(),
+            venue: form.venue.trim() || undefined,
+            bibKey: form.bibKey.trim() || undefined,
             year: form.year.trim(),
             doi: form.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''),
             tags: tagsOf(form.tags).join('，'),
@@ -41,10 +66,16 @@ export function MetadataDialog({
           标题
           <input {...bind('title')} data-focus required />
         </label>
-        <label>
-          作者
-          <input {...bind('authors')} />
-        </label>
+        <div className="row">
+          <label className="fill">
+            作者
+            <input {...bind('authors')} />
+          </label>
+          <label className="fill">
+            期刊或会议
+            <input {...bind('venue')} />
+          </label>
+        </div>
         <div className="row">
           <label className="lib-year">
             年份
@@ -55,6 +86,17 @@ export function MetadataDialog({
             <input {...bind('doi')} spellCheck={false} />
           </label>
         </div>
+        <label>
+          引用键
+          <input
+            {...bind('bibKey')}
+            maxLength={80}
+            pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,79}"
+            title="以字母或数字开头，可含句点、连字符、下划线和冒号"
+            spellCheck={false}
+            placeholder="留空时自动生成"
+          />
+        </label>
         <label>
           标签
           <input {...bind('tags')} placeholder="用逗号分隔" />
@@ -69,6 +111,14 @@ export function MetadataDialog({
           />
         </label>
         <div className="actions">
+          {hasPdf(paper) && (
+            <>
+              <button type="button" className="btn" onClick={() => setReading(true)}>
+                离线识别书目
+              </button>
+              <div className="fill" />
+            </>
+          )}
           <button className="btn" type="button" onClick={onClose}>
             取消
           </button>

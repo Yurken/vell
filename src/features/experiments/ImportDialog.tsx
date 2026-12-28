@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Dialog } from '../../shared/ui'
+import { isMetadata } from './runMetadata'
 import { defaultSheetColumns, runInputs, type RunInput, type RunSheet } from './shared'
 
 export function ImportDialog({
@@ -43,7 +44,8 @@ export function ImportDialog({
           <legend>结果列</legend>
           {sheet.headers.map(
             (key, i) =>
-              nameIndex !== i && (
+              nameIndex !== i &&
+              !isMetadata(key) && (
                 <label key={i} className="row">
                   <input
                     type="checkbox"
@@ -62,14 +64,40 @@ export function ImportDialog({
               ),
           )}
         </fieldset>
-        <div className="muted">未勾选的列记入参数。每条记录保留原始行。</div>
+        <div className="muted">状态和复现条件单独保存，其他未勾选列记入参数。</div>
         <dl className="exp-summary">
           <dt>首条记录</dt>
           <dd>{rows[0].name}</dd>
+          {rows[0].status && (
+            <>
+              <dt>状态</dt>
+              <dd>{rows[0].status}</dd>
+            </>
+          )}
+          {rows[0].group && (
+            <>
+              <dt>分组</dt>
+              <dd>{rows[0].group}</dd>
+            </>
+          )}
+          {rows[0].reported && (
+            <>
+              <dt>论文报告值</dt>
+              <dd>{rows[0].reported}</dd>
+            </>
+          )}
           <dt>参数</dt>
           <dd>{rows[0].config || '—'}</dd>
-          <dt>结果</dt>
+          <dt>
+            {rows[0].status === '失败' ? '中断前记录' : rows[0].status === '计划中' ? '预期结果' : '结果'}
+          </dt>
           <dd>{rows[0].result || '—'}</dd>
+          {rows[0].interpretation && (
+            <>
+              <dt>研究者解释</dt>
+              <dd>{rows[0].interpretation}</dd>
+            </>
+          )}
         </dl>
         <div className="actions">
           <button className="btn" onClick={onClose}>

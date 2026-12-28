@@ -51,8 +51,9 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
               <div key={project.id}>
                 <strong>{project.name}</strong>
                 <div className="muted">
-                  {project.papers.length} 份 PDF · {project.notes.length} 条笔记 · {project.drafts.length}{' '}
-                  篇文稿 · {project.runs.length} 条实验 · {project.submissions.length} 次投稿
+                  {project.papers.length} 篇文献 · {project.submissions.filter((s) => s.submittedPdf).length}{' '}
+                  份送审 PDF · {project.notes.length} 条笔记 · {project.drafts.length} 篇文稿 ·{' '}
+                  {project.runs.length} 条实验 · {project.submissions.length} 次投稿
                 </div>
               </div>
             ))}
@@ -79,7 +80,10 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
         </>
       ) : (
         <>
-          <div>备份包含全部项目、PDF 和项目对话，不含模型设置和密钥。文件未加密，请妥善保管。</div>
+          <div>
+            备份包含全部项目、文献与送审
+            PDF、代码快照、项目记忆和对话，不含模型设置和密钥。文件未加密，请妥善保管。
+          </div>
           <div className="row">
             <button className="btn primary" disabled={!!b.busy} onClick={b.save}>
               <Archive />

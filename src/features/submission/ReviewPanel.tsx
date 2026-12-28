@@ -1,3 +1,5 @@
+import { ResponseDialog } from './ResponseDialog'
+import { canResolve } from './reviewState'
 import { hasResult } from '../experiments/comparisonData'
 import { useState } from 'react'
 import { Check, Pencil, Plus, RotateCcw } from 'lucide-react'
@@ -38,13 +40,13 @@ export function ReviewPanel({
   pick,
   locked,
 }: Props) {
-  const [dialog, setDialog] = useState<'new' | 'edit' | 'run' | 'reply'>()
+  const [dialog, setDialog] = useState<'new' | 'edit' | 'run' | 'reply' | 'letter'>()
   const review: ReviewState =
     project.review?.submissionId === sub.id ? project.review : { submissionId: sub.id }
   const rows = reviewRows(sub, review)
   const current = rows.find((r) => r.comment.id === review.commentId) ?? rows[0]
   const comment = current?.comment
-  const run = project.runs.find((r) => r.id === comment?.runId)
+  const run = locked ? undefined : project.runs.find((r) => r.id === comment?.runId)
   const pending = sub.comments.filter((c) => !c.resolved).length
   const close = () => setDialog(undefined)
 
@@ -57,6 +59,7 @@ export function ReviewPanel({
     edit((p) => {
       const c = p.submissions.find((s) => s.id === sub.id)?.comments.find((r) => r.id === comment.id)
       if (!c || archived(p, sub.id)) return
+      if (fields.resolved && !canResolve(p, sub, c)) return
       updateComment(c, fields)
       p.review = { ...review, commentId: c.id }
       if (review.filter === 'resolved' && !c.resolved) p.review.filter = 'all'
@@ -79,6 +82,11 @@ export function ReviewPanel({
     <section className="sub-reviews">
       <div className="row">
         <h2 className="fill">审稿意见</h2>
+        {!!sub.comments.length && (
+          <button className="ghost" onClick={() => setDialog('letter')}>
+            整理回复
+          </button>
+        )}
         {!locked && (
           <button className="btn" onClick={() => setDialog('new')}>
             <Plus />
@@ -136,6 +144,22 @@ export function ReviewPanel({
             )}
           </div>
           <blockquote className="sub-text">{comment.text}</blockquote>
+          {!locked && comment.recheck && (
+            <details className="sub-compare">
+              <summary>{comment.recheck}，请重新核对回复</summary>
+              {comment.reviewed?.paragraph && <p className="quote">原段落 · {comment.reviewed.paragraph}</p>}
+              {comment.reviewed?.run && (
+                <p className="quote">
+                  原实验 · {comment.reviewed.run.name} · {comment.reviewed.run.result}
+                </p>
+              )}
+            </details>
+          )}
+          {locked && comment.reviewed?.run && (
+            <p className="quote">
+              实验 · {comment.reviewed.run.name} · {comment.reviewed.run.result}
+            </p>
+          )}
           <ReviewPassage
             project={project}
             entry={sub}
@@ -147,7 +171,7 @@ export function ReviewPanel({
           {(!locked || run) && (
             <div className="row sub-run">
               <label htmlFor="sub-run">关联实验</label>
-              {project.runs.length ? (
+              {project.runs.length || comment.runId ? (
                 <select
                   className="field fill"
                   id="sub-run"
@@ -156,6 +180,11 @@ export function ReviewPanel({
                   onChange={(e) => change({ runId: e.target.value || undefined })}
                 >
                   <option value="">无</option>
+                  {comment.runId && (!run || (run.status && run.status !== '已记录')) && (
+                    <option value={comment.runId} disabled>
+                      原实验已移除或未完成
+                    </option>
+                  )}
                   {project.runs
                     .filter((r) => !r.status || r.status === '已记录')
                     .map((r) => (
@@ -222,7 +251,7 @@ export function ReviewPanel({
               <div className="fill" />
               <button
                 className={'btn' + (comment.resolved ? '' : ' primary')}
-                disabled={!comment.resolved && !comment.reply.trim()}
+                disabled={!comment.resolved && !canResolve(project, sub, comment)}
                 onClick={() => change({ resolved: !comment.resolved })}
               >
                 {comment.resolved ? (
@@ -243,6 +272,7 @@ export function ReviewPanel({
       ) : (
         <div className="empty">{sub.comments.length ? '没有符合条件的意见。' : '暂无审稿意见。'}</div>
       )}
+      {dialog === 'letter' && <ResponseDialog project={project} entry={sub} onClose={close} />}
       {(dialog === 'new' || dialog === 'edit') && (
         <CommentDialog text={dialog === 'edit' ? comment?.text : ''} onSave={saveComment} onClose={close} />
       )}

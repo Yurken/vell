@@ -54,6 +54,8 @@ export function usePapers(project: Project, edit: EditProject, go: Go, notify: (
           }
           p.papers.unshift(paper)
           p.filter = ''
+          delete p.libraryTopic
+          p.libraryFilter = 'all'
         })
         added++
       } catch (e) {

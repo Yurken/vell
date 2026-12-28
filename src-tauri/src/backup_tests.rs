@@ -91,3 +91,15 @@ fn requires_exactly_the_referenced_files() {
         assert!(entries(&raw).is_err());
     }
 }
+
+#[test]
+fn submitted_pdf_only_is_accounted_for_and_shared_by_rounds() {
+    let id = checked_digest(PDF).unwrap();
+    let entry = json!({"id":id,"size":PDF.len()});
+    let paper = json!({"submittedPdf":entry});
+    let project = json!({"papers":[],"submissions":[paper,paper,{}]});
+    let mut raw = json!({"version":1,"projects":[project],"files":[entry]});
+    assert_eq!(entries(&raw.to_string()).unwrap().len(), 1);
+    raw["files"] = json!([]);
+    assert!(entries(&raw.to_string()).is_err());
+}

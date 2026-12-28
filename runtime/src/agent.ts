@@ -18,7 +18,7 @@ const persona = [
 ]
 
 export async function run(request: Start, emit: Emit, signal: AbortSignal) {
-  const adapter = new VellAdapter(request)
+  const adapter = new VellAdapter(request, emit)
   const ctx = new Context()
   try {
     await ctx.plugin(LlmRuntime)

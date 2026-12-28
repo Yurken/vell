@@ -178,3 +178,38 @@
 .exp-page details[open] > summary {
   margin-bottom: 10px;
 }
+.exp-origin {
+  margin: 8px 0;
+  color: var(--accent);
+  font: 13px/1.6 var(--font);
+}
+.exp-origin summary {
+  cursor: pointer;
+}
+.exp-origin .stack {
+  max-height: 180px;
+  overflow: auto;
+  align-items: flex-start;
+  margin-top: 8px;
+  gap: 4px;
+}
+.exp-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 10px;
+}
+.exp-fields label:has(textarea),
+.exp-fields label:nth-child(5) {
+  grid-column: 1 / -1;
+}
+.exp-directory {
+  margin-top: -10px;
+  padding-bottom: 10px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.exp-folder {
+  max-width: min(45%, 290px);
+  color: var(--body);
+}

@@ -1,14 +1,23 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { clamp, locateSource, sourceAt } from './shared'
+import { clamp, locateSource } from './shared'
 import type { Match, ReaderProps, Rect, Span, TextMap } from './shared'
 import type { Source } from '../../shared/model'
-import { marksForRange, selectedOffsets } from './selection'
+import { marksForRange } from './selection'
+import { selectionSources } from './spread'
+import { useLatest } from './useLatest'
 import { areaRect } from './annotations'
 
-type Popup = { source: Source; x: number; y: number; map: TextMap }
+type Popup = { source: Source; sources: Source[]; x: number; y: number; map: TextMap; right?: TextMap }
 
-export function useTextSelection(paperId: string, page: number, map?: TextMap) {
+export function useTextSelection(
+  paperId: string,
+  page: number,
+  activate: (n: number) => void,
+  map?: TextMap,
+  right?: TextMap,
+) {
   const [selection, setSelection] = useState<Popup | null>(null)
+  const onActive = useLatest(activate)
   useEffect(() => {
     if (!map) return
     let selecting = false
@@ -16,15 +25,18 @@ export function useTextSelection(paperId: string, page: number, map?: TextMap) {
       if (selecting || !map) return
       const selected = window.getSelection()
       const range = selected?.rangeCount ? selected.getRangeAt(0) : null
-      const span = range && selectedOffsets(map, range)
-      const source = span && sourceAt(paperId, page, map.text, span)
+      const sources = range ? selectionSources(paperId, page, map, range, right) : []
+      const source = sources[0]
       if (!range || !source) {
         setSelection(null)
         return
       }
       const r = range.getBoundingClientRect()
+      if (sources.length === 1) onActive.current(source.page)
       setSelection({
         map,
+        right,
+        sources,
         source,
         x: clamp(r.left + r.width / 2, 190, innerWidth - 190),
         y: r.top > 53 ? r.top - 47 : Math.min(r.bottom + 7, innerHeight - 47),
@@ -55,12 +67,16 @@ export function useTextSelection(paperId: string, page: number, map?: TextMap) {
       document.removeEventListener('selectionchange', capture)
       document.removeEventListener('scroll', clear, true)
     }
-  }, [map, page, paperId])
+  }, [map, page, paperId, right, onActive])
   return {
-    popup: selection?.map === map ? selection : null,
+    popup: selection?.map === map && selection?.right === right ? selection : null,
     clearSelection: () => {
       const selected = window.getSelection()
-      if (selected && map?.layer.contains(selected.anchorNode)) selected.removeAllRanges()
+      if (
+        selected &&
+        (map?.layer.contains(selected.anchorNode) || right?.layer.contains(selected.anchorNode))
+      )
+        selected.removeAllRanges()
       setSelection(null)
     },
   }
@@ -71,6 +87,7 @@ export function useReaderMark(
   map: TextMap | undefined,
   { paperId, page, focus }: Pick<ReaderProps, 'paperId' | 'page' | 'focus'>,
   match?: Match,
+  scrollTo = true,
 ) {
   const [result, setResult] = useState<{
     rects: Rect[]
@@ -102,7 +119,7 @@ export function useReaderMark(
         ? areaRect({ x, y, w, h }, bounds.width, bounds.height)
         : undefined
     const rects = area ? [area] : hit.span ? marksForRange(map.runs, hit.span, bounds) : []
-    if (rects.length > 0) {
+    if (scrollTo && rects.length > 0) {
       const view = scroller.getBoundingClientRect()
       const target = rects[0]
       scroller.scrollTop += bounds.top - view.top + target.top - view.height * 0.36
@@ -114,6 +131,6 @@ export function useReaderMark(
       rects,
       error: hit.error ?? (rects.length === 0 ? '已到原页，无法显示文字位置。' : undefined),
     })
-  }, [map, enabled, pane, paperId, page, quote, start, end, query, queryEnd, x, y, w, h])
+  }, [map, enabled, pane, paperId, page, quote, start, end, query, queryEnd, x, y, w, h, scrollTo])
   return enabled && result?.map === map ? result : null
 }

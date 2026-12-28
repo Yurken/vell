@@ -1,5 +1,6 @@
 import { EvidenceMap } from './EvidenceMap'
-import { useState } from 'react'
+import { Timeline } from './ActivityTimeline'
+import { timeline, momentPapers, filterTimeline } from './timeline'
 import { Cite, Title } from '../../shared/ui'
 import type { Project, EditProject, Source, Prepare } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -18,8 +19,10 @@ export function Evidence({
   openSource: (s: Source) => void
   pick: (h: Hit) => void
 }) {
-  const [term, set] = useState('')
-  const all = links(p)
+  const term = p.evidenceQuery ?? ''
+  const time = !!p.evidenceTimeline
+  const moments = time ? timeline(p) : []
+  const all = time ? [] : links(p)
   const id = p.evidenceFilter
   const shown = all.filter(
     (x) =>
@@ -34,6 +37,8 @@ export function Evidence({
       x.evidenceFilter = paperId
     })
   const totals = new Map<string, number>()
+  for (const moment of moments)
+    for (const id of momentPapers(moment)) totals.set(id, (totals.get(id) ?? 0) + 1)
   for (const row of all)
     if (row.source) totals.set(row.source.paperId, (totals.get(row.source.paperId) ?? 0) + 1)
   return (
@@ -41,13 +46,14 @@ export function Evidence({
       <Title
         actions={
           <div className="segments">
-            {['列表', '关系图'].map((label, index) => (
+            {['列表', '关系图', '时间线'].map((label, index) => (
               <button
                 key={index}
-                aria-pressed={!!p.evidenceMap === !!index}
+                aria-pressed={(time ? 2 : p.evidenceMap ? 1 : 0) === index}
                 onClick={() =>
                   edit((x) => {
-                    x.evidenceMap = !!index
+                    x.evidenceMap = index === 1
+                    x.evidenceTimeline = index === 2
                   })
                 }
               >
@@ -65,12 +71,17 @@ export function Evidence({
         aria-label="筛选证据"
         placeholder="原句、结论或引用位置"
         value={term}
-        onChange={(e) => set(e.target.value)}
+        onChange={(e) =>
+          edit((x) => {
+            x.evidenceQuery = e.target.value
+          })
+        }
       />
       <div className="relations">
         <div className="relation-list">
           <button className="list-row" aria-current={!id} onClick={() => select()}>
-            全部来源 <span className="count">{all.length}</span>
+            {time ? '全部活动' : '全部来源'}{' '}
+            <span className="count">{time ? moments.length : all.length}</span>
           </button>
           {p.papers.map((f) => (
             <button
@@ -86,7 +97,15 @@ export function Evidence({
           ))}
         </div>
         <div className="relation-body">
-          {p.evidenceMap ? (
+          {time ? (
+            <Timeline
+              project={p}
+              edit={edit}
+              rows={filterTimeline(moments, term, id)}
+              pick={pick}
+              openSource={openSource}
+            />
+          ) : p.evidenceMap ? (
             <EvidenceMap rows={shown} project={p} prepare={prepare} pick={pick} openSource={openSource} />
           ) : (
             shown.map((link, i) => (
@@ -103,7 +122,7 @@ export function Evidence({
               </div>
             ))
           )}
-          {!shown.length && <div className="empty">没有匹配的引用</div>}
+          {!time && !shown.length && <div className="empty">没有匹配的引用</div>}
         </div>
       </div>
     </div>

@@ -1,7 +1,13 @@
-import { Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
-import { Cite, IconButton, Logo } from '../../shared/ui'
+import { useState } from 'react'
+import { MemoryEditor } from './Memory'
+import { usageLabel } from './shared'
+import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
+import { AnswerSources, SourceChoice } from './AnswerSources'
+import { IconButton, Logo } from '../../shared/ui'
 import type { EditProject, Message, Project, Source } from '../../shared/model'
 import type { Insert } from '../writing/shared'
+import type { Hit } from '../workspace/shared'
+import { PassageReview } from '../writing/PassageReview'
 import type { Assistant } from './useAssistant'
 
 type Props = {
@@ -9,6 +15,7 @@ type Props = {
   project: Project
   edit: EditProject
   assistant: Assistant
+  pick: (hit: Hit) => void
   openSource: (s: Source) => void
   onNote: (text: string, source?: Source) => void
   onInsert: (item: Insert) => void
@@ -20,9 +27,24 @@ export function Exchange({
   openSource,
   edit,
   assistant: a,
+  pick,
   onNote,
   onInsert,
 }: Props) {
+  const [saving, setSaving] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
+  type Action = 'note' | 'proposal' | 'write'
+  const [choosing, setChoosing] = useState<Action>()
+  function accept(action: Action, source?: Source) {
+    setChoosing(undefined)
+    if (action === 'note') onNote(m.answer, source)
+    if (action === 'write') onInsert({ text: m.answer, source })
+    if (action === 'proposal' && m.proposal) onInsert({ ...m.proposal, proposalId: m.proposal.id, source })
+  }
+  function choose(action: Action) {
+    if (m.materialSources?.length) setChoosing(action)
+    else accept(action, action === 'proposal' ? m.proposal?.source : m.source)
+  }
   return (
     <div className="exchange">
       <p className="question">{m.question}</p>
@@ -37,6 +59,16 @@ export function Exchange({
       <div className="row answer-name">
         <Logo />
         Vell
+        {!m.busy && (m.model || m.usage) && (
+          <span
+            className="cut muted chat-usage"
+            title={[m.model, m.usage && m.usage.calls + ' 次调用', usageLabel(m.usage)]
+              .filter(Boolean)
+              .join(' · ')}
+          >
+            {usageLabel(m.usage)}
+          </span>
+        )}
       </div>
       {m.tools?.length && (
         <details>
@@ -48,7 +80,15 @@ export function Exchange({
       )}
       {m.busy && !m.answer && <p className="muted">正在等待模型回复…</p>}
       <p>{m.answer}</p>
-      {m.source && <Cite project={p} source={m.source} onOpen={openSource} />}
+      <AnswerSources project={p} message={m} openSource={openSource} />
+      {choosing && m.materialSources?.length && (
+        <SourceChoice
+          project={p}
+          choices={m.materialSources}
+          onClose={() => setChoosing(undefined)}
+          onChoose={(source) => accept(choosing, source)}
+        />
+      )}
       {m.error && (
         <p className="red" role="alert">
           {m.error}
@@ -69,10 +109,7 @@ export function Exchange({
               >
                 拒绝
               </button>
-              <button
-                className="btn primary"
-                onClick={() => onInsert({ ...m.proposal!, proposalId: m.proposal!.id })}
-              >
+              <button className="btn primary" onClick={() => choose('proposal')}>
                 预览插入
               </button>
             </div>
@@ -84,6 +121,34 @@ export function Exchange({
           )}
         </div>
       )}
+      {!m.busy &&
+        !m.error &&
+        m.passage &&
+        (m.answer || m.proposal?.status === 'pending') &&
+        (m.passage.applied ? (
+          <span className="row muted">
+            <Check />
+            已修改文稿
+          </span>
+        ) : (
+          <div className="row wrap">
+            <button className="btn primary" onClick={() => setReviewing(true)}>
+              查看修改
+            </button>
+            <span className="muted">{m.passage.action}</span>
+            {reviewing && (
+              <PassageReview
+                project={p}
+                message={m}
+                edit={edit}
+                pick={pick}
+                openSource={openSource}
+                passage={m.passage}
+                onClose={() => setReviewing(false)}
+              />
+            )}
+          </div>
+        ))}
       {!m.busy && (
         <div className="row wrap">
           <IconButton label="重试" disabled={!!a.running} onClick={() => a.retry(m)}>
@@ -91,14 +156,18 @@ export function Exchange({
           </IconButton>
           {m.answer && (
             <>
-              <button className="btn" onClick={() => onInsert({ text: m.answer, source: m.source })}>
+              <button className="btn" onClick={() => choose('write')}>
                 <FilePenLine />
                 用于文稿
               </button>
-              <button className="btn" onClick={() => onNote(m.answer, m.source)}>
+              <button className="btn" onClick={() => choose('note')}>
                 <NotebookPen />
                 存为笔记
               </button>
+              <IconButton label="存为项目记忆" onClick={() => setSaving(true)}>
+                <Bookmark />
+              </IconButton>
+              {saving && <MemoryEditor edit={edit} initial={m.answer} onClose={() => setSaving(false)} />}
             </>
           )}
         </div>

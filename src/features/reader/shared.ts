@@ -1,4 +1,4 @@
-import type { Source } from '../../shared/model'
+import type { Prepare, Source } from '../../shared/model'
 
 export type PdfAnnotation = { id: string; source: Source; note: string }
 
@@ -7,6 +7,10 @@ export interface ReaderProps {
   data: Uint8Array
   page: number
   zoom: number
+  spread?: boolean
+  onSpread?: (enabled: boolean) => void
+  title?: string
+  prepare?: Prepare
   focus?: Source
   scroll?: number
   onPage: (page: number) => void
@@ -28,6 +32,7 @@ export type Span = { start: number; end: number }
 export type Run = Span & { index: number }
 export type PageText = { text: string; runs: Run[] }
 export type Match = Span & { page: number }
+export type FindHit = Match & { continuation?: Match }
 export type Rect = { left: number; top: number; width: number; height: number }
 export type GlyphRun = Span & { node: Text }
 export type TextMap = { text: string; runs: GlyphRun[]; layer: HTMLDivElement }
@@ -69,20 +74,49 @@ function normalized(value: string, offsets?: number[]) {
   return result
 }
 
-export function findMatches(text: string, query: string, max = 5000): Span[] {
+export function searchablePage(text: string, page: number) {
+  const offsets: number[] = []
+  return { text, page, offsets, value: normalized(text, offsets) }
+}
+type SearchablePage = ReturnType<typeof searchablePage>
+
+function originalSpan({ text, offsets }: SearchablePage, index: number, length: number): Span {
+  const last = offsets[index + length - 1]
+  return { start: offsets[index], end: last + ((text.codePointAt(last) ?? 0) > 0xffff ? 2 : 1) }
+}
+
+// A search can start at the end of one page and finish at the start of
+// the next. Keep the two offsets independent so each part can be cited.
+export function boundaryHit(left: SearchablePage, right: SearchablePage, query: string): FindHit | undefined {
+  if (left.page + 1 !== right.page) return
+  const needle = normalized(query)
+  if (needle.length < 2) return
+  const a = left.value.slice(1 - needle.length)
+  const b = right.value.slice(0, needle.length - 1)
+  const start = (a + b).indexOf(needle)
+  if (start < 0) return
+  const firstLength = a.length - start
+  return {
+    page: left.page,
+    ...originalSpan(left, left.value.length - firstLength, firstLength),
+    continuation: { page: right.page, ...originalSpan(right, 0, needle.length - firstLength) },
+  }
+}
+
+export function findMatches(text: string, query: string, max = 5000) {
+  return findInPage(searchablePage(text, 1), query, max)
+}
+
+export function findInPage(source: SearchablePage, query: string, max: number): Span[] {
   const needle = normalized(query)
   if (!needle) return []
-  const offsets: number[] = []
-  const page = normalized(text, offsets)
   const matches: Span[] = []
   let cursor = 0
   while (matches.length < max) {
-    const at = page.indexOf(needle, cursor)
+    const at = source.value.indexOf(needle, cursor)
     if (at < 0) break
-    const start = offsets[at]
-    const last = offsets[at + needle.length - 1]
-    const end = last + ((text.codePointAt(last) ?? 0) > 0xffff ? 2 : 1)
-    if (matches.at(-1)?.start !== start) matches.push({ start, end })
+    const span = originalSpan(source, at, needle.length)
+    if (matches.at(-1)?.start !== span.start) matches.push(span)
     cursor = at + needle.length
   }
   return matches

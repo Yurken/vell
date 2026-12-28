@@ -1,5 +1,5 @@
 import { Reader } from '../reader/Reader'
-import { type EditProject, type Project, type Paper, type Source } from '../../shared/model'
+import { type EditProject, type Project, type Paper, type Prepare, type Source } from '../../shared/model'
 import { usePaperBytes } from './usePapers'
 import { label } from './shared'
 
@@ -13,6 +13,7 @@ export function PaperView({
   onClip,
   onText,
   onBack,
+  prepare,
   split = false,
 }: {
   paper: Paper
@@ -24,6 +25,7 @@ export function PaperView({
   onClip: (s: Source, text?: string) => void
   onText: (s: string) => void
   onBack?: () => void
+  prepare?: Prepare
   split?: boolean
 }) {
   const data = usePaperBytes(paper.id)
@@ -48,6 +50,10 @@ export function PaperView({
   return (
     <Reader
       paperId={paper.id}
+      title={paper.title}
+      prepare={prepare}
+      spread={paper.spread}
+      onSpread={(spread) => update({ spread })}
       data={data.bytes}
       {...{
         annotations: paper.annotations,

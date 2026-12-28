@@ -23,6 +23,8 @@ export function sharePaper(f: Paper): Paper {
   return {
     id,
     title,
+    bibKey: f.bibKey,
+    venue: f.venue,
     authors,
     year,
     doi,
@@ -53,13 +55,21 @@ export function GlobalLibrary({
   const [q, set] = useState('')
   const p = currentProject(workspace)
   const results = sharedLibrary(workspace).filter(({ paper: f, projects }) =>
-    [f.title, f.authors, f.doi, f.tags, ...projects].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
+    [f.title, f.authors, f.doi, f.bibKey, f.venue, f.tags, ...projects]
+      .join(' ')
+      .toLowerCase()
+      .includes(q.trim().toLowerCase()),
   )
   const current = new Set(p.papers.map((f) => f.id))
   function add(f: Paper) {
     if (!current.has(f.id))
       edit((x) => {
-        if (!x.papers.some((item) => item.id === f.id)) x.papers.unshift(sharePaper(f))
+        if (!x.papers.some((item) => item.id === f.id)) {
+          x.papers.unshift(sharePaper(f))
+          x.filter = ''
+          x.libraryFilter = 'all'
+          delete x.libraryTopic
+        }
       })
     onClose()
     go(paperTab(f.id))

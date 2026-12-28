@@ -1,3 +1,4 @@
+import { validSnapshots } from '../experiments/snapshotData'
 import { tabs } from '../workspace/shared'
 
 // Validate known fields used by renderers. Deliberately ignore unknown extension fields.
@@ -33,13 +34,15 @@ const anchor = shape(
   { start: number, end: number, rect },
 )
 const cursor = shape({ blockId: str, offset: number })
-const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { focus: anchor })
+const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
 const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
 const place = shape(
   { tab },
   {
     planId: str,
     evidenceFilter: str,
+    evidenceQuery: str,
+    evidenceView: str,
     focus: anchor,
     returnTo: tab,
     peek: viewport,
@@ -47,6 +50,7 @@ const place = shape(
     page,
     scroll: number,
     zoom: number,
+    spread: bool,
     noteId: str,
     noteFilter: str,
     draftId: str,
@@ -54,6 +58,8 @@ const place = shape(
     review,
     offset: number,
     filter: str,
+    libraryTopic: str,
+    libraryFilter: str,
   },
 )
 const history = shape({ back: list(place), forward: list(place) })
@@ -81,6 +87,10 @@ const paper = shape(
   { page },
   {
     abstract: str,
+    bibKey: str,
+    venue: str,
+    screeningHistory: list(screening),
+    spread: bool,
     annotations: list(shape({ id: str, source: anchor, note: str })),
     screening,
     checks: matrix(cell),
@@ -98,6 +108,12 @@ const run = shape(
     status: str,
     failure: str,
     previousId: str,
+    codeSnapshotId: str,
+    group: str,
+    seed: str,
+    sampleCount: number,
+    unit: str,
+    interpretation: str,
     planId: str,
     reported: str,
     revision: str,
@@ -111,33 +127,84 @@ const message = shape(
   {
     source: anchor,
     sessionId: str,
+    model: str,
+    created: number,
+    usage: shape({ calls: number }, { input: number, output: number, partial: bool }),
     busy: bool,
     error: str,
     excludeFromHistory: bool,
     tools: strList,
     materialLabels: strList,
+    materialSources: list(anchor),
+    passage: shape(
+      {
+        draftId: str,
+        blockId: str,
+        start: number,
+        end: number,
+        baseline: str,
+        action: (x) => x === '润色' || x === '翻译' || x === '续写',
+      },
+      { applied: bool },
+    ),
     proposal: shape({}, { source: anchor }),
   },
 )
 const block: Guard = (x) =>
-  shape({ text: str, id: str }, { source: anchor, section: bool, runId: str, figure: bool })(x) &&
+  shape(
+    { text: str, id: str },
+    { source: anchor, section: bool, runIds: strList, runId: str, figure: bool },
+  )(x) &&
   object(x) &&
   (!x.figure || (object(x.source) && rect(x.source.rect)))
 const blocks: Guard = (x) => Array.isArray(x) && x.length > 0 && x.every(block)
-const papers = list(shape({ id: str, title: str, authors: str, year: str, doi: str }))
-const runs = list(shape({ id: str, name: str, result: str }))
-const snapshot = shape({ created: number, blocks }, { papers, runs, memo: str })
+const papers = list(
+  shape({ id: str, title: str, authors: str, year: str, doi: str }, { bibKey: str, venue: str }),
+)
+const runs = list(shape({ id: str, name: str, result: str }, { source: anchor }))
+const snapshot = shape({ created: number, blocks }, { papers, runs, memo: str, label: str })
 const lastInsert = shape(
   { id: str, text: str, after: str },
   { replaced: block, batch: list(shape({ id: str, text: str })) },
 )
 const draft = shape(
   { blocks, versions: list(snapshot) },
-  { memo: str, frozenPapers: papers, frozenRuns: runs, cursor, lastInsert },
+  {
+    modified: number,
+    memo: str,
+    frozenPapers: papers,
+    frozenRuns: runs,
+    cursor,
+    lastInsert,
+    lastRewrite: shape({ before: block, after: block }, { messageId: str, proposalId: str }),
+  },
 )
 const submission = shape(
-  { comments: list(shape({ resolved: bool }, { runId: str, blockId: str })) },
-  { previousId: str, round: number, checklist: list(shape({ id: str, label: str, done: bool })), snapshot },
+  {
+    comments: list(
+      shape(
+        { resolved: bool },
+        {
+          runId: str,
+          blockId: str,
+          recheck: str,
+          reviewed: shape({}, { paragraph: str, run: shape({ name: str, result: str }) }),
+        },
+      ),
+    ),
+  },
+  {
+    submittedPdf: shape({
+      id: str,
+      size: number,
+      created: number,
+      origin: (x) => x === 'file' || x === 'compiled',
+    }),
+    previousId: str,
+    round: number,
+    checklist: list(shape({ id: str, label: str, done: bool })),
+    snapshot,
+  },
 )
 
 export const validExtensions = shape(
@@ -152,9 +219,12 @@ export const validExtensions = shape(
   },
   {
     plans: list(plan),
+    codeSnapshots: validSnapshots,
     planId: str,
     evidenceFilter: str,
     evidenceMap: bool,
+    evidenceTimeline: bool,
+    evidenceQuery: str,
     recent: list(tab),
     pinned: list(tab),
     history,
@@ -164,12 +234,18 @@ export const validExtensions = shape(
     noteId: str,
     noteFilter: str,
     compareRuns: strList,
-    candidates: list(shape({}, { screening })),
+    candidates: list(shape({}, { screening, bibKey: str, venue: str, screeningHistory: list(screening) })),
     libraryFilter: str,
+    paperVersions: list(shape({ a: str, b: str })),
+    topics: list(shape({ id: str, name: str, entryIds: strList }, { parentId: str })),
+    libraryTopic: str,
+    libraryCollapsed: strList,
+    librarySort: (x) => ['default', 'title', 'year-desc', 'year-asc', 'author'].includes(String(x)),
     assistantDraft: str,
     assistantHistory: bool,
+    assistantMemories: list(shape({ id: str, text: str, updated: number })),
     savedSearches: list(shape({ query: str, seen: strList }, { checked: number })),
-    promptTemplates: list(shape({ id: str, name: str, text: str }, { locked: bool })),
+    promptTemplates: list(shape({ id: str, name: str, text: str }, { locked: bool, disabled: bool })),
     comparisonIds: strList,
     review,
     focus: anchor,

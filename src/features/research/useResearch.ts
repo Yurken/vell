@@ -31,6 +31,8 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
     if (kind === 'evidence') {
       edit((p) => {
         p.evidenceFilter = source.paperId
+        p.evidenceQuery = ''
+        p.evidenceTimeline = false
       })
       go('evidence')
     }

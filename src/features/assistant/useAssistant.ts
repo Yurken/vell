@@ -10,7 +10,7 @@ import {
   type Source,
   type Workspace,
 } from '../../shared/model'
-import { compose, type Material } from './shared'
+import { activeMaterials, compose, type Material } from './shared'
 import { useTask } from './useTask'
 
 export type Mode = 'assist' | 'notes' | 'sources'
@@ -52,7 +52,7 @@ export function useAssistant(
   }, [attachment, scoped, selection, session, notify])
 
   // Only the question survives a project change or restart. Permissions are per request.
-  const materials = selection?.session === session ? selection.items : []
+  const materials = selection?.session === session ? activeMaterials(project, selection.items) : []
   const active = scoped?.source.quote ? scoped.source : undefined
   const include = !!scoped?.enabled
   const context = include && paper ? (active?.quote ?? (settings.tools === false ? '' : pageText)) : ''
@@ -104,6 +104,21 @@ export function useAssistant(
           : '已填回问题，可修改后发送',
     })
   }
+  function removeConversation(id?: string) {
+    if (running) return
+    const all = id === undefined
+    if (id === archive || all) setArchive(undefined)
+    if (all || id === session) {
+      setAttachment(undefined)
+      setMaterials([])
+    }
+    edit((p) => {
+      if (p.messages.some((m) => m.busy)) return
+      p.messages = all ? [] : p.messages.filter((m) => (m.sessionId ?? 'legacy') !== id)
+      if (all || id === p.sessionId) p.sessionId = uid()
+    })
+  }
+
   function newConversation() {
     if (running) return
     setArchive(undefined)
@@ -136,6 +151,10 @@ export function useAssistant(
       page,
       source: page ? scoped?.source : undefined,
       materialLabels,
+      passage: materials.find((item) => item.passage)?.passage,
+      anchors: materials.map((item) =>
+        project.papers.some((paper) => paper.id === item.source?.paperId) ? item.source : undefined,
+      ),
     })
   }
 
@@ -144,6 +163,7 @@ export function useAssistant(
     prepare,
     retry,
     newConversation,
+    removeConversation,
     archive,
     setArchive,
     send,

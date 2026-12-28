@@ -52,3 +52,39 @@ it('复用恢复过的冻结元数据，失败实验与未关联段落不会加�
   expect(JSON.stringify(prompt.materials)).not.toMatch(/无关段落|F1=0.8/)
   expect(prompt.materials.map((m) => m.text)).toEqual(['补充实验', '正文'])
 })
+
+it('仅在被引用的实验发生实质变化时重新核对，保留旧依据，后续轮次不会改写旧答复', async () => {
+  const { refreshReviews, canResolve, responseLetter } = await import('./reviewState')
+  const p = createProject('稿件')
+  const s: Submission = {
+    id: 's',
+    draftId: p.draftId,
+    venue: '刊物',
+    deadline: '',
+    status: '返修',
+    comments: [{ id: 'a', text: '为何？', reply: '见表', runId: 'r', resolved: true }],
+  }
+  p.submissions.push(s)
+  p.runs.push({ id: 'r', name: '第一组', result: '70%', config: 'k=2', created: 1, log: 'private' })
+  p.drafts[0].blocks[0].text = '论文'
+  saveSubmittedCopy(s, p.drafts[0], p)
+  const prior = structuredClone(p)
+  p.runs[0].log = '新日志'
+  refreshReviews(prior, p)
+  const c = s.comments[0]
+  expect(c.resolved).toBe(true)
+  p.runs[0].result = '73%'
+  refreshReviews(prior, p)
+  expect(c.resolved).toBe(false)
+  expect(c.reviewed?.run?.result).toBe('70%')
+  expect(c.reply).toBe('见表')
+  expect(responseLetter(s, true, p)).toBe('')
+  expect(canResolve(p, s, c)).toBe(true)
+  c.resolved = true
+  expect(advance(p, s.id, { transfer: false, venue: '刊物', carry: false, deadline: '' })).toBe(true)
+  p.runs = []
+  refreshReviews(prior, p)
+  expect(c.resolved).toBe(true)
+  expect(c.reviewed?.run?.result).toBe('73%')
+  expect(responseLetter(s, true, p)).not.toContain('private')
+})

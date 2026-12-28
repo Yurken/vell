@@ -15,6 +15,7 @@ function viewFor(p: Project, source?: Source): Viewport | undefined {
     page: source?.page ?? paper.page,
     scroll: source ? 0 : paper.scroll,
     zoom: paper.zoom,
+    spread: paper.spread,
     focus: source ?? p.focus,
   }
 }
@@ -106,10 +107,14 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
         if (hit.comparisonId && !p.comparisonIds?.includes(hit.comparisonId))
           p.comparisonIds = [...(p.comparisonIds ?? []), hit.comparisonId]
       })
+    const candidate = project.candidates?.find((c) => c.id === hit.candidateId)
     const passage = hit.passage
     move(
       {
         tab: hit.tab,
+        ...(candidate || hit.comparisonId
+          ? { libraryTopic: '', libraryFilter: 'all' as const, filter: candidate?.title ?? '', offset: 0 }
+          : {}),
         focus: hit.source,
         review: hit.review,
         draftId: hit.draftId,

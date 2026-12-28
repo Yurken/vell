@@ -159,3 +159,34 @@
 .composer .results summary {
   cursor: pointer;
 }
+
+.chat-entry .cut {
+  display: block;
+}
+.chat-entry .list-row > .muted {
+  text-align: right;
+}
+.chat-usage {
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.memory-content,
+.scope-label {
+  overflow-wrap: anywhere;
+}
+.memory-content {
+  cursor: pointer;
+  white-space: pre-wrap;
+  max-height: 11em;
+  overflow: auto;
+}
+.field.material-page {
+  width: 78px;
+  text-align: center;
+}
+
+.citation-quote {
+  display: block;
+  margin-top: 4px;
+}

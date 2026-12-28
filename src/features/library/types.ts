@@ -2,6 +2,8 @@ import type { Source } from '../../shared/model'
 
 export type Screening = { status: 'included' | 'excluded'; reason: string }
 export type Citation = {
+  venue?: string
+  bibKey?: string
   title: string
   authors: string
   year: string
@@ -12,6 +14,7 @@ export type Citation = {
 export type Candidate = Citation & {
   id: string
   screening?: Screening
+  screeningHistory?: Screening[]
 }
 export type ReviewCell = {
   modified: number

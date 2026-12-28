@@ -1,3 +1,6 @@
+import { VersionChanges } from '../writing/VersionChanges'
+import { SubmittedPdf } from './SubmittedPdf'
+import type { EditProject } from '../../shared/model'
 import { Figure } from '../writing/Figure'
 import { useState } from 'react'
 import { Download } from 'lucide-react'
@@ -130,15 +133,23 @@ export function CommentDialog({
 
 export function SubmittedCopy({
   project,
+  entry,
+  edit,
+  locked,
   copy,
   openSource,
   onClose,
 }: CommonProps & {
   project: Project
+  edit: EditProject
+  entry: Submission
+  locked: boolean
   copy: Snapshot
   openSource: (s: Source) => void
 }) {
   const { paragraphs, references } = submittedContent(copy)
+  const draft = project.drafts.find((d) => d.id === entry.draftId)
+  const [compare, toggle] = useState(false)
   const files = new Map(project.papers.map((p) => [p.id, p]))
   return (
     <Dialog title="送审稿" onClose={onClose}>
@@ -155,7 +166,14 @@ export function SubmittedCopy({
             导出 Markdown
           </button>
         </div>
-        {paragraphs.map(({ block: b, paper, run }) => {
+        <SubmittedPdf project={project} entry={entry} copy={copy} edit={edit} locked={locked} />
+        {draft && (
+          <button className="ghost" aria-expanded={compare} onClick={() => toggle(!compare)}>
+            {compare ? '收起修订对照' : '对照当前稿'}
+          </button>
+        )}
+        {draft && compare && <VersionChanges draft={draft} project={project} copy={copy} />}
+        {paragraphs.map(({ block: b, paper, run: single, related }) => {
           const file = b.source && files.get(b.source.paperId)
           return (
             <div key={b.id}>
@@ -173,12 +191,12 @@ export function SubmittedCopy({
                     {paper?.title || '原文'} · 第 {b.source.page} 页
                   </span>
                 ))}
-              {run && (
-                <details>
+              {(single ? [single, ...related] : related).map((run) => (
+                <details key={run.id}>
                   <summary>实验 · {run.name}</summary>
                   <p>{run.result || '送审时未记录结果'}</p>
                 </details>
-              )}
+              ))}
             </div>
           )
         })}

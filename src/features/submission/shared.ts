@@ -42,12 +42,13 @@ export function submittedContent(copy: Snapshot) {
   const papers = new Map(copy.papers?.map((p) => [p.id, p]))
   const runs = new Map(copy.runs?.map((r) => [r.id, r]))
   const references = (copy.papers ?? []).map((p) =>
-    [p.authors, p.title, p.year, p.doi && 'DOI ' + p.doi].filter(Boolean).join('. '),
+    [p.authors, p.title, p.venue, p.year, p.doi && 'DOI ' + p.doi].filter(Boolean).join('. '),
   )
   const paragraphs = copy.blocks.map((block) => ({
     block,
     paper: block.source && papers.get(block.source.paperId),
     run: block.runId ? runs.get(block.runId) : undefined,
+    related: block.runIds?.map((id) => runs.get(id)).filter((r) => !!r) ?? [],
   }))
   return { paragraphs, references }
 }
@@ -55,10 +56,10 @@ export function submittedContent(copy: Snapshot) {
 export function submittedMarkdown(copy: Snapshot) {
   const { paragraphs, references } = submittedContent(copy)
   const lines = ['# ' + copy.title]
-  for (const { block, paper, run } of paragraphs) {
+  for (const { block, paper, run: single, related } of paragraphs) {
     const source = block.source ? ' [' + (paper?.title || '原文') + '，第 ' + block.source.page + ' 页]' : ''
     lines.push((block.section ? '## ' : '') + block.text + source)
-    if (run) {
+    for (const run of single ? [single, ...related] : related) {
       lines.push('> 实验 · ' + run.name)
       if (run.result && run.result !== block.text) lines.push('> ' + run.result.replaceAll('\n', '\n> '))
     }
@@ -75,6 +76,10 @@ export function updateComment(comment: Comment, fields: Partial<Omit<Comment, 'i
     ('blockId' in fields && fields.blockId !== comment.blockId)
   Object.assign(comment, fields)
   if (unverified || !comment.reply.trim()) comment.resolved = false
+  if (comment.resolved || 'blockId' in fields || 'runId' in fields) {
+    delete comment.recheck
+    delete comment.reviewed
+  }
 }
 
 export function activeReviewTarget(project: Project) {

@@ -12,33 +12,38 @@ import {
 import { Dialog } from '../../shared/ui'
 import { MetadataDialog } from '../library/LibraryDialogs'
 import { references } from './shared'
+import { PassageControls } from './PassageControls'
+import { validSelection, type PassageRange } from './passage'
 
 const templates = {
   研究论文: ['摘要', '引言', '研究方法', '实验结果', '讨论', '结论'],
   文献综述: ['研究问题', '检索与筛选', '主要发现', '分歧与局限', '研究展望'],
   实验报告: ['实验目的', '实验配置', '实验结果', '误差分析', '结论'],
 }
-const prompts = {
-  润色: '润色这段论文文字。保留术语、数据、引用及不确定性，只输出修改后的正文。',
-  续写: '沿用这段文字的论证和术语，续写下一段。缺乏证据之处标注待核实，不补写数据或文献。',
-  翻译: '在中文和英文之间翻译所选文字。保留符号、数值和引用，只输出译文。',
-}
+
 type Props = {
   project: Project
   edit: EditProject
   prepare: Prepare
+  selection?: PassageRange
   onClose: () => void
   show: (draft: Draft, blockId?: string) => void
 }
-export function WritingActions({ project, edit, prepare, onClose, show }: Props) {
+export function WritingActions({ project, edit, prepare, selection, onClose, show }: Props) {
   const d = currentDraft(project)
   const [id, setId] = useState('')
   const [tab, setTab] = useState<'大纲' | '便签' | '书目' | '模板'>('大纲')
   const p = project.papers.find((f) => f.id === id)
   const target = d.blocks.find((b) => b.id === d.cursor?.blockId) ?? d.blocks[0]
   const [excerpt] = useState(() => {
-    const t = document.getElementById(target.id)?.querySelector('textarea')
-    return t?.value.slice(t.selectionStart, t.selectionEnd) || ''
+    const saved = validSelection(selection, target)
+    if (saved) return saved
+    const field = document.getElementById(target.id)?.querySelector('textarea')
+    if (field && field.value === target.text)
+      return validSelection(
+        { blockId: target.id, start: field.selectionStart, end: field.selectionEnd, baseline: target.text },
+        target,
+      )
   })
   const refs = references(project, d)
   if (p)
@@ -74,33 +79,7 @@ export function WritingActions({ project, edit, prepare, onClose, show }: Props)
               </button>
             ))}
           {!d.blocks.some((b) => b.section) && <div className="muted">暂无章节</div>}
-          <strong>{excerpt ? '所选文字' : '当前段落'}</strong>
-          <p className="quote">{(excerpt || target.text).slice(0, 240) || '空白段落'}</p>
-          <div className="row">
-            {Object.entries(prompts).map(([name, prompt]) => (
-              <button
-                className="btn"
-                key={name}
-                disabled={!target.text.trim()}
-                onClick={() => {
-                  prepare({
-                    prompt,
-                    materials: [
-                      {
-                        label:
-                          d.title + (excerpt ? ' · 选区' : ' · 第 ' + (d.blocks.indexOf(target) + 1) + ' 段'),
-                        text: excerpt || target.text,
-                        source: target.source,
-                      },
-                    ],
-                  })
-                  onClose()
-                }}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
+          <PassageControls draft={d} block={target} selection={excerpt} prepare={prepare} onClose={onClose} />
         </>
       )}
       {tab === '便签' && (

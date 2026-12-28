@@ -23,12 +23,21 @@ export function currentLocation(project: Project): Location {
     page: paper?.page,
     scroll: paper?.scroll,
     zoom: paper?.zoom,
+    spread: paper?.spread ?? false,
     offset: project.scrolls[tab] ?? 0,
     ...(tab === 'notes' && { noteId: project.noteId, noteFilter: project.noteFilter }),
     ...(tab === 'submission' && { review: project.review }),
     ...(tab === 'plan' && { planId: project.planId }),
-    ...(tab === 'evidence' && { evidenceFilter: project.evidenceFilter }),
-    ...((tab === 'papers' || tab === 'matrix') && { filter: project.filter }),
+    ...(tab === 'evidence' && {
+      evidenceFilter: project.evidenceFilter,
+      evidenceView: project.evidenceTimeline ? 'time' : project.evidenceMap ? 'map' : 'list',
+      evidenceQuery: project.evidenceQuery ?? '',
+    }),
+    ...((tab === 'papers' || tab === 'matrix') && {
+      filter: project.filter,
+      libraryTopic: project.libraryTopic ?? '',
+      libraryFilter: project.libraryFilter ?? 'all',
+    }),
     ...(tab === 'write' && { draftId: draft.id, cursor: draft.cursor }),
   }
 }
@@ -40,11 +49,12 @@ export function navigate(p: Project, dest: Location): boolean {
     const paper = p.papers.find((item) => paperTab(item.id) === tab)
     if (!paper) return false
     if (!peek && focus?.paperId === paper.id) {
-      peek = { paperId: paper.id, page: focus.page, scroll: 0, zoom: paper.zoom, focus }
+      peek = { paperId: paper.id, page: focus.page, scroll: 0, zoom: paper.zoom, spread: paper.spread, focus }
     } else if (!peek && dest.page) {
       paper.page = dest.page
       paper.scroll = dest.scroll ?? 0
       paper.zoom = dest.zoom ?? paper.zoom
+      paper.spread = dest.spread ?? paper.spread
     }
   }
   const draft = p.drafts.find((d) => d.id === dest.draftId)
@@ -56,7 +66,34 @@ export function navigate(p: Project, dest: Location): boolean {
   if (dest.noteFilter !== undefined) p.noteFilter = dest.noteFilter
   if (tab === 'plan' && 'planId' in dest) p.planId = dest.planId
   if (tab === 'evidence' && 'evidenceFilter' in dest) p.evidenceFilter = dest.evidenceFilter
-  if (dest.review) p.review = dest.review
+  if (dest.evidenceView) {
+    p.evidenceMap = dest.evidenceView === 'map'
+    p.evidenceTimeline = dest.evidenceView === 'time'
+    p.evidenceQuery = dest.evidenceQuery
+  }
+  if (dest.review) {
+    const review = { ...dest.review }
+    const selected = p.submissions
+      .find((s) => s.id === review.submissionId)
+      ?.comments.find((c) => c.id === review.commentId)
+    if (selected) {
+      if (
+        (review.filter === 'resolved' && !selected.resolved) ||
+        (review.filter === 'pending' && selected.resolved)
+      )
+        review.filter = 'all'
+      const term = review.query?.trim().toLowerCase()
+      if (term && ![selected.text, selected.reply].some((text) => text.toLowerCase().includes(term)))
+        review.query = ''
+    }
+    p.review = review
+  }
+  if (dest.libraryFilter) p.libraryFilter = dest.libraryFilter
+  if (dest.libraryTopic !== undefined)
+    p.libraryTopic =
+      dest.libraryTopic === 'unfiled' || p.topics?.some((t) => t.id === dest.libraryTopic)
+        ? dest.libraryTopic
+        : undefined
   if (dest.filter !== undefined) p.filter = dest.filter
   if (dest.offset !== undefined) p.scrolls[tab] = dest.offset
   if (p.split) p.lastSplit = p.split
@@ -141,6 +178,7 @@ export type Hit = {
   runId?: string
   submitted?: boolean
   comparisonId?: string
+  candidateId?: string
   planId?: string
   review?: Project['review']
   passage?: { blockId: string; offset: number; length: number }
@@ -150,7 +188,21 @@ export function find(p: Project, query: string): Hit[] {
   const includes = (s: string) => s.toLocaleLowerCase().includes(q)
   const hits: Hit[] = []
   for (const paper of p.papers) {
-    if (includes([paper.title, paper.fileName, paper.authors, paper.doi, paper.tags, paper.year].join(' ')))
+    if (
+      includes(
+        [
+          paper.title,
+          paper.fileName,
+          paper.authors,
+          paper.doi,
+          paper.venue,
+          paper.bibKey,
+          paper.abstract,
+          paper.tags,
+          paper.year,
+        ].join(' '),
+      )
+    )
       hits.push({ title: paper.title, tab: paperTab(paper.id), category: '文献' })
     if (q) {
       for (const a of paper.annotations ?? []) {
@@ -172,6 +224,15 @@ export function find(p: Project, query: string): Hit[] {
             category: '文献对比 · ' + paper.title,
           })
     }
+  }
+  for (const c of p.candidates ?? []) {
+    if (includes([c.title, c.authors, c.venue, c.year, c.doi, c.bibKey, c.tags, c.abstract].join(' ')))
+      hits.push({
+        title: c.title,
+        tab: 'papers',
+        category: c.abstract ? '文献 · 仅摘要' : '文献 · 仅书目',
+        candidateId: c.id,
+      })
   }
   for (const n of p.notes) {
     if (includes(n.text + ' ' + (n.source?.quote ?? '')))

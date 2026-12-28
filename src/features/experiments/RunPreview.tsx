@@ -16,6 +16,20 @@ export function RunLink({ project, runId, openRun }: Props) {
   )
 }
 
+export function RunLinks({ project, runIds, openRun }: Omit<Props, 'runId'> & { runIds: string[] }) {
+  if (!runIds.length) return null
+  return (
+    <details className="exp-origin">
+      <summary>汇总来源 · {runIds.length} 条实验</summary>
+      <div className="stack">
+        {runIds.map((id) => (
+          <RunLink project={project} runId={id} openRun={openRun} key={id} />
+        ))}
+      </div>
+    </details>
+  )
+}
+
 export function RunPreview({
   project,
   run,

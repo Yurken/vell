@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileInput, FilePenLine, Plus } from 'lucide-react'
+import { FileInput, FilePenLine, FolderCode, Plus } from 'lucide-react'
 import {
   uid,
   type Project,
@@ -16,8 +16,12 @@ import { hasResult } from './comparisonData'
 import { Comparison } from './Comparison'
 import { ImportDialog } from './ImportDialog'
 import { RecordDialog } from './RunDialogs'
+import { SnapshotDialog } from './SnapshotDialog'
+import { MetricDialog } from './MetricDialog'
 import { linkedRun, type RunInput } from './shared'
 import { useLogImport } from './useLogImport'
+import { DirectoryBar } from './DirectoryBar'
+import { useExperimentDirectory } from './useExperimentDirectory'
 
 type Props = {
   prepare: Prepare
@@ -40,6 +44,9 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
       p.compareRuns = next
     })
   const [detailId, setDetailId] = useState('')
+  const [snapshots, setSnapshots] = useState(false)
+  const [metrics, setMetrics] = useState(false)
+  const local = useExperimentDirectory(project.id)
   const { fileInput, reading, record, sheet, setRecord, setSheet, openLog } = useLogImport(notify)
   const [inserting, setInserting] = useState(false)
   const selected = ids.flatMap((id) => project.runs.find((r) => r.id === id) ?? [])
@@ -86,6 +93,10 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
                 if (file) void openLog(file)
               }}
             />
+            <button className="btn" disabled={reading} onClick={() => setSnapshots(true)}>
+              <FolderCode />
+              代码快照
+            </button>
             <button className="btn" disabled={reading} onClick={() => fileInput.current?.click()}>
               <FileInput />
               {reading ? '正在读取' : '导入日志'}
@@ -102,6 +113,7 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
       >
         实验
       </Title>
+      <DirectoryBar local={local} importLog={(file) => void openLog(file)} />
       {selected.length >= 2 && (
         <Comparison
           runs={selected}
@@ -123,6 +135,9 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
         <>
           <div className="row exp-count">
             <h2 className="fill">运行记录</h2>
+            <button className="btn" onClick={() => setMetrics(true)}>
+              指标汇总
+            </button>
             {project.runs.length > 1 && (
               <span className="muted">
                 {ids.length === 1 ? '再选一条进行对比' : ids.length === 0 ? '勾选对比' : ''}
@@ -184,6 +199,17 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
         <div className="empty">暂无实验记录。可导入 CSV、TSV 或文本日志。</div>
       )}
 
+      {metrics && (
+        <MetricDialog
+          project={project}
+          edit={edit}
+          close={() => setMetrics(false)}
+          done={() => {
+            setMetrics(false)
+            go('write')
+          }}
+        />
+      )}
       {detail && (
         <ExperimentDetails
           project={project}
@@ -209,6 +235,26 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
         />
       )}
       {sheet && <ImportDialog sheet={sheet} onSave={save} onClose={() => setSheet(undefined)} />}
+      {snapshots && (
+        <SnapshotDialog
+          project={project}
+          directory={local.directory}
+          edit={edit}
+          onClose={() => setSnapshots(false)}
+          record={(snapshot) => {
+            setSnapshots(false)
+            setRecord({ name: '', config: '', result: '', log: '', codeSnapshotId: snapshot.id })
+          }}
+          importLog={(file, id) => {
+            setSnapshots(false)
+            void openLog(file, id)
+          }}
+          openRun={(id) => {
+            setSnapshots(false)
+            setDetailId(id)
+          }}
+        />
+      )}
     </div>
   )
 }

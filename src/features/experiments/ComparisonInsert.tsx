@@ -1,13 +1,9 @@
 import { useState } from 'react'
-import { currentDraft, type Draft, type EditProject, type Project, type Run } from '../../shared/model'
+import { currentDraft, type EditProject, type Project, type Run } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { insertRuns, runParagraph } from './comparisonData'
 
-function destination(draft: Draft) {
-  const block =
-    draft.blocks.find((b) => b.id === draft.cursor?.blockId) ?? draft.blocks[draft.blocks.length - 1]
-  return { id: draft.id, after: block.id, baseline: block.text }
-}
+import { InsertionFields, destination } from './InsertionFields'
 
 export function ComparisonInsert({
   project,
@@ -42,40 +38,7 @@ export function ComparisonInsert({
   }
   return (
     <Dialog title="插入实验对比" onClose={close}>
-      <label>
-        目标文稿
-        <select
-          className="field"
-          value={target.id}
-          onChange={(e) => {
-            const draft = project.drafts.find((d) => d.id === e.target.value)
-            if (draft) setTarget(destination(draft))
-          }}
-        >
-          {project.drafts.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.title || '未命名文稿'}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        插入位置
-        <select
-          className="field"
-          value={target.after}
-          onChange={(e) => {
-            const block = draft?.blocks.find((b) => b.id === e.target.value)
-            if (block) setTarget({ ...target, after: block.id, baseline: block.text })
-          }}
-        >
-          {draft?.blocks.map((b, i) => (
-            <option key={b.id} value={b.id}>
-              第 {i + 1} 段后 · {b.text.slice(0, 36) || '空白段落'}
-            </option>
-          ))}
-        </select>
-      </label>
+      <InsertionFields project={project} target={target} setTarget={setTarget} />
       {entries.map((item) => (
         <label key={item.id}>
           实验 · {item.name}

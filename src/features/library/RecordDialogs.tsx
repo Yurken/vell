@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import { importOne } from '../workspace/usePapers'
-import { accessLabel, pairPdf, screen, statusOf, type Entry } from './records'
+import { accessLabel, pairPdf, screen, statusOf, statusLabels, type Entry } from './records'
 import type { LibraryProps } from './shared'
 import type { Candidate } from './types'
 
@@ -15,9 +15,20 @@ export function ScreeningDialog({ entry, onClose, edit }: Controls & { entry: En
     <Dialog title="筛选文献" onClose={onClose}>
       <strong className="lib-title">{entry.title}</strong>
       <div className="lib-meta">
-        {[accessLabel(entry), entry.authors, entry.year, entry.doi].filter(Boolean).join(' · ')}
+        {[accessLabel(entry), entry.authors, entry.venue, entry.year, entry.doi].filter(Boolean).join(' · ')}
       </div>
       {entry.abstract && <p className="lib-abstract">{entry.abstract}</p>}
+      {!!entry.screeningHistory?.length && (
+        <details className="lib-excerpts">
+          <summary>筛选记录 · {entry.screeningHistory.length}</summary>
+          {entry.screeningHistory.map((old, i) => (
+            <div className="lib-meta" key={i}>
+              {statusLabels[old.status]}
+              {old.reason && ' · ' + old.reason}
+            </div>
+          ))}
+        </details>
+      )}
       <div className="segments">
         {(['pending', 'included', 'excluded'] as const).map((k) => (
           <button

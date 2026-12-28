@@ -1,6 +1,15 @@
 import type { Candidate, Screening, ReviewCell } from '../features/library/types'
-export type AssistantMaterial = { label: string; text: string; source?: Source }
-export type PromptTemplate = { id: string; name: string; text: string; locked?: boolean }
+export type AssistantMemory = { id: string; text: string; updated: number }
+export type PassageEdit = {
+  draftId: string
+  blockId: string
+  start: number
+  end: number
+  baseline: string
+  action: '润色' | '翻译' | '续写'
+}
+export type AssistantMaterial = { passage?: PassageEdit; label: string; text: string; source?: Source }
+export type PromptTemplate = { id: string; name: string; text: string; locked?: boolean; disabled?: boolean }
 export type Prepare = (input: { prompt: string; materials: AssistantMaterial[] }) => void
 export type Source = {
   paperId: string
@@ -30,9 +39,13 @@ export interface Paper {
   fileName: string
   size: number
   page: number
+  spread?: boolean
   zoom: number
   scroll: number
   authors: string
+  bibKey?: string
+  venue?: string
+  screeningHistory?: Screening[]
   year: string
   doi: string
   tags: string
@@ -60,18 +73,21 @@ export interface Block {
   text: string
   source?: Source
   runId?: string
+  runIds?: string[]
   section?: boolean
 }
 export type Snapshot = {
+  label?: string
   id: string
   title: string
   created: number
   memo?: string
   blocks: Block[]
-  papers?: Pick<Paper, 'id' | 'title' | 'authors' | 'year' | 'doi'>[]
-  runs?: Pick<Run, 'id' | 'name' | 'result'>[]
+  papers?: Pick<Paper, 'id' | 'title' | 'authors' | 'year' | 'doi' | 'bibKey' | 'venue'>[]
+  runs?: Pick<Run, 'id' | 'name' | 'result' | 'source'>[]
 }
 export interface Draft {
+  modified?: number
   id: string
   title: string
   blocks: Block[]
@@ -80,6 +96,7 @@ export interface Draft {
   frozenPapers?: Snapshot['papers']
   frozenRuns?: Snapshot['runs']
   cursor?: { blockId: string; offset: number }
+  lastRewrite?: { before: Block; after: Block; messageId?: string; proposalId?: string }
   lastInsert?: {
     id: string
     text: string
@@ -88,7 +105,15 @@ export interface Draft {
     batch?: { id: string; text: string }[]
   }
 }
+export type CodeFile = { path: string; text: string; sha256: string }
+export type CodeSnapshot = { id: string; name: string; created: number; files: CodeFile[] }
 export type Run = {
+  group?: string
+  seed?: string
+  sampleCount?: number
+  unit?: string
+  interpretation?: string
+  codeSnapshotId?: string
   status?: '计划中' | '已记录' | '失败'
   failure?: string
   previousId?: string
@@ -116,14 +141,29 @@ export type Submission = {
   status: '准备中' | '已投稿' | '返修' | '录用' | '退稿'
   draftId: string
   snapshot?: Snapshot
-  comments: { id: string; text: string; reply: string; resolved: boolean; runId?: string; blockId?: string }[]
+  submittedPdf?: { id: string; size: number; created: number; origin: 'compiled' | 'file' }
+  comments: {
+    recheck?: string
+    reviewed?: { paragraph?: string; run?: { name: string; result: string } }
+    id: string
+    text: string
+    reply: string
+    resolved: boolean
+    runId?: string
+    blockId?: string
+  }[]
 }
 export type Message = {
+  created?: number
+  model?: string
+  usage?: { input?: number; output?: number; calls: number; partial?: boolean }
   id: string
   sessionId?: string
   question: string
   excludeFromHistory?: boolean
   materialLabels?: string[]
+  passage?: PassageEdit & { applied?: boolean }
+  materialSources?: Source[]
   answer: string
   source?: Source
   proposal?: {
@@ -139,17 +179,27 @@ export type Message = {
   error?: string
   busy?: boolean
 }
-export type Viewport = { paperId: string; page: number; scroll: number; zoom: number; focus?: Source }
+export type Viewport = {
+  spread?: boolean
+  paperId: string
+  page: number
+  scroll: number
+  zoom: number
+  focus?: Source
+}
 export type Place = {
   tab: Tab
   planId?: string
   evidenceFilter?: string
+  evidenceView?: 'list' | 'map' | 'time'
+  evidenceQuery?: string
   focus?: Source
   returnTo?: Tab
   peek?: Viewport
   page?: number
   scroll?: number
   zoom?: number
+  spread?: boolean
   noteId?: string
   noteFilter?: string
   draftId?: string
@@ -158,6 +208,8 @@ export type Place = {
   offset?: number
   split?: Viewport
   filter?: string
+  libraryTopic?: string
+  libraryFilter?: Project['libraryFilter']
 }
 export type PlanVersion = {
   text: string
@@ -172,10 +224,17 @@ export type PlanItem = {
   versions: PlanVersion[]
 }
 export interface Project {
+  paperVersions?: { a: string; b: string }[]
+  topics?: { id: string; name: string; parentId?: string; entryIds: string[] }[]
+  libraryTopic?: string
+  librarySort?: 'default' | 'title' | 'year-desc' | 'year-asc' | 'author'
+  libraryCollapsed?: string[]
   plans?: PlanItem[]
   planId?: string
   evidenceFilter?: string
   evidenceMap?: boolean
+  evidenceTimeline?: boolean
+  evidenceQuery?: string
   savedSearches?: { query: string; seen: string[]; checked?: number }[]
   recent?: Tab[]
   pinned?: Tab[]
@@ -192,6 +251,7 @@ export interface Project {
   papers: Paper[]
   candidates?: Candidate[]
   libraryFilter?: 'all' | 'full' | 'abstract' | 'pending' | 'included' | 'excluded'
+  assistantMemories?: AssistantMemory[]
   assistantDraft?: string
   assistantHistory?: boolean
   promptTemplates?: PromptTemplate[]
@@ -200,6 +260,7 @@ export interface Project {
   drafts: Draft[]
   draftId: string
   runs: Run[]
+  codeSnapshots?: CodeSnapshot[]
   submissions: Submission[]
   review?: {
     submissionId: string
@@ -217,6 +278,7 @@ export interface Project {
   scrolls: Partial<Record<Tab, number>>
 }
 export interface Workspace {
+  promptTemplates?: PromptTemplate[]
   schema: 1
   active: string
   projects: Project[]

@@ -130,6 +130,20 @@ export function Home({
           />
           <div className="row home-title">
             <h2 className="fill">继续工作</h2>
+            <button
+              className="ghost"
+              onClick={() => {
+                edit((x) => {
+                  x.evidenceFilter = undefined
+                  x.evidenceQuery = ''
+                  x.evidenceTimeline = true
+                  x.evidenceMap = false
+                })
+                go('evidence')
+              }}
+            >
+              最近活动
+            </button>
             <button className="btn" onClick={choose}>
               <Plus />
               导入 PDF

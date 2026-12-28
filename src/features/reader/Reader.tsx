@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { Lock, RotateCw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import { useAnnotations } from './useAnnotations'
-import { AnnotationLayer } from './AnnotationLayer'
+import { ReaderSheets } from './ReaderSheets'
+import { StudyDialog } from './StudyDialog'
+import { useSelectionActions } from './SelectionActions'
 import { AnnotationDialogs } from './AnnotationDialogs'
 import { PageThumbnails } from './PageThumbnails'
 import { usePdfOutline } from './usePdfOutline'
 import { ReaderToolbar } from './ReaderToolbar'
 import { usePdfDocument } from './usePdfDocument'
-import { usePdfPage, useReadingProgress } from './usePdfPage'
+import { useSpread } from './useSpread'
 import { usePdfFind } from './usePdfFind'
 import { useReaderKeyboard } from './useReaderKeyboard'
 import { useReaderMark, useTextSelection } from './useReaderSelection'
@@ -73,25 +74,55 @@ export function Reader(props: ReaderProps) {
 }
 
 function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
-  const { pdf, paperId, onPage, onZoom, onClip, onInsert, onAsk } = props
+  const { pdf, paperId, onPage, onZoom, onClip, onInsert } = props
   const page = clamp(props.page, 1, pdf.numPages)
   const zoom = clamp(props.zoom, 50, 300)
   useEffect(() => {
     if (props.page !== page) onPage(page)
   }, [page, props.page, onPage])
-  const { pane, sheet, current, issue, retry } = usePdfPage({ pdf, page, zoom, onText: props.onText })
+  const spread = useSpread(pdf, { ...props, page, zoom })
+  const { pane, layout, left, right, active, settled } = spread
+  const { current } = active
+  const activate = (n: number) => {
+    if (n !== page) onPage(n)
+  }
+  const [studying, setStudying] = useState(false)
   const find = usePdfFind(pdf, page, onPage)
   const outline = usePdfOutline(pdf, onPage)
   const tools = useAnnotations(props)
-  const { popup, clearSelection } = useTextSelection(paperId, page, current?.map)
-  useReadingProgress(pane, current, props.scroll, props.onScrollChange)
+  const selection = useTextSelection(
+    paperId,
+    left.issue ? layout.second : layout.first,
+    activate,
+    left.issue ? right.current?.map : left.current?.map,
+    left.issue ? undefined : right.current?.map,
+  )
   const mark = useReaderMark(
     pane,
-    current?.map,
+    settled ? current?.map : undefined,
     { paperId, page, focus: props.focus ?? tools.jump },
     find.match,
   )
-  useReaderKeyboard({ page, onPage, zoom, onZoom, find, count: pdf.numPages, pane, clearSelection })
+  const other = page === layout.first ? right : left
+  const otherMark = useReaderMark(
+    pane,
+    settled ? other.current?.map : undefined,
+    { paperId, page: other.page },
+    find.match?.page === page ? find.partner : undefined,
+    false,
+  )
+  useReaderKeyboard({
+    page,
+    onPage,
+    zoom,
+    onZoom,
+    find,
+    count: pdf.numPages,
+    previous: layout.previous,
+    next: layout.next,
+    pane,
+    clearSelection: selection.clearSelection,
+  })
   const [hint, setHint] = useState(false)
   useEffect(() => {
     if (!hint) return
@@ -99,18 +130,15 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     return () => clearTimeout(timer)
   }, [hint])
 
-  function applyText(action: ReaderProps['onClip']) {
-    const source =
-      popup?.source ?? (mark?.span && current && sourceAt(paperId, page, current.map.text, mark.span))
-    if (!source) {
-      setHint(true)
-      return
-    }
-    clearSelection()
-    action(source)
-  }
+  const { actions, quote, clip } = useSelectionActions({
+    selection,
+    reader: props,
+    tools,
+    fallback: mark?.span && current && sourceAt(paperId, page, current.map.text, mark.span),
+    onMissing: () => setHint(true),
+  })
 
-  const notice = mark?.error ?? current?.problem ?? (hint && !popup ? '请先选中原文。' : '')
+  const notice = mark?.error ?? current?.problem ?? (hint && !selection.popup ? '请先选中原文。' : '')
   return (
     <section className="rd-root" aria-label="PDF 阅读器">
       <ReaderToolbar
@@ -120,65 +148,39 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         onZoom={onZoom}
         find={find}
         outline={outline.entries.length ? outline.show : undefined}
-        clip={() => applyText(onClip)}
-        quote={() => applyText(onInsert)}
+        clip={clip}
+        quote={quote}
+        layout={layout}
+        spread={props.spread}
+        onSpread={props.onSpread}
+        study={props.prepare ? () => setStudying(true) : undefined}
         count={pdf.numPages}
         onBack={props.onBack}
         backLabel={props.backLabel}
         tools={tools}
         canAnnotate={!!props.onAnnotations}
       />
-      <div className="rd-viewport">
-        <div
-          ref={pane}
-          className="rd-pane"
-          tabIndex={0}
-          aria-label={'第 ' + page + ' 页'}
-          aria-busy={!current && !issue}
-        >
-          <div className="rd-sheet" style={{ visibility: current ? 'visible' : 'hidden' }}>
-            <div ref={sheet} className="rd-page" />
-            {current && (
-              <AnnotationLayer
-                key={page}
-                map={current.map}
-                paperId={paperId}
-                page={page}
-                annotations={tools.annotations}
-                excerpts={props.excerpts}
-                open={tools.open}
-                draw={tools.mode === 'draw'}
-              />
-            )}
-            {mark && (
-              <div className="rd-marks" aria-hidden>
-                {mark.rects.map((rect, i) => (
-                  <span key={i} style={rect} />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-        {issue ? (
-          <div className="rd-status" role="alert">
-            {issue}
-            <button className="btn" onClick={retry}>
-              <RotateCw size={15} />
-              重试
-            </button>
-          </div>
-        ) : !current ? (
-          <div className="rd-status" role="status">
-            正在显示第 {page} 页…
-          </div>
-        ) : (
-          notice && (
-            <div className="rd-hint" role="status">
-              {notice}
-            </div>
-          )
-        )}
-      </div>
+      <ReaderSheets
+        paperId={paperId}
+        page={page}
+        excerpts={props.excerpts}
+        spread={spread}
+        tools={tools}
+        marks={mark?.rects}
+        otherMarks={otherMark?.rects}
+        activate={activate}
+        notice={notice}
+      />
+      {studying && props.prepare && (
+        <StudyDialog
+          pdf={pdf}
+          paperId={paperId}
+          title={props.title ?? ''}
+          page={page}
+          close={() => setStudying(false)}
+          prepare={props.prepare}
+        />
+      )}
       {tools.mode === 'thumbs' && (
         <PageThumbnails pdf={pdf} page={page} onPage={onPage} close={tools.close} />
       )}
@@ -205,42 +207,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
           </div>
         </Dialog>
       )}
-      {popup &&
-        createPortal(
-          <div
-            className="rd-popup"
-            role="group"
-            aria-label="选区操作"
-            onMouseDown={(event) => event.preventDefault()}
-            style={{ left: popup.x, top: popup.y }}
-          >
-            <button type="button" onClick={() => applyText(onClip)}>
-              摘录
-            </button>
-            {props.onAnnotations && (
-              <>
-                <button type="button" onClick={() => applyText((s) => tools.open(s, true))}>
-                  高亮
-                </button>
-                <button type="button" onClick={() => applyText((s) => tools.open(s))}>
-                  备注
-                </button>
-              </>
-            )}
-            <button type="button" onClick={() => applyText(onAsk)}>
-              询问 Vell
-            </button>
-            <button type="button" onClick={() => applyText(onInsert)}>
-              用于文稿
-            </button>
-            {props.onMore && (
-              <button type="button" aria-label="更多选区操作" onClick={() => applyText(props.onMore!)}>
-                更多
-              </button>
-            )}
-          </div>,
-          document.body,
-        )}
+      {actions}
     </section>
   )
 }

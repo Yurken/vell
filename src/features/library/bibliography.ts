@@ -1,3 +1,4 @@
+import { validBibKey } from './keys'
 import type { Citation } from './types'
 
 const valueOf = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '')
@@ -22,6 +23,7 @@ function ris(input: string) {
     results.push({
       title: title || doi,
       authors: (fields.get('AU') ?? fields.get('A1') ?? []).join('; '),
+      venue: field('JF', 'JO', 'T2', 'JA', 'J2') || undefined,
       year: yearOf(field('PY', 'Y1', 'DA')),
       doi,
       tags: (fields.get('KW') ?? []).join('，'),
@@ -110,9 +112,12 @@ function bibtex(input: string) {
       continue
     }
     i++
+    let bibKey: string | undefined
     if (kind !== 'string') {
+      const start = i
       while (i < input.length && ![',', close, '@'].includes(input[i])) i++
       if (input[i] !== ',') invalid()
+      bibKey = validBibKey(input.slice(start, i).trim())
       i++
     }
     const fields = new Map<string, string>()
@@ -156,8 +161,10 @@ function bibtex(input: string) {
     const get = (key: string) => fields.get(key) ?? ''
     const doi = cleanDoi(get('doi'))
     results.push({
+      bibKey,
       title: get('title') || doi,
       authors: get('author') || get('editor'),
+      venue: get('journal') || get('booktitle') || get('journaltitle') || undefined,
       year: yearOf(get('year') || get('date')),
       doi,
       tags: get('keywords'),
@@ -201,7 +208,9 @@ export function parseCrossref(json: string): Citation[] {
       : []
     const date = (item.issued ?? item.published) as { 'date-parts'?: number[][] } | undefined
     const doi = cleanDoi(valueOf(item.DOI))
+    const publication = item['container-title']
     return {
+      venue: plainText(Array.isArray(publication) ? publication[0] : publication) || undefined,
       title: plainText(Array.isArray(item.title) ? item.title[0] : item.title) || doi,
       authors: authors.filter(Boolean).join('; '),
       year: yearOf(String(date?.['date-parts']?.[0]?.[0] ?? '')),

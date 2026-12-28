@@ -3,9 +3,11 @@ mod backup;
 mod compile;
 mod desktop;
 mod discovery;
+mod experiment;
 mod export;
 #[cfg(test)]
 mod ipc_tests;
+mod local_embeddings;
 mod migration;
 mod pdf;
 mod storage;
@@ -21,6 +23,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(assistant::AssistantState::default())
         .manage(compile::CompileState::default())
+        .manage(experiment::ExperimentState::default())
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -32,6 +35,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop::set_capture_shortcut,
+            experiment::bind_experiment_directory,
+            experiment::experiment_directory,
+            experiment::forget_experiment_directory,
+            experiment::open_experiment_directory,
+            experiment::scan_experiment_directory,
+            experiment::choose_code_directory,
+            experiment::read_code_files,
+            experiment::release_code_directory,
+            experiment::export_code_snapshot,
             backup::export_backup,
             backup::preview_backup,
             backup::restore_backup,
@@ -41,6 +53,7 @@ pub fn run() {
             backup::restore_webdav,
             migration::preview_migration,
             migration::apply_migration,
+            local_embeddings::local_embeddings,
             discovery::search_papers,
             discovery::lookup_repositories,
             discovery::open_resource,

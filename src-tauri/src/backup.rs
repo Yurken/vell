@@ -28,8 +28,15 @@ struct Entry {
     size: usize,
 }
 #[derive(Deserialize)]
+struct Submission {
+    #[serde(rename = "submittedPdf")]
+    submitted_pdf: Option<Entry>,
+}
+#[derive(Deserialize)]
 struct Project {
     papers: Vec<Entry>,
+    #[serde(default)]
+    submissions: Vec<Submission>,
 }
 #[derive(Deserialize)]
 struct Manifest {
@@ -47,7 +54,11 @@ fn entries(raw: &str) -> Result<Vec<Entry>, String> {
         return Err(INVALID.into());
     }
     let mut expected = BTreeMap::new();
-    for paper in data.projects.into_iter().flat_map(|p| p.papers) {
+    for paper in data.projects.into_iter().flat_map(|p| {
+        p.papers
+            .into_iter()
+            .chain(p.submissions.into_iter().filter_map(|s| s.submitted_pdf))
+    }) {
         if !(1..=128 * 1024 * 1024).contains(&paper.size)
             || paper.id.len() != 64
             || !paper
@@ -274,7 +285,7 @@ pub async fn upload_webdav<R: tauri::Runtime>(
     let dav = webdav::Dav::new(account)?;
     let preview: Manifest = serde_json::from_str(&manifest).map_err(|_| INVALID)?;
     let prompt = format!(
-        "将 {} 个项目、{} 份 PDF 和项目对话上传至\n{}\n\n备份文件未加密。服务器可读取以上内容。",
+        "将 {} 个项目、{} 份 PDF、代码快照、项目记忆和对话上传至\n{}\n\n备份文件未加密。服务器可读取以上内容。",
         preview.projects.len(),
         preview.files.len(),
         dav.folder

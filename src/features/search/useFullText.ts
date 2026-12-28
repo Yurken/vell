@@ -1,84 +1,117 @@
 import { useEffect, useState } from 'react'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { findMatches, indexPage, sourceAt } from '../reader/shared'
+import { indexPage } from '../reader/shared'
 import { database } from '../workspace/storage'
-import { paperTab, type Project } from '../../shared/model'
-import type { Hit } from '../workspace/shared'
+import type { Project } from '../../shared/model'
+import { cacheEpoch, cachedPages, storePages } from './cache'
 
-type State = { done: number; failed: number; hits: Hit[]; running: boolean }
-const empty = { done: 0, failed: 0, hits: [], running: false }
-const cap = 160
+export type IndexedPaper = { id: string; title: string; pages: string[] }
+type State = {
+  scope?: string
+  papers: IndexedPaper[]
+  done: number
+  failed: number
+  running: boolean
+  reused: number
+  blank: number
+  limited: boolean
+}
+const empty: State = { papers: [], done: 0, failed: 0, running: false, reused: 0, blank: 0, limited: false }
+const maxText = 24 * 1024 ** 2
 
-export function useFullText(p: Project, query: string) {
+async function readOriginal(id: string, signal: AbortSignal) {
+  const version = cacheEpoch()
+  const cached = await cachedPages(id)
+  if (cached) return { pages: cached, reused: true }
+  if (signal.aborted) return
+  const bytes = await database.readPdf(id)
+  if (signal.aborted) return
+  const assets = new URL(import.meta.env.BASE_URL + 'pdfjs/', document.baseURI).href
+  const task = getDocument({
+    data: new Uint8Array(bytes),
+    isEvalSupported: false,
+    cMapUrl: assets + 'cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: assets + 'standard_fonts/',
+  })
+  const stop = () => void task.destroy().catch(() => {})
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    const pdf = await task.promise
+    const pages: string[] = []
+    let size = 0
+    for (let i = 1; i <= pdf.numPages; i++) {
+      if (signal.aborted) return
+      const page = await pdf.getPage(i)
+      const text = indexPage((await page.getTextContent()).items).text
+      page.cleanup()
+      size += text.length
+      if (size > maxText) throw Error('单篇文献过长')
+      pages.push(text)
+    }
+    if (signal.aborted) return
+    await storePages(id, pages, version)
+    return { pages, reused: false }
+  } finally {
+    signal.removeEventListener('abort', stop)
+    if (!signal.aborted) await task.destroy().catch(() => {})
+  }
+}
+
+// Parsing depends on the selected originals, never on the query being typed.
+export function useFullText(p: Project, enabled: boolean, selected: string) {
   const [state, set] = useState<State>(empty)
-  const [stop, cancel] = useState(false)
-  const ids = JSON.stringify(p.papers.map((f) => [f.id, f.title]))
+  const [stopped, cancel] = useState(false)
+  const ids = JSON.stringify(
+    p.papers.filter((f) => !selected || f.id === selected).map((f) => [f.id, f.title]),
+  )
   useEffect(() => {
-    let ended = false,
-      task: ReturnType<typeof getDocument> | undefined
-    const papers = JSON.parse(ids) as [string, string][]
-    const hits: Hit[] = []
-    let done = 0,
-      failed = 0
-    const report = (running: boolean) => {
-      if (!ended) set({ hits: [...hits], done, failed, running })
-    }
-    async function scan() {
-      for (const [id, title] of papers) {
-        if (ended || hits.length >= cap) break
-        try {
-          const bytes = await database.readPdf(id)
-          if (ended) return
-          const assets = new URL(import.meta.env.BASE_URL + 'pdfjs/', document.baseURI).href
-          task = getDocument({
-            data: new Uint8Array(bytes),
-            isEvalSupported: false,
-            cMapUrl: assets + 'cmaps/',
-            cMapPacked: true,
-            standardFontDataUrl: assets + 'standard_fonts/',
-          })
-          const pdf = await task.promise
-          for (let i = 1; i <= pdf.numPages && hits.length < cap; i++) {
-            if (ended) return
-            const page = await pdf.getPage(i)
-            const text = indexPage((await page.getTextContent()).items).text
-            const span = findMatches(text, query, 1)[0]
-            page.cleanup()
-            if (!span) continue
-            const source = sourceAt(id, i, text, span)
-            if (!source) continue
-            const excerpt = text.slice(Math.max(0, span.start - 12), span.end + 32).replace(/\s+/gu, ' ')
-            hits.push({ title: excerpt, category: title + ' · 第 ' + i + ' 页', source, tab: paperTab(id) })
-            if (hits.length === 1 || hits.length % 12 === 0) report(true)
-          }
-        } catch {
-          failed++
-        } finally {
-          if (!ended) {
-            await task?.destroy().catch(() => {})
-            task = undefined
-          }
-        }
-        done++
-        report(true)
-      }
-      report(false)
-    }
-    if (!query.trim()) {
+    if (!enabled) {
       set(empty)
       return
     }
-    if (stop) {
+    if (stopped) {
       set((s) => ({ ...s, running: false }))
       return
     }
-    report(true)
-    const timer = setTimeout(() => void scan(), 260)
-    return () => {
-      ended = true
-      clearTimeout(timer)
-      void task?.destroy().catch(() => {})
+    const controller = new AbortController()
+    const { signal } = controller
+    const list = JSON.parse(ids) as [string, string][]
+    const progress = { ...empty, scope: ids, running: true, papers: [] as IndexedPaper[] }
+    let size = 0
+    function publish() {
+      if (!signal.aborted) set({ ...progress, papers: [...progress.papers] })
     }
-  }, [query, ids, stop])
-  return { ...state, cap, stop: () => cancel(true), resume: () => cancel(false) }
+    async function scan() {
+      for (const [id, title] of list) {
+        if (signal.aborted) break
+        try {
+          const result = await readOriginal(id, signal)
+          if (!result || signal.aborted) break
+          for (const text of result.pages) size += text.length
+          if (size > maxText) {
+            progress.limited = true
+            break
+          }
+          if (result.reused) progress.reused++
+          if (!result.pages.some((t) => t.trim())) progress.blank++
+          progress.papers.push({ id, title, pages: result.pages })
+        } catch {
+          progress.failed++
+        }
+        progress.done++
+        if (progress.done <= 2 || progress.done % 5 === 0) publish()
+      }
+      progress.running = false
+      publish()
+    }
+    publish()
+    const timer = setTimeout(() => void scan(), 160)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [enabled, ids, stopped])
+  const current = enabled && state.scope === ids ? state : { ...empty, running: enabled && !stopped }
+  return { ...current, stopped, stop: () => cancel(true), resume: () => cancel(false) }
 }

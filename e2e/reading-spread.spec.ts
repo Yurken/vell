@@ -1,0 +1,200 @@
+import { expect, test, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const number = (page: Page) => page.locator('.rd-pagenum')
+const pane = (page: Page) => page.locator('.rd-pane')
+const sheet = (page: Page, n: number) => page.locator('.rd-sheet[data-page="' + n + '"]')
+const canvases = (page: Page) => page.locator('.rd-sheet canvas:visible')
+const quote = '为什么选这个参数？'
+const words = (page: Page) => sheet(page, 8).locator('.rd-text span').filter({ hasText: quote }).first()
+
+async function jump(page: Page, n: number) {
+  await number(page).fill(String(n))
+  await number(page).press('Enter')
+  await expect(sheet(page, n).locator('canvas')).toBeVisible()
+  await expect(number(page)).toHaveValue(String(n))
+}
+async function pair(page: Page) {
+  await button(page, '双页阅读').click()
+  await expect(canvases(page)).toHaveCount(2)
+  await expect(words(page)).toBeVisible()
+}
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await page
+    .locator('input[type=file][accept*="pdf" i]')
+    .setInputFiles(resolve('docs/vell-research-plan.pdf'))
+  await expect(sheet(page, 1).locator('canvas')).toBeVisible()
+  await jump(page, 7)
+})
+
+test('双页按组翻页，目录、缩略图、查找和右页引文准确定位', async ({ page }) => {
+  await pair(page)
+  const [left, right] = await Promise.all([sheet(page, 7).boundingBox(), sheet(page, 8).boundingBox()])
+  expect(right!.x).toBeGreaterThan(left!.x + left!.width)
+  expect(right!.y).toBe(left!.y)
+  await button(page, '下一页').click()
+  await expect(number(page)).toHaveValue('9')
+  await expect(canvases(page)).toHaveCount(1)
+  await expect(button(page, '下一页')).toBeDisabled()
+  await page.keyboard.press('PageUp')
+  await expect(number(page)).toHaveValue('7')
+  await page.keyboard.press('ArrowRight')
+  await expect(number(page)).toHaveValue('8')
+  await button(page, '文献目录').click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /研究过程在哪里中断/ })
+    .click()
+  await expect(number(page)).toHaveValue('3')
+  await button(page, '页面缩略图').click()
+  await button(page, '第 7 页').click()
+  await expect(number(page)).toHaveValue('7')
+  await page.keyboard.press('Control+f')
+  const query = page.getByLabel('在文献中查找')
+  await query.fill(quote)
+  await expect(number(page)).toHaveValue('8')
+  await expect(sheet(page, 8).locator('.rd-marks span').first()).toBeInViewport()
+  await query.fill('仅有摘要，待核对')
+  await expect(number(page)).toHaveValue('7')
+  await expect(sheet(page, 7).locator('.rd-marks span').first()).toBeInViewport()
+  await query.fill('06 / 08 Vell')
+  await button(page, '查看跨页匹配 · 第 8 页').click()
+  await expect(number(page)).toHaveValue('8')
+  for (const n of [7, 8]) await expect(sheet(page, n).locator('.rd-marks span').first()).toBeInViewport()
+  await query.press('Escape')
+  await button(page, '转到第 7 页').click()
+  await words(page).selectText()
+  await expect(number(page)).toHaveValue('8')
+  await page.locator('.rd-popup').getByText('用于文稿').click()
+  await expect(page.getByLabel('段落预览')).toHaveValue(quote)
+  await button(page, '插入段落与引用').click()
+  const cite = page.locator('.paragraph .cite')
+  await expect(cite).toContainText('第 8 页')
+  await cite.click()
+  await expect(canvases(page)).toHaveCount(2)
+  await expect(sheet(page, 8).locator('.rd-marks span').first()).toBeInViewport()
+  await button(page, '单页阅读').click()
+  await expect(canvases(page)).toHaveCount(1)
+  await expect(sheet(page, 8).locator('.rd-marks span').first()).toBeInViewport()
+})
+
+test('跨页选区按原始页码保存摘录，右页框选和重启恢复保留原位', async ({ page }) => {
+  await pair(page)
+  await page.locator('.rd-book').evaluate((book) => {
+    const left = book.querySelectorAll('.rd-sheet:first-child .rd-text span')
+    const right = book.querySelectorAll('.rd-sheet:last-child .rd-text span')
+    const from = left[left.length - 2].firstChild!,
+      to = right[3].firstChild!
+    window.getSelection()!.setBaseAndExtent(from, 0, to, to.textContent!.length)
+  })
+  await button(page, '按页摘录').click()
+  await expect(page.locator('#left .nav').filter({ hasText: '笔记' }).locator('.count')).toHaveText('2')
+  for (const n of [7, 8]) await expect(sheet(page, n).locator('.rd-excerpt').first()).toHaveCount(1)
+  await button(page, '标注工具').click()
+  await button(page, '框选').click()
+  const rect = await sheet(page, 8).locator('.rd-draw').boundingBox()
+  if (!rect) throw Error('无法读取原页')
+  await page.mouse.move(rect.x + 0.1 * rect.width, rect.y + 0.2 * rect.height)
+  await page.mouse.down()
+  await page.mouse.move(rect.x + 0.6 * rect.width, rect.y + 0.39 * rect.height, { steps: 8 })
+  await page.mouse.up()
+  await expect(number(page)).toHaveValue('8')
+  await expect(page.getByLabel('框选预览')).toBeVisible()
+  await button(page, '保存标注').click()
+  await expect(sheet(page, 7).locator('.rd-area')).toHaveCount(0)
+  await expect(sheet(page, 8).locator('.rd-area')).toBeVisible()
+  await expect(page.locator('#left .save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await expect(number(page)).toHaveValue('8')
+  await expect(canvases(page)).toHaveCount(2)
+  await expect(sheet(page, 8).locator('.rd-area')).toBeVisible()
+})
+
+test('专注与窄窗按当前页切换，双页不覆盖单页的阅读位置', async ({ page }) => {
+  await jump(page, 8)
+  await pane(page).evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener(
+          'scroll',
+          () => requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          { once: true },
+        )
+        el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.57
+      }),
+  )
+  await pair(page)
+  await button(page, '专注模式').click()
+  await expect(button(page, '退出专注')).toBeVisible()
+  await expect(number(page)).toHaveValue('8')
+  await pane(page).evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await button(page, '退出专注').click()
+  await button(page, '单页阅读').click()
+  await expect(canvases(page)).toHaveCount(1)
+  await expect
+    .poll(() => pane(page).evaluate((el) => el.scrollTop / (el.scrollHeight - el.clientHeight)))
+    .toBeCloseTo(0.57, 2)
+  await pair(page)
+  await page.setViewportSize({ width: 820, height: 660 })
+  await expect(canvases(page)).toHaveCount(1)
+  await expect(words(page)).toBeVisible()
+  expect(
+    await page.locator('.rd-toolbar').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(canvases(page)).toHaveCount(2)
+  await expect(number(page)).toHaveValue('8')
+})
+
+test('分屏临时翻页和研读不会修改文献原有位置', async ({ page }) => {
+  await pair(page)
+  await button(page, '转到第 8 页').click()
+  await button(page, '分屏写作').click()
+  await page.setViewportSize({ width: 900, height: 700 })
+  await expect(canvases(page)).toHaveCount(1)
+  await expect(words(page)).toBeVisible()
+  await jump(page, 3)
+  await button(page, '研读文献').click()
+  await button(page, '交给 Vell').click()
+  await expect(page.locator('#question')).toHaveValue(/精读/)
+  await expect(page.locator('#right .assistant-files .selected-quote')).toContainText('第 3 页')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.locator('#left .nav.pin[title]').first().click()
+  await expect(number(page)).toHaveValue('8')
+  await expect(canvases(page)).toHaveCount(2)
+})
+
+test('研读当前页和连续页时先预览材料，Vell 等待发送', async ({ page }) => {
+  await pair(page)
+  await button(page, '转到第 8 页').click()
+  await button(page, '研读文献').click()
+  const dialog = page.getByRole('dialog', { name: '研读文献' })
+  await expect(dialog.locator('details')).toHaveCount(1)
+  await expect(dialog.locator('details')).toContainText(quote)
+  await dialog.getByLabel('起始页').fill('7')
+  await dialog.getByLabel('页数').selectOption('2')
+  await expect(dialog.locator('details')).toHaveCount(2)
+  await expect(dialog.locator('details').first()).toContainText('按需询问时间范围')
+  await button(page, '翻译').click()
+  await dialog.getByLabel('目标语言').selectOption('英语')
+  await button(page, '交给 Vell').click()
+  await expect(page.locator('#question')).toHaveValue(/翻译为英语/)
+  const files = page.locator('#right .assistant-files .selected-quote')
+  await expect(files).toHaveCount(2)
+  await expect(files.first()).toContainText('第 7 页')
+  await expect(files.last()).toContainText('第 8 页')
+  await expect(number(page)).toHaveValue('8')
+  await expect(page.locator('#right .exchange')).toHaveCount(0)
+  await button(page, '研读文献').click()
+  await button(page, '复现提纲').click()
+  await button(page, '交给 Vell').click()
+  await button(page, '替换草稿').click()
+  await expect(page.locator('#question')).toHaveValue(/实验复现提纲/)
+  await expect(files).toHaveCount(1)
+  await expect(files.first()).toContainText('第 8 页')
+  await expect(page.locator('#right .exchange')).toHaveCount(0)
+})

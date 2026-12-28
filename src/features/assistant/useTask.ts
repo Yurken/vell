@@ -1,4 +1,4 @@
-import { historyFor } from './shared'
+import { historyFor, sourceScope } from './shared'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useRef } from 'react'
 import {
@@ -9,10 +9,12 @@ import {
   type Source,
   type Workspace,
   type Message,
+  type PassageEdit,
 } from '../../shared/model'
 
 type Event = {
-  type: 'started' | 'done' | 'tool' | 'cancelled' | 'delta' | 'proposal' | 'error'
+  type: 'started' | 'done' | 'tool' | 'cancelled' | 'delta' | 'proposal' | 'usage' | 'error'
+  usage?: Message['usage']
   name: string
   text: string
   message: string
@@ -28,6 +30,8 @@ type Submission = {
   page?: { number: number; title: string; text: string }
   source?: Source
   materialLabels: string[]
+  anchors: (Source | undefined)[]
+  passage?: PassageEdit
 }
 
 export function useTask(
@@ -52,7 +56,7 @@ export function useTask(
     }
   }
 
-  async function run({ question, prompt, page, source, materialLabels }: Submission) {
+  async function run({ question, prompt, page, source, materialLabels, anchors, passage }: Submission) {
     if (pending.current || running) return
     const id = uid()
     const session = project.sessionId
@@ -65,12 +69,15 @@ export function useTask(
       p.messages.push({
         id,
         sessionId: session,
+        created: Date.now(),
+        model: settings.model,
         question,
+        passage,
         materialLabels: materialLabels.length ? materialLabels : undefined,
-        excludeFromHistory: project.assistantHistory === false || undefined,
+        excludeFromHistory: project.assistantHistory === false || materialLabels.length > 0 || undefined,
         answer: '',
         busy: true,
-        source: settings.tools === false ? source : undefined,
+        ...sourceScope(anchors, settings.tools === false ? source : undefined),
       })
     })
     const change = (fn: (message: Message) => void) => {
@@ -89,21 +96,23 @@ export function useTask(
     channel.onmessage = (e) => {
       if (received || e.taskId !== id || e.projectId !== project.id || e.sessionId !== session) return
       const last = ['done', 'error', 'cancelled'].includes(e.type)
-      if (!task.stopping)
+      if (!task.stopping || e.type === 'usage')
         change((m) => {
+          // Each usage event replaces the previous cumulative total, including late stream frames.
+          if (e.type === 'usage' && e.usage) m.usage = e.usage
           if (e.type === 'delta') m.answer += e.text
           if (e.type === 'tool') {
-            if (e.name === 'read_page') m.source = source
+            if (e.name === 'read_page' && source) Object.assign(m, sourceScope(anchors, source))
             ;(m.tools ??= []).push(e.name === 'read_page' ? '读取原文' : '提出文稿建议')
           }
           if (e.type === 'proposal')
             m.proposal = {
               id: e.proposalId,
               text: e.text,
-              draftId: d.id,
+              draftId: passage?.draftId ?? d.id,
               status: 'pending',
-              target: target.id,
-              baseline: target.text,
+              target: passage?.blockId ?? target.id,
+              baseline: passage?.baseline ?? target.text,
               source: m.source,
             }
           if (e.type === 'error' || e.type === 'cancelled') m.error = e.message || '任务已停止'
@@ -153,6 +162,7 @@ export function useTask(
       change((m) => {
         m.busy = false
         if (task.stopping) m.error = '任务已停止'
+        if (m.error && m.usage) m.usage.partial = true
         if (!m.answer && !m.proposal && !m.error) m.error = '没有收到模型回复'
       })
       if (pending.current === task) pending.current = undefined

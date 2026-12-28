@@ -5,6 +5,8 @@ import type { FindState } from './usePdfFind'
 type KeyboardState = Pick<ReaderProps, 'page' | 'onPage' | 'zoom' | 'onZoom'> & {
   find: FindState
   count: number
+  previous?: number
+  next?: number
   clearSelection: () => void
   pane: React.RefObject<HTMLDivElement | null>
 }
@@ -16,6 +18,8 @@ export function useReaderKeyboard({
   onZoom,
   find,
   count,
+  previous,
+  next,
   pane,
   clearSelection,
 }: KeyboardState) {
@@ -66,11 +70,17 @@ export function useReaderKeyboard({
       if (editable || event.shiftKey || element?.closest('[role="menu"]')) return
       switch (event.key) {
         case 'PageUp':
+          event.preventDefault()
+          if (previous) onPage(previous)
+          break
         case 'ArrowLeft':
           event.preventDefault()
           if (page > 1) onPage(page - 1)
           break
         case 'PageDown':
+          event.preventDefault()
+          if (next) onPage(next)
+          break
         case 'ArrowRight':
           event.preventDefault()
           if (page < count) onPage(page + 1)
@@ -85,5 +95,5 @@ export function useReaderKeyboard({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [page, onPage, zoom, onZoom, find, count, pane, clearSelection])
+  }, [page, onPage, zoom, onZoom, find, count, previous, next, pane, clearSelection])
 }

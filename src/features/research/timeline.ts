@@ -1,0 +1,159 @@
+import { paperTab, type Block, type Project, type Source, type Snapshot } from '../../shared/model'
+import type { Hit } from '../workspace/shared'
+
+export type Moment = {
+  at: number
+  hit: Hit
+  detail?: string
+  sources: Source[]
+  version?: Snapshot
+  paperId?: string
+}
+
+export function updateDraftTimes(previous: Project, next: Project) {
+  const byId = new Map(previous.drafts.map((d) => [d.id, d]))
+  for (const d of next.drafts) {
+    const was = byId.get(d.id)
+    if (
+      !was ||
+      was.title !== d.title ||
+      was.blocks.length !== d.blocks.length ||
+      was.memo !== d.memo ||
+      was.blocks.some((b, i) => {
+        const n = d.blocks[i]
+        return n.id !== b.id || n.text !== b.text || n.section !== b.section || n.figure !== b.figure
+      })
+    )
+      d.modified = Date.now()
+  }
+}
+
+export function blockOrigins(b: Block, runs: Map<string, Source | undefined>) {
+  const list: Source[] = b.source ? [b.source] : []
+  const seen = new Set(list.map((s) => JSON.stringify(s)))
+  for (const id of b.runIds ?? (b.runId ? [b.runId] : [])) {
+    const source = runs.get(id)
+    if (!source) continue
+    const key = JSON.stringify(source)
+    if (!seen.has(key)) {
+      seen.add(key)
+      list.push(source)
+    }
+  }
+  return list
+}
+function frozenSources(v: Snapshot) {
+  const origins = new Map(v.runs?.map((r) => [r.id, r.source]))
+  return v.blocks.flatMap((b) => blockOrigins(b, origins))
+}
+
+export function timeline(p: Project) {
+  const rows: Moment[] = []
+  const origins = new Map(p.runs.map((r) => [r.id, r.source]))
+  for (const f of p.papers) {
+    rows.push({
+      at: f.added,
+      hit: { tab: paperTab(f.id), title: f.title, category: '导入文献' },
+      sources: [],
+      paperId: f.id,
+    })
+    for (const k of ['method', 'dataset', 'result'] as const) {
+      const checked = f.checks?.[k]
+      const source = f.evidence?.[k]
+      if (checked && f[k])
+        rows.push({
+          at: checked.modified,
+          hit: {
+            tab: 'matrix',
+            title: f.title,
+            category: '文献对比 · ' + { method: '方法', dataset: '数据集', result: '结果' }[k],
+            comparisonId: f.id,
+          },
+          sources: source ? [source] : [],
+          paperId: f.id,
+          detail: f[k],
+        })
+    }
+  }
+  for (const x of p.plans ?? [])
+    for (const [i, v] of x.versions.entries()) {
+      const label = v.sources.map((s) => s.kind).join('、')
+      rows.push({
+        at: v.created,
+        hit: {
+          tab: 'plan',
+          planId: x.id,
+          title: v.text,
+          category: x.kind + ' · 第 ' + (x.versions.length - i) + ' 版',
+        },
+        sources: v.sources.map((s) => s.source),
+        detail: label,
+      })
+    }
+  for (const n of p.notes)
+    rows.push({
+      at: n.modified,
+      hit: { tab: 'notes', noteId: n.id, title: n.text || '空白笔记', category: '笔记更新' },
+      sources: n.source ? [n.source] : [],
+    })
+  for (const r of p.runs)
+    rows.push({
+      at: r.created,
+      hit: { tab: 'experiments', runId: r.id, title: r.name, category: '记录实验' },
+      detail: r.result || r.failure,
+      sources: r.source ? [r.source] : [],
+    })
+  for (const d of p.drafts) {
+    const hit = (title: string, category: string): Hit => ({ tab: 'write', draftId: d.id, title, category })
+    for (const [i, v] of d.versions.entries())
+      rows.push({
+        at: v.created,
+        hit: hit(v.title, '保存版本 · ' + (v.label || '第 ' + (d.versions.length - i) + ' 版')),
+        sources: frozenSources(v),
+        version: v,
+      })
+    if (d.modified)
+      rows.push({
+        at: d.modified,
+        hit: hit(d.title, '文稿更新'),
+        sources: d.blocks.flatMap((b) => blockOrigins(b, origins)),
+      })
+  }
+  for (const s of p.submissions)
+    if (s.snapshot) {
+      const sources = frozenSources(s.snapshot)
+      const hit: Hit = {
+        tab: 'submission',
+        submitted: true,
+        review: { submissionId: s.id },
+        title: s.venue + ' · 第 ' + (s.round ?? 1) + ' 轮',
+        category: '保存送审稿',
+      }
+      rows.push({ at: s.snapshot.created, hit, sources, detail: s.snapshot.title })
+      if (s.submittedPdf)
+        rows.push({
+          at: s.submittedPdf.created,
+          hit: { ...hit, category: '归档 PDF' },
+          sources,
+          detail: s.snapshot.title,
+        })
+    }
+  return rows
+    .filter((x) => Number.isFinite(x.at) && x.at > 0 && x.at <= 8640000000000000)
+    .sort((a, b) => b.at - a.at)
+}
+
+export function momentPapers(row: Moment) {
+  return new Set([...row.sources.map((s) => s.paperId), ...(row.paperId ? [row.paperId] : [])])
+}
+export function filterTimeline(rows: Moment[], term: string, id?: string) {
+  const query = term.trim().toLowerCase()
+  return rows.filter(
+    (row) =>
+      (!id || momentPapers(row).has(id)) &&
+      (!query ||
+        [row.hit.title, row.hit.category, row.detail, ...row.sources.map((s) => s.quote)].some((x) =>
+          x?.toLowerCase().includes(query),
+        )),
+  )
+}

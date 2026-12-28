@@ -2,6 +2,8 @@ import './experiments.css'
 import { useState } from 'react'
 import type { Project, Run, Source } from '../../shared/model'
 import { Cite, Dialog } from '../../shared/ui'
+import { ConditionValues, RunConditions } from './RunConditions'
+import { SnapshotFiles } from './SnapshotFiles'
 import type { RunInput } from './shared'
 
 export function RecordDialog({
@@ -123,29 +125,24 @@ export function RecordDialog({
           </label>
         )}
         {run.source && <blockquote className="quote">{run.source.quote}</blockquote>}
-        <details open={!!run.reported || !!run.repository}>
-          <summary>复现条件与代码</summary>
-          <div className="stack">
-            {(
-              [
-                ['reported', '论文报告值'],
-                ['repository', '代码仓库或目录'],
-                ['revision', '代码版本'],
-                ['environment', '运行环境'],
-                ['dataVersion', '数据版本'],
-              ] as const
-            ).map(([key, title]) => (
-              <label key={key}>
-                {title}
-                <input
-                  value={run[key] ?? ''}
-                  className="field"
-                  onChange={(e) => setRun({ ...run, [key]: e.target.value })}
-                />
-              </label>
-            ))}
-          </div>
-        </details>
+        {!!project.codeSnapshots?.length && (
+          <label>
+            关联代码快照
+            <select
+              className="field"
+              value={run.codeSnapshotId ?? ''}
+              onChange={(e) => setRun({ ...run, codeSnapshotId: e.target.value || undefined })}
+            >
+              <option value="">无</option>
+              {project.codeSnapshots.map((snapshot) => (
+                <option key={snapshot.id} value={snapshot.id}>
+                  {snapshot.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <RunConditions run={run} change={setRun} />
         <label>
           运行日志
           <textarea
@@ -179,6 +176,7 @@ export function RunDetails({
 }) {
   const plan = project.plans?.find((item) => item.id === run.planId)
   const before = project.runs.find((item) => item.id === run.previousId)
+  const snapshot = project.codeSnapshots?.find((item) => item.id === run.codeSnapshotId)
   return (
     <div className="stack">
       <dl className="exp-summary">
@@ -208,40 +206,17 @@ export function RunDetails({
         <dd>{new Date(run.created).toLocaleString('zh-CN')}</dd>
         <dt>参数</dt>
         <dd>{run.config || '—'}</dd>
-        {run.reported && (
-          <>
-            <dt>论文报告值</dt>
-            <dd>{run.reported}</dd>
-          </>
-        )}
-        {run.repository && (
-          <>
-            <dt>代码</dt>
-            <dd>{run.repository}</dd>
-          </>
-        )}
-        {run.revision && (
-          <>
-            <dt>版本</dt>
-            <dd>{run.revision}</dd>
-          </>
-        )}
-        {run.environment && (
-          <>
-            <dt>环境</dt>
-            <dd>{run.environment}</dd>
-          </>
-        )}
-        {run.dataVersion && (
-          <>
-            <dt>数据版本</dt>
-            <dd>{run.dataVersion}</dd>
-          </>
-        )}
+        <ConditionValues run={run} />
         <dt>{run.status === '失败' ? '中断前记录' : run.status === '计划中' ? '预期结果' : '结果'}</dt>
         <dd>{run.result || '未记录'}</dd>
       </dl>
       {run.source && <Cite project={project} source={run.source} onOpen={openSource} />}
+      {snapshot && (
+        <details className="exp-code-inline">
+          <summary>代码快照 · {snapshot.name}</summary>
+          <SnapshotFiles snapshot={snapshot} />
+        </details>
+      )}
       {run.log && (
         <details>
           <summary>运行日志</summary>

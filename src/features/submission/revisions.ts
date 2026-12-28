@@ -1,3 +1,4 @@
+import { archiveReviewEvidence } from './reviewState'
 import { hasResult } from '../experiments/comparisonData'
 import { uid, type AssistantMaterial, type Project, type Submission, type Draft } from '../../shared/model'
 
@@ -40,6 +41,7 @@ export function advance(project: Project, id: string, options: NextRound) {
         ? previous.comments.filter((c) => !c.resolved).map((c) => ({ ...c, id: uid() }))
         : [],
   }
+  archiveReviewEvidence(project, previous)
   project.submissions.unshift(next)
   project.review = { submissionId: next.id, commentId: next.comments[0]?.id }
   return true

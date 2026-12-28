@@ -3,7 +3,8 @@ import { uid, type Workspace } from './shared/model'
 import { useWorkflow } from './features/workspace/useWorkflow'
 import { download } from './shared/files'
 import { Sidebar, TabBar } from './features/workspace/Navigation'
-import { ProjectDialog, SearchDialog } from './features/workspace/WorkspaceDialogs'
+import { SearchDialog } from './features/search/SearchDialog'
+import { ProjectDialog } from './features/workspace/WorkspaceDialogs'
 import { TemporaryReader } from './features/preview/TemporaryReader'
 import { CaptureDialog } from './features/workspace/CaptureDialog'
 import { useWorkspace, workspaceStore as store } from './features/workspace/useWorkspace'
@@ -152,6 +153,7 @@ function WorkArea({
         />
         {paper ? (
           <PaperView
+            prepare={prepare}
             key={paper.id}
             project={project}
             edit={edit}
@@ -235,6 +237,7 @@ function WorkArea({
       {split && (
         <div className="split-paper">
           <PaperView
+            prepare={prepare}
             key={'split' + split.id}
             project={project}
             edit={edit}
@@ -256,6 +259,8 @@ function WorkArea({
       )}
       {layout.right && !split && (
         <SidePanel
+          workspace={workspace}
+          update={store.edit}
           {...common}
           assistant={assistant}
           settings={workspace.settings}
@@ -273,7 +278,16 @@ function WorkArea({
       {overlay === 'backup' && <BackupDialog onClose={close} />}
       <ResearchDialogs project={project} edit={edit} research={research} />
       {overlay === 'global' && <GlobalLibrary workspace={workspace} edit={edit} go={go} onClose={close} />}
-      {overlay === 'search' && <SearchDialog project={project} onClose={close} onPick={nav.pick} />}
+      {overlay === 'search' && (
+        <SearchDialog
+          prepare={prepare}
+          onNote={note}
+          onInsert={setInsert}
+          project={project}
+          onClose={close}
+          onPick={nav.pick}
+        />
+      )}
       {nav.run && (
         <RunPreview
           project={project}
@@ -312,7 +326,13 @@ function WorkArea({
         />
       )}
       {insert && (
-        <InsertDialog project={project} insert={insert} apply={apply} onClose={() => setInsert(undefined)} />
+        <InsertDialog
+          project={project}
+          edit={edit}
+          insert={insert}
+          apply={apply}
+          onClose={() => setInsert(undefined)}
+        />
       )}
       <input
         hidden

@@ -1,13 +1,16 @@
-import { BookOpen, ChevronDown, FileText, Pencil, Quote } from 'lucide-react'
-import { paperTab } from '../../shared/model'
+import { BookOpen, ChevronDown, FileText, Folder, Pencil, Quote } from 'lucide-react'
+import { paperTab, type Paper } from '../../shared/model'
 import { Cite, IconButton } from '../../shared/ui'
 import { accessLabel, hasPdf, statusLabels, statusOf, type Entry } from './records'
 import { tagsOf, type LibraryProps, type Extract } from './shared'
 import type { Candidate } from './types'
+import type { TopicRow } from './topics'
 
 export function EntryRow({
   entry,
   notes,
+  topics,
+  versions,
   selected,
   controls,
   toggle,
@@ -17,6 +20,8 @@ export function EntryRow({
 }: {
   entry: Entry
   notes?: Extract[]
+  topics?: TopicRow[]
+  versions?: Paper[]
   selected: boolean
   controls: LibraryProps
   toggle: () => void
@@ -26,7 +31,7 @@ export function EntryRow({
 }) {
   const { project, openSource, onInsert, go } = controls
   const status = statusOf(entry)
-  const meta = [entry.authors, entry.year, entry.doi].filter(Boolean).join(' · ')
+  const meta = [entry.authors, entry.venue, entry.year, entry.doi].filter(Boolean).join(' · ')
   return (
     <div className="list-row lib-entry">
       <input
@@ -47,8 +52,37 @@ export function EntryRow({
           {entry.title}
         </button>
         {meta && <div className="lib-meta">{meta}</div>}
-        {!!entry.tags && (
+        {!!versions?.length && hasPdf(entry) && (
+          <details className="lib-excerpts">
+            <summary>相关版本 · {versions.length}</summary>
+            <div className="lib-meta">
+              当前 · {entry.fileName} · {entry.id.slice(0, 8)}
+            </div>
+            {versions.map((item) => (
+              <button className="link lib-peer" key={item.id} onClick={() => go(paperTab(item.id))}>
+                {[item.title, item.year, item.fileName, item.id.slice(0, 8)].filter(Boolean).join(' · ')}
+              </button>
+            ))}
+          </details>
+        )}
+        {(!!entry.tags || !!topics?.length) && (
           <div className="lib-tags">
+            {topics?.map(({ topic, path }) => (
+              <button
+                key={'folder-' + topic.id}
+                className="lib-entry-topic"
+                title={path}
+                aria-label={'查看主题 · ' + path}
+                onClick={() =>
+                  controls.edit((p) => {
+                    p.libraryTopic = topic.id
+                  })
+                }
+              >
+                <Folder />
+                {topic.name}
+              </button>
+            ))}
             {tagsOf(entry.tags).map((tag) => (
               <button
                 key={tag}

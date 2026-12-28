@@ -82,6 +82,25 @@ fn binaries(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
     Ok((node, script))
 }
 
+fn valid_usage(value: &Value) -> bool {
+    let Some(fields) = value.as_object() else {
+        return false;
+    };
+    let count = |name: &str| {
+        fields
+            .get(name)
+            .is_none_or(|v| v.as_u64().is_some_and(|n| n <= 9_007_199_254_740_991))
+    };
+    fields
+        .keys()
+        .all(|k| matches!(k.as_str(), "calls" | "input" | "output" | "partial"))
+        && matches!(value["calls"].as_u64(), Some(1..=6))
+        && (fields.contains_key("input") || fields.contains_key("output"))
+        && count("input")
+        && count("output")
+        && fields.get("partial").is_none_or(Value::is_boolean)
+}
+
 fn verify(event: &Value, request: &Value, seq: u64) -> Result<bool, String> {
     if event["v"] != 1 || event["seq"] != seq || KEYS.iter().any(|k| event[k] != request[k]) {
         return Err("已拒绝过期或不属于当前请求的事件".into());
@@ -89,6 +108,7 @@ fn verify(event: &Value, request: &Value, seq: u64) -> Result<bool, String> {
     match event["type"].as_str() {
         Some("done" | "cancelled" | "error") => Ok(true),
         Some("started" | "delta" | "proposal") => Ok(false),
+        Some("usage") if valid_usage(&event["usage"]) => Ok(false),
         Some("tool") if matches!(event["name"].as_str(), Some("read_page" | "propose_draft")) => {
             Ok(false)
         }
@@ -225,6 +245,20 @@ mod tests {
         ] {
             r["baseUrl"] = json!(url);
             assert!(validate(&r).is_err())
+        }
+    }
+    #[test]
+    fn validates_provider_usage() {
+        assert!(valid_usage(&json!({"calls":1,"input":0,"output":12})));
+        assert!(valid_usage(&json!({"calls":2,"input":43,"partial":true})));
+        for invalid in [
+            json!({"calls":1}),
+            json!({"calls":7,"output":1}),
+            json!({"calls":1,"input":-1}),
+            json!({"calls":1,"output":2.5}),
+            json!({"calls":1,"output":1,"raw":"unexpected"}),
+        ] {
+            assert!(!valid_usage(&invalid));
         }
     }
     #[test]
