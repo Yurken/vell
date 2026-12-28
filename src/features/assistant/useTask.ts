@@ -34,6 +34,8 @@ type Submission = {
   materialLabels: string[]
   anchors: (Source | undefined)[]
   passage?: PassageEdit
+  study?: Message['study']
+  hasStudyPages: boolean
 }
 
 export function useTask(
@@ -68,6 +70,8 @@ export function useTask(
     webSources,
     submissionTarget,
     passage,
+    study,
+    hasStudyPages,
   }: Submission) {
     if (pending.current || running) return
     const id = uid()
@@ -87,6 +91,7 @@ export function useTask(
         question,
         submissionTarget,
         passage,
+        study,
         materialLabels: materialLabels.length ? materialLabels : undefined,
         excludeFromHistory: project.assistantHistory === false || materialLabels.length > 0 || undefined,
         answer: '',
@@ -155,7 +160,7 @@ export function useTask(
           taskId: id,
           attempt: 1,
           page: settings.tools === false ? undefined : page,
-          history: historyFor(project),
+          history: hasStudyPages ? [] : historyFor(project),
         },
         onEvent: channel,
       })

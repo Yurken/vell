@@ -6,6 +6,7 @@ import type { Project, EditProject, Tab, Go } from '../../shared/model'
 import { paperTab, type Source } from '../../shared/model'
 
 export function useNavigation(project: Project, edit: EditProject, after: () => void) {
+  const [study, openStudy] = useState<{ id: string; paperId: string }>()
   const [preview, setPreview] = useState<{ id: string; fromSearch: boolean }>()
   const [focusCell, focus] = useState<NonNullable<Hit['matrixCell']> & { source?: Source }>()
   const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField'>>()
@@ -95,6 +96,15 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   }
   const openRun = (id: string) => setPreview({ id, fromSearch: false })
   function pick(hit: Hit) {
+    if (hit.studyId) {
+      const paper = project.papers.find((f) => paperTab(f.id) === hit.tab)
+      if (paper?.studies?.some((s) => s.id === hit.studyId && s.paperId === paper.id)) {
+        openStudy({ id: hit.studyId, paperId: paper.id })
+        if (project.split?.paperId === paper.id || project.view === hit.tab) after()
+        else move({ tab: hit.tab }, true)
+      }
+      return
+    }
     if (hit.runId) {
       after()
       setPreview({ id: hit.runId, fromSearch: true })
@@ -173,6 +183,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     go,
     resume: (place: Location) => move(place, true),
     ...split,
+    study,
+    consumedStudy: () => openStudy(undefined),
     submitted: submitted?.id,
     submittedBlockId: submitted?.blockId,
     focusCell,

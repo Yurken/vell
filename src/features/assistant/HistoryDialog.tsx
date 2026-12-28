@@ -33,7 +33,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
           {target.title && <p className="quote">{target.title}</p>}
           <p>
             {target.id !== undefined ? '这段对话' : '当前项目的全部对话'}
-            、其中的建议和用量记录将被删除。已写入的段落、出处、笔记和项目记忆会保留。
+            、其中的建议和用量记录将被删除。已写入的段落、出处、笔记、已保留的研读和项目记忆不受影响。
           </p>
           <div className="actions">
             <button className="btn" data-focus onClick={close}>

@@ -4,7 +4,7 @@ import { Lock, RotateCw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import { useAnnotations } from './useAnnotations'
 import { ReaderSheets } from './ReaderSheets'
-import { StudyDialog } from './StudyDialog'
+import { StoredStudies, useStudySession } from './StudySession'
 import { useSelectionActions } from './SelectionActions'
 import { AnnotationDialogs } from './AnnotationDialogs'
 import { ReadingRemarks } from './ReadingRemarks'
@@ -68,6 +68,7 @@ export function Reader(props: ReaderProps) {
       ) : (
         '正在打开文献…'
       )}
+      {(message || unlock) && <StoredStudies key={props.paperId} {...props} />}
       {props.onBack && (
         <button className="btn" onClick={props.onBack}>
           {props.backLabel ?? '返回文稿'}
@@ -90,7 +91,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
   const activate = (n: number) => {
     if (n !== page) onPage(n)
   }
-  const [studying, setStudying] = useState(false)
+  const study = useStudySession(props, pdf, page)
   const find = usePdfFind(pdf, page, onPage)
   const outline = usePdfOutline(pdf, onPage)
   const tools = useAnnotations(props, find.close)
@@ -159,7 +160,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         layout={layout}
         spread={props.spread}
         onSpread={props.onSpread}
-        study={props.prepare ? () => setStudying(true) : undefined}
+        study={study.open}
         onReferences={props.onReferences}
         count={pdf.numPages}
         onBack={props.split ? undefined : props.onBack}
@@ -188,16 +189,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
           onInsert={onInsert}
         />
       </div>
-      {studying && props.prepare && (
-        <StudyDialog
-          pdf={pdf}
-          paperId={paperId}
-          title={props.title ?? ''}
-          page={page}
-          close={() => setStudying(false)}
-          prepare={props.prepare}
-        />
-      )}
+      {study.dialog}
       {tools.mode === 'thumbs' && (
         <PageThumbnails pdf={pdf} page={page} onPage={onPage} close={tools.close} />
       )}

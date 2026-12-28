@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Files, LibraryBig, Plus, SearchCheck } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { FolderInput, Files, LibraryBig, Plus, SearchCheck } from 'lucide-react'
 import { IconButton, Title } from '../../shared/ui'
 import { MetadataDialog } from './LibraryDialogs'
 import { Discovery } from './Discovery'
@@ -16,7 +16,9 @@ import { versionIndex } from './merge'
 import { Duplicates } from './Duplicates'
 import './library.css'
 
+const FolderDialog = lazy(() => import('../imports/FolderDialog'))
 type DialogState =
+  | { type: 'folder' }
   | { type: 'duplicates' }
   | { type: 'pair'; item: Candidate }
   | { type: 'screen' | 'metadata'; item: Entry }
@@ -89,6 +91,9 @@ export function Library(props: LibraryProps) {
                     </span>
                   )}
                 </button>
+                <IconButton label="导入文件夹" onClick={() => setDialog({ type: 'folder' })}>
+                  <FolderInput />
+                </IconButton>
                 <button className="btn primary" onClick={onImport}>
                   <Plus />
                   导入 PDF
@@ -125,6 +130,11 @@ export function Library(props: LibraryProps) {
             />
           ))}
         </>
+      )}
+      {dialog?.type === 'folder' && (
+        <Suspense fallback={null}>
+          <FolderDialog key={project.id} project={project} edit={edit} go={go} close={close} />
+        </Suspense>
       )}
       {dialog?.type === 'duplicates' && <Duplicates {...props} items={items} close={close} />}
       {dialog?.type === 'discover' && (

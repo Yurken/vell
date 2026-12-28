@@ -90,7 +90,7 @@ const cell = shape(
   },
 )
 const matrix = (guard: Guard) => shape({}, { method: guard, dataset: guard, result: guard })
-const paper = shape(
+const paperFields = shape(
   { page },
   {
     abstract: str,
@@ -114,6 +114,25 @@ const paper = shape(
     evidence: matrix(anchor),
   },
 )
+const studyFields = {
+  paperId: (x: unknown) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x),
+  task: (x: unknown) => x === '精读' || x === '翻译' || x === '复现提纲',
+  start: page,
+  count: (x: unknown) => page(x) && Number(x) <= 6,
+}
+const study = shape(studyFields, { language: str })
+const record = shape({ ...studyFields, id: str, created: number, text: str }, { language: str, model: str })
+const paper: Guard = (x) => {
+  if (!paperFields(x) || !object(x)) return false
+  if (x.studies === undefined) return true
+  if (!Array.isArray(x.studies)) return false
+  const ids = new Set<string>()
+  for (const row of x.studies) {
+    if (!record(row) || row.paperId !== x.id || !row.id || ids.has(row.id) || !row.text.trim()) return false
+    ids.add(row.id)
+  }
+  return true
+}
 const web = shape({
   id: str,
   title: str,
@@ -160,6 +179,7 @@ const message = shape(
   {
     source: anchor,
     sessionId: str,
+    study,
     model: str,
     provider: (x) => x === 'openai' || x === 'anthropic' || x === 'responses',
     created: number,

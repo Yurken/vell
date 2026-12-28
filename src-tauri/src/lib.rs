@@ -8,6 +8,7 @@ mod experiment;
 mod export;
 #[cfg(test)]
 mod ipc_tests;
+mod local_directory;
 mod local_embeddings;
 mod migration;
 mod ocr;
@@ -28,6 +29,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(assistant::AssistantState::default())
         .manage(compile::CompileState::default())
+        .manage(pdf::folder::FolderState::default())
         .manage(experiment::ExperimentState::default())
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
@@ -78,6 +80,9 @@ pub fn run() {
             read_pdf,
             preview_pdf,
             import_pdf,
+            pdf::folder::choose_pdf_folder,
+            pdf::folder::import_folder_pdf,
+            pdf::folder::release_pdf_folder,
             export::export_text,
             assistant::start_assistant,
             assistant::stop_assistant

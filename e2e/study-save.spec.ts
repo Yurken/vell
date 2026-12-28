@@ -1,0 +1,198 @@
+import { expect, test, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
+
+type Request = { taskId: string; prompt: string; history: unknown[]; page?: unknown }
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
+const calls = (page: Page) =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem('requests') ?? '[]') as Request[])
+
+async function mock(page: Page, status: 'done' | 'error' | 'wait' = 'done') {
+  await page.evaluate((status) => {
+    const callbacks = new Map<number, (data: unknown) => void>()
+    let n = 0
+    let cancel: () => void
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        transformCallback(fn: (data: unknown) => void) {
+          callbacks.set(++n, fn)
+          return n
+        },
+        unregisterCallback(id: number) {
+          callbacks.delete(id)
+        },
+        async invoke(name: string, args: { request: Request; onEvent: { id: number } }) {
+          if (name === 'stop_assistant') return cancel()
+          if (name !== 'start_assistant') throw Error(name)
+          const { request } = args
+          const sent = JSON.parse(sessionStorage.getItem('requests') ?? '[]') as Request[]
+          sent.push(request)
+          sessionStorage.setItem('requests', JSON.stringify(sent))
+          const callback = callbacks.get(args.onEvent.id)!
+          let index = 0
+          function emit(event: object) {
+            callback({ index: index++, message: { ...request, ...event } })
+          }
+          emit({ type: 'started' })
+          emit({
+            type: 'delta',
+            text:
+              sent.length === 1 && request.prompt === '上轮私密问题' ? '私人备注' : '【第 7 页】\n译文七\n',
+          })
+          if (status === 'wait')
+            return new Promise<void>((done) => {
+              cancel = () => {
+                emit({ type: 'cancelled' })
+                done()
+              }
+            })
+          if (status === 'done' && request.prompt !== '上轮私密问题')
+            emit({ type: 'delta', text: '【第 8 页】\n译文八' })
+          emit({ type: status, message: status === 'error' ? '合成中断' : '' })
+          callback({ index, end: true })
+        },
+      },
+    })
+  }, status)
+}
+
+async function prepare(page: Page) {
+  await button(page, '研读文献').click()
+  const scope = dialog(page, '研读文献')
+  await scope.getByLabel('起始页').fill('7')
+  await scope.getByLabel('页数').selectOption('2')
+  await button(page, '翻译').click()
+  await scope.getByLabel('目标语言').selectOption('英语')
+  await expect(scope.locator('details')).toHaveCount(2)
+  const texts = await scope.locator('details > div').allTextContents()
+  await button(page, '交给 Vell').click()
+  await expect(page.locator('#question')).toHaveValue(/翻译为英语/)
+  await expect(button(page, '附带历史对话')).toBeDisabled()
+  return texts
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await button(page, '模型设置').click()
+  await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
+  await page.getByLabel('模型', { exact: true }).fill('mock-study')
+  await button(page, '保存设置').click()
+  await page
+    .locator('input[type=file][accept*="pdf" i]')
+    .setInputFiles(resolve('docs/vell-research-plan.pdf'))
+  await expect(page.locator('.rd-sheet canvas').first()).toBeVisible()
+})
+
+test('只发送研读预览中的页面，手动保留、逐页核对、删除对话后仍能打开', async ({ page }) => {
+  await mock(page)
+  await page.locator('#question').fill('上轮私密问题')
+  await button(page, '发送').click()
+  await expect(page.locator('.exchange')).toContainText('私人备注')
+  const pages = await prepare(page)
+  await button(page, '本次资料').click()
+  await expect(dialog(page, '本次资料')).toContainText('不附带历史对话')
+  await button(page, '确认范围').click()
+  await button(page, '发送预览').click()
+  await expect(dialog(page, '发送预览')).toContainText('不附带历史对话')
+  await button(page, '取消发送').click()
+  expect(await calls(page)).toHaveLength(1)
+  await button(page, '发送').click()
+  await expect(button(page, '保留研读')).toBeVisible()
+  await expect(button(page, '附带历史对话')).toHaveAttribute('aria-pressed', 'true')
+  const request = (await calls(page))[1]
+  expect(request.history).toEqual([])
+  expect(request.page).toBeUndefined()
+  expect(request).not.toHaveProperty('study')
+  expect(request.prompt).not.toContain('私人备注')
+  const materials = JSON.parse(request.prompt.split('\n').at(-1)!) as { text: string; label: string }[]
+  expect(materials.map((m) => m.text)).toEqual(pages)
+  expect(materials.map((m) => Object.keys(m).sort())).toEqual([
+    ['label', 'text'],
+    ['label', 'text'],
+  ])
+  await button(page, '研读文献').click()
+  await expect(dialog(page, '研读文献')).not.toContainText('已保留')
+  await dialog(page, '研读文献').getByRole('button', { name: '取消', exact: true }).click()
+  await button(page, '保留研读').click()
+  await button(page, '打开研读').click()
+  const comparison = dialog(page, '研读对照')
+  await expect(comparison).toContainText('翻译 · 英语 · 第 7–8 页')
+  await expect(comparison.locator('.rd-study-body')).toHaveText('译文七')
+  await comparison.getByLabel('查看来源页').selectOption('8')
+  await expect(comparison.locator('.rd-study-body')).toHaveText('译文八')
+  await comparison.getByRole('button', { name: '关闭', exact: true }).click()
+  await button(page, '对话记录').click()
+  await button(page, '清空项目对话').click()
+  await button(page, '确认删除').click()
+  await expect(dialog(page, '对话记录')).toContainText('暂无对话')
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await expect(page.locator('.exchange')).toHaveCount(0)
+  await button(page, '研读文献').click()
+  await button(page, '已保留 · 1').click()
+  await dialog(page, '研读记录')
+    .getByRole('button', { name: /mock-study/ })
+    .click()
+  await expect(comparison.locator('.rd-study-body')).toHaveText('译文七')
+})
+
+test('改动问题、删减材料或重试，均不沿用研读授权', async ({ page }) => {
+  await mock(page)
+  await prepare(page)
+  await page.locator('#question').fill('改成比较')
+  await button(page, '发送').click()
+  await expect(button(page, '重试')).toHaveCount(1)
+  await prepare(page)
+  await page
+    .locator('.assistant-files')
+    .getByRole('button', { name: /移除 .*第 8 页/ })
+    .click()
+  await button(page, '发送').click()
+  await expect(button(page, '重试')).toHaveCount(2)
+  await button(page, '重试').last().click()
+  await expect(page.locator('.assistant-files')).toHaveCount(0)
+  await button(page, '发送').click()
+  await expect(button(page, '重试')).toHaveCount(3)
+  await expect(button(page, '保留研读')).toHaveCount(0)
+  expect((await calls(page))[2].prompt).not.toContain('参考材料')
+})
+
+test('中断和停止的部分译文不能保留', async ({ page }) => {
+  await mock(page, 'error')
+  await prepare(page)
+  await button(page, '发送').click()
+  await expect(page.locator('.exchange')).toContainText('合成中断')
+  await mock(page, 'wait')
+  await prepare(page)
+  await button(page, '发送').click()
+  await expect(page.locator('.exchange').last()).toContainText('译文七')
+  await expect(button(page, '保留研读')).toHaveCount(0)
+  await button(page, '停止').click()
+  await expect(page.locator('.exchange').last()).toContainText('任务已停止')
+  await expect(button(page, '保留研读')).toHaveCount(0)
+})
+
+test('移除原文后拒绝发送暂存页，恢复同一文献才允许保留并跨模块打开', async ({ page }) => {
+  await mock(page)
+  await prepare(page)
+  await button(page, '发送').click()
+  await expect(button(page, '保留研读')).toBeVisible()
+  await prepare(page)
+  const library = page.locator('#left .nav').filter({ hasText: '文献库' }).first()
+  await library.click()
+  await button(page, '编辑文献信息').click()
+  await button(page, '从项目移除').click()
+  await button(page, '确认移除').click()
+  await expect(button(page, '保留研读')).toHaveCount(0)
+  await button(page, '发送').click()
+  await expect(page.getByText('研读文献已移除，请恢复文献或移除对应资料')).toBeVisible()
+  expect(await calls(page)).toHaveLength(1)
+  await button(page, '恢复已移除的文献').click()
+  await button(page, '恢复并定位').click()
+  await expect(page.locator('.rd-pagenum')).toHaveValue('7')
+  await button(page, '保留研读').click()
+  await library.click()
+  await button(page, '打开研读').click()
+  await expect(dialog(page, '研读对照').locator('.rd-study-body')).toHaveText('译文七')
+})

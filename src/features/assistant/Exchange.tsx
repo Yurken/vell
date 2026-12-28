@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { MemoryEditor } from './Memory'
 import { usageLabel } from './shared'
 import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
+import { StudyAction } from './StudyAction'
 import { AnswerSources, SourceChoice } from './AnswerSources'
 import { IconButton, Logo } from '../../shared/ui'
 import type { WebExcerpt, EditProject, Message, Project, Source } from '../../shared/model'
@@ -95,6 +96,7 @@ export function Exchange({
       {!m.error && !m.busy && m.answer.trim() && m.submissionTarget && (
         <MaterialReview project={p} edit={edit} pick={pick} answer={m.answer} target={m.submissionTarget} />
       )}
+      {m.study && <StudyAction message={m} project={p} edit={edit} pick={pick} openSource={openSource} />}
       {m.error && (
         <p className="red" role="alert">
           {m.error}

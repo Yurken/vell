@@ -27,7 +27,11 @@ fn request(cmd: &str, body: impl Into<InvokeBody>) -> InvokeRequest {
     }
 }
 
-fn call(window: &WebviewWindow<MockRuntime>, cmd: &str, data: Value) -> Result<Value, Value> {
+pub(crate) fn call(
+    window: &WebviewWindow<MockRuntime>,
+    cmd: &str,
+    data: Value,
+) -> Result<Value, Value> {
     get_ipc_response(window, request(cmd, data)).map(|body| body.deserialize::<Value>().unwrap())
 }
 

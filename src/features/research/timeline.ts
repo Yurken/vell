@@ -67,6 +67,26 @@ export function timeline(p: Project) {
   const rows: Moment[] = []
   const origins = new Map(p.runs.map((r) => [r.id, r.source]))
   for (const f of p.papers) {
+    for (const row of f.studies ?? []) {
+      if (row.paperId !== f.id) continue
+      rows.push({
+        at: row.created,
+        hit: {
+          tab: paperTab(f.id),
+          studyId: row.id,
+          title: f.title,
+          category:
+            row.task +
+            ' · 第 ' +
+            row.start +
+            (row.count > 1 ? '–' + (row.start + row.count - 1) : '') +
+            ' 页',
+        },
+        detail: row.text.slice(0, 140),
+        sources: [],
+        paperId: f.id,
+      })
+    }
     rows.push({
       at: f.added,
       hit: { tab: paperTab(f.id), title: f.title, category: '导入文献' },

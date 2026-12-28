@@ -1,0 +1,30 @@
+dialog:has(.folder-files) {
+  width: min(590px, 94vw);
+}
+.folder-files {
+  overflow: auto;
+  min-height: 50px;
+  max-height: 32vh;
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.folder-files .row,
+.folder-files > div {
+  padding: 6px 4px;
+}
+.folder-files .row {
+  cursor: pointer;
+}
+.folder-files .row:hover {
+  background: var(--hover);
+}
+.folder-files input,
+.folder-files .muted {
+  flex-shrink: 0;
+}
+.folder-files .muted {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

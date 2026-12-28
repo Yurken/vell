@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Reader } from '../reader/Reader'
 import { ReaderLinks } from '../reader/ReaderLinks'
+import { StoredStudies } from '../reader/StudySession'
 import { type EditProject, type Project, type Paper, type Prepare, type Source } from '../../shared/model'
 import { usePaperBytes } from './usePapers'
 import { label, type Hit } from './shared'
@@ -16,6 +17,8 @@ export function PaperView({
   onText,
   onBack,
   pick,
+  studyId,
+  consumedStudy,
   prepare,
   split = false,
 }: {
@@ -29,6 +32,8 @@ export function PaperView({
   onText: (s: string) => void
   onBack?: () => void
   pick?: (hit: Hit) => void
+  studyId?: string
+  consumedStudy?: () => void
   prepare?: Prepare
   split?: boolean
 }) {
@@ -51,10 +56,39 @@ export function PaperView({
       Object.assign(target, fields)
       if (fields.page) delete p.focus
     })
-  if (!data?.bytes) return <p className="empty">{data?.error || '正在打开文献…'}</p>
+  if (!data?.bytes)
+    return (
+      <div className="empty">
+        {data?.error || '正在打开文献…'}
+        {data?.error && (
+          <StoredStudies
+            key={paper.id}
+            paperId={paper.id}
+            studies={paper.studies}
+            page={paper.page}
+            studyId={studyId}
+            consumedStudy={consumedStudy}
+          />
+        )}
+        {data?.error && onBack && (
+          <button className="btn" onClick={onBack}>
+            {split ? '结束分屏' : '返回'}
+          </button>
+        )}
+      </div>
+    )
   return (
     <>
       <Reader
+        studies={paper.studies}
+        studyId={studyId}
+        consumedStudy={consumedStudy}
+        deleteStudy={(id) =>
+          edit((p) => {
+            const target = p.papers.find((row) => row.id === paper.id)
+            if (target?.studies) target.studies = target.studies.filter((entry) => entry.id !== id)
+          })
+        }
         onReferences={pick ? (page, count) => setLinks({ page, count }) : undefined}
         paperId={paper.id}
         title={paper.title}

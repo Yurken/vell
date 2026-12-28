@@ -9,6 +9,13 @@ export function paperImpact(project: Project, id: string) {
   function add(label: string, items: string[]) {
     if (items.length) groups.push({ label, items })
   }
+  const studies = project.papers.find((f) => f.id === id)?.studies ?? []
+  add(
+    '研读记录',
+    studies.map(
+      (s) => s.task + ' · 第 ' + s.start + (s.count > 1 ? '–' + (s.start + s.count - 1) : '') + ' 页',
+    ),
+  )
   const notes = project.notes.filter((n) => n.source?.paperId === id)
   const removed = (project.deletedNotes ?? []).flatMap((row) =>
     row.note.source?.paperId === id ? [row.note] : [],

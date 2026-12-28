@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { Prepare } from '../../shared/model'
+import type { Prepare, StudyTarget } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { getText } from './usePdfFind'
-import { maxStudyPages, readingMaterial, studyPages, studyPrompt, tasks, type Task } from './study'
+import { maxStudyPages, studyMaterials, studyPages, studyPrompt, tasks, type Task } from './study'
 
 type Preview = {
   start: number
@@ -36,19 +36,23 @@ type Props = {
   page: number
   close: () => void
   prepare: Prepare
+  initial?: StudyTarget
+  records: number
+  browse: () => void
 }
-export function StudyDialog({ pdf, paperId, title, page, close, prepare }: Props) {
-  const [task, setTask] = useState<Task>('精读')
-  const [language, setLanguage] = useState('中文')
-  const [first, setFirst] = useState(String(page))
-  const [length, setLength] = useState(1)
+export function StudyDialog({ pdf, paperId, title, page, close, prepare, initial, records, browse }: Props) {
+  const [task, setTask] = useState<Task>(initial?.task ?? '精读')
+  const [language, setLanguage] = useState(initial?.language || '中文')
+  const languages = new Set(['中文', '英语', '日语', '德语', '法语', '西班牙语'])
+  if (initial?.language) languages.add(initial.language)
+  const [first, setFirst] = useState(String(initial?.start ?? page))
+  const [length, setLength] = useState(initial?.count ?? 1)
   const start = Number(first)
   const limit = Math.max(1, Math.min(maxStudyPages, pdf.numPages - start + 1))
   const count = Math.min(length, limit)
   const preview = usePreview(pdf, start, count)
-  const materials = preview?.pages?.map(({ page, text }) =>
-    readingMaterial(title, { paperId, page, quote: '' }, text),
-  )
+  const target: StudyTarget = { paperId, start, count, task, ...(task === '翻译' && { language }) }
+  const materials = preview?.pages && studyMaterials(title, target, preview.pages)
   const prompt = studyPrompt(task, language)
   const tooLong =
     materials &&
@@ -72,11 +76,16 @@ export function StudyDialog({ pdf, paperId, title, page, close, prepare }: Props
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
             >
-              {['中文', '英语', '日语', '德语', '法语', '西班牙语'].map((lang) => (
+              {[...languages].map((lang) => (
                 <option key={lang}>{lang}</option>
               ))}
             </select>
           </label>
+        )}
+        {!!records && (
+          <button className="ghost rd-study-saved" onClick={browse}>
+            已保留 · {records}
+          </button>
         )}
       </div>
       <div className="rd-range row wrap">

@@ -40,6 +40,7 @@ export function resultKey({ hit, item }: Result) {
     item?.id ??
     JSON.stringify([
       hit.tab,
+      hit.studyId,
       hit.noteId,
       hit.draftId,
       hit.runId,

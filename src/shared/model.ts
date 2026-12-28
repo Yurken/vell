@@ -15,7 +15,16 @@ export type SubmissionTarget = {
   venue: string
   field: keyof SubmissionMaterials
 }
+export type StudyTarget = {
+  paperId: string
+  task: '翻译' | '精读' | '复现提纲'
+  language?: string
+  start: number
+  count: number
+}
+export type StudyRecord = StudyTarget & { id: string; created: number; model?: string; text: string }
 export type AssistantMaterial = {
+  study?: StudyTarget
   web?: WebExcerpt
   submissionTarget?: SubmissionTarget
   passage?: PassageEdit
@@ -49,6 +58,7 @@ export type Tab =
   | 'tools'
   | `pdf:${string}`
 export interface Paper {
+  studies?: StudyRecord[]
   id: string
   title: string
   fileName: string
@@ -233,6 +243,7 @@ export type ModelProfile = {
   favorite?: boolean
 }
 export type Message = {
+  study?: StudyTarget
   web?: WebExcerpt
   webChoices?: WebExcerpt[]
   submissionTarget?: SubmissionTarget

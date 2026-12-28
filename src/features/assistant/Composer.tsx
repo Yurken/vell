@@ -30,7 +30,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
   const [dialog, setDialog] = useState<'materials' | 'send'>()
   const skills = useSkills(project, workspace, a)
   const close = () => setDialog(undefined)
-  const attachHistory = project.assistantHistory !== false
+  const attachHistory = !a.hasStudyPages && project.assistantHistory !== false
   const rounds = attachHistory ? recentMessages(project).length : 0
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   function submit() {
@@ -79,6 +79,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
           ))}
         </div>
       )}
+      {a.hasStudyPages && !a.study && <span className="muted">研读范围或问题已变更，将按普通问答发送。</span>}
       {skills.active && (
         <div className="row selected-quote">
           <button className="fill" onClick={() => skills.setMenu('repeat')}>
@@ -137,7 +138,14 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
           className="ghost"
           aria-pressed={attachHistory}
           aria-label="附带历史对话"
-          title={attachHistory ? '附带当前对话最近六轮，点击关闭' : '不附带历史对话，点击开启'}
+          disabled={a.hasStudyPages}
+          title={
+            a.hasStudyPages
+              ? '研读仅使用本轮资料'
+              : attachHistory
+                ? '附带当前对话最近六轮，点击关闭'
+                : '不附带历史对话，点击开启'
+          }
           onClick={() =>
             edit((p) => {
               p.assistantHistory = !attachHistory

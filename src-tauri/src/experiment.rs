@@ -2,8 +2,6 @@
 //! one-shot handle, never an absolute source path or general filesystem access.
 #[path = "experiment_directory.rs"]
 mod directory;
-#[path = "experiment_fs.rs"]
-mod fs;
 pub use directory::*;
 #[path = "experiment_policy.rs"]
 mod policy;
@@ -11,7 +9,7 @@ mod policy;
 #[path = "experiment_tests.rs"]
 mod tests;
 
-use fs::{Directory, Kind};
+use crate::local_directory::{Directory, Kind};
 use policy::*;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -122,7 +120,7 @@ impl Scan {
                         self.skipped += 1;
                     }
                 }
-                Ok(Kind::TextCandidate(size))
+                Ok(Kind::File(size))
                     if size <= FILE_LIMIT as u64
                         && valid_path(&path)
                         && (!self.logs || is_log(&path)) =>
@@ -221,7 +219,7 @@ fn read_selected(grant: Grant, paths: Vec<String>) -> Result<Vec<CodeFile>, Stri
         for component in parts {
             parent = Arc::new(parent.child(component, false).map_err(|_| CHANGED)?);
         }
-        if !matches!(parent.kind(name), Ok(Kind::TextCandidate(_))) {
+        if !matches!(parent.kind(name), Ok(Kind::File(_))) {
             return Err(CHANGED.into());
         }
         let text = read_text(&parent, name, item.size).ok_or(CHANGED)?;

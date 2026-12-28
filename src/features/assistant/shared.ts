@@ -95,6 +95,7 @@ export function recentMessages(project: Project) {
         !m.materialLabels?.length &&
         !m.source &&
         !m.materialSources?.length &&
+        !m.study &&
         !m.passage,
     )
     .slice(-6)

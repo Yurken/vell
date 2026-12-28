@@ -11,9 +11,11 @@ import {
   type Workspace,
 } from '../../shared/model'
 import { activeMaterials, compose, type Material } from './shared'
+import { studyForRequest, studyPreview } from './studyScope'
 import { useTask } from './useTask'
 
 export type Mode = 'assist' | 'notes' | 'sources'
+type Selection = { session: string; items: Material[]; preview?: ReturnType<typeof studyPreview> }
 type Attachment = { source: Source; enabled: boolean; session: string }
 type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string }
 const focusInput = () => requestAnimationFrame(() => document.getElementById('question')?.focus())
@@ -30,7 +32,7 @@ export function useAssistant(
   const session = project.sessionId
   const prompt = project.assistantDraft ?? ''
   const [attachment, setAttachment] = useState<Attachment>()
-  const [selection, setSelection] = useState<{ session: string; items: Material[] }>()
+  const [selection, setSelection] = useState<Selection>()
   const [incoming, setIncoming] = useState<Preparation>()
   const [archive, setArchive] = useState<string>()
   const [mode, setMode] = useState<Mode>('assist')
@@ -55,6 +57,8 @@ export function useAssistant(
   const materials = selection?.session === session ? activeMaterials(project, selection.items) : []
   const active = scoped?.source.quote ? scoped.source : undefined
   const include = !!scoped?.enabled
+  const hasStudyPages = materials.some((item) => !!item.study)
+  const study = studyForRequest(project, selection?.preview, prompt, materials, include)
   const context = include && paper ? (active?.quote ?? (settings.tools === false ? '' : pageText)) : ''
   const pageLabel =
     paper && (active ? '选区' : '当前页') + ' · ' + paper.title + ' · 第 ' + paper.page + ' 页'
@@ -68,7 +72,7 @@ export function useAssistant(
       })
   }
   function setMaterials(items: Material[]) {
-    setSelection(items.length ? { session, items } : undefined)
+    setSelection(items.length ? { session, items, preview: selection?.preview } : undefined)
   }
   function setPrompt(text: string) {
     edit((p) => {
@@ -79,7 +83,9 @@ export function useAssistant(
   function accept(input: Preparation) {
     setIncoming(undefined)
     setAttachment(input.source ? { source: input.source, enabled: true, session } : undefined)
-    setMaterials(input.materials.filter((item) => item.text.trim()).map((item) => ({ ...item, id: uid() })))
+    const items = input.materials.filter((item) => item.text.trim()).map((item) => ({ ...item, id: uid() }))
+    const preview = items.length === input.materials.length ? studyPreview(input.prompt, items) : undefined
+    setSelection(items.length ? { session, items, preview } : undefined)
     setPrompt(input.prompt)
     if (input.reminder) notify(input.reminder)
     focusInput()
@@ -136,6 +142,8 @@ export function useAssistant(
     if (!question || running || archive || incoming) return
     if (!isTauri()) return notify('请在 Vell 桌面端连接模型')
     if (!ready) return config()
+    if (materials.some((item) => item.study && !project.papers.some((p) => p.id === item.study?.paperId)))
+      return notify('研读文献已移除，请恢复文献或移除对应资料')
     if (include && !context.trim()) return notify('当前页没有可用的文字，请选择原文或取消附页')
     if (context.length > 128000) return notify('本页文字超过 128,000 字符，请缩小选区')
     const page = context && paper ? { number: paper.page, text: context, title: paper.title } : undefined
@@ -147,6 +155,8 @@ export function useAssistant(
     setMaterials([])
     return run({
       question,
+      study,
+      hasStudyPages,
       prompt: fullPrompt,
       page,
       source: page ? scoped?.source : undefined,
@@ -176,6 +186,8 @@ export function useAssistant(
     setPrompt,
     include,
     setInclude,
+    study,
+    hasStudyPages,
     active,
     mode,
     setMode,

@@ -7,7 +7,9 @@ export function splitTargets(project: Project) {
   const runs = new Map(project.runs.map((r) => [r.id, r.source]))
   return ({ hit, item }: Result) => {
     const paper = papers.get(hit.tab)
+    const study = hit.studyId && paper?.studies?.find((s) => s.id === hit.studyId)
     const first =
+      (study ? { paperId: study.paperId, page: study.start, quote: '' } : undefined) ??
       hit.source ??
       item?.material.source ??
       (hit.noteId ? notes.get(hit.noteId) : hit.runId ? runs.get(hit.runId) : undefined)

@@ -7,6 +7,9 @@ use tauri::State;
 use tauri_plugin_fs::FsExt;
 use tokio::io::AsyncReadExt;
 
+#[path = "pdf_folder.rs"]
+pub(crate) mod folder;
+
 const MAX_SIZE: u64 = 128 * 1024 * 1024;
 const TOO_LARGE: &str = "单份 PDF 不能超过 128 MiB。";
 const BAD_FILE: &str = "文件不是有效的 PDF，或下载尚未完成。";
@@ -94,14 +97,17 @@ pub(crate) fn granted_path<R: tauri::Runtime>(
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
+pub(crate) fn matches_handle(file: &impl std::os::fd::AsFd, expected: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     rustix::fs::getpath(file).is_ok_and(|p| p.as_bytes() == expected.as_os_str().as_bytes())
 }
 
 #[cfg(windows)]
-pub(crate) fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
-    use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
+pub(crate) fn matches_handle(
+    file: &impl std::os::windows::io::AsRawHandle,
+    expected: &Path,
+) -> bool {
+    use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{
         GetFinalPathNameByHandleW, FILE_NAME_NORMALIZED, VOLUME_NAME_DOS,
     };

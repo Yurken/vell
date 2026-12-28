@@ -3,6 +3,10 @@ import type { Paper, Prepare, Source } from '../../shared/model'
 export type PdfAnnotation = NonNullable<Paper['annotations']>[number]
 
 export interface ReaderProps {
+  studies?: Paper['studies']
+  studyId?: string
+  consumedStudy?: () => void
+  deleteStudy?: (id: string) => void
   paperId: string
   data: Uint8Array
   page: number
