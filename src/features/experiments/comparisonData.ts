@@ -1,8 +1,13 @@
 import { takePlaceholder } from '../writing/shared'
 import { newBlock, type Project, type Run, type Block, type Draft } from '../../shared/model'
 
+export function missingResult(value: string) {
+  return /^(?:|[-—–]+|n\/?a|nan|none|null|[+-]?(?:inf(?:inity)?|∞)|未记录|未测|缺失)$/i.test(value.trim())
+}
+
 export function hasResult(run: Run) {
-  return (run.status ?? '已记录') === '已记录' && !!run.result.trim()
+  if ((run.status ?? '已记录') !== '已记录') return false
+  return run.result.split(/[\n;；]/).some((text) => !missingResult(text.replace(/^[^:：=]+[:：=]/, '')))
 }
 
 const fields = [

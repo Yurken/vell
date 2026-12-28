@@ -1,9 +1,8 @@
 use super::*;
 use serde_json::json;
-const PDF: &[u8] = b"%PDF-1.7\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF";
-async fn fixture() -> (tempfile::TempDir, PathBuf, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Storage::open(&dir.path().join("source.db")).await.unwrap();
+pub(super) const PDF: &[u8] = b"%PDF-1.7\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF";
+
+pub(super) async fn seed_pdf(store: &Storage) -> serde_json::Value {
     let id = checked_digest(PDF).unwrap();
     sqlx::query("INSERT INTO pdf(id,bytes) VALUES(?,?)")
         .bind(&id)
@@ -11,7 +10,13 @@ async fn fixture() -> (tempfile::TempDir, PathBuf, String) {
         .execute(&store.db)
         .await
         .unwrap();
-    let entry = json!({"id":id,"size":PDF.len()});
+    json!({"id":id,"size":PDF.len()})
+}
+
+async fn fixture() -> (tempfile::TempDir, PathBuf, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Storage::open(&dir.path().join("source.db")).await.unwrap();
+    let entry = seed_pdf(&store).await;
     let raw =
         json!({"version":1,"projects":[{"papers":[entry]},{"papers":[entry]}],"files":[entry]})
             .to_string();
@@ -102,4 +107,65 @@ fn submitted_pdf_only_is_accounted_for_and_shared_by_rounds() {
     assert_eq!(entries(&raw.to_string()).unwrap().len(), 1);
     raw["files"] = json!([]);
     assert!(entries(&raw.to_string()).is_err());
+}
+
+#[test]
+fn removed_papers_share_one_file_across_projects_and_submissions_but_cannot_disagree() {
+    let file = json!({"id": checked_digest(PDF).unwrap(), "size": PDF.len()});
+    let mut raw = json!({
+        "version": 1,
+        "projects": [
+            {"papers": [file], "submissions": [{"submittedPdf": file}]},
+            {"papers": [], "removedPapers": [{"paper": file, "removed": 123}]}
+        ],
+        "files": [file]
+    });
+    assert_eq!(entries(&raw.to_string()).unwrap().len(), 1);
+    raw["projects"][1]["removedPapers"][0]["paper"]["size"] = json!(PDF.len() + 1);
+    assert!(entries(&raw.to_string()).is_err());
+    raw["projects"][1]["removedPapers"] = json!([{"removed": 123}]);
+    assert!(entries(&raw.to_string()).is_err());
+    raw["projects"][1]["removedPapers"] = json!([]);
+    assert_eq!(entries(&raw.to_string()).unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn removed_only_pdf_survives_local_backup_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = Storage::open(&dir.path().join("source.db")).await.unwrap();
+    let file = seed_pdf(&source).await;
+    let removed = json!({"paper":file, "removed":123, "position":4});
+    let mut manifest = json!({
+        "version": 1,
+        "projects": [
+            {"papers": [], "removedPapers": [removed]},
+            {"papers": [], "removedPapers": [removed]}
+        ],
+        "files": [file]
+    });
+    let raw = manifest.to_string();
+    let path = dir.path().join("removed.vell");
+    write_file(&source, &raw, &path).await.unwrap();
+    assert_eq!(
+        fs::metadata(&path).await.unwrap().len() as usize,
+        43 + raw.len() + PDF.len()
+    );
+    let preview = scan(&path, None, None).await.unwrap();
+    assert_eq!(preview, raw);
+    let token = format!("{:x}", Sha256::digest(preview.as_bytes()));
+    let target = Storage::open(&dir.path().join("restored.db"))
+        .await
+        .unwrap();
+    let mut tx = target.db.begin().await.unwrap();
+    scan(&path, Some(&token), Some(&mut tx)).await.unwrap();
+    commit(tx, 0, &preview).await.unwrap();
+    let files: Vec<Vec<u8>> = sqlx::query_scalar("SELECT bytes FROM pdf")
+        .fetch_all(&target.db)
+        .await
+        .unwrap();
+    assert_eq!(files, [PDF]);
+    for invalid in [json!([]), json!([file, file])] {
+        manifest["files"] = invalid;
+        assert!(entries(&manifest.to_string()).is_err());
+    }
 }

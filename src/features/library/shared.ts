@@ -1,7 +1,10 @@
 import type { Candidate } from './types'
-import type { EditProject, Go, Paper, Project, Source, Note } from '../../shared/model'
+import type { Block, EditProject, Go, Paper, Project, Source, Note } from '../../shared/model'
+export { updateCell } from './reviewHistory'
 
 export interface LibraryProps {
+  focusCell?: NonNullable<Block['matrixCell']> & { source?: Source }
+  onCellClosed?: () => void
   project: Project
   edit: EditProject
   go: Go
@@ -81,41 +84,6 @@ export function effectiveSelection(project: Pick<Project, 'comparisonIds' | 'pap
   return new Set(project.comparisonIds?.filter((id) => available.has(id)))
 }
 
-export function updateCell(paper: Paper, field: Column, text: string, source?: Source, checked = false) {
-  if (source && source.paperId !== paper.id) throw new Error('摘录与当前文献不匹配')
-  const previous = paper.checks?.[field]
-  const before = paper.evidence?.[field]
-  const changed =
-    paper[field] !== text.trim() ||
-    before?.quote !== source?.quote ||
-    before?.page !== source?.page ||
-    before?.start !== source?.start ||
-    before?.end !== source?.end ||
-    JSON.stringify(before?.rect) !== JSON.stringify(source?.rect)
-  const history = previous?.history ?? []
-  if (changed && paper[field])
-    history.unshift({
-      text: paper[field],
-      source: before,
-      modified: previous?.modified,
-      checked: previous?.checked,
-      paragraph: previous?.paragraph,
-    })
-  const reviewed = !!(checked && text.trim() && (source?.quote.trim() || source?.rect) && source.page > 0)
-  paper.checks ??= {}
-  paper.checks[field] = {
-    modified: Date.now(),
-    checked: reviewed,
-    selected: !changed && reviewed && previous?.selected,
-    paragraph: changed ? undefined : previous?.paragraph,
-    history,
-  }
-  paper[field] = text.trim()
-  if (!paper.evidence) paper.evidence = {}
-  if (source && paper[field]) paper.evidence[field] = source
-  else delete paper.evidence[field]
-}
-
 function escapeCell(value: string) {
   return value
     .replace(/&/g, '&amp;')
@@ -147,7 +115,7 @@ export function exportMatrix(papers: (Paper | Candidate)[]) {
           ' · 第 ' +
           source.page +
           ' 页　' +
-          escapeCell(source.rect ? '框选区域' : source.quote),
+          escapeCell(source.rect ? '框选区域' + (source.quote ? ' · ' + source.quote : '') : source.quote),
       )
       return (
         text +

@@ -27,7 +27,7 @@ type Props = {
   edit: EditProject
   assistant: Assistant
   openSource: (s: Source) => void
-  onNote: (text: string, source?: Source) => void
+  onNote: (text: string, source?: Source, web?: import('../../shared/model').WebExcerpt) => void
   onInsert: (item: Insert) => void
   settings: Workspace['settings']
   configure: () => void

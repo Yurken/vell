@@ -79,7 +79,13 @@ const cell = shape(
   {
     selected: bool,
     paragraph: str,
-    history: list(shape({ text: str }, { source: anchor, modified: number, checked: bool, paragraph: str })),
+    noteId: str,
+    history: list(
+      shape(
+        { text: str },
+        { noteId: str, selected: bool, source: anchor, modified: number, checked: bool, paragraph: str },
+      ),
+    ),
   },
 )
 const matrix = (guard: Guard) => shape({}, { method: guard, dataset: guard, result: guard })
@@ -132,6 +138,7 @@ const run = shape(
     source: anchor,
     status: str,
     failure: str,
+    retry: bool,
     previousId: str,
     codeSnapshotId: str,
     group: str,
@@ -160,8 +167,16 @@ const message = shape(
     error: str,
     excludeFromHistory: bool,
     tools: strList,
+    submissionTarget: shape({
+      submissionId: str,
+      draftId: str,
+      venue: str,
+      field: (x) => x === 'abstract' || x === 'letter' || x === 'review',
+    }),
     materialLabels: strList,
     materialSources: list(anchor),
+    web,
+    webChoices: list(web),
     passage: shape(
       {
         draftId: str,
@@ -179,7 +194,16 @@ const message = shape(
 const block: Guard = (x) =>
   shape(
     { text: str, id: str },
-    { web, noteId: str, source: anchor, section: bool, runIds: strList, runId: str, figure: bool },
+    {
+      matrixCell: shape({ paperId: str, field: (v) => v === 'method' || v === 'dataset' || v === 'result' }),
+      web,
+      noteId: str,
+      source: anchor,
+      section: bool,
+      runIds: strList,
+      runId: str,
+      figure: bool,
+    },
   )(x) &&
   object(x) &&
   (!x.figure || (object(x.source) && rect(x.source.rect)))
@@ -208,6 +232,7 @@ const draft = shape(
     lastRewrite: shape({ before: block, after: block }, { messageId: str, proposalId: str }),
   },
 )
+const submissionMaterials = shape({ abstract: str, letter: str, review: str })
 const submission = shape(
   {
     comments: list(
@@ -223,6 +248,9 @@ const submission = shape(
     ),
   },
   {
+    materials: submissionMaterials,
+    sentMaterials: submissionMaterials,
+    venueUrl: str,
     submittedPdf: shape({
       id: str,
       size: number,
@@ -292,6 +320,9 @@ export const validExtensions = shape(
           note: str,
         },
       ),
+    ),
+    removedPapers: list(
+      shape({ paper, removed: number, topicIds: strList }, { compared: bool, position: number }),
     ),
     topics: list(shape({ id: str, name: str, entryIds: strList }, { parentId: str })),
     libraryTopic: str,

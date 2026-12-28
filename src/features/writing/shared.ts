@@ -113,7 +113,7 @@ export function takePlaceholder(d: Draft) {
     return d.blocks.pop()
 }
 
-type Inventory = Pick<Project, 'papers' | 'runs'>
+type Inventory = Pick<Project, 'papers' | 'runs' | 'removedPapers'>
 export function currentContent(d: Draft, project: Inventory) {
   const used = new Set(d.blocks.flatMap((b) => [...(b.runId ? [b.runId] : []), ...(b.runIds ?? [])]))
   return {
@@ -174,9 +174,10 @@ export const escapeTex = (s: string) =>
         '^': '\\textasciicircum{}',
       })[ch] ?? '\\' + ch,
   )
-export function references(p: Pick<Project, 'papers'>, draft: Draft) {
+export function references(p: Pick<Project, 'papers' | 'removedPapers'>, draft: Draft) {
   const frozen = new Map(draft.frozenPapers?.map((f) => [f.id, f]))
   const files = new Map(p.papers.map((f) => [f.id, f]))
+  for (const item of p.removedPapers ?? []) files.set(item.paper.id, item.paper)
   const refs = new Map<string, Reference>()
   for (const b of draft.blocks) {
     if (b.source) {

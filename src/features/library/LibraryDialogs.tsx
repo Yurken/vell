@@ -1,21 +1,23 @@
 import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
-import type { Source } from '../../shared/model'
 import { hasPdf, type Entry } from './records'
 import { Recognition } from './RecognitionDialog'
-import { columns, tagsOf, type EditCell, type Extract, type Metadata } from './shared'
+import { tagsOf, type Metadata, type LibraryProps } from './shared'
+import { ConfirmRemoval } from './RemovedPapers'
 
 export function MetadataDialog({
   paper,
   onClose,
   save,
+  removal,
 }: {
   paper: Entry
+  removal?: Pick<LibraryProps, 'project' | 'notify' | 'edit'>
   onClose: () => void
   save: (metadata: Metadata) => void
 }) {
   const { title, authors, year, doi, tags } = paper
-  const [form, setForm] = useState({
+  const initial = {
     title,
     authors,
     year,
@@ -24,8 +26,21 @@ export function MetadataDialog({
     venue: paper.venue ?? '',
     bibKey: paper.bibKey ?? '',
     abstract: paper.abstract ?? '',
-  })
+  }
+  const [form, setForm] = useState(initial)
+  const [removing, remove] = useState(false)
   const [reading, setReading] = useState(false)
+  if (removing && removal && hasPdf(paper)) {
+    return (
+      <ConfirmRemoval
+        {...removal}
+        paper={paper}
+        dirty={JSON.stringify(form) !== JSON.stringify(initial)}
+        back={() => remove(false)}
+        close={onClose}
+      />
+    )
+  }
   if (reading && hasPdf(paper))
     return (
       <Recognition
@@ -110,12 +125,17 @@ export function MetadataDialog({
             onChange={(e) => setForm({ ...form, abstract: e.target.value })}
           />
         </label>
-        <div className="actions">
+        <div className="actions wrap">
           {hasPdf(paper) && (
             <>
               <button type="button" className="btn" onClick={() => setReading(true)}>
                 离线识别书目
               </button>
+              {removal && (
+                <button className="ghost red" type="button" onClick={() => remove(true)}>
+                  从项目移除
+                </button>
+              )}
               <div className="fill" />
             </>
           )}
@@ -123,139 +143,6 @@ export function MetadataDialog({
             取消
           </button>
           <button className="btn primary" type="submit" disabled={!form.title.trim()}>
-            保存
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  )
-}
-
-export function ComparisonDialog({
-  cell,
-  excerpts,
-  save,
-  onClose,
-}: {
-  cell: EditCell
-  excerpts: Extract[]
-  save: (text: string, source?: Source, checked?: boolean) => void
-  onClose: () => void
-}) {
-  const { field, paper } = cell
-  const existing = paper.evidence?.[field]
-  const [value, setValue] = useState(paper[field])
-  const [chosen, setChosen] = useState(existing ? 'stored' : '')
-  const review = paper.checks?.[field]
-  const [checked, setChecked] = useState(!!review?.checked)
-  const [restored, setRestored] = useState<Source>()
-  const source =
-    chosen === 'stored'
-      ? existing
-      : chosen === 'restored'
-        ? restored
-        : excerpts.find((note) => note.id === chosen)?.source
-  return (
-    <Dialog title={'编辑' + columns[field]} onClose={onClose}>
-      <form
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault()
-          save(value.trim(), source, checked)
-        }}
-      >
-        <div className="cut" title={paper.title}>
-          {paper.title}
-        </div>
-        <label>
-          {columns[field]}
-          <textarea
-            className="field"
-            data-focus
-            rows={4}
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value)
-              setChecked(false)
-            }}
-          />
-        </label>
-        {excerpts.length || existing || restored ? (
-          <>
-            <label>
-              关联摘录
-              <select
-                className="field"
-                value={chosen}
-                onChange={(event) => {
-                  const id = event.target.value
-                  setChosen(id)
-                  setChecked(false)
-                  const note = excerpts.find((n) => n.id === id)
-                  if (note && !value.trim()) setValue(note.source.rect ? note.text : note.source.quote)
-                }}
-              >
-                <option value="">无</option>
-                {existing && <option value="stored">原有出处 · 第 {existing.page} 页</option>}
-                {restored && <option value="restored">历史出处 · 第 {restored.page} 页</option>}
-                {excerpts.map((note) => (
-                  <option value={note.id} key={note.id}>
-                    第 {note.source.page} 页 · {note.text.slice(0, 55)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {source && (
-              <blockquote className="lib-quote">{source.rect ? '框选区域' : source.quote}</blockquote>
-            )}
-            {source && (
-              <label className="row">
-                <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-                已核对原文
-              </label>
-            )}
-          </>
-        ) : (
-          <span className="muted">阅读时摘录原文，即可在此关联出处。</span>
-        )}
-        {!!review?.history?.length && (
-          <details className="lib-excerpts">
-            <summary>修改记录 · {review.history.length}</summary>
-            {review.history.map((entry, i) => (
-              <div key={i} className="lib-excerpt">
-                <span className="lib-meta">
-                  {entry.modified
-                    ? '手动编辑 · ' + new Date(entry.modified).toLocaleString('zh-CN')
-                    : '初始记录'}
-                </span>
-                <p>{entry.text}</p>
-                {entry.paragraph && <p>文稿草稿 · {entry.paragraph}</p>}
-                {entry.source && (
-                  <blockquote className="lib-quote">
-                    第 {entry.source.page} 页 · {entry.source.rect ? '框选区域' : entry.source.quote}
-                  </blockquote>
-                )}
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setValue(entry.text)
-                    setRestored(entry.source)
-                    setChosen(entry.source ? 'restored' : '')
-                    setChecked(false)
-                  }}
-                >
-                  载入此版本
-                </button>
-              </div>
-            ))}
-          </details>
-        )}
-        <div className="actions">
-          <button type="button" className="btn" onClick={onClose}>
-            取消
-          </button>
-          <button type="submit" className="btn primary" disabled={!!source && !value.trim()}>
             保存
           </button>
         </div>

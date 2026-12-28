@@ -8,7 +8,21 @@ export type PassageEdit = {
   baseline: string
   action: '润色' | '翻译' | '续写'
 }
-export type AssistantMaterial = { passage?: PassageEdit; label: string; text: string; source?: Source }
+export type SubmissionMaterials = { abstract: string; letter: string; review: string }
+export type SubmissionTarget = {
+  submissionId: string
+  draftId: string
+  venue: string
+  field: keyof SubmissionMaterials
+}
+export type AssistantMaterial = {
+  web?: WebExcerpt
+  submissionTarget?: SubmissionTarget
+  passage?: PassageEdit
+  label: string
+  text: string
+  source?: Source
+}
 export type PromptTemplate = { id: string; name: string; text: string; locked?: boolean; disabled?: boolean }
 export type Prepare = (input: { prompt: string; materials: AssistantMaterial[] }) => void
 export type Source = {
@@ -101,6 +115,7 @@ export interface Note {
   modified: number
 }
 export interface Block {
+  matrixCell?: { paperId: string; field: 'method' | 'dataset' | 'result' }
   web?: WebExcerpt
   noteId?: string
   figure?: boolean
@@ -143,6 +158,7 @@ export interface Draft {
 export type CodeFile = { path: string; text: string; sha256: string }
 export type CodeSnapshot = { id: string; name: string; created: number; files: CodeFile[] }
 export type Run = {
+  retry?: boolean
   group?: string
   seed?: string
   sampleCount?: number
@@ -167,6 +183,9 @@ export type Run = {
   source?: Source
 }
 export type Submission = {
+  materials?: SubmissionMaterials
+  sentMaterials?: SubmissionMaterials
+  venueUrl?: string
   previousId?: string
   round?: number
   checklist?: { id: string; label: string; done: boolean }[]
@@ -199,6 +218,9 @@ export type ModelProfile = {
   favorite?: boolean
 }
 export type Message = {
+  web?: WebExcerpt
+  webChoices?: WebExcerpt[]
+  submissionTarget?: SubmissionTarget
   provider?: ModelProfile['provider']
   created?: number
   model?: string
@@ -298,6 +320,13 @@ export interface Project {
   id: string
   name: string
   question: string
+  removedPapers?: {
+    paper: Paper
+    removed: number
+    topicIds: string[]
+    compared?: boolean
+    position?: number
+  }[]
   papers: Paper[]
   candidates?: Candidate[]
   libraryFilter?: 'all' | 'full' | 'abstract' | 'pending' | 'included' | 'excluded'

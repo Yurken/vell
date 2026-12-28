@@ -1,5 +1,8 @@
 use super::*;
-use crate::backup::{commit, scan};
+use crate::backup::{
+    commit, scan,
+    tests::{seed_pdf, PDF},
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
@@ -102,7 +105,13 @@ async fn upload_verify_list_preview_and_restore_with_temporary_databases() {
     let dir = tempfile::tempdir().unwrap();
     let db = Storage::open(&dir.path().join("source.db")).await.unwrap();
     let target = Storage::open(&dir.path().join("target.db")).await.unwrap();
-    let raw = r#"{"version":1,"projects":[{"papers":[]}],"files":[]}"#;
+    let file = seed_pdf(&db).await;
+    let manifest = serde_json::json!({
+        "version":1, "files":[file],
+        "projects":[{"papers":[], "removedPapers":[{"paper":file, "removed":123}]}]
+    })
+    .to_string();
+    let raw = manifest.as_str();
     let (dav, listener) = fixture().await;
     let client = async {
         let key = dav.upload(&db, raw).await.unwrap();
@@ -123,6 +132,12 @@ async fn upload_verify_list_preview_and_restore_with_temporary_databases() {
         .await
         .unwrap();
         assert_eq!(commit(tx, 0, &manifest).await.unwrap(), 1);
+        let bytes: Vec<u8> = sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=?")
+            .bind(file["id"].as_str().unwrap())
+            .fetch_one(&target.db)
+            .await
+            .unwrap();
+        assert_eq!(bytes, PDF);
     };
     let server = async {
         let (socket, _, _) = request(&listener, "MKCOL").await;
@@ -131,6 +146,7 @@ async fn upload_verify_list_preview_and_restore_with_temporary_databases() {
         answer(socket, 404, b"").await;
         let (socket, path, backup) = request(&listener, "PUT").await;
         assert_eq!(path, key);
+        assert_eq!(backup.len(), 43 + raw.len() + PDF.len());
         assert!(!backup.windows(12).any(|w| w == b"not-a-secret"));
         answer(socket, 201, b"").await;
         let (socket, _, _) = request(&listener, "GET").await;

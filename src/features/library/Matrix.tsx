@@ -1,19 +1,12 @@
 import { useState } from 'react'
-import { ChevronsLeft, Download, FilePenLine, Pencil, Quote } from 'lucide-react'
+import { ChevronsLeft, Download, FilePenLine, History, Pencil, Quote } from 'lucide-react'
 import { paperTab } from '../../shared/model'
 import { download } from '../../shared/files'
 import { IconButton, Title } from '../../shared/ui'
-import { ComparisonDialog } from './LibraryDialogs'
+import { ComparisonDialog } from './ComparisonDialog'
+import { useComparison } from './useComparison'
 import { type Entry, accessLabel, hasPdf } from './records'
-import {
-  columns,
-  keys,
-  exportMatrix,
-  updateCell,
-  type EditCell,
-  type Extract,
-  type LibraryProps,
-} from './shared'
+import { columns, keys, exportMatrix, type Extract, type LibraryProps } from './shared'
 import { findings, reviewed, reviewProgress, updateReview } from './survey'
 import { SurveyDialog } from './SurveyDialog'
 import type { Candidate } from './types'
@@ -29,8 +22,8 @@ export function Matrix({
   controls: LibraryProps
   onPair: (entry: Candidate) => void
 }) {
-  const { go, edit, notify, openSource, onInsert, project } = controls
-  const [cell, setCell] = useState<EditCell>()
+  const { go, edit, openSource, onInsert, project } = controls
+  const { session, paper: active, start: setCell, close, open, save } = useComparison(controls)
   const [preview, setPreview] = useState(false)
   const papers = items.filter(hasPdf)
   const rows = findings(project)
@@ -175,6 +168,17 @@ export function Matrix({
                                 核对原文
                               </button>
                             ))}
+                          {!!paper.checks?.[field]?.history?.length && (
+                            <button
+                              type="button"
+                              className="ghost lib-cell-versions"
+                              aria-label={'修改记录 · ' + paper.title + ' · ' + columns[field]}
+                              onClick={() => setCell({ paper, field }, true)}
+                            >
+                              <History />
+                              修改记录 · {paper.checks[field].history.length}
+                            </button>
+                          )}
                         </td>
                       )
                     })
@@ -185,19 +189,16 @@ export function Matrix({
           </table>
         </div>
       )}
-      {cell && (
+      {session && active && (
         <ComparisonDialog
-          cell={cell}
-          excerpts={excerpts.get(cell.paper.id) ?? []}
-          onClose={() => setCell(undefined)}
-          save={(text, source, checked) => {
-            edit((p) => {
-              const paper = p.papers.find((item) => item.id === cell.paper.id)
-              if (paper) updateCell(paper, cell.field, text, source, checked)
-            })
-            setCell(undefined)
-            notify('已更新' + columns[cell.field])
-          }}
+          key={active.id + session.field}
+          project={project}
+          session={session}
+          paper={active}
+          excerpts={excerpts.get(active.id) ?? []}
+          close={close}
+          open={open}
+          save={save}
         />
       )}
       {preview && <SurveyDialog controls={controls} rows={rows} onClose={() => setPreview(false)} />}

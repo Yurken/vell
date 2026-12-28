@@ -1,0 +1,97 @@
+.lib-cell-versions.ghost {
+  margin: 4px 0 0 -4px;
+  padding: 2px 5px;
+  min-height: 24px;
+  font-size: 12px;
+}
+.lib-cell-versions svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.lib-cell-history {
+  max-height: 50vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+.lib-cell-history article {
+  display: grid;
+  gap: 6px;
+  padding: 10px 5px;
+  border-top: 1px solid var(--line);
+}
+.lib-cell-history article[data-match='true'] {
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+}
+.lib-cell-history p,
+.lib-cell-impact p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lib-cell-history summary,
+.lib-cell-impact summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.lib-cell-history details[open] summary {
+  margin-bottom: 6px;
+}
+.lib-cell-history header span {
+  font-weight: 500;
+}
+.lib-cell-history .lib-quote,
+.lib-cell-source .lib-quote {
+  white-space: pre-wrap;
+  max-height: 18vh;
+  overflow: auto;
+}
+.lib-cell-source {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+}
+.lib-cell-source .cut {
+  font-size: 12px;
+}
+.lib-cell-source .cite {
+  max-width: 100%;
+}
+.lib-cell-impact {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 13px;
+}
+.lib-cell-impact strong {
+  font-weight: 550;
+}
+.lib-cell-impact ul {
+  padding: 3px 0 3px 20px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  max-height: 15vh;
+  overflow: auto;
+}
+.lib-cell-edit .lib-quote {
+  margin: 0;
+}
+.lib-history-bar + .row select.field {
+  width: 118px;
+}
+.lib-cell-edit {
+  min-width: 0;
+}
+.lib-cell-edit .field {
+  min-width: 0;
+  max-width: 100%;
+}
+.lib-cell-edit label {
+  min-width: 0;
+}
+.lib-cell-edit .actions {
+  margin-top: 5px;
+}

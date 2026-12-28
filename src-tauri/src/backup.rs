@@ -33,8 +33,14 @@ struct Submission {
     submitted_pdf: Option<Entry>,
 }
 #[derive(Deserialize)]
+struct RemovedPaper {
+    paper: Entry,
+}
+#[derive(Deserialize)]
 struct Project {
     papers: Vec<Entry>,
+    #[serde(default, rename = "removedPapers")]
+    removed_papers: Vec<RemovedPaper>,
     #[serde(default)]
     submissions: Vec<Submission>,
 }
@@ -57,6 +63,7 @@ fn entries(raw: &str) -> Result<Vec<Entry>, String> {
     for paper in data.projects.into_iter().flat_map(|p| {
         p.papers
             .into_iter()
+            .chain(p.removed_papers.into_iter().map(|entry| entry.paper))
             .chain(p.submissions.into_iter().filter_map(|s| s.submitted_pdf))
     }) {
         if !(1..=128 * 1024 * 1024).contains(&paper.size)

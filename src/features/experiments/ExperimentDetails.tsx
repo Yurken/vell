@@ -1,7 +1,8 @@
-import { Copy, Pencil } from 'lucide-react'
+import { Copy, Pencil, RotateCcw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import type { EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
 import { activeReviewTarget, appendResult, attachResult } from '../submission/shared'
+import { retryPlan } from './recordChanges'
 import { RunDetails } from './RunDialogs'
 import { analysisRequest, hasResult } from './comparisonData'
 import { linkedRun, type RunInput } from './shared'
@@ -15,6 +16,7 @@ type Props = {
   onInsertRun: (run: Run) => void
   openSource: (s: Source) => void
   change: (r: RunInput) => void
+  openRelated: (id: string) => void
   close: () => void
 }
 
@@ -27,6 +29,7 @@ export function ExperimentDetails({
   onInsertRun,
   openSource,
   change,
+  openRelated,
   close,
 }: Props) {
   const review = activeReviewTarget(project)
@@ -41,11 +44,12 @@ export function ExperimentDetails({
     }
     delete item.id
     delete item.created
+    delete item.retry
     change(item)
   }
   return (
     <Dialog title="运行记录" onClose={close}>
-      <RunDetails project={project} run={run} openSource={openSource} />
+      <RunDetails project={project} run={run} openSource={openSource} openRelated={openRelated} />
       {review &&
         hasResult(run) &&
         (!review.comment.runId || review.comment.runId === run.id) &&
@@ -119,6 +123,12 @@ export function ExperimentDetails({
           <Copy />
           复制记录
         </button>
+        {run.status === '失败' && (
+          <button className="btn primary" onClick={() => change(retryPlan(run))}>
+            <RotateCcw />
+            计划复跑
+          </button>
+        )}
         {hasResult(run) && (
           <button
             className="btn primary"

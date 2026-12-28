@@ -1,4 +1,4 @@
-import { isMetadata, metadata, validStatus } from './runMetadata'
+import { fieldKey, isMetadata, metadata, validStatus, type MetadataKey } from './runMetadata'
 import { hasResult } from './comparisonData'
 import type { Project, Run } from '../../shared/model'
 
@@ -15,15 +15,24 @@ const nameField = /^(run[ _-]?(name|id)?|id|name|实验(名称|编号)?|名称|�
 const resultField =
   /^(metric|result|score|accuracy|acc|f1|precision|recall|auc|mse|mae|loss|latency|time|结果|指标|准确率|精度|召回率|得分|耗时|延迟|损失)/i
 
+const nonMeasurement =
+  /^(?:time[ _-]?(?:stamp|zone|step)|.*(?:[ _-](?:target|name|unit|goal|reported|expected|threshold)|预期值|目标值|单位|阈值)$)/i
+
 export function defaultSheetColumns(headers: string[]) {
   return {
     nameIndex: headers.findIndex((h) => nameField.test(h)),
-    resultIndices: headers.flatMap((h, i) => (resultField.test(h) && !isMetadata(h) ? [i] : [])),
+    resultIndices: headers.flatMap((h, i) =>
+      resultField.test(h) && !nonMeasurement.test(h) && !isMetadata(h) ? [i] : [],
+    ),
   }
 }
 
 // Preserve original row text, including quoting and embedded line breaks, for the run log.
-export function parseRunSheet(filename: string, text: string): RunSheet {
+export function parseRunSheet(
+  filename: string,
+  text: string,
+  mode: 'strict' | 'review' = 'strict',
+): RunSheet {
   const value = text.replace(/^\uFEFF/, '')
   const delimiter = /\.tsv$/i.test(filename) ? '\t' : ','
   const rows: string[][] = [],
@@ -70,6 +79,7 @@ export function parseRunSheet(filename: string, text: string): RunSheet {
   if (headers.some((h) => !h || h.length > 120) || new Set(headers).size !== headers.length) {
     throw new Error('列名应唯一且不能为空，最长 120 字。')
   }
+  if (mode === 'review') return { filename, headers, rows, original }
   const badRow = rows.findIndex((r) => r.length !== headers.length)
   if (badRow >= 0) throw new Error(`第 ${badRow + 1} 条记录的列数与表头不一致。`)
   const badStatus = rows.findIndex((row) => !validStatus(headers, row))
@@ -78,27 +88,37 @@ export function parseRunSheet(filename: string, text: string): RunSheet {
   return { filename, headers, rows, original }
 }
 
+export type ColumnRole = MetadataKey | 'name' | 'result' | 'config' | 'raw'
+
+export function runColumns(headers: string[], nameIndex: number, resultIndices: number[]): ColumnRole[] {
+  return headers.map((key, i) =>
+    i === nameIndex ? 'name' : (fieldKey(key) ?? (resultIndices.includes(i) ? 'result' : 'config')),
+  )
+}
+
+export function inputRow(sheet: RunSheet, columns: ColumnRole[], row: string[], i: number): RunInput {
+  const { filename, headers, original } = sheet
+  const list = (role: 'config' | 'result') =>
+    headers
+      .flatMap((key, j) =>
+        row[j] && (columns[j] === role || (role === 'config' && columns[j] === 'seed'))
+          ? [key + ' = ' + row[j]]
+          : [],
+      )
+      .join('\n')
+  return {
+    ...metadata(columns, row),
+    ...(sheet.codeSnapshotId && { codeSnapshotId: sheet.codeSnapshotId }),
+    name: row[columns.indexOf('name')] || filename.replace(/\.[^.]+$/, '') + ' #' + (i + 1),
+    config: list('config'),
+    result: list('result'),
+    log: filename + '\n' + original[0] + '\n' + original[i + 1],
+  }
+}
+
 export function runInputs(sheet: RunSheet, nameIndex: number, resultIndices: number[]): RunInput[] {
-  const { filename, rows, headers, original } = sheet
-  const result = new Set(resultIndices.filter((i) => i !== nameIndex))
-  return rows.map((row, i) => {
-    const list = (metrics: boolean) =>
-      headers
-        .flatMap((key, j) =>
-          j !== nameIndex && !isMetadata(key) && row[j] && result.has(j) === metrics
-            ? [key + ' = ' + row[j]]
-            : [],
-        )
-        .join('\n')
-    return {
-      ...metadata(headers, row),
-      ...(sheet.codeSnapshotId && { codeSnapshotId: sheet.codeSnapshotId }),
-      name: row[nameIndex] || filename.replace(/\.[^.]+$/, '') + ' #' + (i + 1),
-      config: list(false),
-      result: list(true),
-      log: filename + '\n' + original[0] + '\n' + original[i + 1],
-    }
-  })
+  const columns = runColumns(sheet.headers, nameIndex, resultIndices)
+  return sheet.rows.map((row, i) => inputRow(sheet, columns, row, i))
 }
 
 export function linkedRun(project: Project, runId: string) {

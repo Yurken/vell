@@ -1,5 +1,6 @@
 import { uid, type Paper, type Project } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
+import { restorePaper } from './removal'
 import { cleanDoi } from './bibliography'
 import type { Candidate, Citation, Screening } from './types'
 import { tagsOf } from './shared'
@@ -143,9 +144,11 @@ type FileInfo = { id: string; name: string; size: number }
 export function pairPdf(project: Project, candidateId: string, file: FileInfo) {
   const item = project.candidates?.find((row) => row.id === candidateId)
   if (!item) return '这条书目已变更，请重新选择。'
-  const existing = project.papers.find((row) => row.id === file.id)
-  if (existing?.doi && item.doi && doiKey(existing) !== doiKey(item))
-    return '全文与书目的 DOI 不一致，请核对。'
+  const prior =
+    project.papers.find((row) => row.id === file.id) ??
+    project.removedPapers?.find((row) => row.paper.id === file.id)?.paper
+  if (prior?.doi && item.doi && doiKey(prior) !== doiKey(item)) return '全文与书目的 DOI 不一致，请核对。'
+  const existing = restorePaper(project, file.id)
   const paper = existing ?? createPaper(file.id, file.name, file.size)
   // Only replace a filename-derived placeholder. Keep matrix fields, excerpts and edits.
   if (!existing || paper.title === paper.fileName.replace(/\.pdf$/i, '')) paper.title = item.title

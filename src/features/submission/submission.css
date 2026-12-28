@@ -120,3 +120,30 @@
 .sub-compare {
   font-size: 13px;
 }
+
+.sub-audit {
+  max-height: 27vh;
+  overflow: auto;
+}
+.sub-audit summary,
+.sub-column > strong {
+  display: block;
+  padding: 8px 0;
+  font-weight: 550;
+}
+.sub-audit summary {
+  cursor: pointer;
+  display: list-item;
+}
+.sub-column .list-row > .fill > span {
+  display: block;
+  text-align: left;
+}
+.sub-column + .sub-column {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 4px;
+}
+.sub-column .list-row {
+  gap: 14px;
+}

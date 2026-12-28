@@ -22,7 +22,8 @@ export function diagnose(p: Project, draft: Draft = currentDraft(p)) {
       const paper =
         draft.frozenPapers?.find((f) => f.id === b.source?.paperId) ??
         p.papers.find((f) => f.id === b.source?.paperId)
-      if (!paper) report('原文缺失')
+      if (p.removedPapers?.some((x) => x.paper.id === b.source?.paperId)) report('原文已移除')
+      else if (!paper) report('原文缺失')
       else if (!paper.authors || !paper.year) report('书目信息不全')
       if (!b.source.quote && !b.source.rect) report('仅有页码')
     }

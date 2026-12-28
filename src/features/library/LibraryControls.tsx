@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Columns2, FolderTree, Search, ChevronDown, ListChecks } from 'lucide-react'
 import { TopicTree } from './TopicTree'
+import { RemovedPapers } from './RemovedPapers'
 import { BatchDialog } from './BatchDialog'
 import { unfiled, type TopicIndex } from './topics'
 import { filters, type Entry } from './records'
@@ -24,7 +25,7 @@ export function LibraryControls({
   canCompare,
   selected,
 }: Props) {
-  const [dialog, setDialog] = useState<'tree' | 'batch'>()
+  const [dialog, setDialog] = useState<'tree' | 'batch' | 'removed'>()
   const close = () => setDialog(undefined)
   const { filter, libraryFilter = 'all', libraryTopic, librarySort = 'default' } = project
   const active = libraryTopic === unfiled ? '未归类' : index.byTopic.get(libraryTopic ?? '')?.path
@@ -92,6 +93,11 @@ export function LibraryControls({
           <ChevronDown />
         </button>
         <span className="muted">{matches.length} 篇</span>
+        {!!project.removedPapers?.length && (
+          <button className="ghost" onClick={() => setDialog('removed')}>
+            已移除 · {project.removedPapers.length}
+          </button>
+        )}
         {filtered && (
           <button className="link" onClick={() => edit(clearFilters)}>
             清除筛选
@@ -120,6 +126,7 @@ export function LibraryControls({
         </button>
       </div>
       {dialog === 'tree' && <TopicTree index={index} edit={edit} project={project} close={close} />}
+      {dialog === 'removed' && <RemovedPapers project={project} notify={notify} edit={edit} close={close} />}
       {dialog === 'batch' && (
         <BatchDialog
           index={index}

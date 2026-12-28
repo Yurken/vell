@@ -1,3 +1,6 @@
+import type { Venue } from '../venues/types'
+import { VenuePicker } from './VenuePicker'
+import { FrozenMaterials } from './FrozenMaterials'
 import { WebCitation } from '../web/WebCitation'
 import { VersionChanges } from '../writing/VersionChanges'
 import { SubmittedPdf } from './SubmittedPdf'
@@ -10,22 +13,27 @@ import { download } from '../../shared/files'
 import { Cite, Dialog } from '../../shared/ui'
 import { statuses, submittedContent, submittedMarkdown } from './shared'
 
-type SubmissionFields = Pick<Submission, 'venue' | 'deadline' | 'draftId' | 'status'>
+type SubmissionFields = Pick<Submission, 'venueUrl' | 'venue' | 'deadline' | 'draftId' | 'status'>
 type CommonProps = { onClose: () => void }
 
 export function SubmissionDialog({
   project,
   initial,
+  selection,
+  edit,
   onSave,
   onClose,
 }: CommonProps & {
   project: Project
   initial?: Submission
+  selection?: Venue
+  edit: EditProject
   onSave: (values: SubmissionFields) => void
 }) {
   const [fields, setFields] = useState<SubmissionFields>({
-    venue: initial?.venue ?? '',
-    deadline: initial?.deadline ?? '',
+    venue: initial?.venue ?? selection?.name ?? '',
+    venueUrl: initial?.venueUrl ?? selection?.url,
+    deadline: initial?.deadline ?? selection?.deadline ?? '',
     draftId: initial?.draftId ?? project.draftId,
     status: initial?.status ?? '准备中',
   })
@@ -45,9 +53,15 @@ export function SubmissionDialog({
             required
             data-focus
             value={fields.venue}
-            onChange={(e) => setFields({ ...fields, venue: e.target.value })}
+            onChange={(e) => setFields({ ...fields, venue: e.target.value, venueUrl: undefined })}
           />
         </label>
+        <VenuePicker
+          project={project}
+          edit={edit}
+          value={fields.venueUrl}
+          choose={(v) => setFields({ ...fields, venue: v.name, venueUrl: v.url, deadline: v.deadline ?? '' })}
+        />
         <label>
           文稿
           <select
@@ -167,6 +181,7 @@ export function SubmittedCopy({
             导出 Markdown
           </button>
         </div>
+        <FrozenMaterials entry={entry} />
         <SubmittedPdf project={project} entry={entry} copy={copy} edit={edit} locked={locked} />
         {draft && (
           <button className="ghost" aria-expanded={compare} onClick={() => toggle(!compare)}>
@@ -182,9 +197,10 @@ export function SubmittedCopy({
               {b.section ? <h3>{b.text}</h3> : <p>{b.text}</p>}
               {b.web && <WebCitation source={b.web} />}
               {b.source &&
-                (file ? (
+                (file || project.removedPapers?.some((item) => item.paper.id === b.source?.paperId) ? (
                   <Cite
-                    project={{ ...project, papers: [{ ...file, title: paper?.title || '原文' }] }}
+                    project={project}
+                    title={paper?.title || '原文'}
                     source={b.source}
                     onOpen={openSource}
                   />

@@ -65,18 +65,30 @@ export function Dialog({
 }
 export function Cite({
   project,
+  title,
   source,
   onOpen,
 }: {
   project: Project
+  title?: string
   source: Source
   onOpen: (s: Source) => void
 }) {
   const paper = project.papers.find((f) => f.id === source.paperId)
+  const removed = !paper && project.removedPapers?.find((item) => item.paper.id === source.paperId)?.paper
   return (
-    <button className="cite" title={source.quote} disabled={!paper} onClick={() => onOpen(source)}>
+    <button
+      type="button"
+      className="cite"
+      title={source.quote}
+      disabled={!paper && !removed}
+      onClick={() => onOpen(source)}
+    >
       <BookOpen />
-      <span className="cut">{paper?.title ?? '缺少文献'}</span> · 第 {source.page} 页
+      <span className="cut">
+        {removed ? '已移除 · ' + (title || removed.title) : title || paper?.title || '缺少文献'}
+      </span>{' '}
+      · 第 {source.page} 页
     </button>
   )
 }

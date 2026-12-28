@@ -163,6 +163,7 @@ pub async fn export_package<R: tauri::Runtime>(
         .get("x-vell-format")
         .and_then(|x| x.to_str().ok())
     {
+        Some("docx") => ("Vell.docx", "docx", "Word"),
         Some("pptx") => ("Vell.pptx", "pptx", "PowerPoint"),
         Some("zip") => ("Vell.zip", "zip", "ZIP"),
         _ => return Err(UNSUPPORTED.into()),

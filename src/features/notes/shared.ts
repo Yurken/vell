@@ -82,7 +82,7 @@ export function toAssistant(notes: Note[]) {
     if (!text) return []
     const title = noteTitle(note)
     const short = title.length > 48 ? title.slice(0, 48).replace(/[\uD800-\uDBFF]$/, '') + '…' : title
-    return [{ label: '笔记 · ' + short, text, source: note.source }]
+    return [{ label: '笔记 · ' + short, text, source: note.source, web: note.web }]
   })
   return {
     prompt:

@@ -1,0 +1,39 @@
+.lib-removal-impact,
+.lib-removed {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: 48vh;
+  font-size: 13px;
+}
+.lib-retention {
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.lib-removal-impact section,
+.lib-removed > .row {
+  border-top: 1px solid var(--line);
+  padding: 10px 2px;
+}
+.lib-removal-impact strong,
+.lib-removed strong {
+  font-weight: 550;
+}
+.lib-removal-impact ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.lib-removal-impact summary {
+  color: var(--accent);
+  cursor: pointer;
+  margin-top: 5px;
+}
+.lib-removal-impact li {
+  margin: 3px 0;
+}
+.lib-removed .lib-title {
+  overflow-wrap: anywhere;
+}

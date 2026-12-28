@@ -28,7 +28,13 @@ export function projectMaterials(project: Project): Material[] {
   for (const n of project.notes) {
     const text = n.text.trim() || n.source?.quote
     if (text)
-      items.push({ id: 'note-' + n.id, label: '笔记 · ' + shorten(noteTitle(n), 48), text, source: n.source })
+      items.push({
+        id: 'note-' + n.id,
+        label: '笔记 · ' + shorten(noteTitle(n), 48),
+        text,
+        source: n.source,
+        web: n.web,
+      })
   }
   for (const run of project.runs) {
     const material = analysisRequest([run]).materials[0]
@@ -42,6 +48,7 @@ export function projectMaterials(project: Project): Material[] {
           label: '文稿 · ' + draft.title + ' · 第 ' + (i + 1) + ' 段',
           text: block.text,
           source: block.source,
+          web: block.web,
         })
     })
   }
@@ -238,4 +245,10 @@ export function sourceScope(sources: (Source | undefined)[], read?: Source) {
     source: single ? anchors[0] : undefined,
     materialSources: !single && anchors.length ? anchors : undefined,
   }
+}
+
+export function webScope(items: AssistantMaterial['web'][], hasPage: boolean) {
+  const pages = Array.from(new Map(items.filter((item) => !!item).map((page) => [page.id, page])).values())
+  if (!pages.length) return {}
+  return pages.length === 1 && items.every(Boolean) && !hasPage ? { web: pages[0] } : { webChoices: pages }
 }

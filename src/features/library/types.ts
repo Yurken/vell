@@ -16,12 +16,22 @@ export type Candidate = Citation & {
   screening?: Screening
   screeningHistory?: Screening[]
 }
+export type CellVersion = {
+  text: string
+  source?: Source
+  noteId?: string
+  modified?: number
+  checked?: boolean
+  paragraph?: string
+  selected?: boolean
+}
 export type ReviewCell = {
+  noteId?: string
   modified: number
   checked: boolean
   selected?: boolean
   paragraph?: string
-  history?: { text: string; source?: Source; modified?: number; checked?: boolean; paragraph?: string }[]
+  history?: CellVersion[]
 }
 
 export type DiscoveryScope = 'all' | 'unread' | 'abstract' | 'metadata' | 'full' | 'new'

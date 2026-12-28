@@ -84,7 +84,9 @@ function useAttach({ edit, notify, onClose, entry, project }: Controls & { entry
     setBusy(true)
     setError('')
     try {
-      const paper = project.papers.find((p) => p.id === id)
+      const paper =
+        project.papers.find((p) => p.id === id) ??
+        project.removedPapers?.find((row) => row.paper.id === id)?.paper
       const target = paper
         ? { id: paper.id, name: paper.fileName, size: paper.size }
         : file
@@ -96,7 +98,9 @@ function useAttach({ edit, notify, onClose, entry, project }: Controls & { entry
         problem = pairPdf(p, entry.id, target)
       })
       if (problem) throw new Error(problem)
-      notify('已关联全文')
+      notify(
+        project.removedPapers?.some((row) => row.paper.id === target.id) ? '已恢复并关联全文' : '已关联全文',
+      )
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -111,6 +115,7 @@ export function PairDialog(props: Controls & { entry: Candidate }) {
   const { entry, project, onClose } = props
   const [file, setFile] = useState<File>()
   const [id, setId] = useState('')
+  const restoring = !!project.removedPapers?.some((row) => row.paper.id === id)
   const { attach, error, busy } = useAttach(props)
   return (
     <Dialog
@@ -121,7 +126,7 @@ export function PairDialog(props: Controls & { entry: Candidate }) {
     >
       <strong className="lib-title">{entry.title}</strong>
       {entry.doi && <span className="muted">{entry.doi}</span>}
-      {!!project.papers.length && (
+      {!!(project.papers.length || project.removedPapers?.length) && (
         <label>
           项目内 PDF
           <select
@@ -139,6 +144,15 @@ export function PairDialog(props: Controls & { entry: Candidate }) {
                 {p.title}
               </option>
             ))}
+            {!!project.removedPapers?.length && (
+              <optgroup label="已移除文献">
+                {project.removedPapers.map(({ paper }) => (
+                  <option key={paper.id} value={paper.id}>
+                    {paper.title} · 已移除
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
       )}
@@ -167,7 +181,7 @@ export function PairDialog(props: Controls & { entry: Candidate }) {
           disabled={busy || (!file && !id)}
           onClick={() => void attach(file, id)}
         >
-          {busy ? '正在导入…' : '确认关联'}
+          {busy ? '正在导入…' : restoring ? '恢复并关联' : '确认关联'}
         </button>
       </div>
     </Dialog>

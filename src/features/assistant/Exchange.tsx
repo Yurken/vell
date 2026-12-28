@@ -1,10 +1,11 @@
+import { MaterialReview } from '../submission/MaterialReview'
 import { useState } from 'react'
 import { MemoryEditor } from './Memory'
 import { usageLabel } from './shared'
 import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
 import { AnswerSources, SourceChoice } from './AnswerSources'
 import { IconButton, Logo } from '../../shared/ui'
-import type { EditProject, Message, Project, Source } from '../../shared/model'
+import type { WebExcerpt, EditProject, Message, Project, Source } from '../../shared/model'
 import type { Insert } from '../writing/shared'
 import type { Hit } from '../workspace/shared'
 import { PassageReview } from '../writing/PassageReview'
@@ -17,7 +18,7 @@ type Props = {
   assistant: Assistant
   pick: (hit: Hit) => void
   openSource: (s: Source) => void
-  onNote: (text: string, source?: Source) => void
+  onNote: (text: string, source?: Source, web?: WebExcerpt) => void
   onInsert: (item: Insert) => void
 }
 
@@ -35,15 +36,16 @@ export function Exchange({
   const [reviewing, setReviewing] = useState(false)
   type Action = 'note' | 'proposal' | 'write'
   const [choosing, setChoosing] = useState<Action>()
-  function accept(action: Action, source?: Source) {
+  function accept(action: Action, source?: Source, web?: WebExcerpt) {
     setChoosing(undefined)
-    if (action === 'note') onNote(m.answer, source)
-    if (action === 'write') onInsert({ text: m.answer, source })
-    if (action === 'proposal' && m.proposal) onInsert({ ...m.proposal, proposalId: m.proposal.id, source })
+    if (action === 'note') onNote(m.answer, source, web)
+    if (action === 'write') onInsert({ text: m.answer, source, web })
+    if (action === 'proposal' && m.proposal)
+      onInsert({ ...m.proposal, proposalId: m.proposal.id, source, web })
   }
   function choose(action: Action) {
-    if (m.materialSources?.length) setChoosing(action)
-    else accept(action, action === 'proposal' ? m.proposal?.source : m.source)
+    if (m.materialSources?.length || m.webChoices?.length) setChoosing(action)
+    else accept(action, action === 'proposal' ? m.proposal?.source : m.source, m.web)
   }
   return (
     <div className="exchange">
@@ -81,13 +83,17 @@ export function Exchange({
       {m.busy && !m.answer && <p className="muted">正在等待模型回复…</p>}
       <p>{m.answer}</p>
       <AnswerSources project={p} message={m} openSource={openSource} />
-      {choosing && m.materialSources?.length && (
+      {choosing && (m.materialSources?.length || m.webChoices?.length) && (
         <SourceChoice
           project={p}
-          choices={m.materialSources}
+          choices={m.materialSources ?? []}
+          pages={m.webChoices}
           onClose={() => setChoosing(undefined)}
-          onChoose={(source) => accept(choosing, source)}
+          onChoose={(source, web) => accept(choosing, source, web)}
         />
+      )}
+      {!m.error && !m.busy && m.answer.trim() && m.submissionTarget && (
+        <MaterialReview project={p} edit={edit} pick={pick} answer={m.answer} target={m.submissionTarget} />
       )}
       {m.error && (
         <p className="red" role="alert">

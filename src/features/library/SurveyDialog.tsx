@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { RotateCcw, X } from 'lucide-react'
 import { currentDraft } from '../../shared/model'
 import { Cite, Dialog, IconButton } from '../../shared/ui'
 import { columns, type LibraryProps } from './shared'
+import { CellEvidence } from './CellEvidence'
 import { updateReview, writeSurvey, type Finding } from './survey'
 
 export function SurveyDialog({
@@ -19,6 +20,7 @@ export function SurveyDialog({
   const [target, setTarget] = useState('new')
   const [title, setTitle] = useState(project.name + ' · 文献综述')
   const [issue, setIssue] = useState('')
+  const editing = useRef<string | undefined>(undefined)
   function apply() {
     let accepted = false
     edit((p) => {
@@ -51,10 +53,10 @@ export function SurveyDialog({
         <span className="muted lib-title">追加至《{current.title}》末尾</span>
       )}
       <div className="lib-options lib-preview stack">
-        {rows.map(({ paperId, field, text, source }, index) => {
+        {rows.map(({ paperId, field, text, source, noteId }, index) => {
           const paper = project.papers.find((p) => p.id === paperId)!
-          const update = (change: { selected?: boolean; paragraph?: string }) =>
-            edit((p) => updateReview(p, paperId, field, change))
+          const update = (change: { selected?: boolean; paragraph?: string }, checkpoint = true) =>
+            edit((p) => updateReview(p, paperId, field, change, checkpoint))
           return (
             <div key={paperId + field} className="stack">
               <div className="row">
@@ -75,11 +77,23 @@ export function SurveyDialog({
                 rows={3}
                 aria-label={'第 ' + (index + 1) + ' 段'}
                 value={text}
-                onChange={(e) => update({ paragraph: e.target.value })}
+                onBlur={() => {
+                  editing.current = undefined
+                }}
+                onChange={(e) => {
+                  const key = paperId + field
+                  update({ paragraph: e.target.value }, editing.current !== key)
+                  editing.current = key
+                }}
               />
               <details className="lib-excerpts">
                 <summary>核对原句</summary>
-                <blockquote className="lib-quote">{source.rect ? '框选区域' : source.quote}</blockquote>
+                <CellEvidence
+                  project={project}
+                  paper={paper}
+                  version={{ text, source, noteId }}
+                  open={openSource}
+                />
               </details>
             </div>
           )

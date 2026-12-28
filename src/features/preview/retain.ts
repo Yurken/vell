@@ -1,3 +1,4 @@
+import { restorePaper } from '../library/removal'
 import { createProject, paperTab, type Workspace } from '../../shared/model'
 import { createPaper, currentLocation, navigate, remember } from '../workspace/shared'
 
@@ -13,6 +14,7 @@ export function isStarter(w: Workspace) {
     p.view === 'home' &&
     !p.question &&
     !p.papers.length &&
+    !p.removedPapers?.length &&
     !p.notes.length &&
     !p.messages.length &&
     !p.runs.length &&
@@ -35,7 +37,7 @@ export function retainAt(workspace: Workspace, file: PaperInfo, position: Positi
   if (!project) throw Error('请选择要保留到的项目。')
   if (!dest.id) workspace.projects.unshift(project)
   const before = currentLocation(project)
-  let record = project.papers.find((f) => f.id === file.id)
+  let record = restorePaper(project, file.id)
   if (!record) {
     record = createPaper(file.id, file.name, file.size)
     project.papers.unshift(record)

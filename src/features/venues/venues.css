@@ -1,0 +1,146 @@
+dialog:has(> .modal > .venues) {
+  width: min(720px, 94vw);
+}
+.venues,
+.venues-form,
+.venues-comparison {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.venues {
+  min-height: 0;
+}
+.venues > .row select.field {
+  width: auto;
+}
+.venues-list {
+  overflow: auto;
+  max-height: 46vh;
+  min-height: 90px;
+}
+.venues-list .list-row {
+  gap: 10px;
+  padding: 12px 4px;
+}
+.venues-list .list-row input[type='checkbox'] {
+  flex: none;
+  margin: 0;
+}
+.venues-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.venues-evidence {
+  margin: 2px 0 0;
+  color: var(--body);
+  font-size: 13px;
+}
+.venues-evidence summary {
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.venues-evidence summary:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+.venues-evidence .stack {
+  margin-top: 9px;
+  gap: 7px;
+}
+.venues-actions {
+  gap: 3px;
+}
+.venues-actions .icon[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.venues-form label.fill {
+  min-width: min(140px, 100%);
+}
+.venues-form .ghost.red {
+  min-width: 0;
+  color: var(--red);
+}
+dialog:has(> .modal > .venues-comparison) {
+  width: min(860px, 94vw);
+}
+.venues-comparison {
+  overflow: auto;
+  max-height: 64vh;
+}
+.venues-comparison table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font: inherit;
+}
+.venues-comparison th,
+.venues-comparison td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.venues-comparison th {
+  position: sticky;
+  background: var(--base);
+  font-weight: 500;
+  top: 0;
+  z-index: 1;
+}
+.venues-comparison th:first-child {
+  width: 82px;
+  left: 0;
+  top: auto;
+  color: var(--muted);
+}
+.venues-comparison thead th:first-child {
+  top: 0;
+  z-index: 2;
+}
+.venues-comparison thead th:not(:first-child) {
+  width: 218px;
+  text-wrap: balance;
+}
+.venues-evidence .field {
+  font-size: 12px;
+  padding: 6px 8px;
+}
+@media (max-width: 560px) {
+  .venues-comparison th,
+  .venues-comparison td {
+    padding: 9px 5px;
+  }
+  .venues-comparison th:first-child {
+    width: 66px;
+  }
+  .venues-comparison thead th:not(:first-child) {
+    width: clamp(100px, calc((100vw - 154px) / 2), 200px);
+  }
+  .venues-list .list-row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: start;
+    gap: 6px;
+  }
+  .venues-list .list-row input[type='checkbox'] {
+    margin-top: 4px;
+  }
+  .venues-actions {
+    grid-column: 2;
+  }
+  .venues-actions .btn {
+    margin-left: auto;
+  }
+  .venues-form .actions .btn {
+    padding-inline: 7px;
+  }
+}
+
+.venues-comparison .venues-address {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

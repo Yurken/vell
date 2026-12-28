@@ -1,31 +1,23 @@
 import { useState } from 'react'
-import {
-  ArrowUpRight,
-  FileText,
-  FilePenLine,
-  NotebookPen,
-  FlaskConical,
-  Pencil,
-  Plus,
-  Import,
-} from 'lucide-react'
-import { paperTab, type Project, type Go, type EditProject } from '../../shared/model'
+import { ArrowUpRight, FileText, FilePenLine, NotebookPen, Pencil, Plus, Import } from 'lucide-react'
+import { Continuation, type ContinueProps } from './ResumeList'
+import { type Go, type EditProject } from '../../shared/model'
 import { due } from '../research/shared'
 import { Dialog, IconButton, Title } from '../../shared/ui'
 
 export function Home({
   project: p,
   edit,
+  resume,
+  pick,
   go,
   choose,
   newNote,
   onCreate,
   onExample,
-}: {
-  project: Project
+}: ContinueProps & {
   edit: EditProject
   go: Go
-  choose: () => void
   newNote: () => void
   onCreate: () => void
   onExample: () => void
@@ -34,6 +26,7 @@ export function Home({
   const [name, setName] = useState(p.name)
   const empty =
     !p.papers.length &&
+    !p.removedPapers?.length &&
     !p.plans?.length &&
     !p.candidates?.length &&
     !p.question &&
@@ -87,6 +80,12 @@ export function Home({
         </div>
       ) : (
         <>
+          {!p.papers.length && !!p.removedPapers?.length && (
+            <button className="list-row" onClick={() => go('papers')}>
+              已移除 {p.removedPapers.length} 篇文献 <span className="fill" />
+              <ArrowUpRight />
+            </button>
+          )}
           {!!due(p).length && (
             <>
               <h2>近期截止</h2>
@@ -128,81 +127,21 @@ export function Home({
               })
             }
           />
-          <div className="row home-title">
-            <h2 className="fill">继续工作</h2>
-            <button
-              className="ghost"
-              onClick={() => {
-                edit((x) => {
-                  x.evidenceFilter = undefined
-                  x.evidenceQuery = ''
-                  x.evidenceTimeline = true
-                  x.evidenceMap = false
-                })
-                go('evidence')
-              }}
-            >
-              最近活动
-            </button>
-            <button className="btn" onClick={choose}>
-              <Plus />
-              导入 PDF
-            </button>
-          </div>
-          {p.drafts.map((d) => (
-            <button
-              key={d.id}
-              className="list-row"
-              onClick={() => {
-                edit((x) => {
-                  x.draftId = d.id
-                })
-                go('write')
-              }}
-            >
-              <FilePenLine />
-              <span className="cut fill">{d.title}</span>
-              <span className="muted">文稿</span>
-            </button>
-          ))}
-          {p.papers.slice(0, 5).map((f) => (
-            <button key={f.id} className="list-row" onClick={() => go(paperTab(f.id))}>
-              <FileText />
-              <span className="cut fill">{f.title}</span>
-              <span className="muted">第 {f.page} 页</span>
-            </button>
-          ))}
-          {!!p.notes.length && (
-            <button className="list-row" onClick={() => go('notes')}>
-              <NotebookPen />
-              项目笔记
-              <span className="fill" />
-              {p.notes.length} 条
-            </button>
-          )}
-          {!!p.runs.length && (
-            <button className="list-row" onClick={() => go('experiments')}>
-              <FlaskConical />
-              实验记录
-              <span className="fill" />
-              {p.runs.length} 项
-            </button>
-          )}
-          {p.submissions.map((s) => (
-            <button
-              key={s.id}
-              className="list-row"
-              onClick={() => {
-                edit((x) => {
-                  x.review = { submissionId: s.id }
-                })
-                go('submission')
-              }}
-            >
-              <span className="cut fill">{s.venue}</span>
-              {s.status} · 待回复 {s.comments.filter((c) => !c.resolved).length} 条
-            </button>
-          ))}
+          <Continuation
+            project={p}
+            choose={choose}
+            resume={resume}
+            pick={pick}
+            activity={() =>
+              resume({
+                tab: 'evidence',
+                evidenceFilter: undefined,
+                evidenceQuery: '',
+                evidenceView: 'time',
+                offset: 0,
+              })
+            }
+          />
         </>
       )}
       {renaming && (

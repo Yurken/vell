@@ -2,7 +2,13 @@ import { archiveReviewEvidence } from './reviewState'
 import { hasResult } from '../experiments/comparisonData'
 import { uid, type AssistantMaterial, type Project, type Submission, type Draft } from '../../shared/model'
 
-export type NextRound = { transfer: boolean; venue: string; deadline: string; carry: boolean }
+export type NextRound = {
+  venueUrl?: string
+  transfer: boolean
+  venue: string
+  deadline: string
+  carry: boolean
+}
 type Checklist = NonNullable<Submission['checklist']>
 
 export function checklist(entry: Submission): Checklist {
@@ -28,6 +34,10 @@ export function advance(project: Project, id: string, options: NextRound) {
   const next: Submission = {
     id: uid(),
     previousId: id,
+    venueUrl: options.transfer ? options.venueUrl : previous.venueUrl,
+    materials: previous.materials?.abstract
+      ? { abstract: previous.materials.abstract, letter: '', review: '' }
+      : undefined,
     venue,
     deadline: options.deadline,
     draftId: previous.draftId,
@@ -47,17 +57,22 @@ export function advance(project: Project, id: string, options: NextRound) {
   return true
 }
 
-export function submissionRequest(draft: Draft, entry: Submission, letter: boolean) {
+export function submissionRequest(draft: Draft, entry: Submission, letter: boolean | 'abstract') {
   const text = draft.blocks
     .map((b) => b.text.trim())
     .filter(Boolean)
     .join('\n\n')
+  const field = letter === 'abstract' ? 'abstract' : letter ? 'letter' : 'review'
+  const submissionTarget = { submissionId: entry.id, draftId: draft.id, venue: entry.venue, field } as const
   return {
-    prompt: letter
-      ? '请起草一封投稿信，说明研究问题、主要发现及与投稿方向的关系。作者、利益冲突和原创声明中待核实的信息请留空。'
-      : '请对文稿做投稿前检查，按研究问题、方法、证据和表述列出具体问题。逐条标明所在段落、原句和修改建议，区分必要修改和可选修改。',
+    prompt:
+      letter === 'abstract'
+        ? '根据文稿起草投稿摘要，说明研究问题、方法、主要结果和局限。保留原始数值，不补写缺失信息。只输出摘要正文。'
+        : letter
+          ? '请起草一封投稿信，说明研究问题、主要发现及与投稿方向的关系。作者、利益冲突和原创声明中待核实的信息请留空。'
+          : '请对文稿做投稿前检查，按研究问题、方法、证据和表述列出具体问题。逐条标明所在段落、原句和修改建议，区分必要修改和可选修改。',
     materials: [
-      { label: '投稿目标', text: entry.venue },
+      { label: '投稿目标', text: entry.venue, submissionTarget },
       { label: '文稿 · ' + draft.title, text },
     ],
   }

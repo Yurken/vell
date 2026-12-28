@@ -1,5 +1,30 @@
 use super::*;
 
+fn granted(path: &Path) -> Option<PathBuf> {
+    path.canonicalize().ok()
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn rejects_a_parent_replaced_between_authorization_and_open() {
+    use std::{fs, os::unix::fs::symlink};
+    let dir = tempfile::tempdir().unwrap();
+    let selected = dir.path().join("selected");
+    let other = dir.path().join("other");
+    for folder in [&selected, &other] {
+        fs::create_dir(folder).unwrap();
+        fs::write(folder.join("article.pdf"), SAMPLE).unwrap();
+    }
+    let result = selected_bytes(&selected.join("article.pdf"), |file| {
+        let target = granted(file)?;
+        fs::rename(&selected, dir.path().join("previous")).unwrap();
+        symlink(&other, &selected).unwrap();
+        Some(target)
+    })
+    .await;
+    assert_eq!(result.unwrap_err(), RESELECT);
+}
+
 const SAMPLE: &[u8] = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Size 1 >>\nstartxref\n45\n%%EOF\n";
 
 #[tokio::test]
@@ -9,7 +34,7 @@ async fn duplicate_imports_share_bytes_across_projects_and_restart() {
     let store = Storage::open(&db).await.unwrap();
     let p = dir.path().join("第 1 篇.PDF");
     std::fs::write(&p, SAMPLE).unwrap();
-    let meta = store.import_selected(&p, |q| q == p).await.unwrap();
+    let meta = store.import_selected(&p, granted).await.unwrap();
     assert_eq!(meta.name, "第 1 篇.PDF");
     assert_eq!(meta.size, SAMPLE.len());
     assert_eq!(meta.id.len(), 64);
@@ -34,13 +59,13 @@ async fn unselected_non_pdf_and_large_files_are_rejected() {
         .unwrap();
     let path = dir.path().join("paper.pdf");
     std::fs::write(&path, SAMPLE).unwrap();
-    assert!(store.import_selected(&path, |_| false).await.is_err());
+    assert!(store.import_selected(&path, |_| None).await.is_err());
     assert!(store
-        .import_selected(Path::new("paper.pdf"), |_| true)
+        .import_selected(Path::new("paper.pdf"), granted)
         .await
         .is_err());
     std::fs::write(&path, b"This is text, not a PDF.").unwrap();
-    assert!(store.import_selected(&path, |_| true).await.is_err());
+    assert!(store.import_selected(&path, granted).await.is_err());
     assert!(store
         .put_pdf(b"%PDF-1.7 truncated".to_vec(), None)
         .await
@@ -50,7 +75,7 @@ async fn unselected_non_pdf_and_large_files_are_rejected() {
         .set_len(MAX_SIZE + 1)
         .unwrap();
     assert_eq!(
-        store.import_selected(&path, |_| true).await.unwrap_err(),
+        store.import_selected(&path, granted).await.unwrap_err(),
         TOO_LARGE
     );
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pdf")

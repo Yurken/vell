@@ -36,7 +36,7 @@ export function contextOptions(draft: Draft, block: Block, selection?: PassageRa
   const index = draft.blocks.findIndex((item) => item.id === block.id)
   const candidates: AssistantMaterial[] = []
   const add = (label: string, item: Block | undefined, text = item?.text) => {
-    if (item && text?.trim()) candidates.push({ label, text, source: item.source })
+    if (item && text?.trim()) candidates.push({ label, text, source: item.source, web: item.web })
   }
   add('上一段', draft.blocks[index - 1])
   if (selection) {
@@ -60,6 +60,7 @@ export function passageRequest(
     text: block.text.slice(range.start, range.end),
     passage: { ...range, draftId: draft.id, action },
     source: block.source,
+    web: block.web,
   }
   return { prompt: prompts[action], materials: [target, ...context] }
 }

@@ -1,3 +1,4 @@
+import { restorePaper } from '../library/removal'
 import { useEffect, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { ImagePlus, X } from 'lucide-react'
@@ -53,8 +54,7 @@ export function CaptureDialog({ project, edit, prepare, enabled, onClose, onNote
       const image = await captureFile(file, name)
       const saved = await importOne(image)
       edit((p) => {
-        if (!p.papers.some((f) => f.id === saved.id))
-          p.papers.unshift(createPaper(saved.id, saved.name, saved.size))
+        if (!restorePaper(p, saved.id)) p.papers.unshift(createPaper(saved.id, saved.name, saved.size))
       })
       source = { paperId: saved.id, page: 1, quote: '', rect: { x: 0, y: 0, w: 1, h: 1 } }
     }

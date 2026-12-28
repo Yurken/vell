@@ -33,7 +33,9 @@ function validateProject(project: Project) {
     (tabs.some((t) => t === tab) || (tab.startsWith('pdf:') && papers.has(tab.slice(4))))
   check(validTab(project.view) && project.tabs.includes(project.view) && project.tabs.every(validTab))
   check(project.scrolls && typeof project.scrolls === 'object')
-  for (const paper of project.papers) {
+  const allPapers = [...project.papers, ...(project.removedPapers ?? []).map((item) => item.paper)]
+  ids(allPapers)
+  for (const paper of allPapers) {
     strings(paper, 'title fileName authors year doi tags method dataset result')
     check(
       /^[a-f0-9]{64}$/.test(paper.id) &&
@@ -109,6 +111,7 @@ export function inventory(projects: Project[]): FileEntry[] {
   for (const project of projects)
     for (const paper of [
       ...project.papers,
+      ...(project.removedPapers ?? []).map((item) => item.paper),
       ...project.submissions.flatMap((s) => (s.submittedPdf ? [s.submittedPdf] : [])),
     ]) {
       check(!files.has(paper.id) || files.get(paper.id) === paper.size)

@@ -1,0 +1,18 @@
+.home-recent .muted {
+  max-width: 42%;
+}
+.home-recent > svg:last-child {
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.home-recent:is(:hover, :focus-visible) > svg:last-child {
+  opacity: 1;
+}
+.home-title h2 {
+  min-width: 5em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-recent > svg:last-child {
+    transition: none;
+  }
+}

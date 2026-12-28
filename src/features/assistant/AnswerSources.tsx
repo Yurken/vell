@@ -1,9 +1,11 @@
+import { WebCitation } from '../web/WebCitation'
 import { useState } from 'react'
 import { Cite, Dialog } from '../../shared/ui'
-import type { Message, Project, Source } from '../../shared/model'
+import type { Message, Project, Source, WebExcerpt } from '../../shared/model'
 
 type Props = { project: Project; message: Message; openSource: (source: Source) => void }
 export function AnswerSources({ project, message, openSource }: Props) {
+  if (message.web) return <WebCitation source={message.web} />
   const source = message.source
   if (source)
     return (
@@ -17,11 +19,15 @@ export function AnswerSources({ project, message, openSource }: Props) {
         )}
       </>
     )
-  const choices = message.materialSources
-  if (!choices?.length) return null
+  const choices = message.materialSources ?? []
+  const pages = message.webChoices ?? []
+  if (!choices.length && !pages.length) return null
   return (
     <details>
-      <summary>可选出处 · {choices.length}</summary>
+      <summary>可选出处 · {choices.length + pages.length}</summary>
+      {pages.map((page) => (
+        <WebCitation key={page.id} source={page} />
+      ))}
       {choices.map((item, i) => (
         <div key={i}>
           <Cite project={project} source={item} onOpen={openSource} />
@@ -34,12 +40,13 @@ export function AnswerSources({ project, message, openSource }: Props) {
 
 type ChoiceProps = {
   project: Project
+  pages?: WebExcerpt[]
   choices: Source[]
   onClose: () => void
-  onChoose: (source?: Source) => void
+  onChoose: (source?: Source, web?: WebExcerpt) => void
 }
 
-export function SourceChoice({ project, choices, onClose, onChoose }: ChoiceProps) {
+export function SourceChoice({ project, choices, pages = [], onClose, onChoose }: ChoiceProps) {
   const [selected, setSelected] = useState<number>()
   return (
     <Dialog title="选择出处" onClose={onClose}>
@@ -53,6 +60,20 @@ export function SourceChoice({ project, choices, onClose, onChoose }: ChoiceProp
           />
           不附引用
         </label>
+        {pages.map((page, i) => (
+          <label key={page.id} className="row">
+            <input
+              type="radio"
+              name="citation"
+              checked={selected === choices.length + i}
+              onChange={() => setSelected(choices.length + i)}
+            />
+            <span className="fill scope-label">
+              网页 · {page.title}
+              <span className="quote citation-quote">{page.quote}</span>
+            </span>
+          </label>
+        ))}
         {choices.map((source, i) => {
           const paper = project.papers.find((item) => item.id === source.paperId)
           return (
@@ -78,7 +99,12 @@ export function SourceChoice({ project, choices, onClose, onChoose }: ChoiceProp
         </button>
         <button
           className="btn primary"
-          onClick={() => onChoose(selected === undefined ? undefined : choices[selected])}
+          onClick={() =>
+            onChoose(
+              selected === undefined ? undefined : choices[selected],
+              selected === undefined ? undefined : pages[selected - choices.length],
+            )
+          }
         >
           确认选择
         </button>

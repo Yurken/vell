@@ -277,7 +277,7 @@ export function SearchDialog({ project: p, onPick, onClose, prepare, onInsert, o
               onClose()
               prepare({
                 prompt: q.trim() || '核对所选资料及其依据。',
-                materials: picked.map((x) => x.material),
+                materials: picked.map((x) => ({ ...x.material, web: x.web })),
               })
             }}
           >

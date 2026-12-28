@@ -169,6 +169,9 @@ export const newNote = (text: string, source?: Source): Note => ({
 })
 
 export type Hit = {
+  venue?: import('../venues/types').Venue
+  submissionField?: keyof import('../../shared/model').SubmissionMaterials
+  matrixCell?: import('../../shared/model').Block['matrixCell']
   title: string
   category: string
   tab: Tab
@@ -221,6 +224,8 @@ export function find(p: Project, query: string): Hit[] {
             title: paper[field],
             tab: 'matrix',
             comparisonId: paper.id,
+            matrixCell: { paperId: paper.id, field },
+            source: paper.evidence?.[field],
             category: '文献对比 · ' + paper.title,
           })
     }
@@ -282,6 +287,19 @@ export function find(p: Project, query: string): Hit[] {
     )
       hits.push({ title: r.name, category: '实验', tab: 'experiments', runId: r.id })
   for (const entry of p.submissions) {
+    if (q && entry.materials) {
+      for (const field of ['abstract', 'letter', 'review'] as const) {
+        const text = entry.materials[field]
+        if (includes(text))
+          hits.push({
+            title: text,
+            category: entry.venue + ' · ' + { abstract: '摘要', letter: '投稿信', review: '预审意见' }[field],
+            tab: 'submission',
+            review: { submissionId: entry.id },
+            submissionField: field,
+          })
+      }
+    }
     if (includes(entry.venue))
       hits.push({
         title: entry.venue,

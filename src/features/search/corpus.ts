@@ -130,7 +130,12 @@ export function projectPassages(p: Project, scope: Scope) {
         'matrix:' + f.id + ':' + k,
         f[k],
         '文献对比 · ' + f.title,
-        { tab: 'matrix', comparisonId: f.id },
+        {
+          tab: 'matrix',
+          comparisonId: f.id,
+          matrixCell: { paperId: f.id, field: k },
+          source: f.evidence?.[k],
+        },
         f.evidence?.[k],
       )
   }

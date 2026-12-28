@@ -135,6 +135,7 @@ export function Library(props: LibraryProps) {
       {dialog?.type === 'metadata' && (
         <MetadataDialog
           paper={dialog.item}
+          removal={props}
           onClose={close}
           save={(metadata) => {
             edit((p) => {

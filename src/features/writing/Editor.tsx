@@ -1,6 +1,7 @@
 import { Figure } from './Figure'
 import { WritingActions } from './WritingActions'
 import { CompileDialog } from './CompileDialog'
+import { DraftManager } from './DraftManager'
 import { BlockSources } from './BlockSources'
 import { useState } from 'react'
 import { Paragraph } from './Paragraph'
@@ -20,7 +21,6 @@ import {
 import {
   currentDraft,
   newBlock,
-  newDraft,
   type EditProject,
   type Project,
   type Source,
@@ -223,37 +223,17 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
         />
       )}
       {dialog === 'drafts' && (
-        <Dialog title="项目文稿" onClose={() => setDialog(undefined)}>
-          {project.drafts.map((item) => (
-            <button
-              key={item.id}
-              className="list-row"
-              onClick={() => {
-                edit((p) => {
-                  p.draftId = item.id
-                })
-                setDialog(undefined)
-              }}
-            >
-              <span className="cut">{item.title}</span>
-            </button>
-          ))}
-          <button
-            className="btn primary"
-            onClick={() => {
-              edit((p) => {
-                const item = newDraft('新文稿 ' + (p.drafts.length + 1))
-                p.drafts.push(item)
-                p.draftId = item.id
-              })
-              setDialog(undefined)
+        <DraftManager
+          project={project}
+          edit={edit}
+          close={(changed) => {
+            setDialog(undefined)
+            if (changed) {
               setCode(false)
-            }}
-          >
-            <Plus />
-            新建文稿
-          </button>
-        </Dialog>
+              setRange(undefined)
+            }
+          }}
+        />
       )}
       {dialog === 'passage' && selection && activeBlock && (
         <Dialog title="处理选区" onClose={() => setDialog(undefined)}>

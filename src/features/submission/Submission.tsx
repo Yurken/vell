@@ -1,112 +1,55 @@
-import { useState } from 'react'
+import { useSubmission, type SubmissionProps } from './useSubmission'
+import { SubmissionBoard } from './SubmissionBoard'
+import { Preparation } from './Preparation'
+import { VenueDirectory } from '../venues/VenueDirectory'
 import { FilePenLine, History, Pencil, Plus } from 'lucide-react'
-import {
-  uid,
-  type EditProject,
-  type Go,
-  type Project,
-  type Run,
-  type Source,
-  type Prepare,
-  type Submission as Entry,
-} from '../../shared/model'
 import { IconButton, Title } from '../../shared/ui'
-import type { Hit } from '../workspace/shared'
 import { ReviewPanel } from './ReviewPanel'
 import { SubmissionDialog, SubmittedCopy } from './SubmissionDialogs'
 import { Checklist, RoundDialog } from './RoundControls'
-import { saveSubmittedCopy } from './shared'
-import { advance, archived, submissionRequest, type NextRound } from './revisions'
 import './submission.css'
 
-type Props = {
-  project: Project
-  edit: EditProject
-  go: Go
-  onInsertRun: (run: Run) => void
-  openSource: (source: Source) => void
-  notify: (text: string) => void
-  prepare: Prepare
-  pick: (hit: Hit) => void
-  submitted?: string
-  closeSubmitted: () => void
-}
-
-export function Submission(props: Props) {
+export function Submission(props: SubmissionProps) {
   return <ProjectSubmission key={props.project.id} {...props} />
 }
-
-function ProjectSubmission({
-  project,
-  edit,
-  go,
-  openSource,
-  notify,
-  prepare,
-  pick,
-  submitted,
-  closeSubmitted,
-}: Props) {
-  const [dialog, setDialog] = useState<'new' | 'edit' | 'copy' | 'transfer' | 'revise'>()
-  const entry =
-    project.submissions.find((s) => s.id === project.review?.submissionId) ?? project.submissions[0]
-  const draft = project.drafts.find((d) => d.id === entry?.draftId)
-  const locked = !!entry && archived(project, entry.id)
-  const previous = project.submissions.find((s) => s.id === entry?.previousId)
-  const next = entry && project.submissions.find((s) => s.previousId === entry.id)
-  const external = !!submitted && submitted === entry?.id
-  const close = () => {
-    if (external) closeSubmitted()
-    setDialog(undefined)
-  }
-  const select = (submissionId: string) =>
-    edit((p) => {
-      p.review = { submissionId }
-    })
-
-  function save(fields: Pick<Entry, 'venue' | 'deadline' | 'draftId' | 'status'>) {
-    if (dialog === 'edit') {
-      edit((p) => {
-        const target = p.submissions.find((s) => s.id === entry.id)
-        if (target && !archived(p, target.id)) Object.assign(target, fields)
-      })
-    } else {
-      const id = uid()
-      edit((p) => {
-        p.submissions.unshift({ ...fields, id, comments: [], round: 1 })
-        p.review = { submissionId: id }
-      })
-    }
-    close()
-  }
-  function freeze() {
-    if (!draft?.blocks.some((b) => b.text.trim())) return notify('文稿为空，先写入正文再保存送审稿。')
-    edit((p) => {
-      const copy = p.submissions.find((s) => s.id === entry.id)
-      const source = p.drafts.find((d) => d.id === copy?.draftId)
-      if (copy && source && !archived(p, copy.id)) saveSubmittedCopy(copy, source, p)
-    })
-    setDialog('copy')
-  }
-  function startRound(options: NextRound) {
-    edit((p) => {
-      if (!advance(p, entry.id, options)) notify('投稿状态有变化，请重新选择送审稿。')
-    })
-    close()
-  }
-  function ask(letter: boolean) {
-    if (!draft?.blocks.some((b) => b.text.trim())) return notify('当前文稿还没有正文')
-    prepare(submissionRequest(draft, entry, letter))
-  }
-
+function ProjectSubmission(props: SubmissionProps) {
+  const { project, edit, go, openSource, prepare, pick, start } = props
+  const {
+    dialog,
+    setDialog,
+    selection,
+    selectVenue,
+    entry,
+    draft,
+    locked,
+    previous,
+    next,
+    external,
+    close,
+    select,
+    save,
+    freeze,
+    startRound,
+    ask,
+  } = useSubmission(props)
   return (
     <div className="page sub-page">
       <Title
         actions={
-          <button className="btn primary" onClick={() => setDialog('new')}>
-            <Plus />
-            新建投稿
-          </button>
+          <div className="row wrap">
+            {entry && (
+              <button className="ghost" onClick={() => setDialog('board')}>
+                看板
+              </button>
+            )}
+            <button className="ghost" onClick={() => setDialog('directory')}>
+              刊会目录
+            </button>
+            <button className="btn primary" onClick={() => setDialog('new')}>
+              <Plus />
+              新建投稿
+            </button>
+          </div>
         }
       >
         投稿
@@ -160,6 +103,9 @@ function ProjectSubmission({
                   打开文稿
                 </button>
               )}
+              <button className="btn" onClick={() => setDialog('materials')}>
+                投稿材料
+              </button>
               {entry.snapshot ? (
                 <button className="btn" onClick={() => setDialog('copy')}>
                   <History />
@@ -212,8 +158,44 @@ function ProjectSubmission({
       ) : (
         <div className="empty">暂无投稿记录。</div>
       )}
-      {(dialog === 'new' || dialog === 'edit') && (
+      {dialog === 'board' && (
+        <SubmissionBoard
+          project={project}
+          close={close}
+          select={(id) => {
+            close()
+            select(id)
+          }}
+        />
+      )}
+      {dialog === 'directory' && (
+        <VenueDirectory
+          project={project}
+          edit={edit}
+          onClose={close}
+          choose={(v) => {
+            selectVenue(v)
+            setDialog('new')
+          }}
+        />
+      )}
+      {entry && (dialog === 'materials' || start?.submissionField) && (
+        <Preparation
+          key={entry.id + (start?.submissionField ?? '')}
+          project={project}
+          entry={entry}
+          draft={draft}
+          edit={edit}
+          initial={start?.submissionField}
+          close={close}
+          pick={pick}
+          ask={ask}
+        />
+      )}
+      {(dialog === 'new' || dialog === 'edit' || start?.venue) && (
         <SubmissionDialog
+          edit={edit}
+          selection={selection ?? start?.venue}
           project={project}
           initial={dialog === 'edit' ? entry : undefined}
           onClose={close}
@@ -236,7 +218,14 @@ function ProjectSubmission({
         />
       )}
       {(dialog === 'transfer' || dialog === 'revise') && entry && !locked && (
-        <RoundDialog entry={entry} transfer={dialog === 'transfer'} submit={startRound} onClose={close} />
+        <RoundDialog
+          project={project}
+          edit={edit}
+          entry={entry}
+          transfer={dialog === 'transfer'}
+          submit={startRound}
+          onClose={close}
+        />
       )}
     </div>
   )

@@ -1,3 +1,4 @@
+import { VenuePicker } from './VenuePicker'
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { uid, type EditProject, type Submission } from '../../shared/model'
@@ -77,15 +78,20 @@ export function Checklist({
 
 export function RoundDialog({
   entry,
+  project,
+  edit,
   transfer,
   submit,
   onClose,
 }: {
   entry: Submission
+  project: import('../../shared/model').Project
+  edit: EditProject
   transfer: boolean
   submit: (options: NextRound) => void
   onClose: () => void
 }) {
+  const [venueUrl, url] = useState<string>()
   const [venue, setVenue] = useState(transfer ? '' : entry.venue)
   const [deadline, setDeadline] = useState('')
   const [carry, setCarry] = useState(false)
@@ -96,12 +102,32 @@ export function RoundDialog({
       {transfer ? (
         <label>
           转投期刊或会议
-          <input className="field" data-focus value={venue} onChange={(e) => setVenue(e.target.value)} />
+          <input
+            className="field"
+            data-focus
+            value={venue}
+            onChange={(e) => {
+              setVenue(e.target.value)
+              url(undefined)
+            }}
+          />
         </label>
       ) : (
         <p>
           {entry.venue} · 第 {(entry.round ?? 1) + 1} 轮
         </p>
+      )}
+      {transfer && (
+        <VenuePicker
+          project={project}
+          edit={edit}
+          value={venueUrl}
+          choose={(v) => {
+            setVenue(v.name)
+            url(v.url)
+            setDeadline(v.deadline ?? '')
+          }}
+        />
       )}
       <label>
         截止时间
@@ -121,7 +147,7 @@ export function RoundDialog({
         <button
           className="btn primary"
           disabled={!venue.trim() || (transfer && venue.trim() === entry.venue)}
-          onClick={() => submit({ transfer, venue, deadline, carry })}
+          onClick={() => submit({ transfer, venue, venueUrl, deadline, carry })}
         >
           {transfer ? '建立转投记录' : '开始下一轮'}
         </button>

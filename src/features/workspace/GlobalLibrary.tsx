@@ -1,3 +1,4 @@
+import { restorePaper } from '../library/removal'
 import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import {
@@ -16,6 +17,10 @@ export function sharedLibrary(w: Workspace) {
       if (existing) existing.projects.push(p.name)
       else papers.set(paper.id, { paper, projects: [p.name] })
     }
+  for (const row of currentProject(w).removedPapers ?? []) {
+    if (!papers.has(row.paper.id))
+      papers.set(row.paper.id, { paper: row.paper, projects: ['已从当前项目移除'] })
+  }
   return [...papers.values()]
 }
 export function sharePaper(f: Paper): Paper {
@@ -64,7 +69,7 @@ export function GlobalLibrary({
   function add(f: Paper) {
     if (!current.has(f.id))
       edit((x) => {
-        if (!x.papers.some((item) => item.id === f.id)) {
+        if (!restorePaper(x, f.id)) {
           x.papers.unshift(sharePaper(f))
           x.filter = ''
           x.libraryFilter = 'all'
@@ -94,7 +99,11 @@ export function GlobalLibrary({
               <div className="quiet cut">{projects.join(' · ')}</div>
             </div>
             <button className="btn" onClick={() => add(f)}>
-              {current.has(f.id) ? '打开' : '加入当前项目'}
+              {current.has(f.id)
+                ? '打开'
+                : p.removedPapers?.some((row) => row.paper.id === f.id)
+                  ? '恢复到当前项目'
+                  : '加入当前项目'}
             </button>
           </div>
         ))}

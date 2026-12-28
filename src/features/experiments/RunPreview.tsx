@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { hasResult } from './comparisonData'
 import { FlaskConical } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
@@ -32,7 +33,7 @@ export function RunLinks({ project, runIds, openRun }: Omit<Props, 'runId'> & { 
 
 export function RunPreview({
   project,
-  run,
+  run: initial,
   openSource,
   onInsert,
   onClose,
@@ -43,11 +44,14 @@ export function RunPreview({
   onInsert?: (run: Run) => void
   onClose: () => void
 }) {
+  const [selected, setSelected] = useState('')
+  const run = project.runs.find((r) => r.id === selected) ?? initial
   return (
     <Dialog title="运行记录" onClose={onClose}>
       <RunDetails
         project={project}
         run={run}
+        openRelated={setSelected}
         openSource={(s) => {
           onClose()
           openSource(s)

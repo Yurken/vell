@@ -8,8 +8,30 @@ const fields = {
   reported: /^(?:reported|paper[ _-]?value|论文报告值|报告值)$/i,
   interpretation: /^(?:interpretation|解释|研究者解释|实验解释)$/i,
   status: /^(?:status|状态|实验状态)$/i,
+  revision: /^(?:revision|commit|code[ _-]?version|代码版本|提交版本)$/i,
+  dataVersion: /^(?:data[ _-]?version|dataset[ _-]?version|数据版本)$/i,
+  environment: /^(?:environment|env|运行环境|环境)$/i,
+  repository: /^(?:repository|repo|代码仓库|代码仓库或目录)$/i,
   failure: /^(?:failure|failure[ _-]?reason|失败原因)$/i,
 }
+
+export const fieldNames = {
+  group: '分组条件',
+  seed: '随机种子',
+  sampleCount: '样本数',
+  unit: '默认单位',
+  reported: '论文报告值',
+  interpretation: '研究者解释',
+  status: '实验状态',
+  failure: '失败原因',
+  revision: '代码版本',
+  dataVersion: '数据版本',
+  environment: '运行环境',
+  repository: '代码仓库或目录',
+} satisfies Record<keyof typeof fields, string>
+export type MetadataKey = keyof typeof fields
+export const fieldKey = (header: string) =>
+  (Object.keys(fields) as MetadataKey[]).find((key) => fields[key].test(header))
 
 // Preserve existing seed = ... text in imported parameters for reproducibility.
 export const isMetadata = (header: string) =>
@@ -20,7 +42,7 @@ const statuses: [RegExp, Run['status']][] = [
   [/^(?:计划中|未运行|planned|pending|queued|running)$/i, '计划中'],
   [/^(?:失败|出错|failed|failure|error|timeout|cancelled|canceled)$/i, '失败'],
 ]
-function statusOf(text: string) {
+export function statusOf(text: string) {
   return statuses.find(([pattern]) => pattern.test(text))?.[1]
 }
 export function validStatus(headers: string[], row: string[]) {
@@ -28,10 +50,21 @@ export function validStatus(headers: string[], row: string[]) {
   return i < 0 || !row[i] || !!statusOf(row[i])
 }
 
-export function metadata(headers: string[], row: string[]): Partial<Run> {
-  const get = (key: keyof typeof fields) => row[headers.findIndex((h) => fields[key].test(h))]
+export function metadata(keys: (string | undefined)[], row: string[]): Partial<Run> {
+  const get = (key: MetadataKey) => row[keys.indexOf(key)]
   const result: Partial<Run> = {}
-  for (const key of ['group', 'seed', 'unit', 'reported', 'interpretation', 'failure'] as const) {
+  for (const key of [
+    'group',
+    'seed',
+    'unit',
+    'reported',
+    'interpretation',
+    'failure',
+    'repository',
+    'revision',
+    'environment',
+    'dataVersion',
+  ] as const) {
     const text = get(key)
     if (text) result[key] = text
   }

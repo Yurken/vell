@@ -1,3 +1,4 @@
+import { VenueDirectory } from '../venues/VenueDirectory'
 import { useState } from 'react'
 import {
   Clipboard,
@@ -120,6 +121,17 @@ export function Tools({
           备份与恢复
         </button>
       </div>
+      {mode === 'directory' && (
+        <VenueDirectory
+          project={p}
+          edit={edit}
+          onClose={() => setMode('venue')}
+          choose={(venue) => {
+            close()
+            pick({ tab: 'submission', title: venue.name, category: '刊会', venue })
+          }}
+        />
+      )}
       {title && (
         <Dialog title={title} onClose={close}>
           {(mode === 'venue' || mode === 'patent' || mode === 'github') && (
@@ -146,6 +158,12 @@ export function Tools({
                   {mode === 'github' ? '搜索 GitHub' : mode === 'venue' ? '前往 DBLP' : '前往 Google Patents'}
                 </button>
               </form>
+              {mode === 'venue' && (
+                <button className="list-row" onClick={() => setMode('directory')}>
+                  <Library />
+                  刊会目录
+                </button>
+              )}
               {mode === 'venue' && (
                 <button
                   className="list-row"

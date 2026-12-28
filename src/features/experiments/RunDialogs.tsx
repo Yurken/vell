@@ -1,9 +1,9 @@
 import './experiments.css'
 import { useState } from 'react'
-import type { Project, Run, Source } from '../../shared/model'
-import { Cite, Dialog } from '../../shared/ui'
-import { ConditionValues, RunConditions } from './RunConditions'
-import { SnapshotFiles } from './SnapshotFiles'
+import type { Project, Run } from '../../shared/model'
+import { Dialog } from '../../shared/ui'
+import { RunConditions } from './RunConditions'
+export { RunDetails } from './RunDetails'
 import type { RunInput } from './shared'
 
 export function RecordDialog({
@@ -15,9 +15,16 @@ export function RecordDialog({
   project: Project
   record: RunInput
   onClose: () => void
-  onSave: (row: RunInput) => void
+  onSave: (row: RunInput) => string | void
 }) {
   const [run, setRun] = useState(record)
+  const [error, setError] = useState('')
+  const [drafts, setDrafts] = useState<Partial<Record<NonNullable<Run['status']>, string>>>({})
+  function status(next: NonNullable<Run['status']>) {
+    const current = run.status ?? '已记录'
+    setDrafts({ ...drafts, [current]: run.result })
+    setRun({ ...run, status: next, result: drafts[next] ?? '' })
+  }
   const notes = project.notes.filter((note) => note.source)
   const [noteId, setNoteId] = useState(record.source ? 'initial' : '')
   function choose(id: string) {
@@ -30,16 +37,21 @@ export function RecordDialog({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
-          if (run.name.trim())
-            onSave({
+          if (run.name.trim()) {
+            const issue = onSave({
               ...run,
               name: run.name.trim(),
               config: run.config.trim(),
               result: run.result.trim(),
               failure: run.status === '失败' ? run.failure?.trim() : undefined,
             })
+            if (issue) setError(issue)
+          }
         }}
       >
+        {record.retry && !('id' in record) && (
+          <span className="muted">沿用上次条件。仅创建记录，不执行代码。</span>
+        )}
         <label>
           实验名称
           <input
@@ -55,7 +67,7 @@ export function RecordDialog({
           <select
             className="field"
             value={run.status ?? '已记录'}
-            onChange={(e) => setRun({ ...run, status: e.target.value as Run['status'] })}
+            onChange={(e) => status(e.target.value as NonNullable<Run['status']>)}
           >
             <option>已记录</option>
             <option>计划中</option>
@@ -152,6 +164,11 @@ export function RecordDialog({
             onChange={(e) => setRun({ ...run, log: e.target.value })}
           />
         </label>
+        {error && (
+          <span className="red" role="alert">
+            {error}
+          </span>
+        )}
         <div className="actions">
           <button className="btn" type="button" onClick={onClose}>
             取消
@@ -162,67 +179,5 @@ export function RecordDialog({
         </div>
       </form>
     </Dialog>
-  )
-}
-
-export function RunDetails({
-  project,
-  run,
-  openSource,
-}: {
-  project: Project
-  run: Run
-  openSource: (s: Source) => void
-}) {
-  const plan = project.plans?.find((item) => item.id === run.planId)
-  const before = project.runs.find((item) => item.id === run.previousId)
-  const snapshot = project.codeSnapshots?.find((item) => item.id === run.codeSnapshotId)
-  return (
-    <div className="stack">
-      <dl className="exp-summary">
-        <dt>实验名称</dt>
-        <dd>{run.name}</dd>
-        <dt>实验状态</dt>
-        <dd>{run.status ?? '已记录'}</dd>
-        {run.status === '失败' && (
-          <>
-            <dt>失败原因</dt>
-            <dd>{run.failure || '待补充'}</dd>
-          </>
-        )}
-        {plan && (
-          <>
-            <dt>研究计划</dt>
-            <dd>{plan.versions[0]?.text}</dd>
-          </>
-        )}
-        {before && (
-          <>
-            <dt>上一版</dt>
-            <dd>{before.name}</dd>
-          </>
-        )}
-        <dt>记录时间</dt>
-        <dd>{new Date(run.created).toLocaleString('zh-CN')}</dd>
-        <dt>参数</dt>
-        <dd>{run.config || '—'}</dd>
-        <ConditionValues run={run} />
-        <dt>{run.status === '失败' ? '中断前记录' : run.status === '计划中' ? '预期结果' : '结果'}</dt>
-        <dd>{run.result || '未记录'}</dd>
-      </dl>
-      {run.source && <Cite project={project} source={run.source} onOpen={openSource} />}
-      {snapshot && (
-        <details className="exp-code-inline">
-          <summary>代码快照 · {snapshot.name}</summary>
-          <SnapshotFiles snapshot={snapshot} />
-        </details>
-      )}
-      {run.log && (
-        <details>
-          <summary>运行日志</summary>
-          <pre className="exp-log">{run.log}</pre>
-        </details>
-      )}
-    </div>
   )
 }

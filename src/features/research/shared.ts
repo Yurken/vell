@@ -63,7 +63,13 @@ export function links(p: Project): Link[] {
   for (const paper of p.papers)
     for (const k of ['method', 'dataset', 'result'] as const) {
       const source = paper.evidence?.[k]
-      if (source) add('文献对比', paper[k], { tab: 'matrix', comparisonId: paper.id }, source)
+      if (source)
+        add(
+          '文献对比',
+          paper[k],
+          { tab: 'matrix', comparisonId: paper.id, matrixCell: { paperId: paper.id, field: k }, source },
+          source,
+        )
     }
   for (const run of p.runs)
     if (run.source) add('实验', run.name, { tab: 'experiments', runId: run.id }, run.source)
@@ -124,12 +130,13 @@ export function sameSource(a: Source, b: Source) {
   )
 }
 export function due(p: Project) {
+  const prior = new Set(p.submissions.map((s) => s.previousId))
   return [
     ...(p.plans ?? [])
       .filter((x) => !x.done && x.date)
       .map((x) => ({ date: x.date, text: x.versions[0].text, planId: x.id, submissionId: '' })),
     ...p.submissions
-      .filter((s) => s.deadline && ['准备中', '返修'].includes(s.status))
+      .filter((s) => !prior.has(s.id) && s.deadline && ['准备中', '返修'].includes(s.status))
       .map((s) => ({ date: s.deadline, text: s.venue, planId: '', submissionId: s.id })),
   ].sort((a, b) => a.date.localeCompare(b.date))
 }

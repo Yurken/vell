@@ -29,11 +29,12 @@ export function appendResult(reply: string, run: Run) {
 export function saveSubmittedCopy(
   submission: Submission,
   draft: Draft,
-  project: Pick<Project, 'papers' | 'runs'>,
+  project: Pick<Project, 'papers' | 'runs' | 'removedPapers'>,
 ) {
   if (submission.snapshot || draft.id !== submission.draftId || !draft.blocks.some((b) => b.text.trim()))
     return false
   submission.snapshot = makeSnapshot(draft, project)
+  if (submission.materials) submission.sentMaterials = structuredClone(submission.materials)
   return true
 }
 

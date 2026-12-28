@@ -1,0 +1,113 @@
+dialog:has(> .modal > .exp-sheet) {
+  width: min(850px, 94vw);
+}
+.exp-sheet,
+.exp-map-edit {
+  font-size: 13px;
+  min-height: 0;
+}
+.exp-sheet .exp-table-wrap {
+  max-height: 45vh;
+  min-height: 84px;
+}
+.exp-sheet .exp-table {
+  margin: 0;
+  table-layout: fixed;
+  min-width: 0;
+}
+.exp-sheet .exp-table th {
+  position: sticky;
+  top: 0;
+}
+.exp-sheet .exp-table th:first-child {
+  width: 38px;
+}
+.exp-sheet .exp-table th:last-child {
+  width: 56px;
+}
+.exp-sheet td {
+  vertical-align: top;
+}
+.exp-sheet td .muted,
+.exp-sheet td .good,
+.exp-sheet td .red {
+  font-size: 12px;
+}
+.exp-row-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.exp-map,
+.exp-map-edit {
+  overflow: auto;
+}
+.exp-map {
+  min-height: 22px;
+}
+.exp-map[open] {
+  flex: none;
+  max-height: 34vh;
+}
+.exp-map-list {
+  margin: 8px 0;
+  max-height: clamp(82px, calc(34vh - 108px), 240px);
+  overflow: auto;
+}
+.exp-map-list .row {
+  padding: 4px 2px;
+}
+.exp-sheet summary,
+.exp-map-edit summary {
+  cursor: pointer;
+}
+.exp-map-list .field,
+.exp-sheet-filter .field {
+  width: auto;
+  padding: 4px 6px;
+}
+.exp-map-edit label.stack {
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.exp-paste {
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  white-space: pre;
+  overflow: auto;
+}
+@container (max-width:550px) {
+  .exp-page .pagehead,
+  .exp-page .pagehead > .row {
+    flex-wrap: wrap;
+  }
+}
+
+.exp-linked {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  align-self: flex-start;
+}
+
+@media (max-width: 560px) {
+  .exp-sheet .exp-table th:first-child {
+    width: 26px;
+  }
+  .exp-sheet .exp-table th:last-child {
+    width: 38px;
+  }
+  .exp-sheet .exp-table td,
+  .exp-sheet .exp-table th {
+    padding: 8px 4px;
+    font-size: 12px;
+  }
+  .exp-sheet .exp-sheet-filter {
+    gap: 4px;
+  }
+  .exp-sheet-filter .ghost {
+    padding-inline: 4px;
+  }
+}

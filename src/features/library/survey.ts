@@ -2,15 +2,14 @@ import { currentDraft, newBlock, newDraft, type Project, type Paper, type Source
 import { snapshot, takePlaceholder } from '../writing/shared'
 import type { Entry } from './records'
 import { keys, effectiveSelection, type Column } from './shared'
+import { saveParagraph, validEvidence } from './reviewHistory'
 
-export type Finding = { paperId: string; field: Column; text: string; source: Source }
+export type Finding = { paperId: string; field: Column; text: string; source: Source; noteId?: string }
 export function reviewed(paper: Paper, field: Column) {
   const source = paper.evidence?.[field]
   return !!(
     paper.screening?.status !== 'excluded' &&
-    source?.paperId === paper.id &&
-    source.page >= 1 &&
-    (source.quote.trim() || source.rect) &&
+    validEvidence(paper.id, source) &&
     paper[field].trim() &&
     paper.checks?.[field]?.checked
   )
@@ -49,7 +48,13 @@ export function findings(project: Project) {
       const check = paper.checks?.[field]
       const source = paper.evidence?.[field]
       if (!source || !check?.selected || !reviewed(paper, field)) continue
-      rows.push({ paperId: paper.id, field, text: check.paragraph ?? paper[field], source })
+      rows.push({
+        paperId: paper.id,
+        field,
+        text: check.paragraph ?? paper[field],
+        source: structuredClone(source),
+        noteId: check.noteId,
+      })
     }
   }
   return rows
@@ -60,10 +65,13 @@ export function updateReview(
   paperId: string,
   field: Column,
   updates: { selected?: boolean; paragraph?: string },
+  checkpoint = true,
 ) {
   const paper = project.papers.find((item) => item.id === paperId)
   const cell = paper?.checks?.[field]
-  if (cell && paper && reviewed(paper, field)) Object.assign(cell, updates)
+  if (!cell || !paper || !reviewed(paper, field)) return
+  if ('paragraph' in updates) saveParagraph(paper, field, updates.paragraph, checkpoint)
+  if (updates.selected !== undefined) cell.selected = updates.selected
 }
 
 // Re-check the preview and its target before a single workspace edit. Never
@@ -78,7 +86,12 @@ export function writeSurvey(project: Project, preview: Finding[], target: string
   const create = target === 'new'
   if (!create && target !== project.draftId) return false
   const draft = create ? newDraft(title.trim() || '文献综述') : currentDraft(project)
-  const blocks = preview.map((row) => ({ ...newBlock(row.text.trim()), source: structuredClone(row.source) }))
+  const blocks = preview.map((row) => ({
+    ...newBlock(row.text.trim()),
+    source: structuredClone(row.source),
+    noteId: row.noteId,
+    matrixCell: { paperId: row.paperId, field: row.field },
+  }))
   if (create) {
     draft.blocks = []
     project.drafts.unshift(draft)

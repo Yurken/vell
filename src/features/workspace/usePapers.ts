@@ -1,3 +1,4 @@
+import { restorePaper } from '../library/removal'
 import { useEffect, useState, useRef } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
@@ -39,6 +40,7 @@ export function usePapers(
     setBusy(true)
     let first = '',
       added = 0,
+      restored = 0,
       duplicates = 0
     const errors: string[] = []
     const seen = new Set(project.papers.map((p) => p.id))
@@ -53,17 +55,21 @@ export function usePapers(
         }
         seen.add(id)
         edit((p) => {
+          if (restorePaper(p, id)) {
+            restored++
+            return
+          }
           const paper = createPaper(id, name, size)
           if (files.length === 1 && position) {
             paper.page = position.page
             paper.zoom = position.zoom
           }
           p.papers.unshift(paper)
+          added++
           p.filter = ''
           delete p.libraryTopic
           p.libraryFilter = 'all'
         })
-        added++
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e))
       }
@@ -74,6 +80,7 @@ export function usePapers(
     if (first) go(files.length === 1 ? paperTab(first) : 'papers')
     const text = [
       added ? '已导入 ' + added + ' 篇文献' : '',
+      restored ? '已恢复 ' + restored + ' 篇文献' : '',
       duplicates ? duplicates + ' 篇已在项目中' : '',
       errors.length ? errors[0] : '',
     ].filter(Boolean)

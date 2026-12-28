@@ -100,17 +100,10 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
 fn preview_is_read_only_and_requires_an_individual_file_grant() {
     // No Storage managed by the app. Temporary reading also works before
     // there is a workspace, and cannot insert a PDF or change its revision.
-    let app = mock_builder()
-        .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![preview_pdf])
-        .build(mock_context(noop_assets()))
-        .unwrap();
-    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
-        .build()
-        .unwrap();
+    let (_app, window) = preview_window();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("临时阅读 [1].PDF");
-    let data = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Size 1 >>\nstartxref\n45\n%%EOF\n";
+    let data = PDF_SAMPLE;
     std::fs::write(&path, data).unwrap();
     let preview = |file: &std::path::Path| {
         get_ipc_response(&window, request("preview_pdf", json!({"path":file})))
@@ -149,4 +142,106 @@ fn preview_is_read_only_and_requires_an_individual_file_grant() {
         .set_len(128 * 1024 * 1024 + 1)
         .unwrap();
     assert!(preview(&path).is_err());
+}
+
+fn preview_window() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    let app = mock_builder()
+        .plugin(tauri_plugin_fs::init())
+        .invoke_handler(tauri::generate_handler![preview_pdf])
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    (app, window)
+}
+
+const PDF_SAMPLE: &[u8] = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Size 1 >>\nstartxref\n45\n%%EOF\n";
+
+fn can_preview(window: &WebviewWindow<MockRuntime>, path: &std::path::Path) -> bool {
+    matches!(
+        get_ipc_response(window, request("preview_pdf", json!({"path": path}))),
+        Ok(InvokeResponseBody::Raw(_))
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn parent_alias_and_canonical_path_refer_to_the_same_granted_file() {
+    use std::{fs, os::unix::fs::symlink};
+    let (_app, window) = preview_window();
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("original [1]");
+    let alias = dir.path().join("alias");
+    fs::create_dir(&original).unwrap();
+    symlink(&original, &alias).unwrap();
+    let name = "研究 [a-z] *?.PDF";
+    let file = original.join(name);
+    fs::write(&file, PDF_SAMPLE).unwrap();
+    window
+        .fs_scope()
+        .allow_file(file.canonicalize().unwrap())
+        .unwrap();
+    assert!(can_preview(&window, &file));
+    assert!(can_preview(&window, &alias.join(name)));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_retargeted_parent_alias_cannot_borrow_a_folder_grant() {
+    use std::{fs, os::unix::fs::symlink};
+    let (_app, window) = preview_window();
+    let dir = tempfile::tempdir().unwrap();
+    let alias = dir.path().join("alias");
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    let name = "论文 [1].pdf";
+    for path in [&first, &second] {
+        fs::create_dir(path).unwrap();
+        fs::write(path.join(name), PDF_SAMPLE).unwrap();
+    }
+    symlink(&first, &alias).unwrap();
+    window.fs_scope().allow_file(alias.join(name)).unwrap();
+    window.fs_scope().allow_directory(&second, true).unwrap();
+    assert!(can_preview(&window, &alias.join(name)));
+    assert!(can_preview(
+        &window,
+        &first.join(name).canonicalize().unwrap()
+    ));
+    fs::rename(&alias, dir.path().join("old-alias")).unwrap();
+    symlink(&second, &alias).unwrap();
+    assert!(!can_preview(&window, &alias.join(name)));
+}
+
+#[test]
+fn a_granted_folder_is_not_a_file_grant_after_replacement() {
+    let (_app, window) = preview_window();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("directory [1].pdf");
+    std::fs::create_dir(&path).unwrap();
+    window.fs_scope().allow_directory(&path, false).unwrap();
+    std::fs::rename(&path, dir.path().join("directory")).unwrap();
+    std::fs::write(&path, PDF_SAMPLE).unwrap();
+    assert!(!can_preview(&window, &path));
+}
+
+#[cfg(windows)]
+#[test]
+fn verbatim_file_grant_matches_the_simplified_native_picker_reply() {
+    let (_app, window) = preview_window();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("文献 [a-z].pdf");
+    std::fs::write(&path, PDF_SAMPLE).unwrap();
+    let verbatim = path.canonicalize().unwrap();
+    window.fs_scope().allow_file(&verbatim).unwrap();
+    let reply = tauri_plugin_fs::FilePath::Path(verbatim.clone())
+        .simplified()
+        .into_path()
+        .unwrap();
+    assert!(can_preview(&window, &verbatim));
+    assert!(can_preview(&window, &reply));
+    let adjacent = dir.path().join("文献 a.pdf");
+    std::fs::write(&adjacent, PDF_SAMPLE).unwrap();
+    window.fs_scope().allow_directory(dir.path(), true).unwrap();
+    assert!(!can_preview(&window, &adjacent));
 }

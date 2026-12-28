@@ -20,6 +20,7 @@ export function EvidenceMap({ project: p, rows, openSource, pick, prepare }: Pro
     grouped.set(key, group)
   }
   const titles = new Map(p.papers.map((f) => [f.id, f.title]))
+  for (const { paper } of p.removedPapers ?? []) titles.set(paper.id, '已移除 · ' + paper.title)
   return (
     <div className="evidence-map">
       {Array.from(grouped, ([key, group]) => {

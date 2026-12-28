@@ -1,3 +1,4 @@
+import { restorePaper } from '../library/removal'
 import { useEffect, useState, useCallback } from 'react'
 import { currentLocation, remember, navigate, travel, type Hit, type Location } from './shared'
 import type { Project, EditProject, Tab, Go, Viewport } from '../../shared/model'
@@ -22,6 +23,9 @@ function viewFor(p: Project, source?: Source): Viewport | undefined {
 
 export function useNavigation(project: Project, edit: EditProject, after: () => void) {
   const [preview, setPreview] = useState<{ id: string; fromSearch: boolean }>()
+  const [focusCell, focus] = useState<NonNullable<Hit['matrixCell']> & { source?: Source }>()
+  const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField'>>()
+  const [removedSource, restore] = useState<Source>()
   const [submitted, setSubmitted] = useState<string>()
   const [writeKey, refreshEditor] = useState(0)
   const setNoteId = (id?: string) =>
@@ -100,6 +104,9 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       setPreview({ id: hit.runId, fromSearch: true })
       return
     }
+    if (hit.matrixCell) focus({ ...hit.matrixCell, source: hit.source })
+    if (hit.venue || hit.submissionField)
+      openSubmission({ venue: hit.venue, submissionField: hit.submissionField })
     if (hit.submitted) setSubmitted(hit.review?.submissionId)
     if (hit.planId || hit.comparisonId)
       edit((p) => {
@@ -115,13 +122,13 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
         ...(candidate || hit.comparisonId
           ? { libraryTopic: '', libraryFilter: 'all' as const, filter: candidate?.title ?? '', offset: 0 }
           : {}),
-        focus: hit.source,
+        focus: hit.matrixCell ? undefined : hit.source,
         review: hit.review,
         draftId: hit.draftId,
         noteId: hit.noteId,
         noteFilter: hit.noteId ? '' : undefined,
         cursor: passage && { blockId: passage.blockId, offset: passage.offset },
-        returnTo: hit.source && hit.tab !== project.view ? project.view : undefined,
+        returnTo: !hit.matrixCell && hit.source && hit.tab !== project.view ? project.view : undefined,
       },
       true,
     )
@@ -137,6 +144,22 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     }
   }
   const openSource = (source: Source) => {
+    if (project.removedPapers?.some((item) => item.paper.id === source.paperId)) {
+      restore(source)
+      return
+    }
+    locate(source)
+  }
+  function confirmRestore() {
+    if (!removedSource) return
+    let ok = false
+    edit((p) => {
+      ok = !!restorePaper(p, removedSource.paperId)
+    })
+    restore(undefined)
+    if (ok) locate(removedSource)
+  }
+  function locate(source: Source) {
     if (project.view === 'write' && project.split) {
       edit((p) => {
         p.split = viewFor(p, source)
@@ -171,8 +194,16 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     : undefined
   return {
     go,
+    resume: (place: Location) => move(place, true),
     suspendSplit,
     submitted,
+    focusCell,
+    onCellClosed: () => focus(undefined),
+    submissionStart,
+    clearStart: () => openSubmission(undefined),
+    removedSource,
+    confirmRestore,
+    cancelRestore: () => restore(undefined),
     closeSubmitted: () => setSubmitted(undefined),
     goBack: () => visit('back'),
     goForward: () => visit('forward'),

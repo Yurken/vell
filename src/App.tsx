@@ -171,6 +171,7 @@ function WorkArea({
             {view === 'home' && (
               <Home
                 {...common}
+                resume={nav.resume}
                 choose={files.choose}
                 onExample={example}
                 onCreate={() => setOverlay('projects')}
@@ -196,6 +197,8 @@ function WorkArea({
                 onImport={files.choose}
                 onInsert={onQuote}
                 onGlobal={() => setOverlay('global')}
+                focusCell={nav.focusCell}
+                onCellClosed={nav.onCellClosed}
                 allowOnline={!!workspace.settings.allowSearch}
                 onSettings={configure}
                 discover={research.discovery}
@@ -216,7 +219,14 @@ function WorkArea({
               />
             )}
             {view === 'experiments' && <Experiments {...common} onInsertRun={onInsertRun} />}
-            {view === 'submission' && <Submission {...common} onInsertRun={onInsertRun} />}
+            {view === 'submission' && (
+              <Submission
+                {...common}
+                start={nav.submissionStart}
+                clearStart={nav.clearStart}
+                onInsertRun={onInsertRun}
+              />
+            )}
           </div>
         )}
       </main>
@@ -252,7 +262,7 @@ function WorkArea({
           assistant={assistant}
           settings={workspace.settings}
           configure={configure}
-          onNote={(t, s) => note(t, s, true)}
+          onNote={(t, s, web) => note(t, s, true, web)}
           onInsert={setInsert}
         />
       )}

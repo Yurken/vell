@@ -12,6 +12,7 @@ const TOO_LARGE: &str = "单份 PDF 不能超过 128 MiB。";
 const BAD_FILE: &str = "文件不是有效的 PDF，或下载尚未完成。";
 const READ_ERROR: &str = "无法读取所选文件，请确认文件仍在原处且可以访问。";
 const INTEGRITY_ERROR: &str = "PDF 校验失败，请重新导入原文件。";
+const RESELECT: &str = "请重新选择或拖入 PDF。";
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct ImportedPdf {
@@ -58,23 +59,79 @@ pub(crate) fn checked_digest(bytes: &[u8]) -> Result<String, String> {
     Ok(format!("{:x}", Sha256::digest(bytes)))
 }
 
-// A native picker or file drop grants the individual file. Selecting a parent
-// folder elsewhere in Vell also creates a wildcard scope; don't use it here.
-fn file_granted<R: tauri::Runtime>(window: &tauri::Window<R>, path: &Path) -> bool {
+// Tauri stores both the path from the picker/drop and its canonical spelling.
+// Match the resolved file independently of any broad parent-directory grants.
+fn granted_path<R: tauri::Runtime>(window: &tauri::Window<R>, path: &Path) -> Option<PathBuf> {
+    if window.label() != "main" {
+        return None;
+    }
     let scope = window.fs_scope();
-    let normalized: PathBuf = path.components().collect();
-    window.label() == "main"
-        && scope
-            .allowed_patterns()
+    let grants = scope.allowed_patterns();
+    let exact = |p: &Path| {
+        grants
             .iter()
-            .any(|pattern| !pattern.as_str().ends_with('*') && pattern.matches_path(&normalized))
-        && scope.is_allowed(path)
+            .find(|rule| !rule.as_str().ends_with('*') && rule.matches_path(p))
+    };
+    // Avoid resolving unselected UNC paths. Tauri inserts the simplified drive
+    // path for a verbatim Windows picker result before returning it to JS.
+    #[cfg(windows)]
+    exact(&path.components().collect::<PathBuf>())?;
+    let target = path.canonicalize().ok()?;
+    let file = exact(&target)?;
+    // allow_directory also inserts the literal directory itself. Even if that
+    // directory is replaced by a file, the paired wildcard identifies it.
+    let prefix = format!("{}{}", file.as_str(), std::path::MAIN_SEPARATOR);
+    if grants
+        .iter()
+        .any(|p| matches!(p.as_str().strip_prefix(&prefix), Some("*" | "**")))
+    {
+        return None;
+    }
+    scope.is_allowed(&target).then_some(target)
+}
+
+#[cfg(target_os = "macos")]
+fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    rustix::fs::getpath(file).is_ok_and(|p| p.as_bytes() == expected.as_os_str().as_bytes())
+}
+
+#[cfg(windows)]
+fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
+    use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFinalPathNameByHandleW, FILE_NAME_NORMALIZED, VOLUME_NAME_DOS,
+    };
+    // std::fs::canonicalize also returns a normalized verbatim path on Windows.
+    let mut output = vec![0u16; 32768];
+    // SAFETY: the file owns the live handle. The writable buffer length is in UTF-16 units.
+    let len = unsafe {
+        GetFinalPathNameByHandleW(
+            file.as_raw_handle(),
+            output.as_mut_ptr(),
+            output.len() as u32,
+            FILE_NAME_NORMALIZED | VOLUME_NAME_DOS,
+        )
+    } as usize;
+    len > 0
+        && len < output.len()
+        && expected
+            .as_os_str()
+            .encode_wide()
+            .eq(output[..len].iter().copied())
 }
 
 // Check the upper bound both before and during the read in case the source changes.
-async fn selected_bytes(path: &Path, allowed: impl Fn(&Path) -> bool) -> Result<Vec<u8>, String> {
-    if !path.is_absolute() || !allowed(path) {
-        return Err("请重新选择或拖入 PDF。".into());
+async fn selected_bytes(
+    path: &Path,
+    authorize: impl FnOnce(&Path) -> Option<PathBuf>,
+) -> Result<Vec<u8>, String> {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(RESELECT.into());
     }
     if !path
         .extension()
@@ -82,6 +139,7 @@ async fn selected_bytes(path: &Path, allowed: impl Fn(&Path) -> bool) -> Result<
     {
         return Err(BAD_FILE.into());
     }
+    let target = authorize(path).ok_or(RESELECT)?;
     let meta = tokio::fs::symlink_metadata(path)
         .await
         .map_err(|_| READ_ERROR)?;
@@ -91,7 +149,23 @@ async fn selected_bytes(path: &Path, allowed: impl Fn(&Path) -> bool) -> Result<
     if meta.len() > MAX_SIZE {
         return Err(TOO_LARGE.into());
     }
-    let file = tokio::fs::File::open(path).await.map_err(|_| READ_ERROR)?;
+    // Open the authorized target, not an alias which may have been retargeted.
+    let mut options = tokio::fs::OpenOptions::new();
+    #[cfg(unix)]
+    options
+        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
+    let file = options
+        .read(true)
+        .open(&target)
+        .await
+        .map_err(|_| READ_ERROR)?;
+    #[cfg(any(target_os = "macos", windows))]
+    if !matches_handle(&file, &target) {
+        return Err(RESELECT.into());
+    }
+    if !file.metadata().await.map_err(|_| READ_ERROR)?.is_file() {
+        return Err(BAD_FILE.into());
+    }
     let mut bytes = Vec::with_capacity(meta.len() as usize + 1);
     file.take(MAX_SIZE + 1)
         .read_to_end(&mut bytes)
@@ -140,7 +214,7 @@ impl Storage {
     async fn import_selected(
         &self,
         path: &Path,
-        allowed: impl Fn(&Path) -> bool,
+        allowed: impl FnOnce(&Path) -> Option<PathBuf>,
     ) -> Result<ImportedPdf, String> {
         let bytes = selected_bytes(path, allowed).await?;
         let size = bytes.len();
@@ -182,7 +256,7 @@ pub async fn preview_pdf<R: tauri::Runtime>(
     path: PathBuf,
 ) -> Result<Response, String> {
     // No Storage handle: preview has no dependency on a project or database.
-    let bytes = selected_bytes(&path, |p| file_granted(&window, p)).await?;
+    let bytes = selected_bytes(&path, |p| granted_path(&window, p)).await?;
     checked_digest(&bytes)?;
     Ok(Response::new(bytes))
 }
@@ -194,7 +268,7 @@ pub async fn import_pdf<R: tauri::Runtime>(
     path: PathBuf,
 ) -> Result<ImportedPdf, String> {
     storage
-        .import_selected(&path, |p| file_granted(&window, p))
+        .import_selected(&path, |p| granted_path(&window, p))
         .await
 }
 

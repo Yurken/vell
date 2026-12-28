@@ -88,7 +88,6 @@ function condition(run: Run, key: string) {
 function reason(run: Run, metric: Numeric | undefined, options: SummaryOptions) {
   if (run.status === '失败') return '失败'
   if (run.status === '计划中') return '未运行'
-  if (!hasResult(run)) return '未记录结果'
   if (!metric) return '指标缺失、重复或无效'
   if (metric.unit !== options.unit) return '单位不符'
   if (

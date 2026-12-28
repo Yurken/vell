@@ -64,3 +64,15 @@
 .paragraph .cite {
   margin-top: 6px;
 }
+
+.draft-import {
+  max-height: 42vh;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--body);
+}
+.draft-import p,
+.draft-import h3 {
+  margin: 0.55em 0;
+}

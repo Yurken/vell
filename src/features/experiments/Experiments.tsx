@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { FileInput, FilePenLine, FolderCode, Plus } from 'lucide-react'
+import { ClipboardPaste, FileInput, FolderCode, Plus } from 'lucide-react'
 import {
-  uid,
   type Project,
   type EditProject,
   type Go,
@@ -12,13 +11,15 @@ import {
 import { IconButton, Title } from '../../shared/ui'
 import { ExperimentDetails } from './ExperimentDetails'
 import { ComparisonInsert } from './ComparisonInsert'
-import { hasResult } from './comparisonData'
+import { RunsTable } from './RunsTable'
+import { LogDialogs } from './LogDialogs'
+import { saveRecords } from './recordChanges'
 import { Comparison } from './Comparison'
 import { ImportDialog } from './ImportDialog'
 import { RecordDialog } from './RunDialogs'
 import { SnapshotDialog } from './SnapshotDialog'
 import { MetricDialog } from './MetricDialog'
-import { linkedRun, type RunInput } from './shared'
+import { type RunInput } from './shared'
 import { useLogImport } from './useLogImport'
 import { DirectoryBar } from './DirectoryBar'
 import { useExperimentDirectory } from './useExperimentDirectory'
@@ -47,27 +48,22 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
   const [snapshots, setSnapshots] = useState(false)
   const [metrics, setMetrics] = useState(false)
   const local = useExperimentDirectory(project.id)
-  const { fileInput, reading, record, sheet, setRecord, setSheet, openLog } = useLogImport(notify)
+  const logs = useLogImport()
+  const { fileInput, reading, record, sheet, setRecord, setSheet, openLog } = logs
   const [inserting, setInserting] = useState(false)
   const selected = ids.flatMap((id) => project.runs.find((r) => r.id === id) ?? [])
   const detail = project.runs.find((r) => r.id === detailId)
 
-  function save(records: RunInput[]) {
-    if (record && 'id' in record && typeof record.id === 'string') {
-      const id = record.id
-      edit((p) => {
-        const found = p.runs.find((r) => r.id === id)
-        if (found && !linkedRun(p, id)) Object.assign(found, records[0])
-      })
-      notify('已保存实验记录')
-    } else {
-      const items = records.map((r) => ({ ...r, id: uid(), created: Date.now() }))
-      edit((p) => p.runs.unshift(...items))
-      if (items.length > 1 && items.length <= 4) setIds(items.map((r) => r.id))
-      notify(items.length > 1 ? `已导入 ${items.length} 条实验记录` : '已保存实验记录')
-    }
+  function save(records: RunInput[], keepOpen = false) {
+    let issue = '当前项目不可用。'
+    edit((p) => {
+      issue = saveRecords(p, records, record)
+    })
+    if (issue) return issue
+    notify(sheet ? '已导入 ' + records.length + ' 条实验记录' : '已保存实验记录')
     setRecord(undefined)
-    setSheet(undefined)
+    if (!keepOpen) setSheet(undefined)
+    return ''
   }
 
   function choose(id: string) {
@@ -97,12 +93,16 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
               <FolderCode />
               代码快照
             </button>
+            <IconButton label="粘贴实验表格" disabled={reading} onClick={() => logs.setPaste(true)}>
+              <ClipboardPaste />
+            </IconButton>
             <button className="btn" disabled={reading} onClick={() => fileInput.current?.click()}>
               <FileInput />
               {reading ? '正在读取' : '导入日志'}
             </button>
             <button
               className="btn primary"
+              disabled={reading}
               onClick={() => setRecord({ name: '', config: '', result: '', log: '' })}
             >
               <Plus />
@@ -144,56 +144,7 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
               </span>
             )}
           </div>
-          <table className="exp-table exp-runs">
-            <thead>
-              <tr>
-                <th aria-label="对比" />
-                <th>实验名称</th>
-                <th>参数</th>
-                <th>结果</th>
-                <th aria-label="用于文稿" />
-              </tr>
-            </thead>
-            <tbody>
-              {project.runs.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={'对比 ' + r.name}
-                      checked={ids.includes(r.id)}
-                      onChange={() => choose(r.id)}
-                    />
-                  </td>
-                  <td>
-                    <button className="exp-link" onClick={() => setDetailId(r.id)}>
-                      {r.name}
-                    </button>
-                    {r.previousId && <small className="muted">修订版</small>}
-                  </td>
-                  <td>
-                    <span>{r.config || '—'}</span>
-                  </td>
-                  <td>
-                    <span className={r.status === '失败' ? 'red' : undefined}>
-                      {r.status === '失败'
-                        ? '失败' + (r.failure ? ' · ' + r.failure : '')
-                        : r.status === '计划中'
-                          ? '计划中'
-                          : r.result || '未记录'}
-                    </span>
-                  </td>
-                  <td>
-                    {hasResult(r) && (
-                      <IconButton label={r.name + ' · 用于文稿'} onClick={() => onInsertRun(r)}>
-                        <FilePenLine />
-                      </IconButton>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <RunsTable project={project} choose={choose} onInsertRun={onInsertRun} setDetailId={setDetailId} />
         </>
       ) : (
         <div className="empty">暂无实验记录。可导入 CSV、TSV 或文本日志。</div>
@@ -219,6 +170,7 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
           prepare={prepare}
           openSource={openSource}
           onInsertRun={onInsertRun}
+          openRelated={setDetailId}
           change={(item) => {
             setDetailId('')
             setRecord(item)
@@ -234,7 +186,10 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
           onClose={() => setRecord(undefined)}
         />
       )}
-      {sheet && <ImportDialog sheet={sheet} onSave={save} onClose={() => setSheet(undefined)} />}
+      <LogDialogs logs={logs} />
+      {sheet && (
+        <ImportDialog runs={project.runs} sheet={sheet} onSave={save} onClose={() => setSheet(undefined)} />
+      )}
       {snapshots && (
         <SnapshotDialog
           project={project}

@@ -1,4 +1,4 @@
-import { historyFor, sourceScope } from './shared'
+import { historyFor, sourceScope, webScope } from './shared'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useRef } from 'react'
 import {
@@ -25,6 +25,8 @@ type Event = {
   sessionId: string
 }
 type Submission = {
+  webSources: Message['web'][]
+  submissionTarget?: import('../../shared/model').SubmissionTarget
   question: string
   prompt: string
   page?: { number: number; title: string; text: string }
@@ -56,7 +58,17 @@ export function useTask(
     }
   }
 
-  async function run({ question, prompt, page, source, materialLabels, anchors, passage }: Submission) {
+  async function run({
+    question,
+    prompt,
+    page,
+    source,
+    materialLabels,
+    anchors,
+    webSources,
+    submissionTarget,
+    passage,
+  }: Submission) {
     if (pending.current || running) return
     const id = uid()
     const session = project.sessionId
@@ -73,11 +85,13 @@ export function useTask(
         model: settings.model,
         provider: settings.provider,
         question,
+        submissionTarget,
         passage,
         materialLabels: materialLabels.length ? materialLabels : undefined,
         excludeFromHistory: project.assistantHistory === false || materialLabels.length > 0 || undefined,
         answer: '',
         busy: true,
+        ...webScope(webSources, !!page),
         ...sourceScope(anchors, settings.tools === false ? source : undefined),
       })
     })
