@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Note } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
-import { description, keyOf, type NoteIndex } from './links'
+import { boundId, description, keyOf, needsChoice, type NoteIndex } from './links'
 import { inline, noteTitle, previewBlocks } from './markdown'
 
 type Handlers = { follow: (title: string) => void; tag: (tag: string) => void }
@@ -80,11 +80,27 @@ export function Relations({
         <div className="row wrap" aria-label="链接到">
           <span className="muted">链接到</span>
           {links.map((title) => {
-            const count = index.resolve(note, title).length
+            const targets = index.resolve(note, title)
+            const count = targets.length
+            const removed = !!boundId(note, title) && !count
+            const ambiguous = needsChoice(note, title) && !!index.byTitle.get(keyOf(title))?.length
             return (
-              <button key={title} className="nt-ref cut" onClick={() => follow(title)}>
+              <button
+                key={title}
+                title={count === 1 ? noteTitle(targets[0]) : undefined}
+                className="nt-ref cut"
+                onClick={() => follow(title)}
+              >
                 {title}
-                {!count ? ' · 新建' : count > 1 ? ' · ' + count : ''}
+                {removed
+                  ? ' · 已删除'
+                  : count > 1
+                    ? ' · ' + count
+                    : !count
+                      ? ambiguous
+                        ? ' · 待选择'
+                        : ' · 新建'
+                      : ''}
               </button>
             )
           })}

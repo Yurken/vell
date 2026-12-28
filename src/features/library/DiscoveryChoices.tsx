@@ -1,50 +1,37 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { uid } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { Decisions } from './MergeFields'
 import { mergeBlocker, fields } from './merge'
-import {
-  accessLabel,
-  addCandidates,
-  previewRecords,
-  citationKey,
-  statusLabels,
-  type ImportRow,
-  type Entry,
-} from './records'
-import type { LibraryProps } from './shared'
-import type { Citation, Candidate } from './types'
-type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & { onClose: () => void }
+import { citationKey, statusLabels, type ImportRow, type Entry } from './records'
+import { inScope, resultAccess, scopeLabels } from './feedScope'
+import { type ChoicesProps, useChoices } from './useChoices'
+import type { Candidate, DiscoveryScope } from './types'
 
 const importLabels = { paper: '已有全文', candidate: '已在书目', duplicate: '重复', incomplete: '缺少题名' }
 
-export function Choices({
-  project,
-  edit,
-  notify,
-  records,
-  onClose,
-  local,
-  previous,
-}: Props & { records: Citation[]; local: boolean; previous?: Set<string> }) {
-  const rows = useMemo(() => previewRecords(project, records), [project, records])
-  const arrivals = new Set<number>()
-  if (previous) {
-    const known = new Set(previous)
-    rows.forEach(({ item, status }, i) => {
-      if (status === 'incomplete' || status === 'duplicate') return
-      const key = citationKey(item)
-      if (!known.has(key)) arrivals.add(i)
-      known.add(key)
-    })
-  }
-  const [page, setPage] = useState(0)
+export function Choices(props: ChoicesProps) {
+  const { edit, notify, feed, previous } = props
+  const {
+    rows,
+    unread,
+    visible,
+    eligible,
+    unreadHere,
+    selected,
+    added,
+    all,
+    arrivals,
+    scope,
+    pages,
+    page,
+    add,
+    changeSelection,
+    setScope,
+    setPage,
+    read,
+  } = useChoices(props)
   const [review, setReview] = useState<{ a: Entry; b: Candidate }>()
-  const [selected, setSelected] = useState(
-    () => new Set(local ? rows.flatMap((r, i) => (r.status === 'new' ? [i] : [])) : []),
-  )
-  const added = rows.filter((r, i) => r.status === 'new' && selected.has(i))
-  const fresh = rows.filter((r) => r.status === 'new').length
   const start = page * 25
   if (!rows.length)
     return (
@@ -52,36 +39,25 @@ export function Choices({
         未找到相关文献。
       </div>
     )
-  function add() {
-    let count = 0
-    edit((p) => {
-      count = addCandidates(
-        p,
-        added.map((r) => r.item),
-      )
-    })
-    notify('已加入 ' + count + ' 条书目')
-    onClose()
-  }
-  function recordRow({ item, status, screening, existing }: ImportRow, index: number) {
-    const checked = status === 'new' && selected.has(index)
+
+  function recordRow(row: ImportRow, index: number) {
+    const { item, status, screening, existing } = row
+    const id = citationKey(item)
+    const checked = status === 'new' && selected.has(id)
+    const access = scopeLabels[resultAccess(row)]
+    const abstract = item.abstract || existing?.abstract
     return (
-      <div className="list-row lib-choice" key={index}>
+      <div className="list-row lib-choice" key={id + '-' + index}>
         <input
           type="checkbox"
           className="lib-select"
           disabled={status !== 'new'}
           aria-label={item.title || '无标题'}
           checked={checked}
-          onChange={() => {
-            const next = new Set(selected)
-            if (checked) next.delete(index)
-            else next.add(index)
-            setSelected(next)
-          }}
+          onChange={() => changeSelection([row], !checked)}
         />
         <div className="fill">
-          {arrivals.has(index) && <span className="lib-new good">新出现</span>}
+          {arrivals.has(id) && <span className="lib-new good">新出现</span>}
           <strong>{item.title || '无标题'}</strong>
           <div className="lib-meta">
             {[item.authors, item.venue, item.year, item.doi].filter(Boolean).join(' · ')}
@@ -92,15 +68,25 @@ export function Choices({
               {screening.reason && ' · ' + screening.reason}
             </div>
           )}
-          {item.abstract && (
+          {abstract && (
             <details className="lib-excerpts">
-              <summary>摘要</summary>
-              <p>{item.abstract}</p>
+              <summary>{item.abstract ? '摘要' : '项目摘要'}</summary>
+              <p>{abstract}</p>
             </details>
           )}
         </div>
         <div className="lib-state">
-          <span className="lib-meta">{status === 'new' ? accessLabel(item) : importLabels[status]}</span>
+          <span className="lib-meta">{status === 'new' ? access : importLabels[status]}</span>
+          {status === 'candidate' && <span className="lib-meta">{access}</span>}
+          {feed && (
+            <button
+              className={'link' + (unread.has(id) ? '' : ' muted')}
+              aria-label={(unread.has(id) ? '标为已读' : '标为未读') + ' · ' + item.title}
+              onClick={() => read([id], unread.has(id))}
+            >
+              {unread.has(id) ? '未读' : '已读'}
+            </button>
+          )}
           {existing &&
             !mergeBlocker(existing, { ...item, id: 'preview' }) &&
             [...fields, 'tags' as const].some((key) => item[key] && item[key] !== existing[key]) && (
@@ -112,7 +98,6 @@ export function Choices({
       </div>
     )
   }
-  const all = fresh > 0 && added.length === fresh
   return (
     <>
       {review && (
@@ -120,40 +105,61 @@ export function Choices({
           <Decisions {...review} edit={edit} notify={notify} close={() => setReview(undefined)} incoming />
         </Dialog>
       )}
-      <div className="row">
-        <span className="muted fill">
-          共 {rows.length} 条 · 可加入 {fresh} 条{previous && ' · 新出现 ' + arrivals.size + ' 条'}
-        </span>
-        {fresh > 0 && (
-          <button
-            className="ghost"
-            onClick={() =>
-              setSelected(new Set(all ? [] : rows.flatMap((r, i) => (r.status === 'new' ? [i] : []))))
-            }
+      <div className="row wrap lib-watch">
+        {feed && (
+          <select
+            className="field"
+            aria-label="结果范围"
+            value={scope}
+            onChange={(e) => setScope(e.target.value as DiscoveryScope)}
           >
+            {(Object.keys(scopeLabels) as DiscoveryScope[]).map((key) => (
+              <option key={key} value={key}>
+                {scopeLabels[key]} · {rows.filter((row) => inScope(row, key, unread)).length}
+              </option>
+            ))}
+          </select>
+        )}
+        <span className="muted fill">
+          {!feed && '共 ' + rows.length + ' 条 · '}可加入 {eligible.length} 条
+          {previous && ' · 新出现 ' + arrivals.size + ' 条'}
+        </span>
+        {feed && !!unreadHere.length && (
+          <button className="ghost" onClick={() => read(unreadHere)}>
+            本范围标为已读
+          </button>
+        )}
+        {eligible.length > 0 && (
+          <button className="ghost" onClick={() => changeSelection(eligible, !all)}>
             {all ? '取消全选' : '全选可加入项'}
           </button>
         )}
       </div>
-      <div className="lib-options" key={page}>
-        {rows.slice(start, start + 25).map((row, i) => recordRow(row, start + i))}
+      <div className="lib-options" key={scope + page}>
+        {!visible.length && <span className="muted">当前范围内没有文献。</span>}
+        {visible.slice(start, start + 25).map(recordRow)}
       </div>
-      <div className="row">
-        {rows.length > 25 && (
+      <div className="row wrap">
+        {pages > 1 && (
           <>
             <button className="ghost" disabled={!page} onClick={() => setPage(page - 1)}>
               上一页
             </button>
             <span>
-              {page + 1} / {Math.ceil(rows.length / 25)}
+              {page + 1} / {pages}
             </span>
-            <button className="ghost" disabled={start + 25 >= rows.length} onClick={() => setPage(page + 1)}>
+            <button className="ghost" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
               下一页
             </button>
           </>
         )}
         <div className="fill" />
-        <button className="btn primary" disabled={!added.length} onClick={add}>
+        {!!added.length && (
+          <button className="btn" onClick={() => add(true)}>
+            加入并对比
+          </button>
+        )}
+        <button className="btn primary" disabled={!added.length} onClick={() => add(false)}>
           加入项目 · {added.length}
         </button>
       </div>

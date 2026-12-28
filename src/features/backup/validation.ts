@@ -91,15 +91,40 @@ const paper = shape(
     venue: str,
     screeningHistory: list(screening),
     spread: bool,
-    annotations: list(shape({ id: str, source: anchor, note: str })),
+    remarkSide: (x) => x === 'left' || x === 'right',
+    annotations: list(
+      shape(
+        { id: str, source: anchor, note: str },
+        {
+          kind: (x) =>
+            typeof x === 'string' && ['highlight', 'underline', 'strike', 'rectangle', 'ellipse'].includes(x),
+          color: (x) => typeof x === 'string' && ['amber', 'green', 'blue', 'rose', 'purple'].includes(x),
+        },
+      ),
+    ),
     screening,
     checks: matrix(cell),
     evidence: matrix(anchor),
   },
 )
+const web = shape({
+  id: str,
+  title: str,
+  authors: str,
+  year: str,
+  doi: str,
+  url: str,
+  accessed: str,
+  quote: str,
+})
+const wikiTargets = list(shape({ title: str, noteId: str }))
+const noteVersion = shape(
+  { id: str, created: number, text: str },
+  { label: str, automatic: bool, wikiTargets, ambiguousLinks: strList },
+)
 const note = shape(
-  { modified: number },
-  { source: anchor, fileName: str, wikiTargets: list(shape({ title: str, noteId: str })) },
+  { modified: number, id: str, text: str },
+  { web, source: anchor, fileName: str, wikiTargets, versions: list(noteVersion), ambiguousLinks: strList },
 )
 const run = shape(
   { created: number },
@@ -128,6 +153,7 @@ const message = shape(
     source: anchor,
     sessionId: str,
     model: str,
+    provider: (x) => x === 'openai' || x === 'anthropic' || x === 'responses',
     created: number,
     usage: shape({ calls: number }, { input: number, output: number, partial: bool }),
     busy: bool,
@@ -153,13 +179,16 @@ const message = shape(
 const block: Guard = (x) =>
   shape(
     { text: str, id: str },
-    { source: anchor, section: bool, runIds: strList, runId: str, figure: bool },
+    { web, noteId: str, source: anchor, section: bool, runIds: strList, runId: str, figure: bool },
   )(x) &&
   object(x) &&
   (!x.figure || (object(x.source) && rect(x.source.rect)))
 const blocks: Guard = (x) => Array.isArray(x) && x.length > 0 && x.every(block)
 const papers = list(
-  shape({ id: str, title: str, authors: str, year: str, doi: str }, { bibKey: str, venue: str }),
+  shape(
+    { id: str, title: str, authors: str, year: str, doi: str },
+    { bibKey: str, venue: str, url: str, accessed: str },
+  ),
 )
 const runs = list(shape({ id: str, name: str, result: str }, { source: anchor }))
 const snapshot = shape({ created: number, blocks }, { papers, runs, memo: str, label: str })
@@ -207,6 +236,20 @@ const submission = shape(
   },
 )
 
+const citation = shape(
+  { title: str, authors: str, year: str, doi: str, tags: str, abstract: str },
+  { venue: str, bibKey: str },
+)
+const feed = shape(
+  { query: str, records: list(citation), unread: strList },
+  {
+    failed: bool,
+    scope: (x) =>
+      typeof x === 'string' && ['all', 'unread', 'abstract', 'metadata', 'full', 'new'].includes(x),
+    page: number,
+    picked: strList,
+  },
+)
 export const validExtensions = shape(
   {
     papers: list(paper),
@@ -236,7 +279,20 @@ export const validExtensions = shape(
     compareRuns: strList,
     candidates: list(shape({}, { screening, bibKey: str, venue: str, screeningHistory: list(screening) })),
     libraryFilter: str,
+    deletedNotes: list(shape({ note, deleted: number, position: number })),
     paperVersions: list(shape({ a: str, b: str })),
+    venues: list(
+      shape(
+        { id: str, name: str },
+        {
+          kind: (x) => x === 'journal' || x === 'conference',
+          followed: bool,
+          url: str,
+          deadline: str,
+          note: str,
+        },
+      ),
+    ),
     topics: list(shape({ id: str, name: str, entryIds: strList }, { parentId: str })),
     libraryTopic: str,
     libraryCollapsed: strList,
@@ -244,6 +300,8 @@ export const validExtensions = shape(
     assistantDraft: str,
     assistantHistory: bool,
     assistantMemories: list(shape({ id: str, text: str, updated: number })),
+    discoveryFeeds: list(feed),
+    activeSearch: str,
     savedSearches: list(shape({ query: str, seen: strList }, { checked: number })),
     promptTemplates: list(shape({ id: str, name: str, text: str }, { locked: bool, disabled: bool })),
     comparisonIds: strList,

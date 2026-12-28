@@ -2,11 +2,12 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigation } from './useNavigation'
 import { useLayout } from './useLayout'
 import { useCapture } from './useCapture'
+import { isStarter } from '../preview/retain'
 import { usePapers } from './usePapers'
 import { workspaceStore as store } from './useWorkspace'
 import { newNote } from './shared'
 import { useResearch } from '../research/useResearch'
-import { type Prepare } from '../../shared/model'
+import { type WebExcerpt, type Prepare } from '../../shared/model'
 import { useAssistant } from '../assistant/useAssistant'
 import { applyInsert, type Insert } from '../writing/shared'
 import report from '../../../docs/vell-research-plan.pdf?url'
@@ -35,17 +36,32 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   useCapture(!!workspace.desktopShortcut, setOverlay, notify)
   const nav = useNavigation(project, edit, layout.after)
   const { go, openSource } = nav
-  const files = usePapers(project, edit, go, notify)
+  const [dropped, drop] = useState<File | string>()
+  const starter = isStarter(workspace)
+  const files = usePapers(
+    project,
+    edit,
+    go,
+    notify,
+    starter
+      ? (file) => {
+          drop(file)
+          setOverlay('temporary')
+        }
+      : undefined,
+  )
   const paper = paperAt(project)
   const [pageText, setText] = useState<{ key: string; text: string }>()
   const key = paper?.id + ':' + paper?.page
-  const configure = () => {
+  function openSettings(page: 'preferences' | 'settings') {
     if (project.messages.some((m) => m.busy)) {
       notify('请先停止当前任务，再更改模型设置')
       return
     }
-    setOverlay('settings')
+    setOverlay(page)
   }
+  const configure = () => openSettings('settings')
+  const preferences = () => openSettings('preferences')
   const assistant = useAssistant(
     project,
     edit,
@@ -76,8 +92,9 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     if (scroll.current && previous.current !== view) scroll.current.scrollTop = top
     previous.current = view
   }, [view, top])
-  function note(text = '', source?: Source, stay = false) {
+  function note(text = '', source?: Source, stay = false, web?: WebExcerpt) {
     const added = newNote(text, source)
+    if (web) added.web = web
     edit((p) => {
       p.notes.unshift(added)
       p.noteId = added.id
@@ -131,10 +148,15 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     closeSubmitted: nav.closeSubmitted,
   }
   const onInsertRun = (run: Run) => setInsert({ text: run.result, run })
-  const close = () => setOverlay(undefined)
+  const close = () => {
+    drop(undefined)
+    setOverlay(undefined)
+  }
   return {
     common,
     onInsertRun,
+    dropped,
+    starter,
     close,
     project,
     edit,
@@ -149,6 +171,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     key,
     setText,
     configure,
+    preferences,
     assistant,
     split,
     showRight,

@@ -1,16 +1,17 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
-import type { Project } from '../../shared/model'
+import type { Workspace } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { usePdfDocument } from '../reader/usePdfDocument'
 import { PreviewSheet } from './PreviewSheet'
-import { useTemporaryFile, type KeepPDF, type RetainPDF } from './useTemporaryFile'
+import { useTemporaryFile, type RetainPDF } from './useTemporaryFile'
 import './temporary.css'
 
 type Props = {
-  project: Project
+  workspace: Workspace
+  initial?: File | string
+  blocked: boolean
   onClose: () => void
-  keep: KeepPDF
 }
 
 function Document({ bytes, retain, saving }: { bytes: Uint8Array; retain: RetainPDF; saving: boolean }) {
@@ -60,9 +61,15 @@ function Document({ bytes, retain, saving }: { bytes: Uint8Array; retain: Retain
   )
 }
 
-export function TemporaryReader({ project, onClose, keep }: Props) {
+export function TemporaryReader({ workspace, onClose, initial, blocked }: Props) {
+  const [target, select] = useState(workspace.active)
+  const [name, rename] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const { opened, loading, error, saving, choose, retain } = useTemporaryFile(keep, onClose)
+  const { opened, loading, error, saving, choose, retain } = useTemporaryFile(
+    initial,
+    { id: target, name },
+    onClose,
+  )
   return (
     <Dialog
       title="临时阅读"
@@ -103,11 +110,34 @@ export function TemporaryReader({ project, onClose, keep }: Props) {
             {opened?.file.name ?? (loading ? '读取中…' : '关闭后不保存')}
           </span>
           {opened && (
-            <span className="muted cut" title={project.name}>
-              {project.name}
-            </span>
+            <select
+              className="field cut"
+              aria-label="目标项目"
+              style={{ maxWidth: 180 }}
+              value={target}
+              disabled={saving || blocked}
+              onChange={(e) => select(e.target.value)}
+            >
+              {workspace.projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              <option value="">新建项目…</option>
+            </select>
           )}
         </div>
+        {!target && opened && (
+          <input
+            className="field"
+            aria-label="新项目名称"
+            placeholder="新项目名称"
+            value={name}
+            maxLength={100}
+            disabled={saving}
+            onChange={(e) => rename(e.target.value)}
+          />
+        )}
         {error && (
           <div className="red" role="alert">
             {error}

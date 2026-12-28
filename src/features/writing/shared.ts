@@ -3,6 +3,8 @@ import {
   newBlock,
   uid,
   newDraft,
+  type Reference,
+  type WebExcerpt,
   type Snapshot,
   type Project,
   type Source,
@@ -11,9 +13,22 @@ import {
   type Block,
 } from '../../shared/model'
 
+import { referenceText, webDescription } from '../web/address'
 import { citationKeys, citeKey } from '../library/keys'
 
+export type InsertItem = {
+  text: string
+  web?: WebExcerpt
+  source?: Source
+  noteId?: string
+  runId?: string
+  figure?: boolean
+  label?: string
+}
 export type Insert = {
+  web?: WebExcerpt
+  noteId?: string
+  items?: InsertItem[]
   figure?: boolean
   text: string
   source?: Source
@@ -25,12 +40,24 @@ export type Insert = {
   reviewedText?: string
 }
 
+export function readyForDraft(p: Project, items: InsertItem[]) {
+  return (
+    items.length > 0 &&
+    items.every(
+      (item) =>
+        item.text.trim() &&
+        (!item.source || p.papers.some((f) => f.id === item.source?.paperId)) &&
+        (!item.noteId || p.notes.some((n) => n.id === item.noteId)) &&
+        (!item.runId || p.runs.some((r) => r.id === item.runId)),
+    )
+  )
+}
 export function applyInsert(p: Project, insert: Insert, after: string): boolean {
   const d = insert.draftId ? p.drafts.find((d) => d.id === insert.draftId) : currentDraft(p)
   if (!d) return false
   const at = d.blocks.findIndex((b) => b.id === after)
-  if (at < 0 || !insert.text.trim()) return false
-  if (insert.source && !p.papers.some((f) => f.id === insert.source?.paperId)) return false
+  const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]
+  if (at < 0 || !readyForDraft(p, items) || (insert.proposalId && insert.items)) return false
   if (insert.proposalId) {
     const proposal = p.messages.find((m) => m.proposal?.id === insert.proposalId)?.proposal
     if (!proposal || proposal.status !== 'pending') return false
@@ -39,17 +66,23 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
     if (stale && insert.reviewedText !== d.blocks[at].text) return false
     proposal.status = 'applied'
   }
-  const block = {
-    ...newBlock(insert.text.trim()),
-    figure: !!insert.source?.rect && insert.figure,
-    source: insert.source,
-    runId: insert.run?.id,
-  }
+  const blocks = items.map(({ text, source, runId, noteId, figure, web }) => ({
+    web: !source
+      ? structuredClone(web ?? (noteId ? p.notes.find((n) => n.id === noteId)?.web : undefined))
+      : undefined,
+    ...newBlock(text.trim()),
+    source: source && structuredClone(source),
+    runId,
+    noteId,
+    figure: !!(source?.rect && figure),
+  }))
   p.draftId = d.id
   const replaced = takePlaceholder(d)
-  d.blocks.splice(replaced ? 0 : at + 1, 0, block)
-  d.lastInsert = { id: block.id, text: block.text, after, replaced }
-  d.cursor = { blockId: block.id, offset: block.text.length }
+  d.blocks.splice(replaced ? 0 : at + 1, 0, ...blocks)
+  const batch = blocks.map(({ id, text }) => ({ id, text }))
+  const last = batch.at(-1)!
+  d.lastInsert = { ...last, after, replaced, batch: batch.length > 1 ? batch : undefined }
+  d.cursor = { blockId: last.id, offset: last.text.length }
   return true
 }
 export function undo(d: Draft) {
@@ -71,8 +104,10 @@ export function takePlaceholder(d: Draft) {
     d.blocks.length === 1 &&
     first.text === '' &&
     !first.section &&
+    !first.noteId &&
     !first.runId &&
     !first.runIds?.length &&
+    !first.web &&
     !first.source
   )
     return d.blocks.pop()
@@ -84,7 +119,9 @@ export function currentContent(d: Draft, project: Inventory) {
   return {
     title: d.title,
     blocks: d.blocks,
-    papers: references(project, d).map(({ id, title, authors, year, doi, bibKey, venue }) => ({
+    papers: references(project, d).map(({ id, title, authors, year, doi, bibKey, venue, url, accessed }) => ({
+      url,
+      accessed,
       venue,
       bibKey,
       id,
@@ -138,10 +175,20 @@ export const escapeTex = (s: string) =>
       })[ch] ?? '\\' + ch,
   )
 export function references(p: Pick<Project, 'papers'>, draft: Draft) {
-  const ids = new Set(draft.blocks.flatMap((b) => (b.source ? [b.source.paperId] : [])))
-  return Array.from(ids)
-    .map((id) => draft.frozenPapers?.find((f) => f.id === id) ?? p.papers.find((f) => f.id === id))
-    .filter((p) => !!p)
+  const frozen = new Map(draft.frozenPapers?.map((f) => [f.id, f]))
+  const files = new Map(p.papers.map((f) => [f.id, f]))
+  const refs = new Map<string, Reference>()
+  for (const b of draft.blocks) {
+    if (b.source) {
+      const id = b.source.paperId
+      const f = frozen.get(id) ?? files.get(id)
+      if (f) refs.set(id, f)
+    } else if (b.web && !refs.has(b.web.id)) {
+      const { id, title, authors, year, doi, url, accessed } = b.web
+      refs.set(id, frozen.get(id) ?? { id, title, authors, year, doi, url, accessed })
+    }
+  }
+  return Array.from(refs.values())
 }
 export function asBib(p: Project, draft: Draft) {
   const refs = references(p, draft)
@@ -154,6 +201,8 @@ export function asBib(p: Project, draft: Draft) {
         howpublished: f.venue ?? '',
         year: f.year,
         doi: f.doi,
+        url: f.url ?? '',
+        urldate: f.accessed ?? '',
       }
       return (
         '@misc{' +
@@ -183,14 +232,13 @@ export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
     if (b.source)
       text +=
         '\\cite[p.~' + b.source.page + ']{' + (keys.get(b.source.paperId) ?? citeKey(b.source.paperId)) + '}'
+    else if (b.web) text += '\\cite{' + keys.get(b.web.id) + '}'
     return text
   })
   if (refs.length) {
     lines.push('\\begin{thebibliography}{' + refs.length + '}')
     for (const f of refs) {
-      const meta = [f.authors, f.title, f.venue, f.year, f.doi ? 'DOI: ' + f.doi : '']
-        .filter(Boolean)
-        .join('. ')
+      const meta = referenceText(f)
       lines.push('\\bibitem{' + keys.get(f.id) + '} ' + escapeTex(meta))
     }
     lines.push('\\end{thebibliography}')
@@ -215,7 +263,11 @@ export function asMarkdown(p: Project, draft: Draft, figures?: Map<number, strin
       (figures?.has(i) ? '![插图](' + figures.get(i) + ')\n\n' : '') +
       (b.section ? '## ' : '') +
       b.text +
-      (b.source ? ' [' + (title || '缺少来源') + '，第 ' + b.source.page + ' 页]' : '')
+      (b.source
+        ? ' [' + (title || '缺少来源') + '，第 ' + b.source.page + ' 页]'
+        : b.web
+          ? ' [' + webDescription(b.web) + ']'
+          : '')
     )
   })
   return ['# ' + draft.title, ...lines].join('\n\n')

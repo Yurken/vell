@@ -1,5 +1,6 @@
+import { WebCitation } from '../web/WebCitation'
 import type { Hit } from '../workspace/shared'
-import { RunLink, RunLinks } from '../experiments/RunPreview'
+import { BlockSources } from '../writing/BlockSources'
 import { History, Settings2, SquarePen } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Cite, IconButton } from '../../shared/ui'
@@ -49,7 +50,9 @@ export function SidePanel({
 }: Props) {
   const paper = paperAt(p)
   const notes = p.notes.filter((n) => !paper || n.source?.paperId === paper.id)
-  const blocks = currentDraft(p).blocks.filter((b) => b.source || b.runId || b.runIds?.length)
+  const blocks = currentDraft(p).blocks.filter(
+    (b) => b.web || b.source || b.noteId || b.runId || b.runIds?.length,
+  )
   const [history, setHistory] = useState(false)
   const session = a.archive ?? p.sessionId
   const messages = p.messages.filter((m) => (m.sessionId ?? 'legacy') === session)
@@ -93,6 +96,7 @@ export function SidePanel({
           {notes.map((n) => (
             <div key={n.id} className="side-note stack">
               <p>{n.text || n.source?.quote}</p>
+              {n.web && <WebCitation source={n.web} />}
               {n.source && <Cite project={p} source={n.source} onOpen={openSource} />}
               <div className="row">
                 <button
@@ -101,7 +105,12 @@ export function SidePanel({
                 >
                   打开笔记
                 </button>
-                <button className="link" onClick={() => onInsert({ text: n.text, source: n.source })}>
+                <button
+                  className="link"
+                  onClick={() =>
+                    onInsert({ text: n.text || n.source?.quote || '', source: n.source, noteId: n.id })
+                  }
+                >
                   用于文稿
                 </button>
               </div>
@@ -130,9 +139,7 @@ export function SidePanel({
                 定位段落
               </button>
               {b.source?.quote && <blockquote className="quote">{b.source.quote}</blockquote>}
-              {b.source && <Cite project={p} source={b.source} onOpen={openSource} />}
-              {!!b.runIds?.length && <RunLinks project={p} runIds={b.runIds} openRun={openRun} />}
-              {b.runId && <RunLink project={p} runId={b.runId} openRun={openRun} />}
+              <BlockSources b={b} project={p} openSource={openSource} openRun={openRun} pick={pick} />
             </div>
           ))}
         </div>

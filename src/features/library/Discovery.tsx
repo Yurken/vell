@@ -1,51 +1,76 @@
-import { useRef, useState } from 'react'
-import { FileUp, Search, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { Search, RefreshCw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
+import { ImportBibliography } from './ImportBibliography'
 import { Choices } from './DiscoveryChoices'
-import { followSearch, savedTerm, unfollowSearch } from './savedSearches'
+import { checkedAt, DiscoveryWatch } from './DiscoveryWatch'
+import { feedOf, followSearch, savedTerm, unfollowSearch } from './savedSearches'
 import type { LibraryProps } from './shared'
 import { useDiscovery } from './useDiscovery'
 
-type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify' | 'allowOnline' | 'onSettings'> & {
+type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify' | 'allowOnline' | 'onSettings' | 'go'> & {
   onClose: () => void
   initial?: string
 }
 
 export function Discovery(props: Props) {
-  const { initial, onClose, allowOnline, onSettings } = props
-  const [online, setOnline] = useState(
-    initial !== undefined || !!allowOnline || !!props.project.savedSearches?.length,
+  const { initial, onClose, allowOnline, onSettings, project, edit } = props
+  const searches = project.savedSearches ?? []
+  const [tab, setTab] = useState<'online' | 'file' | 'watch'>(
+    initial !== undefined || allowOnline || searches.length ? 'online' : 'file',
   )
-  const [query, setQuery] = useState(initial ?? '')
-  const [pasted, setPasted] = useState('')
-  const file = useRef<HTMLInputElement>(null)
-  const { records, previous, error, loading, readFile, search, parse, reset } = useDiscovery(props)
-  const saved = savedTerm(props.project, query)
-  const searches = props.project.savedSearches ?? []
-  function change(value: string) {
+  const [query, setQuery] = useState(initial ?? savedTerm(project, project.activeSearch ?? '')?.query ?? '')
+  const task = useDiscovery(props)
+  const { previous, error, progress, search, reset, stop } = task
+  const loading = !!progress
+  const saved = (tab === 'online' && savedTerm(project, query)) || undefined
+  const feed = saved && feedOf(project, saved.query)
+  const records = saved ? (saved.checked !== undefined ? feed?.records : undefined) : task.records
+  const unread = project.discoveryFeeds?.reduce((n, feed) => n + feed.unread.length, 0) ?? 0
+  function change(value: string, remember = true) {
     setQuery(value)
     reset()
+    if (remember) {
+      const current = savedTerm(project, value)
+      if (current && current.query !== project.activeSearch)
+        edit((p) => {
+          p.activeSearch = current.query
+        })
+    }
   }
   return (
-    <Dialog title="发现文献" onClose={onClose}>
+    <Dialog
+      title="发现文献"
+      onClose={() => {
+        stop()
+        onClose()
+      }}
+    >
       <div className="segments">
-        {[true, false].map((remote) => (
-          <button
-            key={String(remote)}
-            disabled={loading}
-            aria-pressed={online === remote}
-            onClick={() => {
-              if (remote !== online) {
-                setOnline(remote)
-                reset()
-              }
-            }}
-          >
-            {remote ? 'Crossref' : 'RIS / BibTeX'}
-          </button>
-        ))}
+        {(['online', 'file', 'watch'] as const).map(
+          (t) =>
+            (t !== 'watch' || !!searches.length) && (
+              <button
+                key={t}
+                disabled={loading}
+                aria-pressed={tab === t}
+                onClick={() => {
+                  if (t !== tab) {
+                    setTab(t)
+                    reset()
+                  }
+                }}
+              >
+                {t === 'online'
+                  ? 'Crossref'
+                  : t === 'file'
+                    ? 'RIS / BibTeX'
+                    : '领域动态' + (unread ? ' · ' + unread : '')}
+              </button>
+            ),
+        )}
       </div>
-      {online ? (
+      {tab === 'online' ? (
         <>
           <form
             className="row"
@@ -62,7 +87,7 @@ export function Discovery(props: Props) {
               placeholder="关键词、题名或 DOI"
               maxLength={500}
               disabled={loading}
-              onChange={(e) => change(e.target.value)}
+              onChange={(e) => change(e.target.value, false)}
             />
             {allowOnline ? (
               <button type="submit" className="btn primary" disabled={loading || !query.trim()}>
@@ -84,7 +109,7 @@ export function Discovery(props: Props) {
             )}
           </form>
           <div className="row lib-watch">
-            {searches.length > 0 && (
+            {!!searches.length && (
               <select
                 className="field fill"
                 aria-label="已关注"
@@ -101,21 +126,17 @@ export function Discovery(props: Props) {
               </select>
             )}
             {saved?.checked !== undefined && (
-              <span className="muted">
-                上次检索{' '}
-                {new Date(saved.checked).toLocaleString('zh-CN', {
-                  month: 'numeric',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
+              <span className="muted">上次检索 {checkedAt(saved.checked)}</span>
             )}
             {saved ? (
               <button
                 className="ghost"
                 disabled={loading}
-                onClick={() => props.edit((p) => unfollowSearch(p, query))}
+                title="移除此检索及其缓存，保留已加入项目的文献"
+                onClick={() => {
+                  reset()
+                  edit((p) => unfollowSearch(p, query))
+                }}
               >
                 取消关注
               </button>
@@ -123,72 +144,38 @@ export function Discovery(props: Props) {
               <button
                 className="ghost"
                 disabled={loading || !query.trim() || query.trim().length > 500}
-                onClick={() => props.edit((p) => followSearch(p, query, records))}
+                title="在项目内保留检索结果，仅手动检查更新"
+                onClick={() => edit((p) => followSearch(p, query, records, task.picked))}
               >
                 关注检索
               </button>
             )}
+            {feed?.failed && !error && !loading && <span className="red">上次更新失败</span>}
           </div>
         </>
+      ) : tab === 'watch' ? (
+        <DiscoveryWatch
+          {...props}
+          loading={loading}
+          search={search}
+          open={(q) => {
+            change(q)
+            setTab('online')
+          }}
+        />
       ) : (
-        <>
-          <div className="row">
-            <input
-              hidden
-              ref={file}
-              type="file"
-              aria-label="导入书目"
-              accept=".ris,.bib,.bibtex"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) {
-                  setPasted('')
-                  void readFile(f)
-                }
-                e.target.value = ''
-              }}
-            />
-            <button className="btn" disabled={loading} onClick={() => file.current?.click()}>
-              <FileUp />
-              选择书目文件
-            </button>
-            {records && (
-              <button className="ghost" onClick={reset}>
-                重新粘贴
-              </button>
-            )}
-          </div>
-          {!records && (
-            <div className="stack">
-              <textarea
-                data-focus
-                className="field"
-                rows={5}
-                aria-label="书目内容"
-                placeholder="粘贴 RIS 或 BibTeX"
-                disabled={loading}
-                value={pasted}
-                onChange={(e) => {
-                  setPasted(e.target.value)
-                  reset()
-                }}
-              />
-              <div className="actions">
-                <button
-                  className="btn primary"
-                  disabled={!pasted.trim() || loading}
-                  onClick={() => void parse(pasted)}
-                >
-                  预览导入
-                </button>
-              </div>
-            </div>
-          )}
-        </>
+        <ImportBibliography {...task} />
       )}
       {loading && (
-        <div className="muted" role="status">
-          {online ? '正在检索 Crossref…' : '正在读取书目…'}
+        <div className="row">
+          <span className="muted fill" role="status">
+            {progress}
+          </span>
+          {tab !== 'file' && (
+            <button className="ghost" onClick={stop}>
+              停止检索
+            </button>
+          )}
         </div>
       )}
       {error && (
@@ -196,8 +183,16 @@ export function Discovery(props: Props) {
           {error}
         </div>
       )}
-      {records && (
-        <Choices {...props} records={records} local={!online} previous={saved ? previous : undefined} />
+      {records && !loading && (
+        <Choices
+          {...props}
+          key={saved?.query ?? tab}
+          records={records}
+          local={tab === 'file'}
+          feed={feed}
+          onSelection={tab === 'online' ? task.setPicked : undefined}
+          previous={saved ? previous : undefined}
+        />
       )}
     </Dialog>
   )

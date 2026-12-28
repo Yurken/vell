@@ -49,7 +49,14 @@ export interface Paper {
   year: string
   doi: string
   tags: string
-  annotations?: { id: string; source: Source; note: string }[]
+  remarkSide?: 'left' | 'right'
+  annotations?: {
+    id: string
+    source: Source
+    note: string
+    kind?: 'highlight' | 'underline' | 'strike' | 'rectangle' | 'ellipse'
+    color?: 'amber' | 'green' | 'blue' | 'rose' | 'purple'
+  }[]
   abstract?: string
   screening?: Screening
   checks?: Partial<Record<'method' | 'dataset' | 'result', ReviewCell>>
@@ -59,7 +66,33 @@ export interface Paper {
   result: string
   added: number
 }
+export type NoteVersion = {
+  id: string
+  created: number
+  text: string
+  label?: string
+  automatic?: boolean
+  wikiTargets?: { title: string; noteId: string }[]
+  ambiguousLinks?: string[]
+}
+export type WebExcerpt = {
+  id: string
+  title: string
+  authors: string
+  year: string
+  doi: string
+  url: string
+  accessed: string
+  quote: string
+}
+export type Reference = Pick<Paper, 'id' | 'title' | 'authors' | 'year' | 'doi' | 'bibKey' | 'venue'> & {
+  url?: string
+  accessed?: string
+}
 export interface Note {
+  web?: WebExcerpt
+  versions?: NoteVersion[]
+  ambiguousLinks?: string[]
   fileName?: string
   wikiTargets?: { title: string; noteId: string }[]
   id: string
@@ -68,6 +101,8 @@ export interface Note {
   modified: number
 }
 export interface Block {
+  web?: WebExcerpt
+  noteId?: string
   figure?: boolean
   id: string
   text: string
@@ -83,7 +118,7 @@ export type Snapshot = {
   created: number
   memo?: string
   blocks: Block[]
-  papers?: Pick<Paper, 'id' | 'title' | 'authors' | 'year' | 'doi' | 'bibKey' | 'venue'>[]
+  papers?: Reference[]
   runs?: Pick<Run, 'id' | 'name' | 'result' | 'source'>[]
 }
 export interface Draft {
@@ -153,7 +188,18 @@ export type Submission = {
     blockId?: string
   }[]
 }
+export type ModelProfile = {
+  id: string
+  provider: 'openai' | 'anthropic' | 'responses'
+  baseUrl: string
+  model: string
+  offline: boolean
+  tools: boolean
+  updated: number
+  favorite?: boolean
+}
 export type Message = {
+  provider?: ModelProfile['provider']
   created?: number
   model?: string
   usage?: { input?: number; output?: number; calls: number; partial?: boolean }
@@ -224,6 +270,7 @@ export type PlanItem = {
   versions: PlanVersion[]
 }
 export interface Project {
+  deletedNotes?: { note: Note; deleted: number; position: number }[]
   paperVersions?: { a: string; b: string }[]
   topics?: { id: string; name: string; parentId?: string; entryIds: string[] }[]
   libraryTopic?: string
@@ -235,6 +282,9 @@ export interface Project {
   evidenceMap?: boolean
   evidenceTimeline?: boolean
   evidenceQuery?: string
+  venues?: import('../features/venues/types').Venue[]
+  discoveryFeeds?: import('../features/library/types').DiscoveryFeed[]
+  activeSearch?: string
   savedSearches?: { query: string; seen: string[]; checked?: number }[]
   recent?: Tab[]
   pinned?: Tab[]
@@ -277,7 +327,11 @@ export interface Project {
   returnTo?: Tab
   scrolls: Partial<Record<Tab, number>>
 }
+export type PrivacyLock = { idleMinutes: 0 | 1 | 5 | 15 | 30; onBlur: boolean }
 export interface Workspace {
+  privacyLock?: PrivacyLock
+  hiddenTabs?: Tab[]
+  modelProfiles?: ModelProfile[]
   promptTemplates?: PromptTemplate[]
   schema: 1
   active: string

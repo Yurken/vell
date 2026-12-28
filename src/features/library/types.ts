@@ -23,3 +23,14 @@ export type ReviewCell = {
   paragraph?: string
   history?: { text: string; source?: Source; modified?: number; checked?: boolean; paragraph?: string }[]
 }
+
+export type DiscoveryScope = 'all' | 'unread' | 'abstract' | 'metadata' | 'full' | 'new'
+export type DiscoveryFeed = {
+  query: string
+  records: Citation[]
+  unread: string[]
+  failed?: boolean
+  scope?: DiscoveryScope
+  page?: number
+  picked?: string[]
+}

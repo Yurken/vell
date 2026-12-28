@@ -31,7 +31,7 @@ fn check_id(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-// Validate the file envelope before storing bytes. PDF.js parses the document itself.
+// Validate the file envelope before preview or storage. PDF.js parses the document itself.
 pub(crate) fn checked_digest(bytes: &[u8]) -> Result<String, String> {
     if bytes.len() as u64 > MAX_SIZE {
         return Err(TOO_LARGE.into());
@@ -58,10 +58,23 @@ pub(crate) fn checked_digest(bytes: &[u8]) -> Result<String, String> {
     Ok(format!("{:x}", Sha256::digest(bytes)))
 }
 
+// A native picker or file drop grants the individual file. Selecting a parent
+// folder elsewhere in Vell also creates a wildcard scope; don't use it here.
+fn file_granted<R: tauri::Runtime>(window: &tauri::Window<R>, path: &Path) -> bool {
+    let scope = window.fs_scope();
+    let normalized: PathBuf = path.components().collect();
+    window.label() == "main"
+        && scope
+            .allowed_patterns()
+            .iter()
+            .any(|pattern| !pattern.as_str().ends_with('*') && pattern.matches_path(&normalized))
+        && scope.is_allowed(path)
+}
+
 // Check the upper bound both before and during the read in case the source changes.
 async fn selected_bytes(path: &Path, allowed: impl Fn(&Path) -> bool) -> Result<Vec<u8>, String> {
     if !path.is_absolute() || !allowed(path) {
-        return Err("请重新选择或拖入要导入的 PDF。".into());
+        return Err("请重新选择或拖入 PDF。".into());
     }
     if !path
         .extension()
@@ -164,15 +177,24 @@ pub async fn read_pdf(storage: State<'_, Storage>, id: String) -> Result<Respons
 }
 
 #[tauri::command]
+pub async fn preview_pdf<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    path: PathBuf,
+) -> Result<Response, String> {
+    // No Storage handle: preview has no dependency on a project or database.
+    let bytes = selected_bytes(&path, |p| file_granted(&window, p)).await?;
+    checked_digest(&bytes)?;
+    Ok(Response::new(bytes))
+}
+
+#[tauri::command]
 pub async fn import_pdf<R: tauri::Runtime>(
     window: tauri::Window<R>,
     storage: State<'_, Storage>,
     path: PathBuf,
 ) -> Result<ImportedPdf, String> {
-    // The system picker and OS drop events grant access. No JS filesystem API is exposed.
-    let scope = window.fs_scope();
     storage
-        .import_selected(&path, |p| scope.is_allowed(p))
+        .import_selected(&path, |p| file_granted(&window, p))
         .await
 }
 

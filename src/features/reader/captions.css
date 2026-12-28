@@ -1,0 +1,66 @@
+.rd-caption-index {
+  max-height: 55vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rd-caption-picker {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+.rd-caption-picker .rd-quote {
+  max-height: 15vh;
+  overflow: auto;
+}
+.rd-caption-options {
+  max-height: 23vh;
+  display: grid;
+  gap: 5px;
+  overflow: auto;
+}
+.rd-caption-options .field {
+  position: sticky;
+  top: 0;
+  background: var(--base);
+}
+.rd-caption-option {
+  display: block;
+  width: 100%;
+  font-size: 13px;
+  padding: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  text-align: left;
+}
+.rd-caption-option strong {
+  font-weight: 500;
+}
+.rd-caption-options .muted {
+  font-size: 12px;
+}
+.rd-index-entry {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+}
+.rd-index-entry .muted {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.rd-index-entry .rd-caption-option strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+@container (max-width:600px) {
+  .rd-figures-button span {
+    display: none;
+  }
+}

@@ -25,6 +25,7 @@ type DialogState =
 export function Library(props: LibraryProps) {
   const { project, go, edit, onImport, notify, onGlobal, discover, onDiscoverClosed } = props
   const { papers, candidates, topics } = project
+  const unread = project.discoveryFeeds?.reduce((n, feed) => n + feed.unread.length, 0) ?? 0
   const [dialog, setDialog] = useState<DialogState>()
   const close = () => setDialog(undefined)
   useEffect(() => {
@@ -75,9 +76,18 @@ export function Library(props: LibraryProps) {
                     <Files />
                   </IconButton>
                 )}
-                <button className="btn" onClick={() => setDialog({ type: 'discover' })}>
+                <button
+                  className="btn"
+                  title={unread ? '领域动态 · ' + unread + ' 条未读' : undefined}
+                  onClick={() => setDialog({ type: 'discover' })}
+                >
                   <SearchCheck />
                   发现文献
+                  {unread > 0 && (
+                    <span className="good" aria-hidden>
+                      {unread}
+                    </span>
+                  )}
                 </button>
                 <button className="btn primary" onClick={onImport}>
                   <Plus />
@@ -118,7 +128,7 @@ export function Library(props: LibraryProps) {
       )}
       {dialog?.type === 'duplicates' && <Duplicates {...props} items={items} close={close} />}
       {dialog?.type === 'discover' && (
-        <Discovery {...props} key={dialog.key} initial={dialog.query} onClose={close} />
+        <Discovery {...props} key={dialog.key ?? project.id} initial={dialog.query} onClose={close} />
       )}
       {dialog?.type === 'pair' && <PairDialog {...props} entry={dialog.item} onClose={close} />}
       {dialog?.type === 'screen' && <ScreeningDialog {...props} entry={dialog.item} onClose={close} />}

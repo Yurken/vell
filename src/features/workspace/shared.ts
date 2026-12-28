@@ -235,7 +235,7 @@ export function find(p: Project, query: string): Hit[] {
       })
   }
   for (const n of p.notes) {
-    if (includes(n.text + ' ' + (n.source?.quote ?? '')))
+    if (includes([n.text, n.source?.quote, n.web?.title, n.web?.url, n.web?.quote].join(' ')))
       hits.push({
         title: n.text || n.source?.quote || '空白笔记',
         tab: 'notes',

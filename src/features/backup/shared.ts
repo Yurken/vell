@@ -43,7 +43,9 @@ function validateProject(project: Project) {
     )
     check([paper.page, paper.zoom, paper.scroll, paper.added].every(Number.isFinite))
   }
-  ids(project.notes)
+  const notes = [...project.notes, ...(project.deletedNotes ?? []).map((n) => n.note)]
+  ids(notes)
+  for (const n of notes) if (n.versions) ids(n.versions)
   ids(project.runs)
   if (project.assistantMemories) ids(project.assistantMemories)
   const snapshots = ids(project.codeSnapshots ?? [])

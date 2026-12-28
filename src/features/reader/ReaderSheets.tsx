@@ -58,7 +58,8 @@ export function ReaderSheets({
                   annotations={tools.annotations}
                   excerpts={excerpts}
                   open={tools.open}
-                  draw={tools.mode === 'draw'}
+                  draw={tools.mode === 'draw' || tools.caption?.page === n ? tools.shape : undefined}
+                  color={tools.color}
                 />
               ) : (
                 <div className="rd-status" style={{ width: layout.width }} role={issue ? 'alert' : 'status'}>

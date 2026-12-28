@@ -38,7 +38,7 @@ export function useTextSelection(
         right,
         sources,
         source,
-        x: clamp(r.left + r.width / 2, 190, innerWidth - 190),
+        x: innerWidth < 460 ? innerWidth / 2 : clamp(r.left + r.width / 2, 230, innerWidth - 230),
         y: r.top > 53 ? r.top - 47 : Math.min(r.bottom + 7, innerHeight - 47),
       })
     }
@@ -88,6 +88,7 @@ export function useReaderMark(
   { paperId, page, focus }: Pick<ReaderProps, 'paperId' | 'page' | 'focus'>,
   match?: Match,
   scrollTo = true,
+  relocation?: Source,
 ) {
   const [result, setResult] = useState<{
     rects: Rect[]
@@ -118,7 +119,8 @@ export function useReaderMark(
       query === undefined && x !== undefined && y !== undefined && w !== undefined && h !== undefined
         ? areaRect({ x, y, w, h }, bounds.width, bounds.height)
         : undefined
-    const rects = area ? [area] : hit.span ? marksForRange(map.runs, hit.span, bounds) : []
+    const words = hit.span ? marksForRange(map.runs, hit.span, bounds) : []
+    const rects = area ? [area, ...(start !== undefined && end !== undefined ? words : [])] : words
     if (scrollTo && rects.length > 0) {
       const view = scroller.getBoundingClientRect()
       const target = rects[0]
@@ -131,6 +133,23 @@ export function useReaderMark(
       rects,
       error: hit.error ?? (rects.length === 0 ? '已到原页，无法显示文字位置。' : undefined),
     })
-  }, [map, enabled, pane, paperId, page, quote, start, end, query, queryEnd, x, y, w, h, scrollTo])
+  }, [
+    map,
+    enabled,
+    pane,
+    paperId,
+    page,
+    quote,
+    start,
+    end,
+    query,
+    queryEnd,
+    x,
+    y,
+    w,
+    h,
+    scrollTo,
+    relocation,
+  ])
   return enabled && result?.map === map ? result : null
 }

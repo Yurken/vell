@@ -7,6 +7,7 @@ import {
   FileText,
   FlaskConical,
   Layers,
+  LockKeyhole,
   LayoutGrid,
   ListTodo,
   Network,
@@ -46,17 +47,8 @@ const icons = {
   submission: Send,
   matrix: Columns2,
 }
-const pages = [
-  ['home', '项目概览'],
-  ['plan', '研究计划'],
-  ['papers', '文献库'],
-  ['notes', '笔记'],
-  ['experiments', '实验'],
-  ['write', '写作'],
-  ['submission', '投稿'],
-  ['evidence', '证据关系'],
-  ['tools', '工具'],
-] as const
+import { pages } from '../preferences/navigation'
+import { useLockAction } from '../preferences/LockBoundary'
 export function TabIcon({ id }: { id: Tab }) {
   const Icon = icons[id as keyof typeof icons] ?? FileText
   return <Icon className={id.startsWith('pdf:') ? 'red' : id === 'write' ? 'blue' : ''} />
@@ -69,6 +61,7 @@ export function Sidebar({
   collapse,
   show,
   saveStatus,
+  hiddenTabs,
 }: {
   project: Project
   go: Go
@@ -77,7 +70,9 @@ export function Sidebar({
   collapse: () => void
   show: (kind: 'search' | 'projects' | 'settings') => void
   saveStatus: string
+  hiddenTabs?: Tab[]
 }) {
+  const lock = useLockAction()
   const counts: Partial<Record<Tab, number>> = {
     papers: p.papers.length,
     notes: p.notes.length,
@@ -89,6 +84,11 @@ export function Sidebar({
       <div className="lefttop row">
         <Logo />
         <div className="brand fill">Vell</div>
+        {lock && (
+          <IconButton label="锁定工作区" onClick={lock}>
+            <LockKeyhole />
+          </IconButton>
+        )}
         <IconButton label="收起侧栏" onClick={collapse}>
           <PanelLeft />
         </IconButton>
@@ -104,20 +104,22 @@ export function Sidebar({
           <span className="cut fill">{p.name}</span>
           <ChevronsUpDown />
         </button>
-        {pages.map(([key, title]) => (
-          <button
-            key={key}
-            className="nav"
-            aria-current={
-              p.view === key || (key === 'papers' && p.view.startsWith('pdf:')) ? 'page' : undefined
-            }
-            onClick={() => go(key)}
-          >
-            <TabIcon id={key} />
-            {title}
-            {!!counts[key] && <span className="count">{counts[key]}</span>}
-          </button>
-        ))}
+        {pages
+          .filter(([key]) => key === 'home' || !hiddenTabs?.includes(key))
+          .map(([key, title]) => (
+            <button
+              key={key}
+              className="nav"
+              aria-current={
+                p.view === key || (key === 'papers' && p.view.startsWith('pdf:')) ? 'page' : undefined
+              }
+              onClick={() => go(key)}
+            >
+              <TabIcon id={key} />
+              {title}
+              {!!counts[key] && <span className="count">{counts[key]}</span>}
+            </button>
+          ))}
         {p.papers.length > 0 && (
           <>
             <div className="sectionTitle">项目资料</div>

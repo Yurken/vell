@@ -24,6 +24,8 @@ struct Block {
 struct Citation {
     number: usize,
     page: u32,
+    #[serde(default)]
+    web: bool,
 }
 
 fn escaped(raw: &str) -> String {
@@ -91,11 +93,15 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
             text.push_str(&parts.join("\n\n"));
             line += 2 * (parts.len() - 1);
         }
-        if let Some(Citation { number, page }) = b.cite {
-            if number == 0 || number > draft.references.len() || page == 0 {
+        if let Some(Citation { number, page, web }) = b.cite {
+            if number == 0 || number > draft.references.len() || (page == 0) != web {
                 return Err(format!("第 {} 段的引用缺少来源或页码。", i + 1));
             }
-            write!(text, "\\cite[p.~{page}]{{v{number}}}").unwrap();
+            if web {
+                write!(text, "\\cite{{v{number}}}").unwrap();
+            } else {
+                write!(text, "\\cite[p.~{page}]{{v{number}}}").unwrap();
+            }
         }
         text.push_str("\n\n");
         line += 2;

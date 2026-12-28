@@ -182,11 +182,21 @@ export function localEndpoint(url: string) {
   }
 }
 
+const validCount = (value: number | undefined): value is number =>
+  value !== undefined && Number.isSafeInteger(value) && value >= 0
+
+export function usageStatus(usage: Message['usage']) {
+  if (!usage || (!validCount(usage.input) && !validCount(usage.output))) return 'missing'
+  if (usage.partial || !validCount(usage.input) || !validCount(usage.output)) return 'partial'
+  return 'complete'
+}
+
 export function summarizeUsage(messages: Message[]) {
-  const known = messages.flatMap((m) => m.usage ?? [])
   const count = (field: 'input' | 'output') => {
-    const values = known.flatMap((usage) => usage[field] ?? [])
-    return values.length ? values.reduce((sum, n) => sum + n, 0) : undefined
+    const values = messages.map((m) => m.usage?.[field]).filter(validCount)
+    if (!values.length) return
+    const total = values.reduce((sum, n) => sum + n, 0)
+    return validCount(total) ? total : undefined
   }
   const input = count('input')
   const output = count('output')
@@ -195,8 +205,9 @@ export function summarizeUsage(messages: Message[]) {
     input,
     output,
     partial:
-      known.length !== messages.length ||
-      known.some((u) => u.partial || u.input === undefined || u.output === undefined),
+      input === undefined ||
+      output === undefined ||
+      messages.some((m) => usageStatus(m.usage) !== 'complete'),
   }
 }
 

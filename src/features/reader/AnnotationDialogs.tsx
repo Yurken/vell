@@ -1,9 +1,15 @@
+import { OcrPanel } from './OcrPanel'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { FilePenLine, NotebookPen, Trash2 } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
 import { areaRect, type Area } from './annotations'
 import type { AnnotationTools } from './useAnnotations'
 import type { PdfAnnotation, ReaderProps, TextMap } from './shared'
+import { InkChoices, StyleChoices } from './AnnotationControls'
+import { colorOf, styleFields, styleOf } from './markup'
+import { CaptionPicker } from './CaptionPicker'
+import { annotationText } from './captions'
 
 // A crop is just a view of the current canvas. Only the normalized area and
 // any user-written note enter the workspace, never an encoded image.
@@ -25,30 +31,64 @@ function AreaPreview({ area, map }: { area: Area; map: TextMap }) {
   return <canvas className="rd-crop" ref={target} aria-label="框选预览" />
 }
 
+type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'prepare'> & { pdf: PDFDocumentProxy }
 function AnnotationEditor({
   tools,
+  pdf,
+  prepare,
   entry,
   map,
   onClip,
   onInsert,
-}: Pick<ReaderProps, 'onClip' | 'onInsert'> & {
+}: Context & {
   tools: AnnotationTools
   entry: PdfAnnotation
   map?: TextMap
 }) {
   const [note, setNote] = useState(entry.note)
-  const { source } = entry
+  const [source, setSource] = useState(entry.source)
+  const [style, setStyle] = useState(styleOf(entry))
+  const [color, setColor] = useState(colorOf(entry))
+  const isPage = style === 'page'
+  const empty = isPage && !note.trim()
+  const changed = style !== styleOf(entry) || color !== colorOf(entry)
+  function save() {
+    if (empty) return
+    const next = { ...entry, source, note: note.trim(), ...(changed ? styleFields(style, color) : {}) }
+    tools.save(next)
+  }
   function transfer(action: ReaderProps['onClip']) {
-    const text = note.trim() || source.quote
-    tools.save(note)
+    const text = annotationText({ ...entry, source, note })
+    save()
     action(source, text)
   }
   return (
-    <Dialog title={source.rect ? '框选标注' : '文字标注'} onClose={tools.close}>
-      {source.rect ? (
-        map && <AreaPreview area={source.rect} map={map} />
-      ) : (
-        <blockquote className="quote rd-quote">{source.quote}</blockquote>
+    <Dialog
+      title={isPage ? '第 ' + source.page + ' 页备注' : source.rect ? '框选标注' : '文字标注'}
+      onClose={tools.close}
+    >
+      {!isPage &&
+        (source.rect ? (
+          map && <AreaPreview area={source.rect} map={map} />
+        ) : (
+          <blockquote className="quote rd-quote">{source.quote}</blockquote>
+        ))}
+      <div className="row wrap">
+        <StyleChoices value={style} onChange={setStyle} />
+        <InkChoices value={color} onChange={setColor} />
+      </div>
+      {source.rect && <CaptionPicker source={source} text={map?.text ?? ''} change={setSource} />}
+      {source.rect && (
+        <OcrPanel
+          image={{ pdf, source }}
+          prepare={prepare}
+          close={() => {
+            if (note !== entry.note || changed || source !== entry.source) save()
+            else tools.close()
+          }}
+          action={note.trim() ? '追加到备注' : '填入备注'}
+          append={(value) => setNote((t) => [t.trimEnd(), value].filter(Boolean).join('\n\n'))}
+        />
       )}
       <label>
         备注
@@ -67,16 +107,16 @@ function AnnotationEditor({
             <Trash2 />
           </IconButton>
         )}
-        <button className="btn" onClick={() => transfer(onClip)}>
+        <button className="btn" disabled={empty} onClick={() => transfer(onClip)}>
           <NotebookPen />
           存为笔记
         </button>
-        <button className="btn" onClick={() => transfer(onInsert)}>
+        <button className="btn" disabled={empty} onClick={() => transfer(onInsert)}>
           <FilePenLine />
           用于文稿
         </button>
         <div className="fill" />
-        <button className="btn primary" onClick={() => tools.save(note)}>
+        <button className="btn primary" disabled={empty} onClick={save}>
           保存标注
         </button>
       </div>
@@ -86,31 +126,26 @@ function AnnotationEditor({
 
 export function AnnotationDialogs({
   tools,
+  pdf,
+  prepare,
   map,
   onClip,
   onInsert,
-}: Pick<ReaderProps, 'onClip' | 'onInsert'> & {
+}: Context & {
   tools: AnnotationTools
   map?: TextMap
 }) {
   if (tools.editing)
     return (
-      <AnnotationEditor tools={tools} entry={tools.editing} map={map} onClip={onClip} onInsert={onInsert} />
+      <AnnotationEditor
+        pdf={pdf}
+        prepare={prepare}
+        tools={tools}
+        entry={tools.editing}
+        map={map}
+        onClip={onClip}
+        onInsert={onInsert}
+      />
     )
-  if (tools.mode !== 'list') return null
-  return (
-    <Dialog title="文献标注" onClose={tools.close}>
-      {!tools.annotations.length && <div className="empty">暂无标注</div>}
-      <div className="rd-outline">
-        {[...tools.annotations]
-          .sort((a, b) => a.source.page - b.source.page)
-          .map(({ source, id, note }) => (
-            <button className="list-row" key={id} onClick={() => tools.locate(source)}>
-              <span className="muted">第 {source.page} 页</span>
-              <span className="fill">{note || source.quote || '框选区域'}</span>
-            </button>
-          ))}
-      </div>
-    </Dialog>
-  )
+  return null
 }

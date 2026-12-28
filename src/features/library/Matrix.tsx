@@ -14,7 +14,7 @@ import {
   type Extract,
   type LibraryProps,
 } from './shared'
-import { findings, reviewed, updateReview } from './survey'
+import { findings, reviewed, reviewProgress, updateReview } from './survey'
 import { SurveyDialog } from './SurveyDialog'
 import type { Candidate } from './types'
 
@@ -34,6 +34,7 @@ export function Matrix({
   const [preview, setPreview] = useState(false)
   const papers = items.filter(hasPdf)
   const rows = findings(project)
+  const progress = reviewProgress(items)
   return (
     <>
       <Title
@@ -43,10 +44,10 @@ export function Matrix({
               <ChevronsLeft />
               选择文献
             </button>
-            {!!papers.length && (
+            {!!items.length && (
               <IconButton
                 label="导出 Markdown"
-                onClick={() => download(project.name + '-文献对比.md', exportMatrix(papers), 'text/markdown')}
+                onClick={() => download(project.name + '-文献对比.md', exportMatrix(items), 'text/markdown')}
               >
                 <Download />
               </IconButton>
@@ -62,6 +63,25 @@ export function Matrix({
       >
         文献对比
       </Title>
+      {!!items.length && (
+        <div className="row wrap lib-matrix-progress">
+          <span className="muted fill">
+            {[
+              '全文 ' + progress.full,
+              '仅摘要 ' + progress.abstract,
+              '仅书目 ' + progress.metadata,
+              progress.full ? '已核对 ' + progress.verified + ' 项' : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          {!!progress.pending.length && (
+            <button className="ghost" onClick={() => setCell(progress.pending[0])}>
+              继续核对 · {progress.pending.length}
+            </button>
+          )}
+        </div>
+      )}
       {!items.length ? (
         <div className="empty">暂无可对比文献。</div>
       ) : (

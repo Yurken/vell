@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { Note } from '../../shared/model'
 import { newNote } from '../workspace/shared'
 import type { NotesProps } from './shared'
+import { anchorAll } from './links'
 
 export function markdownNote(name: string, bytes: ArrayBuffer): Note {
   if (!/\.(md|markdown|mdown)$/i.test(name)) throw new Error('请使用 Markdown 文件。')
@@ -48,7 +49,11 @@ export function useMarkdownFiles(
           if (!match) fresh.push(note)
           first ||= (match ?? note).id
         }
-        p.notes.unshift(...fresh)
+        if (fresh.length) {
+          anchorAll(p.notes)
+          p.notes.unshift(...fresh)
+          anchorAll(p.notes)
+        }
         count = fresh.length
         p.noteFilter = ''
       })

@@ -1,7 +1,7 @@
 import { Figure } from './Figure'
 import { WritingActions } from './WritingActions'
 import { CompileDialog } from './CompileDialog'
-import { RunLink, RunLinks } from '../experiments/RunPreview'
+import { BlockSources } from './BlockSources'
 import { useState } from 'react'
 import { Paragraph } from './Paragraph'
 import { PassageControls } from './PassageControls'
@@ -27,7 +27,7 @@ import {
   type Draft,
   type Prepare,
 } from '../../shared/model'
-import { Cite, Dialog, IconButton } from '../../shared/ui'
+import { Dialog, IconButton } from '../../shared/ui'
 import { ExportDraft } from './ExportDraft'
 import { VersionDialog } from './VersionDialog'
 import type { Hit } from '../workspace/shared'
@@ -159,9 +159,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
                     })
                 }}
               />
-              {b.source && <Cite project={project} source={b.source} onOpen={openSource} />}
-              {!!b.runIds?.length && <RunLinks project={project} runIds={b.runIds} openRun={openRun} />}
-              {b.runId && <RunLink project={project} runId={b.runId} openRun={openRun} />}
+              <BlockSources b={b} project={project} openSource={openSource} openRun={openRun} pick={pick} />
               {d.blocks.length > 1 && (
                 <IconButton
                   label="删除段落"

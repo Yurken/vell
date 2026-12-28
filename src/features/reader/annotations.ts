@@ -40,14 +40,20 @@ export function mapSource(map: TextMap, source: Source, bounds: DOMRect) {
   return span ? marksForRange(map.runs, span, bounds) : []
 }
 
+export function markKey(s: Source) {
+  // A saved excerpt can retain an earlier caption for the very same image.
+  // Paint the region once without changing either stored citation.
+  return s.rect ? anchorKey({ paperId: s.paperId, page: s.page, rect: s.rect, quote: '' }) : anchorKey(s)
+}
+
 export function pageMarks(paperId: string, page: number, annotations: PdfAnnotation[], excerpts: Source[]) {
   const marks = new Map<string, { source: Source; id?: string }>()
   const here = (source: Source) => source.paperId === paperId && source.page === page
   for (const source of excerpts) {
-    if (here(source)) marks.set(anchorKey(source), { source })
+    if (here(source)) marks.set(markKey(source), { source })
   }
   for (const { source, id } of annotations) {
-    if (here(source)) marks.set(anchorKey(source), { source, id })
+    if (here(source)) marks.set(markKey(source), { source, id })
   }
   return [...marks.values()]
 }

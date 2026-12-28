@@ -119,7 +119,7 @@ export async function exportProject(project: Project, files: boolean) {
     put(
       prefix + '-出处.json',
       JSON.stringify(
-        d.blocks.map(({ id, source, runId, runIds }) => ({ id, source, runId, runIds })),
+        d.blocks.map(({ id, source, runId, runIds, noteId }) => ({ id, source, runId, runIds, noteId })),
         null,
         2,
       ),

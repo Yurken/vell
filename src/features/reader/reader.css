@@ -74,6 +74,7 @@
 }
 .rd-viewport {
   position: relative;
+  min-width: 0;
   flex: 1;
   min-height: 0;
 }
@@ -172,8 +173,12 @@
 }
 .rd-popup button {
   font-size: 13px;
-  padding: 5px 10px;
+  padding: 5px 8px;
   line-height: 18px;
+}
+.rd-popup {
+  max-width: calc(100vw - 12px);
+  overflow-x: auto;
 }
 .rd-hint {
   position: absolute;
@@ -283,15 +288,13 @@
 .rd-ink span,
 .rd-draw span {
   position: absolute;
-  background: rgb(247 198 27 / 32%);
   border-radius: 2px;
 }
 .rd-ink .rd-excerpt span {
   background: rgb(38 151 233 / 20%);
   border-bottom: 1px solid rgb(35 142 252 / 58%);
 }
-.rd-ink .rd-area,
-.rd-draw span {
+.rd-ink .rd-excerpt .rd-area {
   border: 1.5px solid var(--accent);
   background: rgb(27 102 206 / 9%);
 }
@@ -301,7 +304,7 @@
   width: 20px;
   height: 22px;
   pointer-events: auto;
-  color: var(--accent);
+  color: var(--rd-ink);
   padding: 0;
 }
 .rd-ink button:hover {
@@ -313,7 +316,7 @@
 }
 .rd-ink button i {
   display: block;
-  background: #dfab15;
+  background: currentColor;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -367,7 +370,7 @@
   filter: invert(89%) hue-rotate(180deg);
 }
 
-@container (max-width:700px) {
+@container (max-width:730px) {
   .rd-clip,
   .rd-toolbar .btn > span {
     display: none;
@@ -385,7 +388,7 @@
     gap: 0;
   }
 }
-@container (max-width:565px) {
+@container (max-width:590px) {
   .rd-pane {
     padding: 15px;
   }
@@ -400,7 +403,7 @@
     margin: 0 2px;
   }
 }
-@container (max-width:465px) {
+@container (max-width:500px) {
   .rd-pane {
     padding: 8px;
   }

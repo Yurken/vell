@@ -508,3 +508,32 @@ dialog:has(.lib-merge) {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.lib-feed {
+  align-items: center;
+  font-size: 13px;
+}
+.lib-feed .lib-select {
+  margin: 0;
+}
+.lib-feed button {
+  text-align: left;
+  padding: 4px 7px;
+}
+.lib-feed button span {
+  display: block;
+}
+.lib-watch select.field:not(.fill) {
+  width: auto;
+}
+dialog:has(.lib-feed, .lib-choice) {
+  width: min(660px, 92vw);
+}
+
+.lib-matrix-progress {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.lib-matrix-progress + .lib-overflow {
+  margin-top: 6px;
+}

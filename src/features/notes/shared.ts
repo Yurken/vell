@@ -17,6 +17,7 @@ export interface NotesProps {
   pick: (hit: Hit) => void
 }
 
+import { referenceText } from '../web/address'
 export function searchNotes(notes: Note[], papers: Paper[], query: string, index?: NoteIndex) {
   if (index && query.startsWith('#') && index.tagCounts.has(keyOf(query.slice(1)))) {
     return notes.filter((n) => index.parsed.get(n.id)?.tags.has(keyOf(query.slice(1))))
@@ -27,7 +28,15 @@ export function searchNotes(notes: Note[], papers: Paper[], query: string, index
   return notes.filter((note) => {
     const source = note.source
     const text = keyOf(
-      [note.fileName, note.text, source?.quote, source ? titles.get(source.paperId) : ''].join('\n'),
+      [
+        note.fileName,
+        note.text,
+        note.web?.title,
+        note.web?.url,
+        note.web?.quote,
+        source?.quote,
+        source ? titles.get(source.paperId) : '',
+      ].join('\n'),
     )
     return words.every((word) =>
       index && word.startsWith('#') && word.length > 1
@@ -39,6 +48,10 @@ export function searchNotes(notes: Note[], papers: Paper[], query: string, index
 
 export function noteMarkdown(note: Note, papers: Paper[]) {
   const { source, text } = note
+  if (note.web) {
+    const quote = note.web.quote === text ? '' : '> ' + note.web.quote.replaceAll('\n', '\n> ')
+    return [text, quote, '网页来源 · ' + referenceText(note.web)].filter(Boolean).join('\n\n')
+  }
   if (!source) return text
   const paper = papers.find((p) => p.id === source.paperId)
   const citation = [

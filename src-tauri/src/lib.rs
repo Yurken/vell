@@ -9,10 +9,13 @@ mod export;
 mod ipc_tests;
 mod local_embeddings;
 mod migration;
+mod ocr;
 mod pdf;
+mod presence;
 mod storage;
+mod web_clip;
 
-use pdf::{import_pdf, read_pdf, store_pdf};
+use pdf::{import_pdf, preview_pdf, read_pdf, store_pdf};
 use storage::{load_workspace, save_workspace, Storage};
 use tauri::Manager;
 
@@ -35,6 +38,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop::set_capture_shortcut,
+            desktop::set_tray_lock,
+            presence::presence_status,
+            presence::verify_presence,
+            web_clip::read_public_page,
+            ocr::recognize_text,
             experiment::bind_experiment_directory,
             experiment::experiment_directory,
             experiment::forget_experiment_directory,
@@ -65,6 +73,7 @@ pub fn run() {
             save_workspace,
             store_pdf,
             read_pdf,
+            preview_pdf,
             import_pdf,
             export::export_text,
             assistant::start_assistant,

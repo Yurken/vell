@@ -1,5 +1,6 @@
 import { currentDraft, newBlock, newDraft, type Project, type Paper, type Source } from '../../shared/model'
 import { snapshot, takePlaceholder } from '../writing/shared'
+import type { Entry } from './records'
 import { keys, effectiveSelection, type Column } from './shared'
 
 export type Finding = { paperId: string; field: Column; text: string; source: Source }
@@ -13,6 +14,30 @@ export function reviewed(paper: Paper, field: Column) {
     paper[field].trim() &&
     paper.checks?.[field]?.checked
   )
+}
+
+export function reviewProgress(items: Entry[]) {
+  const progress = {
+    full: 0,
+    abstract: 0,
+    metadata: 0,
+    verified: 0,
+    pending: [] as { paper: Paper; field: Column }[],
+  }
+  for (const paper of items) {
+    if (paper.screening?.status === 'excluded') continue
+    if (!('fileName' in paper)) {
+      if (paper.abstract.trim()) progress.abstract++
+      else progress.metadata++
+      continue
+    }
+    progress.full++
+    for (const field of keys) {
+      if (reviewed(paper, field)) progress.verified++
+      else if (paper[field].trim()) progress.pending.push({ paper, field })
+    }
+  }
+  return progress
 }
 
 export function findings(project: Project) {

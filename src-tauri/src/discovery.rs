@@ -127,7 +127,7 @@ fn resource_url(raw: &str) -> Result<Url, String> {
 }
 #[tauri::command]
 pub fn open_resource(url: String) -> Result<(), String> {
-    let url = resource_url(&url)?;
+    let url = resource_url(&url).or_else(|_| crate::web_clip::public_url(&url))?;
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("/usr/bin/open");
     #[cfg(windows)]

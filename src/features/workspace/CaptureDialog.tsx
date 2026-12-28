@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { ImagePlus, X } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
-import type { Project, EditProject, Prepare, Source } from '../../shared/model'
+import type { Project, EditProject, Prepare, Source, WebExcerpt } from '../../shared/model'
+import { WebClip } from '../web/WebClip'
+import { OcrPanel } from '../reader/OcrPanel'
 import { captureFile } from './capture'
 import { importOne } from './usePapers'
 import { changeShortcut } from './useCapture'
@@ -14,9 +16,11 @@ type Props = {
   prepare: Prepare
   enabled: boolean
   onClose: () => void
+  onPage: (page: WebExcerpt) => void
   onNote: (text: string, source?: Source) => void
 }
-export function CaptureDialog({ project, edit, prepare, enabled, onClose, onNote }: Props) {
+export function CaptureDialog({ project, edit, prepare, enabled, onClose, onNote, onPage }: Props) {
+  const [web, selectWeb] = useState(false)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
   const [file, attach] = useState<File>()
@@ -64,6 +68,17 @@ export function CaptureDialog({ project, edit, prepare, enabled, onClose, onNote
       materials: [{ label: '快速摘录', text: text.trim() }],
     })
   }
+  if (web)
+    return (
+      <WebClip
+        initial={text}
+        onBack={() => selectWeb(false)}
+        save={(page) => {
+          onClose()
+          onPage(page)
+        }}
+      />
+    )
   return (
     <Dialog
       title="快速摘录"
@@ -103,18 +118,32 @@ export function CaptureDialog({ project, edit, prepare, enabled, onClose, onNote
             </IconButton>
           </div>
           {preview && <img src={preview} style={{ maxHeight: 190, objectFit: 'contain' }} alt="截图预览" />}
+          <OcrPanel
+            key={preview}
+            image={file}
+            disabled={busy}
+            prepare={prepare}
+            close={onClose}
+            action={text.trim() ? '追加到摘录' : '填入摘录'}
+            append={(value) => setText((t) => [t.trimEnd(), value].filter(Boolean).join('\n\n'))}
+          />
           <span className="muted">图片将作为单页 PDF 存入文献库，并关联到笔记。</span>
         </>
       ) : (
-        <label className="row">
-          <ImagePlus />
-          添加图片
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => attach(e.target.files?.[0])}
-          />
-        </label>
+        <div className="row wrap">
+          <button className="btn" disabled={busy} onClick={() => selectWeb(true)}>
+            网页摘录
+          </button>
+          <label className="row fill">
+            <ImagePlus />
+            添加图片
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => attach(e.target.files?.[0])}
+            />
+          </label>
+        </div>
       )}
       {desktop && (
         <label className="row">

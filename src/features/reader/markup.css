@@ -1,0 +1,213 @@
+[data-ink='amber'] {
+  --rd-ink: #e3a415;
+}
+[data-ink='green'] {
+  --rd-ink: #2aab75;
+}
+[data-ink='blue'] {
+  --rd-ink: #3989e7;
+}
+[data-ink='rose'] {
+  --rd-ink: #e35166;
+}
+[data-ink='purple'] {
+  --rd-ink: #9362d3;
+}
+[data-theme='dark'] [data-ink] {
+  --rd-ink-light: color-mix(in srgb, var(--rd-ink), white 24%);
+}
+.rd-annotation[data-shape='highlight'] span {
+  background: color-mix(in srgb, var(--rd-ink-light, var(--rd-ink)), transparent 67%);
+}
+.rd-annotation:is([data-shape='underline'], [data-shape='strike']) span::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.6px;
+  background: var(--rd-ink-light, var(--rd-ink));
+}
+.rd-annotation[data-shape='strike'] span::before {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.rd-annotation .rd-area,
+.rd-draw span {
+  border: 2px solid var(--rd-ink-light, var(--rd-ink));
+  border-radius: 0;
+}
+:is(.rd-annotation, .rd-draw)[data-shape='area'] span {
+  border-width: 1.5px;
+  background: color-mix(in srgb, var(--rd-ink), transparent 90%);
+}
+:is(.rd-annotation, .rd-draw)[data-shape='ellipse'] span {
+  border-radius: 50%;
+}
+.rd-annotation button {
+  color: var(--rd-ink-light, var(--rd-ink));
+}
+.rd-popup .rd-highlight {
+  position: relative;
+}
+.rd-popup .rd-highlight::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 2px;
+  background: var(--rd-ink);
+  height: 2px;
+}
+.rd-shapes,
+.rd-colors {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rd-colors {
+  padding: 0 6px;
+}
+.rd-colors button {
+  width: 24px;
+  height: 28px;
+}
+.rd-colors i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--rd-ink-light, var(--rd-ink));
+}
+.rd-colors button[aria-pressed='true'] i {
+  outline: 1.5px solid var(--rd-ink-light, var(--rd-ink));
+  outline-offset: 2px;
+}
+.rd-stage {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.rd-remarks {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--base);
+  font-size: 13px;
+}
+.rd-remarks[data-side] {
+  width: clamp(201px, 24cqw, 260px);
+}
+.rd-remarks[data-side='right'] {
+  border-left: 1px solid var(--line);
+}
+.rd-remarks[data-side='left'] {
+  order: -1;
+  border-right: 1px solid var(--line);
+}
+.rd-remarks header {
+  padding: 8px 8px 0 13px;
+  gap: 2px;
+}
+.rd-remarks header strong {
+  font-weight: 550;
+}
+.rd-remark-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding: 0 8px 16px;
+}
+.rd-floating {
+  max-height: 62vh;
+}
+.rd-floating .rd-remark-list {
+  flex: auto;
+}
+.rd-remark-filter {
+  border-bottom: 1px solid var(--line);
+  padding: 5px 8px;
+  gap: 5px;
+}
+.rd-remark-filter button:not(.icon) {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 6px;
+}
+.rd-remark-filter button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd-remark-list h4 {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 11px 5px 4px;
+  color: var(--muted);
+}
+.rd-remark-list [aria-current='page'] h4 {
+  color: var(--accent);
+}
+.rd-remark {
+  padding: 8px 4px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.rd-remark:last-child {
+  border-bottom: 0;
+}
+.rd-remark-anchor {
+  display: block;
+  width: 100%;
+  white-space: normal;
+  word-break: break-word;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.6;
+  border-radius: 0;
+  border-left: 3px solid var(--rd-ink-light, var(--rd-ink));
+  padding: 3px 6px 3px 9px;
+}
+.rd-remark[aria-current='location'] .rd-remark-anchor {
+  background: var(--soft);
+}
+.rd-remark-anchor span,
+.rd-remark-anchor small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.rd-remark-anchor small {
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.rd-remark .row {
+  padding-left: 12px;
+  font-size: 12px;
+  gap: 2px;
+}
+.rd-remark .icon {
+  width: 26px;
+  height: 28px;
+}
+.rd-remark .icon svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+@container (max-width: 500px) {
+  .rd-shapes .ghost span,
+  .rd-shapes .btn span {
+    display: none;
+  }
+  .rd-tools.row {
+    padding: 4px 6px;
+    gap: 2px;
+  }
+  .rd-tools .rd-colors {
+    padding: 0;
+  }
+  .rd-tools .rd-shapes button {
+    width: 30px;
+    padding: 0;
+  }
+}

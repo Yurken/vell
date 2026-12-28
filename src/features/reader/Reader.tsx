@@ -7,6 +7,8 @@ import { ReaderSheets } from './ReaderSheets'
 import { StudyDialog } from './StudyDialog'
 import { useSelectionActions } from './SelectionActions'
 import { AnnotationDialogs } from './AnnotationDialogs'
+import { ReadingRemarks } from './ReadingRemarks'
+import { CaptionIndex } from './CaptionIndex'
 import { PageThumbnails } from './PageThumbnails'
 import { usePdfOutline } from './usePdfOutline'
 import { ReaderToolbar } from './ReaderToolbar'
@@ -18,6 +20,8 @@ import { useReaderMark, useTextSelection } from './useReaderSelection'
 import { clamp, sourceAt } from './shared'
 import type { ReaderProps } from './shared'
 import './reader.css'
+import './markup.css'
+import './captions.css'
 
 export type { ReaderProps } from './shared'
 
@@ -89,7 +93,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
   const [studying, setStudying] = useState(false)
   const find = usePdfFind(pdf, page, onPage)
   const outline = usePdfOutline(pdf, onPage)
-  const tools = useAnnotations(props)
+  const tools = useAnnotations(props, find.close)
   const selection = useTextSelection(
     paperId,
     left.issue ? layout.second : layout.first,
@@ -102,6 +106,8 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     settled ? current?.map : undefined,
     { paperId, page, focus: props.focus ?? tools.jump },
     find.match,
+    true,
+    tools.jump,
   )
   const other = page === layout.first ? right : left
   const otherMark = useReaderMark(
@@ -160,17 +166,27 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         tools={tools}
         canAnnotate={!!props.onAnnotations}
       />
-      <ReaderSheets
-        paperId={paperId}
-        page={page}
-        excerpts={props.excerpts}
-        spread={spread}
-        tools={tools}
-        marks={mark?.rects}
-        otherMarks={otherMark?.rects}
-        activate={activate}
-        notice={notice}
-      />
+      <div ref={tools.stage} className="rd-stage">
+        <ReaderSheets
+          paperId={paperId}
+          page={page}
+          excerpts={props.excerpts}
+          spread={spread}
+          tools={tools}
+          marks={mark?.rects}
+          otherMarks={otherMark?.rects}
+          activate={activate}
+          notice={notice}
+        />
+        <ReadingRemarks
+          page={page}
+          paperId={paperId}
+          tools={tools}
+          focus={props.focus}
+          onClip={onClip}
+          onInsert={onInsert}
+        />
+      </div>
       {studying && props.prepare && (
         <StudyDialog
           pdf={pdf}
@@ -184,9 +200,28 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
       {tools.mode === 'thumbs' && (
         <PageThumbnails pdf={pdf} page={page} onPage={onPage} close={tools.close} />
       )}
-      <AnnotationDialogs tools={tools} map={current?.map} onClip={onClip} onInsert={onInsert} />
+      {tools.mode === 'figures' && <CaptionIndex pdf={pdf} paperId={paperId} tools={tools} />}
+      <AnnotationDialogs
+        pdf={pdf}
+        prepare={props.prepare}
+        tools={tools}
+        map={current?.map}
+        onClip={onClip}
+        onInsert={onInsert}
+      />
       {outline.open && (
         <Dialog title="文献目录" onClose={outline.close}>
+          {props.onAnnotations && (
+            <button
+              className="btn"
+              onClick={() => {
+                outline.close()
+                tools.setMode('figures')
+              }}
+            >
+              图表目录
+            </button>
+          )}
           {outline.error && (
             <div role="alert" className="muted">
               此目录项没有有效页码。

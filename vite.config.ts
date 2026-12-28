@@ -8,7 +8,14 @@ export default defineConfig({
   build: {
     target: ['es2022', 'safari16.4'],
     rollupOptions: {
-      output: { manualChunks: { pdf: ['pdfjs-dist/legacy/build/pdf.mjs'], react: ['react', 'react-dom'] } },
+      output: {
+        manualChunks: {
+          pdf: ['pdfjs-dist/legacy/build/pdf.mjs'],
+          react: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime'],
+          icons: ['lucide-react'],
+          desktop: ['@tauri-apps/api/core', '@tauri-apps/api/webview', '@tauri-apps/plugin-dialog'],
+        },
+      },
     },
   },
 })

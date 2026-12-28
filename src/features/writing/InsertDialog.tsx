@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { currentDraft, type Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
-import { references, type Insert } from './shared'
+import { BatchPreview, previewRows } from './BatchPreview'
+import { readyForDraft, references, type Insert } from './shared'
 import { MetadataDialog } from '../library/LibraryDialogs'
 import { citationKeys } from '../library/keys'
 import type { EditProject } from '../../shared/model'
@@ -14,6 +15,7 @@ type Props = {
   onClose: () => void
 }
 export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
+  const [items, change] = useState(() => previewRows(insert.items))
   const [figure, setFigure] = useState(!!insert.source?.rect)
   const [text, setText] = useState(insert.text)
   const [draftId, setDraft] = useState(insert.draftId || project.draftId)
@@ -25,6 +27,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
     (draft.id !== insert.draftId || !target || insert.baseline !== target.text || insert.target !== after)
   const [reviewedText, setReviewedText] = useState<string>()
   const reviewed = !!target && reviewedText === target.text
+  const web = insert.web ?? (insert.noteId && project.notes.find((n) => n.id === insert.noteId)?.web)
   const paper = project.papers.find((f) => f.id === insert.source?.paperId)
   const [editing, changeMetadata] = useState(false)
   const frozen = draft.frozenPapers?.find((f) => f.id === paper?.id)
@@ -48,6 +51,11 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
     )
   return (
     <Dialog title="用于文稿" onClose={onClose}>
+      {web && (
+        <div className="quote">
+          网页 · {web.title} · {web.accessed}
+        </div>
+      )}
       {insert.source && (
         <div className="quote">
           <div>{insert.source.quote || (insert.source.rect ? '原文框选' : '')}</div>
@@ -133,26 +141,35 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           </label>
         </div>
       )}
-      <label>
-        段落预览
-        <textarea
-          data-focus
-          className="field"
-          rows={5}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
+      {items ? (
+        <BatchPreview project={project} items={items} change={change} />
+      ) : (
+        <label>
+          段落预览
+          <textarea
+            data-focus
+            className="field"
+            rows={5}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+      )}
       <div className="actions">
         <button className="btn" onClick={onClose}>
           取消
         </button>
         <button
           className="btn primary"
-          disabled={!text.trim() || !target || (!!insert.source && !paper) || (stale && !reviewed)}
-          onClick={() => apply({ ...insert, figure, text, draftId: draft.id, reviewedText }, after)}
+          disabled={
+            (items ? !readyForDraft(project, items) : !text.trim()) ||
+            !target ||
+            (!!insert.source && !paper) ||
+            (stale && !reviewed)
+          }
+          onClick={() => apply({ ...insert, items, figure, text, draftId: draft.id, reviewedText }, after)}
         >
-          {paper ? '插入段落与引用' : '插入段落'}
+          {items ? '插入 ' + items.length + ' 个段落' : paper || web ? '插入段落与引用' : '插入段落'}
         </button>
       </div>
     </Dialog>

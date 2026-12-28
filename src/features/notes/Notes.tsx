@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileUp, Plus } from 'lucide-react'
+import { FileUp, Plus, Trash2 } from 'lucide-react'
 import type { Note } from '../../shared/model'
-import { Dialog, Title } from '../../shared/ui'
+import { Dialog, Title, IconButton } from '../../shared/ui'
 import { newNote } from '../workspace/shared'
 import { noteTitle, searchNotes, type NotesProps } from './shared'
-import { bindLink, indexNotes, keyOf } from './links'
+import { DeleteNote, DeletedNotes } from './NoteRecovery'
+import { moveToTrash, recoverNote } from './recovery'
+import { anchorAll, bindLink, boundId, indexNotes, keyOf } from './links'
 import { NoteEditor } from './NoteEditor'
 import { ChooseNote } from './NoteLinks'
 import { NotesSidebar } from './NotesSidebar'
@@ -14,6 +16,7 @@ import './notes.css'
 export function Notes(props: NotesProps) {
   const { project, edit, noteId, setNoteId, notify, pick, prepare } = props
   const { notes, papers, noteFilter: filter = '' } = project
+  const [trash, setTrash] = useState<{ target?: string }>()
   const [deleting, setDeleting] = useState<Note>()
   const [created, setCreated] = useState<string>()
   const [link, setLink] = useState<{ title: string; targets: Note[] }>()
@@ -41,6 +44,7 @@ export function Notes(props: NotesProps) {
   function add() {
     const note = newNote('')
     edit((p) => {
+      anchorAll(p.notes, index)
       p.notes.unshift(note)
       p.noteFilter = ''
       p.noteId = note.id
@@ -55,6 +59,11 @@ export function Notes(props: NotesProps) {
     scroll()
   }
   function follow(title: string) {
+    const id = boundId(active, title)
+    if (id && project.deletedNotes?.some((entry) => entry.note.id === id)) {
+      setTrash({ target: id })
+      return
+    }
     const targets = index.resolve(active, title)
     if (targets.length === 1) visit(targets[0])
     else setLink({ title, targets: targets.length ? targets : (index.byTitle.get(keyOf(title)) ?? []) })
@@ -63,7 +72,10 @@ export function Notes(props: NotesProps) {
     if (!link) return
     const selected = target ?? newNote('# ' + link.title + '\n\n')
     edit((p) => {
-      if (!target) p.notes.unshift(selected)
+      if (!target) {
+        anchorAll(p.notes, index)
+        p.notes.unshift(selected)
+      }
       const note = p.notes.find((n) => n.id === active.id)
       if (note) bindLink(note, link.title, selected.id)
     })
@@ -75,18 +87,33 @@ export function Notes(props: NotesProps) {
     const position = notes.findIndex((n) => n.id === target.id)
     const adjacent = matches.find((n) => n.id !== target.id) ?? notes[position + 1] ?? notes[position - 1]
     edit((p) => {
-      p.notes = p.notes.filter((n) => n.id !== target.id)
-      p.noteId = adjacent?.id
-      if (!p.notes.length) p.noteFilter = ''
+      moveToTrash(p, target.id, adjacent?.id)
     })
     setDeleting(undefined)
-    notify('已删除笔记')
+    notify('已移至已删除笔记')
+  }
+  function restore(id: string) {
+    let recovered = false
+    edit((p) => {
+      recovered = recoverNote(p, id)
+    })
+    if (recovered) {
+      setTrash(undefined)
+      setCreated(undefined)
+      notify('已恢复笔记')
+      scroll()
+    } else notify('原笔记已存在，未覆盖当前内容')
   }
   return (
     <div className="page nt-root">
       <Title
         actions={
           <>
+            {!!project.deletedNotes?.length && (
+              <IconButton label="已删除笔记" onClick={() => setTrash({})}>
+                <Trash2 />
+              </IconButton>
+            )}
             <input
               hidden
               multiple
@@ -125,6 +152,7 @@ export function Notes(props: NotesProps) {
             setFilter={setFilter}
             select={select}
             prepare={prepare}
+            onInsert={props.onInsert}
           />
           <div ref={editor} className="nt-main">
             <NoteEditor
@@ -163,17 +191,20 @@ export function Notes(props: NotesProps) {
           </Dialog>
         ))}
       {deleting && (
-        <Dialog title="删除笔记？" onClose={() => setDeleting(undefined)}>
-          <p className="cut">{noteTitle(deleting)}</p>
-          <div className="actions">
-            <button data-focus className="btn" onClick={() => setDeleting(undefined)}>
-              取消
-            </button>
-            <button className="btn primary" onClick={() => confirmDelete(deleting)}>
-              删除笔记
-            </button>
-          </div>
-        </Dialog>
+        <DeleteNote
+          project={project}
+          note={deleting}
+          close={() => setDeleting(undefined)}
+          confirm={() => confirmDelete(deleting)}
+        />
+      )}
+      {trash && (
+        <DeletedNotes
+          project={project}
+          target={trash.target}
+          recover={restore}
+          close={() => setTrash(undefined)}
+        />
       )}
     </div>
   )

@@ -1,9 +1,15 @@
-import { paperTab, type Project, type Source, type AssistantMaterial } from '../../shared/model'
+import {
+  paperTab,
+  type Project,
+  type Source,
+  type WebExcerpt,
+  type AssistantMaterial,
+} from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { sourceAt, findMatches } from '../reader/shared'
 import type { IndexedPaper } from './useFullText'
 
-export type Passage = { id: string; hit: Hit; material: AssistantMaterial }
+export type Passage = { web?: WebExcerpt; id: string; hit: Hit; material: AssistantMaterial }
 export type Scope = 'notes' | 'papers' | 'write' | 'experiments' | 'submission' | 'plan' | 'all'
 export const scopes: Record<Scope, string> = {
   all: '全部资料',
@@ -89,6 +95,7 @@ export function projectPassages(p: Project, scope: Scope) {
     category: string,
     dest: Omit<Hit, 'title' | 'category'>,
     source?: Source,
+    web?: WebExcerpt,
   ) {
     const hit = { ...dest, category, title: '' }
     if (!within(hit, scope)) return
@@ -96,6 +103,7 @@ export function projectPassages(p: Project, scope: Scope) {
       const fragment = text.slice(start, end)
       const passage = hit.passage ? { ...hit.passage, offset: start, length: end - start } : undefined
       items.push({
+        web,
         id: id + ':' + start,
         hit: { ...hit, title: fragment, passage },
         material: { label: category, text: fragment, source },
@@ -143,6 +151,7 @@ export function projectPassages(p: Project, scope: Scope) {
       '笔记 · ' + note.text.split('\n')[0].slice(0, 38),
       { tab: 'notes', noteId: note.id },
       note.source,
+      note.web,
     )
   for (const d of p.drafts)
     for (const [i, b] of d.blocks.entries())
@@ -152,6 +161,7 @@ export function projectPassages(p: Project, scope: Scope) {
         d.title + ' · 第 ' + (i + 1) + ' 段',
         { tab: 'write', draftId: d.id, passage: { blockId: b.id, offset: 0, length: 0 } },
         b.source,
+        b.web,
       )
   for (const r of p.runs)
     add(

@@ -1,3 +1,4 @@
+import { webDescription } from '../web/address'
 import { figureFor } from '../writing/figures'
 import type { Draft, Project, Source } from '../../shared/model'
 export function outline(p: Project, d: Draft) {
@@ -31,7 +32,13 @@ export function outline(p: Project, d: Draft) {
           p.papers.find((f) => f.id === b.source?.paperId))
       const run =
         b.runId && (d.frozenRuns?.find((r) => r.id === b.runId) ?? p.runs.find((r) => r.id === b.runId))
-      const name = ref ? ref.title + ' · 第 ' + b.source!.page + ' 页' : run ? '实验 · ' + run.name : ''
+      const name = b.web
+        ? webDescription(b.web)
+        : ref
+          ? ref.title + ' · 第 ' + b.source!.page + ' 页'
+          : run
+            ? '实验 · ' + run.name
+            : ''
       if (name && !last.refs.includes(name)) last.refs.push(name)
       for (const id of b.runIds ?? []) {
         const r = d.frozenRuns?.find((item) => item.id === id) ?? p.runs.find((item) => item.id === id)

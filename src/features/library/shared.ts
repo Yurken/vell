@@ -1,3 +1,4 @@
+import type { Candidate } from './types'
 import type { EditProject, Go, Paper, Project, Source, Note } from '../../shared/model'
 
 export interface LibraryProps {
@@ -124,14 +125,20 @@ function escapeCell(value: string) {
     .replace(/[\r\n]+/g, '<br>')
 }
 
-export function exportMatrix(papers: Paper[]) {
+export function exportMatrix(papers: (Paper | Candidate)[]) {
   const quotes: string[] = []
   const rows = papers.map((p) => {
     const title = [p.title, p.authors, p.venue, p.year, p.doi].filter(Boolean).join(' · ')
+    if (!('fileName' in p)) {
+      const availability = p.abstract.trim() ? '仅摘要' : '仅书目'
+      return '| ' + [escapeCell(title), availability, '—', '—', '—'].join(' | ') + ' |'
+    }
     const cells = keys.map((key) => {
       const text = escapeCell(p[key] || '—')
       const source = p.evidence?.[key]
-      if (!source || source.paperId !== p.id || !p[key]) return text
+      if (!p[key]) return text
+      if (!source || source.paperId !== p.id || source.page < 1 || !(source.quote.trim() || source.rect))
+        return text + '（待核对）'
       const n = quotes.length + 1
       quotes.push(
         n +
@@ -142,15 +149,21 @@ export function exportMatrix(papers: Paper[]) {
           ' 页　' +
           escapeCell(source.rect ? '框选区域' : source.quote),
       )
-      return text + ' [' + n + ']'
+      return (
+        text +
+        ' [' +
+        n +
+        ']' +
+        (p.checks?.[key]?.checked && p.screening?.status !== 'excluded' ? '' : '（待核对）')
+      )
     })
-    return '| ' + [escapeCell(title), ...cells].join(' | ') + ' |'
+    return '| ' + [escapeCell(title), '全文', ...cells].join(' | ') + ' |'
   })
   return [
     '# 文献对比',
     '',
-    '| 文献 | 方法 | 数据集 | 结果 |',
-    '| --- | --- | --- | --- |',
+    '| 文献 | 可用材料 | 方法 | 数据集 | 结果 |',
+    '| --- | --- | --- | --- | --- |',
     ...rows,
     ...(quotes.length ? ['', '## 引用原文', '', ...quotes] : []),
     '',

@@ -54,6 +54,14 @@ export function PaperView({
       prepare={prepare}
       spread={paper.spread}
       onSpread={(spread) => update({ spread })}
+      split={split}
+      remarkSide={paper.remarkSide}
+      onRemarkSide={(side) =>
+        edit((p) => {
+          const target = p.papers.find((x) => x.id === paper.id)
+          if (target) target.remarkSide = side
+        })
+      }
       data={data.bytes}
       {...{
         annotations: paper.annotations,

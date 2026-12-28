@@ -1,4 +1,11 @@
-import { uid, type Project, type Source, type PlanItem, type PlanVersion } from '../../shared/model'
+import {
+  uid,
+  type WebExcerpt,
+  type Project,
+  type Source,
+  type PlanItem,
+  type PlanVersion,
+} from '../../shared/model'
 import { blockOrigins } from './timeline'
 import type { Hit } from '../workspace/shared'
 
@@ -22,7 +29,14 @@ export function savePlan(
     p.planId = entry.id
   }
 }
-export type Link = { label: string; detail: string; hit: Hit; source?: Source; frozen?: boolean }
+export type Link = {
+  label: string
+  detail: string
+  hit: Hit
+  source?: Source
+  web?: WebExcerpt
+  frozen?: boolean
+}
 export function links(p: Project): Link[] {
   const rows: Link[] = []
   function add(
@@ -31,8 +45,9 @@ export function links(p: Project): Link[] {
     hit: Omit<Hit, 'title' | 'category'>,
     source?: Source,
     frozen = false,
+    web?: WebExcerpt,
   ) {
-    rows.push({ label, detail, source, hit: { ...hit, title: detail, category: label }, frozen })
+    rows.push({ web, label, detail, source, hit: { ...hit, title: detail, category: label }, frozen })
   }
   for (const plan of p.plans ?? [])
     for (const entry of plan.versions[0].sources)
@@ -43,7 +58,8 @@ export function links(p: Project): Link[] {
         entry.source,
       )
   for (const note of p.notes)
-    if (note.source) add('笔记', note.text, { tab: 'notes', noteId: note.id }, note.source)
+    if (note.source || note.web)
+      add('笔记', note.text, { tab: 'notes', noteId: note.id }, note.source, false, note.web)
   for (const paper of p.papers)
     for (const k of ['method', 'dataset', 'result'] as const) {
       const source = paper.evidence?.[k]
@@ -55,20 +71,22 @@ export function links(p: Project): Link[] {
   for (const draft of p.drafts)
     for (const b of draft.blocks) {
       const sources = blockOrigins(b, runs)
-      if (!sources.length && !b.runId && !b.runIds?.length) continue
+      if (!b.web && !sources.length && !b.runId && !b.runIds?.length) continue
       for (const source of sources.length ? sources : [undefined])
         add(
           '文稿 · ' + draft.title,
           b.text,
           { tab: 'write', draftId: draft.id, passage: { blockId: b.id, offset: 0, length: 0 } },
           source,
+          false,
+          b.web,
         )
     }
   for (const s of p.submissions) {
     const frozen = new Map(s.snapshot?.runs?.map((r) => [r.id, r.source]))
     for (const b of s.snapshot?.blocks ?? []) {
       const sources = blockOrigins(b, frozen)
-      if (!sources.length && !b.runId && !b.runIds?.length) continue
+      if (!b.web && !sources.length && !b.runId && !b.runIds?.length) continue
       for (const source of sources.length ? sources : [undefined])
         add(
           '送审稿 · ' + s.venue,
@@ -76,6 +94,7 @@ export function links(p: Project): Link[] {
           { tab: 'submission', review: { submissionId: s.id }, submitted: true },
           source,
           true,
+          b.web,
         )
     }
     for (const c of s.comments) {

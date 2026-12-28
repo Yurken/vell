@@ -21,7 +21,13 @@ export async function importOne(file: File | string): Promise<Import> {
   return { id, name: file.name, size: bytes.length }
 }
 
-export function usePapers(project: Project, edit: EditProject, go: Go, notify: (text: string) => void) {
+export function usePapers(
+  project: Project,
+  edit: EditProject,
+  go: Go,
+  notify: (text: string) => void,
+  preview?: (file: File | string) => void,
+) {
   const [dropping, setDropping] = useState(false)
   const [busy, setBusy] = useState(false)
   const loading = useRef(false)
@@ -75,7 +81,10 @@ export function usePapers(project: Project, edit: EditProject, go: Go, notify: (
   }
   const importRef = useRef(importFiles)
   useEffect(() => {
-    importRef.current = importFiles
+    importRef.current = async (files) => {
+      if (preview && files.length === 1) return preview(files[0])
+      await importFiles(files)
+    }
   })
   useEffect(() => {
     mounted.current = true

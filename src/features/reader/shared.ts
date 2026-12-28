@@ -1,6 +1,6 @@
-import type { Prepare, Source } from '../../shared/model'
+import type { Paper, Prepare, Source } from '../../shared/model'
 
-export type PdfAnnotation = { id: string; source: Source; note: string }
+export type PdfAnnotation = NonNullable<Paper['annotations']>[number]
 
 export interface ReaderProps {
   paperId: string
@@ -18,6 +18,9 @@ export interface ReaderProps {
   onScrollChange?: (fraction: number) => void
   onClip: (source: Source, text?: string) => void
   annotations?: PdfAnnotation[]
+  remarkSide?: Paper['remarkSide']
+  onRemarkSide?: (side: Paper['remarkSide']) => void
+  split?: boolean
   excerpts?: Source[]
   onAnnotations?: (next: PdfAnnotation[]) => void
   onMore?: (source: Source) => void

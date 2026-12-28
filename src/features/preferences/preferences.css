@@ -1,0 +1,54 @@
+html[data-vell-locked] #root > :not(.privacy-gate),
+html[data-vell-locked] body > :not(#root),
+html[data-vell-locked] dialog:not(.privacy-gate) {
+  display: none !important;
+}
+.privacy-gate {
+  width: min(380px, 95vw);
+  border: 0;
+  box-shadow: none;
+}
+.privacy-gate::backdrop {
+  background: var(--base);
+}
+.privacy-gate .stack {
+  align-items: center;
+  padding: 30px;
+  gap: 24px;
+}
+.privacy-gate .row {
+  font-size: 24px;
+  gap: 10px;
+}
+.preferences .pref-row {
+  min-height: 42px;
+}
+.preferences .pref-row select {
+  width: auto;
+  max-width: 60%;
+}
+.preferences .pref-group {
+  display: grid;
+  gap: 6px;
+}
+.preferences .pref-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px 10px;
+}
+.preferences .pref-tabs label {
+  height: 32px;
+}
+.preferences .pref-group + .pref-group {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.preferences p {
+  margin: 0;
+  line-height: 1.65;
+}
+.preferences .pref-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

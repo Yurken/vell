@@ -11,6 +11,7 @@ export function useCapture(
 ) {
   useEffect(() => {
     function open() {
+      if (document.documentElement.dataset.vellLocked) return
       const modal = document.querySelector('dialog[open]')
       if (modal?.getAttribute('aria-label') === '快速摘录') return
       if (modal) {
@@ -42,9 +43,13 @@ export function useCapture(
     }
   }, [show, notify, enabled])
   useEffect(() => {
-    if (!desktop || !enabled) return
+    if (!desktop) return
     let active = true
-    void invoke('set_capture_shortcut', { enabled: true }).catch(() => {
+    void invoke('set_capture_shortcut', { enabled }).catch(() => {
+      if (active && !enabled) {
+        notify('未能注销快捷键，请重启 Vell')
+        return
+      }
       if (active) {
         notify('系统快捷键不可用，请在工具中打开快速摘录')
         workspaceStore.edit((w) => {

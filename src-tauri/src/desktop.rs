@@ -1,62 +1,246 @@
+//! Desktop entry points only notify the workspace. Clipboard data, drafts and
+//! unlock decisions stay in the webview; a locked capture is never queued.
+use std::sync::Mutex;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    App, AppHandle, Emitter, Manager, Runtime,
+    App, AppHandle, Emitter, Manager, Runtime, Window,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const CAPTURE: &str = "alt+shift+v";
+const MAIN_ONLY: &str = "请从 Vell 主窗口更改桌面设置。";
 
-fn reveal<R: Runtime>(app: &AppHandle<R>, capture: bool) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-        if capture {
-            let _ = window.emit("vell-quick-capture", ());
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Privacy {
+    #[default]
+    Loading,
+    Off,
+    Unlocked,
+    Locked,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Status {
+    privacy: Privacy,
+    shortcut: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Action {
+    Show,
+    Capture,
+    Shortcut,
+    Lock,
+    Quit,
+}
+
+impl Status {
+    fn can_capture(self) -> bool {
+        matches!(self.privacy, Privacy::Off | Privacy::Unlocked)
+    }
+
+    fn resolve(self, action: Action) -> Option<Action> {
+        match action {
+            Action::Shortcut if !self.shortcut => None,
+            Action::Shortcut | Action::Capture if !self.can_capture() => Some(Action::Show),
+            Action::Shortcut => Some(Action::Capture),
+            Action::Lock if self.privacy != Privacy::Unlocked => None,
+            _ => Some(action),
+        }
+    }
+
+    fn capture_label(self) -> &'static str {
+        if !self.shortcut || !self.can_capture() {
+            "快速摘录"
+        } else if cfg!(target_os = "macos") {
+            "快速摘录　⌥⇧V"
+        } else {
+            "快速摘录　Alt+Shift+V"
         }
     }
 }
 
+#[derive(Default)]
+struct Desktop {
+    status: Mutex<Status>,
+    // Serialize overlapping restore / preferences changes, without blocking a
+    // menu or shortcut callback while the native plugin waits on the UI thread.
+    registration: tokio::sync::Mutex<()>,
+}
+
+struct TrayMenu<R: Runtime> {
+    menu: Menu<R>,
+    show: MenuItem<R>,
+    capture: MenuItem<R>,
+    lock: MenuItem<R>,
+}
+
+fn status<R: Runtime>(app: &AppHandle<R>) -> Status {
+    app.state::<Desktop>()
+        .status
+        .lock()
+        .map(|s| *s)
+        .unwrap_or_default()
+}
+
+fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Status)) {
+    if let Ok(mut state) = app.state::<Desktop>().status.lock() {
+        change(&mut state);
+    }
+    // Apply the latest state on the UI thread, never while holding the mutex.
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(items) = handle.try_state::<TrayMenu<R>>() else {
+            return;
+        };
+        let state = status(&handle);
+        let _ = items.show.set_text(if state.privacy == Privacy::Locked {
+            "解锁 Vell"
+        } else {
+            "打开 Vell"
+        });
+        let _ = items.capture.set_text(state.capture_label());
+        let _ = items.capture.set_enabled(state.can_capture());
+        let visible = items.menu.get("vell-lock").is_some();
+        if state.privacy == Privacy::Unlocked && !visible {
+            let _ = items.menu.insert(&items.lock, 2);
+        } else if state.privacy != Privacy::Unlocked && visible {
+            let _ = items.menu.remove(&items.lock);
+        }
+    });
+}
+
+fn dispatch<R: Runtime>(app: &AppHandle<R>, action: Action) {
+    let Some(action) = status(app).resolve(action) else {
+        return;
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if action == Action::Lock {
+        // Do not bring private content to the front before it is covered.
+        let _ = window.emit("vell-lock", ());
+        return;
+    }
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    match action {
+        Action::Capture => {
+            let _ = window.emit("vell-quick-capture", ());
+        }
+        Action::Quit => {
+            // The same close-request handler flushes pending edits and asks
+            // before discarding unsaved work. Never force an app exit here.
+            let _ = window.close();
+        }
+        _ => {}
+    }
+}
+
 pub fn install_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
+    // Keep shortcuts functional even when a desktop has no tray support.
+    app.manage(Desktop::default());
     let show = MenuItem::with_id(app, "vell-show", "打开 Vell", true, None::<&str>)?;
-    let capture = MenuItem::with_id(app, "vell-capture", "快速摘录", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &capture])?;
+    let capture = MenuItem::with_id(app, "vell-capture", "快速摘录", false, None::<&str>)?;
+    let lock = MenuItem::with_id(app, "vell-lock", "锁定工作区", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "vell-quit", "退出 Vell", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&show, &capture, &separator, &quit])?;
     let mut tray = TrayIconBuilder::with_id("vell-main")
         .tooltip("Vell")
         .menu(&menu);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
+    // On Windows, one click opens capture and right click keeps the full menu.
+    // On macOS retain the native menu bar interaction.
+    #[cfg(windows)]
+    let tray = tray
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                dispatch(tray.app_handle(), Action::Capture);
+            }
+        });
     tray.on_menu_event(|app, event| match event.id().as_ref() {
-        "vell-show" => reveal(app, false),
-        "vell-capture" => reveal(app, true),
+        "vell-show" => dispatch(app, Action::Show),
+        "vell-capture" => dispatch(app, Action::Capture),
+        "vell-lock" => dispatch(app, Action::Lock),
+        "vell-quit" => dispatch(app, Action::Quit),
         _ => {}
     })
     .build(app)?;
+    app.manage(TrayMenu {
+        menu,
+        show,
+        capture,
+        lock,
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_tray_lock<R: Runtime>(
+    window: Window<R>,
+    enabled: bool,
+    locked: bool,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err(MAIN_ONLY.into());
+    }
+    update(window.app_handle(), |state| {
+        state.privacy = if locked {
+            Privacy::Locked
+        } else if enabled {
+            Privacy::Unlocked
+        } else {
+            Privacy::Off
+        };
+    });
     Ok(())
 }
 
 #[tauri::command]
 pub async fn set_capture_shortcut<R: Runtime>(
-    app: AppHandle<R>,
+    window: Window<R>,
     enabled: bool,
 ) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err(MAIN_ONLY.into());
+    }
+    let app = window.app_handle();
+    let desktop = app.state::<Desktop>();
+    let _guard = desktop.registration.lock().await;
     let manager = app.global_shortcut();
-    if enabled == manager.is_registered(CAPTURE) {
-        return Ok(());
+    if enabled != manager.is_registered(CAPTURE) {
+        if enabled {
+            manager
+                .on_shortcut(CAPTURE, |app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        dispatch(app, Action::Shortcut);
+                    }
+                })
+                .map_err(|_| "快捷键不可用，请检查是否已被其他应用占用。".to_string())?;
+        } else {
+            manager
+                .unregister(CAPTURE)
+                .map_err(|_| "未能关闭快捷键，请退出 Vell 后重试。".to_string())?;
+        }
     }
-    if enabled {
-        manager
-            .on_shortcut(CAPTURE, |app, _, event| {
-                if event.state == ShortcutState::Pressed {
-                    reveal(app, true);
-                }
-            })
-            .map_err(|_| "快捷键不可用，请检查是否已被其他应用占用。".to_string())
-    } else {
-        manager
-            .unregister(CAPTURE)
-            .map_err(|_| "未能关闭快捷键，请退出 Vell 后重试。".to_string())
-    }
+    update(app, |state| state.shortcut = enabled);
+    Ok(())
 }
+
+#[cfg(test)]
+#[path = "desktop_tests.rs"]
+mod tests;

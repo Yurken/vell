@@ -1,0 +1,152 @@
+import { expect, test, type Page } from '@playwright/test'
+const action = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+const pref = (page: Page) => page.locator('#left').getByText('设置', { exact: true }).click()
+
+test('隐藏侧栏入口仍可从搜索进入，修改外观、诊断与恢复显示', async ({ page }) => {
+  await page.goto('/')
+  await page.getByText('开始写作').click()
+  await page.getByLabel('段落正文').fill('私有研究内容')
+  await pref(page)
+  await page.getByLabel('外观').selectOption('dark')
+  await action(page, '侧栏')
+  await page.getByRole('dialog').getByLabel('实验').uncheck()
+  await action(page, '关于')
+  await action(page, '预览诊断信息')
+  const diagnostics = page.getByLabel('本机诊断信息')
+  await expect(diagnostics).toHaveValue(/Vell.*\n运行环境/)
+  await expect(diagnostics).not.toHaveValue(/研究内容|我的研究|localhost|127\.0/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const entry = page.locator('#left .nav').filter({ hasText: '实验' })
+  await expect(entry).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  const search = page.getByRole('dialog', { name: '搜索项目' })
+  await search.getByRole('searchbox').fill('实验')
+  await search.getByRole('button', { name: /实验.*前往/ }).click()
+  await expect(page.getByRole('heading', { name: /实验/ }).first()).toBeVisible()
+  await pref(page)
+  await action(page, '侧栏')
+  await action(page, '全部显示')
+  await page.keyboard.press('Escape')
+  await expect(entry).toBeVisible()
+})
+
+async function simulate(page: Page) {
+  await page.evaluate(() => {
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        invoke: async (name: string, args: { purpose: string }) => {
+          if (name === 'presence_status') return 'available'
+          if (name === 'verify_presence') {
+            sessionStorage.setItem('purpose', args.purpose)
+            return sessionStorage.getItem('result') === 'approve'
+          }
+          throw Error(name)
+        },
+      },
+    })
+  })
+}
+
+const setApproval = (page: Page, approve: boolean) =>
+  page.evaluate((ok) => sessionStorage.setItem('result', ok ? 'approve' : 'cancel'), approve)
+test('模拟系统验证，拒绝启用、冷启动遮挡、手动锁定中的未保存对话框、取消解锁与停用', async ({ page }) => {
+  await page.goto('/')
+  await page.getByText('开始写作').click()
+  await page.getByLabel('段落正文').fill('工作正文')
+  await simulate(page)
+  await pref(page)
+  await action(page, '隐私')
+  await action(page, '启用应用锁')
+  await expect(page.getByRole('status')).toContainText('未通过系统验证')
+  await setApproval(page, true)
+  await action(page, '启用应用锁')
+  await expect(page.getByRole('button', { name: '关闭应用锁' })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('searchbox').fill('待处理内容')
+  await page.keyboard.press('Control+Shift+l')
+  const screen = page.getByRole('dialog', { name: 'Vell 已锁定' })
+  await expect(screen).toBeVisible()
+  await expect(page.locator('#shell')).not.toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(screen).toBeVisible()
+  await setApproval(page, false)
+  await action(page, '解锁工作区')
+  await expect(screen).toContainText('未通过系统验证')
+  await setApproval(page, true)
+  await action(page, '解锁工作区')
+  await expect(page.getByRole('searchbox')).toHaveValue('待处理内容')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(screen).toBeVisible()
+  await expect(page.locator('#shell')).toHaveCount(0)
+  await simulate(page)
+  // Return to normal web mode before mounting the workspace and its native listeners.
+  await page.evaluate(() => {
+    const host = (
+      window as unknown as { __TAURI_INTERNALS__: { invoke: (name: string) => Promise<boolean> } }
+    ).__TAURI_INTERNALS__
+    host.invoke = async (name: string) => {
+      if (name !== 'verify_presence') throw Error(name)
+      Object.assign(window, { isTauri: false })
+      return true
+    }
+  })
+  await action(page, '解锁工作区')
+  await expect(page.getByLabel('段落正文')).toHaveValue('工作正文')
+  await simulate(page)
+  await pref(page)
+  await action(page, '隐私')
+  await setApproval(page, false)
+  await action(page, '关闭应用锁')
+  await expect(page.getByRole('status')).toContainText('未通过系统验证')
+  await setApproval(page, true)
+  await action(page, '关闭应用锁')
+  await expect(page.getByRole('button', { name: '启用应用锁' })).toBeEnabled()
+  await page.reload()
+  await expect(page.getByLabel('段落正文')).toHaveValue('工作正文')
+})
+
+test('一分钟闲置、失焦及停用验证窗口抢焦后重新启用', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/')
+  await expect(page.locator('#left')).toBeVisible()
+  await simulate(page)
+  await setApproval(page, true)
+  await pref(page)
+  await action(page, '隐私')
+  await action(page, '启用应用锁')
+  await page.getByLabel('闲置后锁定').selectOption('1')
+  await expect(page.getByLabel('窗口失去焦点时锁定')).toBeEnabled()
+  await page.clock.fastForward(61000)
+  const gate = page.getByRole('dialog', { name: 'Vell 已锁定' })
+  await expect(gate).toBeVisible()
+  await action(page, '解锁工作区')
+  await page.getByLabel('窗口失去焦点时锁定').check()
+  await expect(page.getByRole('button', { name: '关闭应用锁' })).toBeEnabled()
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(gate).toBeVisible()
+  await action(page, '解锁工作区')
+  await page.evaluate(() => {
+    const host = (
+      window as unknown as { __TAURI_INTERNALS__: { invoke: (name: string) => Promise<boolean> } }
+    ).__TAURI_INTERNALS__
+    const before = host.invoke
+    host.invoke = async (cmd) => {
+      if (cmd === 'verify_presence') {
+        window.dispatchEvent(new Event('blur'))
+        return true
+      }
+      return before(cmd)
+    }
+  })
+  await action(page, '关闭应用锁')
+  await expect(page.getByRole('button', { name: '启用应用锁' })).toBeEnabled()
+  await action(page, '启用应用锁')
+  await expect(page.getByRole('button', { name: '关闭应用锁' })).toBeEnabled()
+  await expect(gate).not.toBeVisible()
+})

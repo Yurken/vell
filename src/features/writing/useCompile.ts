@@ -4,6 +4,7 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import type { Project, Draft } from '../../shared/model'
 import { download } from '../../shared/files'
 import { draftFigures } from './figures'
+import { referenceText } from '../web/address'
 import { asTex, references } from './shared'
 
 type Proof = { token: string; warnings: string[]; bytes: Uint8Array }
@@ -14,15 +15,17 @@ async function manuscript(project: Project, draft: Draft) {
   const numbers = new Map(papers.map((paper, i) => [paper.id, i + 1]))
   return {
     title: draft.title,
-    blocks: draft.blocks.map(({ text, section, source }, i) => ({
+    blocks: draft.blocks.map(({ text, section, source, web }, i) => ({
       figure: images.get(i)?.data.split(',')[1],
       text,
       section: !!section,
-      cite: source ? { number: numbers.get(source.paperId) ?? 0, page: source.page } : undefined,
+      cite: source
+        ? { number: numbers.get(source.paperId) ?? 0, page: source.page }
+        : web
+          ? { number: numbers.get(web.id) ?? 0, page: 0, web: true }
+          : undefined,
     })),
-    references: papers.map((f) =>
-      [f.authors, f.title, f.venue, f.year, f.doi && 'DOI: ' + f.doi].filter(Boolean).join('. '),
-    ),
+    references: papers.map(referenceText),
   }
 }
 

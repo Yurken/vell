@@ -1,3 +1,4 @@
+import { WebCitation } from '../web/WebCitation'
 import { VersionChanges } from '../writing/VersionChanges'
 import { SubmittedPdf } from './SubmittedPdf'
 import type { EditProject } from '../../shared/model'
@@ -179,6 +180,7 @@ export function SubmittedCopy({
             <div key={b.id}>
               {b.figure && b.source?.rect && <Figure source={b.source} />}
               {b.section ? <h3>{b.text}</h3> : <p>{b.text}</p>}
+              {b.web && <WebCitation source={b.web} />}
               {b.source &&
                 (file ? (
                   <Cite

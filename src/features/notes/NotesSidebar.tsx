@@ -3,7 +3,8 @@ import { ListChecks, Search, X } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
 import type { Note, Prepare, Project } from '../../shared/model'
 import { description, keyOf, type NoteIndex } from './links'
-import { noteTitle, toAssistant } from './shared'
+import { noteTitle, toAssistant, type NotesProps } from './shared'
+import { pickedNotes, notePayload } from './recovery'
 
 type Props = {
   project: Project
@@ -14,11 +15,25 @@ type Props = {
   setFilter: (value: string) => void
   select: (id: string) => void
   prepare: Prepare
+  onInsert: NotesProps['onInsert']
 }
-export function NotesSidebar({ project, active, matches, index, filter, setFilter, select, prepare }: Props) {
+export function NotesSidebar({
+  project,
+  active,
+  matches,
+  index,
+  filter,
+  setFilter,
+  select,
+  prepare,
+  onInsert,
+}: Props) {
   const [chosen, setChosen] = useState<Set<string>>()
   const paperNames = new Map(project.papers.map((p) => [p.id, p.title]))
-  const picked = chosen ? project.notes.filter((n) => chosen.has(n.id)) : []
+  const picked = chosen ? pickedNotes(project, chosen) : []
+  const order = new Map(picked.map((n, i) => [n.id, i + 1]))
+  const missing = picked.some((n) => n.source && !paperNames.has(n.source.paperId))
+  const ready = picked.length > 0 && picked.every((n) => n.text.trim() || n.source?.quote.trim())
   const tag = filter.startsWith('#') && index.tagCounts.has(filter.slice(1)) ? filter.slice(1) : ''
   return (
     <div className="nt-sidebar">
@@ -34,7 +49,7 @@ export function NotesSidebar({ project, active, matches, index, filter, setFilte
             onChange={(e) => setFilter(e.target.value)}
           />
         </label>
-        {project.notes.length > 1 && (
+        {(project.notes.length > 1 || chosen) && (
           <IconButton
             label={chosen ? '退出多选' : '多选笔记'}
             onClick={() => setChosen(chosen ? undefined : new Set())}
@@ -59,17 +74,28 @@ export function NotesSidebar({ project, active, matches, index, filter, setFilte
         </select>
       )}
       {chosen && (
-        <button
-          type="button"
-          className="btn primary nt-batch"
-          disabled={!picked.length}
-          onClick={() => {
-            prepare(toAssistant(picked))
-            setChosen(undefined)
-          }}
-        >
-          交给 Vell · {picked.length}
-        </button>
+        <div className="nt-batch-actions">
+          <button
+            type="button"
+            className="btn primary nt-batch"
+            disabled={!ready || missing}
+            title={missing ? '选中笔记的原文缺失' : undefined}
+            onClick={() => onInsert(notePayload(picked))}
+          >
+            用于文稿 · {picked.length}
+          </button>
+          <button
+            type="button"
+            className="btn nt-batch"
+            disabled={!ready}
+            onClick={() => {
+              prepare(toAssistant(picked))
+              setChosen(undefined)
+            }}
+          >
+            交给 Vell · {picked.length}
+          </button>
+        </div>
       )}
       <div className="nt-list">
         {!matches.length && <div className="muted">未找到笔记</div>}
@@ -82,7 +108,7 @@ export function NotesSidebar({ project, active, matches, index, filter, setFilte
                 <input
                   type="checkbox"
                   checked={chosen.has(note.id)}
-                  disabled={!note.text.trim() && !note.source?.quote.trim()}
+                  disabled={!chosen.has(note.id) && !note.text.trim() && !note.source?.quote.trim()}
                   aria-label={'选择笔记 · ' + title}
                   onChange={(e) => {
                     const next = new Set(chosen)
@@ -91,6 +117,11 @@ export function NotesSidebar({ project, active, matches, index, filter, setFilte
                     setChosen(next)
                   }}
                 />
+              )}
+              {order.has(note.id) && (
+                <span className="nt-rank" aria-label={'第 ' + order.get(note.id) + ' 条'}>
+                  {order.get(note.id)}
+                </span>
               )}
               <button
                 className="nt-item fill"

@@ -8,8 +8,7 @@ import {
   List,
   LayoutGrid,
   Highlighter,
-  Scan,
-  Undo2,
+  MessagesSquare,
   Minus,
   NotebookPen,
   Plus,
@@ -19,6 +18,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
+import { AnnotationControls } from './AnnotationControls'
 import type { ReaderProps } from './shared'
 import { clamp } from './shared'
 import type { FindState } from './usePdfFind'
@@ -151,6 +151,16 @@ export function ReaderToolbar({
           {study && <Tool icon={BookText} label="研读文献" action={study} />}
           {canAnnotate && (
             <IconButton
+              label="阅读备注"
+              aria-pressed={tools.showList}
+              className={tools.showList ? 'on' : ''}
+              onClick={tools.toggleList}
+            >
+              <MessagesSquare />
+            </IconButton>
+          )}
+          {canAnnotate && (
+            <IconButton
               label="标注工具"
               aria-pressed={tools.tools}
               className={tools.tools ? 'on' : ''}
@@ -178,31 +188,7 @@ export function ReaderToolbar({
           </button>
         </div>
       </div>
-      {tools.tools && (
-        <div className="rd-tools row">
-          <button
-            className={tools.mode === 'draw' ? 'btn primary' : 'ghost'}
-            aria-pressed={tools.mode === 'draw'}
-            onClick={() => tools.setMode(tools.mode === 'draw' ? undefined : 'draw')}
-          >
-            <Scan />
-            框选
-          </button>
-          <button className="ghost" onClick={() => tools.setMode('list')}>
-            文献标注 · {tools.annotations.length}
-          </button>
-          <div className="fill" />
-          <Tool icon={Undo2} label="撤销标注" disabled={!tools.canUndo} action={tools.undo} />
-          <Tool
-            icon={X}
-            label="关闭标注工具"
-            action={() => {
-              tools.close()
-              tools.setTools(false)
-            }}
-          />
-        </div>
-      )}
+      {tools.tools && <AnnotationControls tools={tools} />}
       {find.open && (
         <div className="rd-find" role="search">
           <input

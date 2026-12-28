@@ -1,9 +1,13 @@
 import { useRef, useState } from 'react'
-import { Download, FilePenLine, Link2, MessageSquare, Trash2 } from 'lucide-react'
+import { Download, FilePenLine, History, Link2, MessageSquare, Trash2 } from 'lucide-react'
 import { Cite, IconButton } from '../../shared/ui'
 import { download } from '../../shared/files'
 import type { Note } from '../../shared/model'
-import { bindLink, type NoteIndex } from './links'
+import { linkFor, type NoteIndex } from './links'
+import { NoteHistory } from './NoteHistory'
+import { changeText } from './history'
+import { Figure } from '../writing/Figure'
+import { WebCitation } from '../web/WebCitation'
 import { noteMarkdown, noteTitle, toAssistant, type NotesProps } from './shared'
 import { Preview, Relations, ChooseNote } from './NoteLinks'
 import { baseName } from './markdown'
@@ -22,6 +26,7 @@ export function NoteEditor({
   note,
   project,
   edit,
+  notify,
   openSource,
   onInsert,
   onDelete,
@@ -32,7 +37,10 @@ export function NoteEditor({
   visit,
   tag,
 }: Props) {
+  const [figure, showFigure] = useState(false)
   const [preview, setPreview] = useState(false)
+  const [history, setHistory] = useState(false)
+  const checkpoint = useRef(0)
   const [inserting, setInserting] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const cursor = useRef<{ start: number; end: number } | undefined>(undefined)
@@ -45,22 +53,16 @@ export function NoteEditor({
       'text/markdown',
     )
   function change(value: string, binding?: { title: string; id: string }) {
+    const now = Date.now()
+    const keep = !checkpoint.current || now - checkpoint.current >= 60_000 || !value.trim() || !!binding
+    if (keep) checkpoint.current = now
     edit((p) => {
-      const target = p.notes.find((n) => n.id === note.id)
-      if (!target) return
-      target.text = value
-      target.modified = Date.now()
-      if (binding) bindLink(target, binding.title, binding.id)
+      changeText(p, note.id, value, index, keep, binding)
     })
   }
   function insertLink(other: Note) {
     const { start, end } = cursor.current ?? { start: text.length, end: text.length }
-    const title =
-      noteTitle(other)
-        .replace(/[[\]|#\n\r]/g, ' ')
-        .trim()
-        .slice(0, 240) || '未命名笔记'
-    const link = '[[' + title + ']]'
+    const { title, markup: link } = linkFor(note, other)
     change(text.slice(0, start) + link + text.slice(end), { title, id: other.id })
     setInserting(false)
     requestAnimationFrame(() => {
@@ -85,6 +87,9 @@ export function NoteEditor({
             <Link2 />
           </IconButton>
         )}
+        <IconButton label="笔记版本" onClick={() => setHistory(true)}>
+          <History />
+        </IconButton>
         <IconButton label="导出 Markdown" onClick={exportNote}>
           <Download />
         </IconButton>
@@ -103,15 +108,39 @@ export function NoteEditor({
           value={text}
           placeholder="记录想法…"
           onBlur={(event) => {
+            checkpoint.current = 0
             const { selectionStart: start, selectionEnd: end } = event.currentTarget
             cursor.current = { start, end }
           }}
-          onChange={(event) => change(event.target.value)}
+          onBeforeInput={(e) => {
+            const target = e.currentTarget
+            if (!target.selectionStart && target.selectionEnd === target.value.length) checkpoint.current = 0
+          }}
+          onChange={(event) => {
+            const { inputType, data } = event.nativeEvent as InputEvent
+            if (
+              inputType === 'insertFromPaste' ||
+              inputType === 'deleteByCut' ||
+              inputType === 'insertReplacementText' ||
+              (data && data.length > 1 && text.length + data.length > event.target.value.length)
+            )
+              checkpoint.current = 0
+            change(event.target.value)
+          }}
         />
       )}
+      {note.web && <WebCitation source={note.web} />}
       {source && (
         <div className="nt-source">
           <Cite source={source} project={project} onOpen={openSource} />
+          {source.rect && hasSource && (
+            <>
+              <button className="ghost" aria-expanded={figure} onClick={() => showFigure(!figure)}>
+                {figure ? '收起原图' : '查看原图'}
+              </button>
+              {figure && <Figure source={source} />}
+            </>
+          )}
           <details open={source.quote !== text}>
             <summary>原文</summary>
             <blockquote>
@@ -141,12 +170,13 @@ export function NoteEditor({
         <button
           className="btn"
           disabled={!text.trim() || !hasSource}
-          onClick={() => onInsert({ text, source })}
+          onClick={() => onInsert({ text, source, noteId: note.id })}
         >
           <FilePenLine />
           用于文稿
         </button>
       </div>
+      {history && <NoteHistory note={note} edit={edit} notify={notify} close={() => setHistory(false)} />}
       {inserting && (
         <ChooseNote
           options={project.notes.filter((n) => n.id !== note.id)}

@@ -16,7 +16,7 @@ export function diagnose(p: Project, draft: Draft = currentDraft(p)) {
       continue
     }
     if (/\b(?:TODO|FIXME|TBD)\b|待补|待核对/u.test(b.text)) report('待补内容')
-    if (!b.source && !b.runId && !b.runIds?.length && !b.section && /\d/.test(b.text))
+    if (!b.web && !b.source && !b.runId && !b.runIds?.length && !b.section && /\d/.test(b.text))
       report('数字未关联来源')
     if (b.source) {
       const paper =

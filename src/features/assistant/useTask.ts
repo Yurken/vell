@@ -71,6 +71,7 @@ export function useTask(
         sessionId: session,
         created: Date.now(),
         model: settings.model,
+        provider: settings.provider,
         question,
         passage,
         materialLabels: materialLabels.length ? materialLabels : undefined,

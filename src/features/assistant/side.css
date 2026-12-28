@@ -190,3 +190,18 @@
   display: block;
   margin-top: 4px;
 }
+
+.model-name {
+  align-items: flex-end;
+}
+.model-name .icon[aria-pressed='true'],
+.chat-entry .icon[aria-pressed='true'] {
+  color: var(--accent);
+}
+.model-counts {
+  font-variant-numeric: tabular-nums;
+}
+.model-counts > :last-child {
+  text-align: right;
+  font-size: 12px;
+}

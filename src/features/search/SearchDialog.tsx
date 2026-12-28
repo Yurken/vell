@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { SlidersHorizontal, ChevronDown, ChevronRight } from 'lucide-react'
-import type { Prepare, Project, Source } from '../../shared/model'
+import { hasResult } from '../experiments/comparisonData'
+import type { Prepare, Project, Source, WebExcerpt } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
 import { TabIcon } from '../workspace/Navigation'
 import { find, type Hit } from '../workspace/shared'
@@ -8,7 +9,9 @@ import type { Insert } from '../writing/shared'
 import { useFullText } from './useFullText'
 import { cap, usePageMatches } from './usePageMatches'
 import { vectorCorpus, within, scopes, type Scope, type Passage } from './corpus'
-import { limit, useHybrid } from './useHybrid'
+import { insertItem, literalPassages } from './transfer'
+import { HybridControls } from './HybridControls'
+import { useHybrid } from './useHybrid'
 import './search.css'
 
 type Props = {
@@ -17,7 +20,7 @@ type Props = {
   onClose: () => void
   prepare: Prepare
   onInsert: (item: Insert) => void
-  onNote: (text: string, s?: Source) => void
+  onNote: (text: string, s?: Source, stay?: boolean, web?: WebExcerpt) => void
 }
 type Result = { hit: Hit; item?: Passage; match?: string }
 export function SearchDialog({ project: p, onPick, onClose, prepare, onInsert, onNote }: Props) {
@@ -44,9 +47,11 @@ export function SearchDialog({ project: p, onPick, onClose, prepare, onInsert, o
     : [
         ...(only
           ? []
-          : find(p, q)
-              .filter((hit) => within(hit, scope))
-              .map((hit) => ({ hit }))),
+          : literalPassages(
+              p,
+              find(p, q).filter((hit) => within(hit, scope)),
+              q,
+            )),
         ...(active ? pages.items.map((item) => ({ hit: item.hit, item })) : []),
       ]
   const pending = hybrid.pending || (active && (scan.running || pages.running))
@@ -163,96 +168,15 @@ export function SearchDialog({ project: p, onPick, onClose, prepare, onInsert, o
         </div>
       )}
       {advanced && (
-        <div className="search-advanced">
-          <div className="row">
-            <input
-              className="field fill"
-              aria-label="本机向量模型"
-              value={hybrid.cfg.model}
-              placeholder="向量模型名称"
-              disabled={hybrid.pending}
-              onChange={(e) => hybrid.change({ ...hybrid.cfg, model: e.target.value })}
-            />
-            <label className="row">
-              本机端口
-              <input
-                className="field"
-                aria-label="本机端口"
-                type="number"
-                step={1}
-                min={1}
-                max={65535}
-                disabled={hybrid.pending}
-                value={hybrid.cfg.port}
-                onChange={(e) => hybrid.change({ ...hybrid.cfg, port: e.target.value })}
-              />
-            </label>
-          </div>
-          <div className="muted">
-            {corpus.length > 20000
-              ? '待排序的段落超过 2 万，请缩小检索范围。'
-              : corpus.length > limit
-                ? '混合检索每次最多 ' + limit + ' 段，请缩小范围。'
-                : '运行混合检索时，问题与范围内的 ' +
-                  corpus.length +
-                  ' 段资料将交由本机服务 127.0.0.1 处理。'}
-          </div>
-          <div className="row wrap">
-            {clear ? (
-              <>
-                <span>清除全部项目的本机检索索引？</span>
-                <button className="ghost" onClick={() => confirmClear(false)}>
-                  取消
-                </button>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setInclude(false)
-                    confirmClear(false)
-                    void hybrid.clear()
-                  }}
-                >
-                  确认清除
-                </button>
-              </>
-            ) : (
-              <>
-                <button className="ghost" disabled={hybrid.pending} onClick={() => confirmClear(true)}>
-                  清除索引
-                </button>
-                <div className="fill" />
-                {hybrid.pending ? (
-                  <button className="btn" onClick={hybrid.stop}>
-                    停止检索
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      className="btn"
-                      disabled={!ready}
-                      onClick={() => void hybrid.search(q, corpus, false)}
-                    >
-                      关键词排序
-                    </button>
-                    <button
-                      className="btn primary"
-                      disabled={!ready || !hybrid.valid || corpus.length > limit}
-                      onClick={() => void hybrid.search(q, corpus, true)}
-                    >
-                      运行混合检索
-                    </button>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-          {hybrid.progress > 0 && (
-            <span className="muted" role="status">
-              已处理 {hybrid.progress}/{corpus.length} 段 · 复用 {hybrid.reused} 段
-            </span>
-          )}
-          {hybrid.message && <div role="status">{hybrid.message}</div>}
-        </div>
+        <HybridControls
+          hybrid={hybrid}
+          q={q}
+          corpus={corpus}
+          ready={!!ready}
+          clear={clear}
+          confirmClear={confirmClear}
+          setInclude={setInclude}
+        />
       )}
       <div className="scroller results search-results">
         {result.map(({ hit, item, match }, i) => {
@@ -287,17 +211,22 @@ export function SearchDialog({ project: p, onPick, onClose, prepare, onInsert, o
                       className="ghost"
                       onClick={() => {
                         onClose()
-                        onNote(item.material.text, item.material.source)
+                        onNote(item.material.text, item.material.source, false, item.web)
                       }}
                     >
                       存为笔记
                     </button>
                     <button
                       className="ghost"
+                      disabled={
+                        !!item.hit.runId && !p.runs.some((r) => r.id === item.hit.runId && hasResult(r))
+                      }
                       onClick={() => {
                         onClose()
                         onInsert({
+                          web: item.web,
                           text: item.material.text,
+                          noteId: item.hit.noteId,
                           source: item.material.source,
                           run: item.hit.runId ? p.runs.find((r) => r.id === item.hit.runId) : undefined,
                         })
@@ -308,7 +237,11 @@ export function SearchDialog({ project: p, onPick, onClose, prepare, onInsert, o
                     <button
                       className="btn"
                       aria-pressed={checked}
-                      disabled={!checked && picked.length >= 12}
+                      disabled={
+                        !checked &&
+                        (picked.length >= 12 ||
+                          (!!item.hit.runId && !p.runs.some((r) => r.id === item.hit.runId && hasResult(r))))
+                      }
                       onClick={() => toggle(item)}
                     >
                       {checked ? '移出本次资料' : '加入本次资料'}
@@ -328,6 +261,15 @@ export function SearchDialog({ project: p, onPick, onClose, prepare, onInsert, o
           </div>
           <button className="ghost" onClick={() => select([])}>
             清空选择
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              onClose()
+              onInsert({ text: '', items: picked.map(insertItem) })
+            }}
+          >
+            批量入稿
           </button>
           <button
             className="btn primary"

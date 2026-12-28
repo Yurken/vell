@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ImagePlus, Strikethrough, Underline } from 'lucide-react'
+import type { TextStyle } from './markup'
 import type { Source } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import type { ReaderProps } from './shared'
@@ -32,6 +34,11 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
       for (const source of [...sources].reverse()) onClip(source)
     })
   const quote = () => apply(onInsert)
+  function paint(style: TextStyle) {
+    if (!popup) return
+    clearSelection()
+    tools.paint(popup.sources, style)
+  }
   const ask = () =>
     apply(
       onAsk,
@@ -75,11 +82,30 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
         </button>
         {reader.onAnnotations && (
           <>
-            <button type="button" onClick={() => apply((s) => tools.open(s, true))}>
+            <button
+              type="button"
+              data-ink={tools.color}
+              className="rd-highlight"
+              onClick={() => paint('highlight')}
+            >
               高亮
+            </button>
+            <button type="button" title="下划线" aria-label="下划线" onClick={() => paint('underline')}>
+              <Underline size={15} />
+            </button>
+            <button type="button" title="删除线" aria-label="删除线" onClick={() => paint('strike')}>
+              <Strikethrough size={15} />
             </button>
             <button type="button" onClick={() => apply((s) => tools.open(s))}>
               备注
+            </button>
+            <button
+              type="button"
+              title="关联图表"
+              aria-label="关联图表"
+              onClick={() => apply(tools.beginFigure)}
+            >
+              <ImagePlus />
             </button>
           </>
         )}

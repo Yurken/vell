@@ -1,3 +1,4 @@
+import { WebCitation } from '../web/WebCitation'
 import { anchorKey } from '../reader/annotations'
 import type { Project, Prepare, Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -13,7 +14,7 @@ type Props = {
 export function EvidenceMap({ project: p, rows, openSource, pick, prepare }: Props) {
   const grouped = new Map<string, Link[]>()
   for (const row of rows) {
-    const key = row.source ? anchorKey(row.source) : 'record:' + grouped.size
+    const key = row.web ? 'web:' + row.web.id : row.source ? anchorKey(row.source) : 'record:' + grouped.size
     const group = grouped.get(key) ?? []
     group.push(row)
     grouped.set(key, group)
@@ -28,14 +29,18 @@ export function EvidenceMap({ project: p, rows, openSource, pick, prepare }: Pro
         return (
           <div className="ev-group" key={key}>
             <div className="ev-root">
-              <button
-                className="cut link"
-                title={origin}
-                disabled={!source || !title}
-                onClick={() => source && openSource(source)}
-              >
-                {origin}
-              </button>
+              {group[0].web ? (
+                <WebCitation source={group[0].web} />
+              ) : (
+                <button
+                  className="cut link"
+                  title={origin}
+                  disabled={!source || !title}
+                  onClick={() => source && openSource(source)}
+                >
+                  {origin}
+                </button>
+              )}
               {source && (
                 <p className="ev-excerpt">{source.quote || (source.rect ? '原文框选' : '页码引用')}</p>
               )}

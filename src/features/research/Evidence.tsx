@@ -1,3 +1,4 @@
+import { WebCitation } from '../web/WebCitation'
 import { EvidenceMap } from './EvidenceMap'
 import { Timeline } from './ActivityTimeline'
 import { timeline, momentPapers, filterTimeline } from './timeline'
@@ -27,7 +28,7 @@ export function Evidence({
   const shown = all.filter(
     (x) =>
       (!id || x.source?.paperId === id) &&
-      [x.detail, x.label, x.source?.quote]
+      [x.detail, x.label, x.source?.quote, x.web?.title, x.web?.url, x.web?.quote]
         .join(' ')
         .toLocaleLowerCase()
         .includes(term.trim().toLocaleLowerCase()),
@@ -117,6 +118,7 @@ export function Evidence({
                 <button className="link" onClick={() => pick(link.hit)}>
                   {link.detail || '查看记录'}
                 </button>
+                {link.web && <WebCitation source={link.web} />}
                 {link.source?.quote && <p className="quote">{link.source.quote}</p>}
                 {link.source && <Cite project={p} source={link.source} onOpen={openSource} />}
               </div>

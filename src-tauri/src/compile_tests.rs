@@ -60,6 +60,16 @@ fn render(input: Value) -> Result<tex::Source, String> {
 }
 
 #[test]
+fn only_web_references_can_omit_a_page_number() {
+    let mut data = example();
+    data["blocks"][1]["cite"]["page"] = json!(0);
+    assert!(render(data.clone()).is_err());
+    data["blocks"][1]["cite"]["web"] = json!(true);
+    assert!(render(data.clone()).unwrap().text.contains(r"\cite{v1}"));
+    data["blocks"][1]["cite"]["page"] = json!(12);
+    assert!(render(data).is_err());
+}
+#[test]
 fn renderer_cannot_provide_commands_paths_or_template_syntax() {
     let mut data = example();
     data["title"] = json!(r"\input{x}^^5c ^^7b");
