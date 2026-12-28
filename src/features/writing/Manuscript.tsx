@@ -1,5 +1,8 @@
-import { useState } from 'react'
-import { Plus, Quote, Trash2 } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { markTyping } from './history'
+import type { DraftEditing } from './useDraftEditing'
+import { StructureDialog } from './StructureDialog'
+import { Plus, Quote, Ellipsis } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
 import { currentDraft, type Draft, type EditProject, type Project, type Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -7,9 +10,10 @@ import type { PassageRange } from './passage'
 import { Paragraph } from './Paragraph'
 import { Figure } from './Figure'
 import { BlockSources } from './BlockSources'
-import { CitationDialog } from './CitationDialog'
 
+const CitationDialog = lazy(() => import('./CitationDialog').then((m) => ({ default: m.CitationDialog })))
 type Props = {
+  editing: DraftEditing
   project: Project
   edit: EditProject
   update: (change: (d: Draft) => void) => void
@@ -22,6 +26,7 @@ type Props = {
 }
 export function Manuscript({
   project,
+  editing,
   edit,
   update,
   setRange,
@@ -33,6 +38,8 @@ export function Manuscript({
 }: Props) {
   const d = currentDraft(project)
   const [manage, show] = useState<string>()
+  const [menu, choose] = useState<string>()
+  const active = d.blocks.find((b) => b.id === menu)
   const selected = d.blocks.find((b) => b.id === manage)
   return (
     <>
@@ -42,6 +49,7 @@ export function Manuscript({
           value={d.title}
           onChange={(e) =>
             update((x) => {
+              markTyping(x, 'title', 0, 0)
               x.title = e.target.value
             })
           }
@@ -75,9 +83,11 @@ export function Manuscript({
             <Paragraph
               b={b}
               restore={d.cursor?.blockId === b.id ? d.cursor.offset : undefined}
-              onEdit={(text) =>
+              onEdit={(text, end) =>
                 update((x) => {
+                  markTyping(x, b.id, x.cursor?.blockId === b.id ? x.cursor.offset : 0, end)
                   x.blocks[i].text = text
+                  x.cursor = { blockId: b.id, offset: end }
                   if (x.lastRewrite?.after.id === b.id) delete x.lastRewrite
                   if (x.lastInsert?.id === b.id || x.lastInsert?.batch?.some((item) => item.id === b.id))
                     delete x.lastInsert
@@ -97,11 +107,9 @@ export function Manuscript({
                 <Quote />
               </IconButton>
             )}
-            {d.blocks.length > 1 && (
-              <IconButton label="删除段落" className="delete-block" onClick={() => remove(b.id)}>
-                <Trash2 />
-              </IconButton>
-            )}
+            <IconButton label="段落操作" className="delete-block" onClick={() => choose(b.id)}>
+              <Ellipsis />
+            </IconButton>
           </div>
         ))}
         <div className="row">
@@ -115,8 +123,19 @@ export function Manuscript({
           </button>
         </div>
       </article>
+      {active && (
+        <StructureDialog
+          block={active}
+          draft={d}
+          act={editing.act}
+          close={() => choose(undefined)}
+          remove={() => remove(active.id)}
+        />
+      )}
       {selected && (
-        <CitationDialog project={project} edit={edit} block={selected} close={() => show(undefined)} />
+        <Suspense fallback={null}>
+          <CitationDialog project={project} edit={edit} block={selected} close={() => show(undefined)} />
+        </Suspense>
       )}
     </>
   )

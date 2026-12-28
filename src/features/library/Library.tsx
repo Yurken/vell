@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { FolderInput, Files, LibraryBig, Plus, SearchCheck } from 'lucide-react'
 import { IconButton, Title } from '../../shared/ui'
 import { MetadataDialog } from './LibraryDialogs'
-import { Discovery } from './Discovery'
 import { PairDialog, ScreeningDialog } from './RecordDialogs'
 import { EntryRow } from './EntryRow'
 import { Matrix } from './Matrix'
@@ -16,6 +15,7 @@ import { versionIndex } from './merge'
 import { Duplicates } from './Duplicates'
 import './library.css'
 
+const Discovery = lazy(() => import('./Discovery').then((m) => ({ default: m.Discovery })))
 const FolderDialog = lazy(() => import('../imports/FolderDialog'))
 type DialogState =
   | { type: 'folder' }
@@ -138,7 +138,9 @@ export function Library(props: LibraryProps) {
       )}
       {dialog?.type === 'duplicates' && <Duplicates {...props} items={items} close={close} />}
       {dialog?.type === 'discover' && (
-        <Discovery {...props} key={dialog.key ?? project.id} initial={dialog.query} onClose={close} />
+        <Suspense fallback={null}>
+          <Discovery {...props} key={dialog.key ?? project.id} initial={dialog.query} onClose={close} />
+        </Suspense>
       )}
       {dialog?.type === 'pair' && <PairDialog {...props} entry={dialog.item} onClose={close} />}
       {dialog?.type === 'screen' && <ScreeningDialog {...props} entry={dialog.item} onClose={close} />}

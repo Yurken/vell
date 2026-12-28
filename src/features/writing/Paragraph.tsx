@@ -8,7 +8,7 @@ export function Paragraph({
   restore,
 }: {
   b: Block
-  onEdit: (t: string) => void
+  onEdit: (t: string, end: number) => void
   onCaret: (start: number, end: number) => void
   restore?: number
 }) {
@@ -39,7 +39,7 @@ export function Paragraph({
       aria-label={b.section ? '章节标题' : '段落正文'}
       placeholder={b.section ? '章节标题' : '开始写作…'}
       value={b.text}
-      onChange={(e) => onEdit(e.target.value)}
+      onChange={(e) => onEdit(e.target.value, e.target.selectionStart)}
       onSelect={(e) => onCaret(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)}
       onFocus={(e) => onCaret(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)}
     />

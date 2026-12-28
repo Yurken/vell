@@ -115,9 +115,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       openSubmission({ venue: hit.venue, submissionField: hit.submissionField })
     if (hit.submitted && hit.review?.submissionId)
       setSubmitted({ id: hit.review.submissionId, blockId: hit.submittedBlockId })
-    if (hit.planId || hit.comparisonId)
+    if (hit.comparisonId)
       edit((p) => {
-        if (hit.planId) p.planId = hit.planId
         if (hit.comparisonId && !p.comparisonIds?.includes(hit.comparisonId))
           p.comparisonIds = [...(p.comparisonIds ?? []), hit.comparisonId]
       })
@@ -132,6 +131,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
           : {}),
         focus: hit.matrixCell ? undefined : hit.source,
         review: hit.review,
+        ...(hit.planId ? { planId: hit.planId } : {}),
         draftId: hit.draftId,
         noteId: hit.noteId,
         noteFilter: hit.noteId ? '' : undefined,

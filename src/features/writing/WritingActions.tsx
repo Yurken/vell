@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { FilePlus2 } from 'lucide-react'
+import type { DraftEditing } from './useDraftEditing'
+import { IconButton } from '../../shared/ui'
+import { ArrowUp, ArrowDown, FilePlus2 } from 'lucide-react'
 import {
   currentDraft,
   newBlock,
@@ -22,6 +24,7 @@ const templates = {
 }
 
 type Props = {
+  act: DraftEditing['act']
   project: Project
   edit: EditProject
   prepare: Prepare
@@ -29,7 +32,7 @@ type Props = {
   onClose: () => void
   show: (draft: Draft, blockId?: string) => void
 }
-export function WritingActions({ project, edit, prepare, selection, onClose, show }: Props) {
+export function WritingActions({ act, project, edit, prepare, selection, onClose, show }: Props) {
   const d = currentDraft(project)
   const [id, setId] = useState('')
   const [tab, setTab] = useState<'大纲' | '便签' | '书目' | '模板'>('大纲')
@@ -45,6 +48,7 @@ export function WritingActions({ project, edit, prepare, selection, onClose, sho
         target,
       )
   })
+  const sections = d.blocks.filter((b) => b.section)
   const refs = references(project, d)
   if (p)
     return (
@@ -71,13 +75,27 @@ export function WritingActions({ project, edit, prepare, selection, onClose, sho
       </div>
       {tab === '大纲' && (
         <>
-          {d.blocks
-            .filter((b) => b.section)
-            .map((b) => (
-              <button key={b.id} className="list-row" onClick={() => show(d, b.id)}>
+          {sections.map((b, i) => (
+            <div className="row" key={b.id}>
+              <button className="list-row fill" onClick={() => show(d, b.id)}>
                 {b.text || '未命名章节'}
               </button>
-            ))}
+              {sections.length > 1 && (
+                <>
+                  <IconButton label="上移整章" disabled={i === 0} onClick={() => act(b.id, 'sectionUp')}>
+                    <ArrowUp />
+                  </IconButton>
+                  <IconButton
+                    label="下移整章"
+                    disabled={i === sections.length - 1}
+                    onClick={() => act(b.id, 'sectionDown')}
+                  >
+                    <ArrowDown />
+                  </IconButton>
+                </>
+              )}
+            </div>
+          ))}
           {!d.blocks.some((b) => b.section) && <div className="muted">暂无章节</div>}
           <PassageControls draft={d} block={target} selection={excerpt} prepare={prepare} onClose={onClose} />
         </>

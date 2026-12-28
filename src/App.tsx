@@ -215,6 +215,7 @@ function WorkArea({
             {view === 'write' && (
               <Editor
                 key={nav.writeKey}
+                history={store.draftHistory}
                 {...common}
                 showSources={() => {
                   assistant.setMode('sources')

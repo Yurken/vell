@@ -3,6 +3,9 @@ import { Plus, Search, History, Pencil } from 'lucide-react'
 import { Cite, Title, Dialog, IconButton } from '../../shared/ui'
 import { type Project, type EditProject, type Source, type PlanItem, type Prepare } from '../../shared/model'
 import type { RunInput } from '../experiments/shared'
+import type { Hit } from '../workspace/shared'
+import { AgendaDialog } from './AgendaDialog'
+import { useAgendaTarget } from './useAgenda'
 import { PlanDialog } from './PlanDialog'
 import './research.css'
 
@@ -14,6 +17,7 @@ export function Plan({
   discover,
   openRun,
   record,
+  pick,
 }: {
   project: Project
   edit: EditProject
@@ -22,12 +26,14 @@ export function Plan({
   discover: (q: string) => void
   openRun: (id: string) => void
   record: (r: RunInput) => void
+  pick: (hit: Hit) => void
 }) {
-  const [dialog, set] = useState<'add' | 'revise' | 'versions'>()
+  const [dialog, set] = useState<'add' | 'revise' | 'versions' | 'agenda'>()
   const list = p.plans ?? []
   const item = list.find((x) => x.id === p.planId) ?? list[0]
   const current = item?.versions[0]
   const close = () => set(undefined)
+  const { detail, openDeadline } = useAgendaTarget(pick, close)
   const evidence = (version: PlanItem['versions'][number]) =>
     version.sources.map(({ kind, source }, i) => (
       <div key={i} className="row">
@@ -39,10 +45,15 @@ export function Plan({
     <div className="page">
       <Title
         actions={
-          <button className="btn primary" onClick={() => set('add')}>
-            <Plus />
-            添加计划
-          </button>
+          <div className="row">
+            <button className="ghost" onClick={() => set('agenda')}>
+              日程
+            </button>
+            <button className="btn primary" onClick={() => set('add')}>
+              <Plus />
+              添加计划
+            </button>
+          </div>
         }
       >
         研究计划
@@ -97,7 +108,7 @@ export function Plan({
               </button>
             ))}
           </div>
-          <div className="stack relation-body">
+          <div className="stack relation-body" ref={detail} data-plan={item.id}>
             <div className="row">
               <label className="row">
                 <input
@@ -169,7 +180,8 @@ export function Plan({
           </div>
         </div>
       )}
-      {dialog && dialog !== 'versions' && (
+      {dialog === 'agenda' && <AgendaDialog project={p} open={openDeadline} close={close} />}
+      {(dialog === 'add' || dialog === 'revise') && (
         <PlanDialog
           project={p}
           edit={edit}

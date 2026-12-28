@@ -1,4 +1,11 @@
-import { emptyWorkspace, type Workspace, type EditWorkspace, type EditProject } from '../../shared/model'
+import {
+  emptyWorkspace,
+  type Workspace,
+  type Project,
+  type EditWorkspace,
+  type EditProject,
+} from '../../shared/model'
+import { DraftHistory } from '../writing/history'
 import { updateDraftTimes } from '../research/timeline'
 import { refreshReviews } from '../submission/reviewState'
 import type { Database } from './storage'
@@ -38,6 +45,7 @@ export function parseWorkspace(raw: string | null): Workspace {
 }
 
 export class WorkspaceStore {
+  readonly draftHistory = new DraftHistory()
   private version = 0
   private pending = false
   private writing: Promise<boolean> | null = null
@@ -60,6 +68,7 @@ export class WorkspaceStore {
     try {
       const { data, revision } = await this.db.load()
       const workspace = parseWorkspace(data)
+      this.draftHistory.clear()
       this.version = revision
       this.publish({ data: workspace, status: 'ready' })
     } catch {
@@ -76,9 +85,14 @@ export class WorkspaceStore {
     change(data)
     for (const p of data.projects) {
       const before = this.state.data.projects.find((prev) => prev.id === p.id)
-      if (before) refreshReviews(before, p)
+      if (before) this.trackChanges(before, p)
     }
+    this.draftHistory.prune(data.projects)
     this.markPending(data)
+  }
+  private trackChanges(previous: Project, next: Project) {
+    refreshReviews(previous, next)
+    updateDraftTimes(previous, next, (old, d) => this.draftHistory.track(previous, next, old, d))
   }
   // Typing and reader scrolling never need to copy unrelated projects.
   editProject = (id: string, change: Parameters<EditProject>[0]) => {
@@ -89,8 +103,7 @@ export class WorkspaceStore {
     const projects = previous.projects.slice()
     const next = structuredClone(projects[index])
     change(next)
-    refreshReviews(projects[index], next)
-    updateDraftTimes(projects[index], next)
+    this.trackChanges(projects[index], next)
     projects[index] = next
     this.markPending({ ...previous, projects })
   }

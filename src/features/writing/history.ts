@@ -1,0 +1,143 @@
+import type { Draft, Project, Message } from '../../shared/model'
+import { currentDraft } from '../../shared/model'
+
+export type Direction = 'undo' | 'redo'
+type Page = Pick<Draft, 'title' | 'blocks' | 'cursor' | 'lastRewrite' | 'lastInsert'>
+type Flags = {
+  messageId: string
+  proposalId?: string
+  proposal?: NonNullable<Message['proposal']>['status']
+  blockId?: string
+  applied?: boolean
+}
+type Frame = { page: Page; flags: Flags[] }
+type Input = { field: string; start: number; end: number }
+type Step = { before: Frame; after: Frame; at: number; weight: number; input?: Input }
+type Stack = { undo: Step[]; redo: Step[]; size: number }
+const key = (p: Project, id: string) => JSON.stringify([p.id, id])
+const typing = new WeakMap<Draft, Input>()
+export function markTyping(d: Draft, field: string, start: number, end: number) {
+  typing.set(d, { field, start, end })
+}
+function state({ title, blocks, cursor, lastInsert, lastRewrite }: Draft): Page {
+  // Store snapshots are immutable. Do not retain versions, attachments, other drafts or the project.
+  return { title, blocks, cursor, lastInsert, lastRewrite }
+}
+function status(m: Message, draftId: string): Flags {
+  const proposal = m.proposal?.draftId === draftId ? m.proposal : undefined
+  const passage = m.passage?.draftId === draftId ? m.passage : undefined
+  return {
+    messageId: m.id,
+    proposalId: proposal?.id,
+    proposal: proposal?.status,
+    blockId: passage?.blockId,
+    applied: passage?.applied,
+  }
+}
+function changes(previous: Project, p: Project, old: Draft, d: Draft) {
+  const before: Frame = { page: state(old), flags: [] },
+    after: Frame = { page: state(d), flags: [] }
+  const messages = new Map(previous.messages.filter((m) => m.passage || m.proposal).map((m) => [m.id, m]))
+  for (const m of p.messages) {
+    const prev = messages.get(m.id)
+    if (!prev) continue
+    const was = status(prev, d.id),
+      now = status(m, d.id)
+    if (was.proposal === now.proposal && was.applied === now.applied) continue
+    before.flags.push(was)
+    after.flags.push(now)
+  }
+  return { before, after }
+}
+
+function restore(p: Project, d: Draft, from: Frame, to: Frame) {
+  Object.assign(d, structuredClone(to.page))
+  // A cleared conversation stays cleared, and a later decision in chat wins.
+  for (const [i, flag] of to.flags.entries()) {
+    const m = p.messages.find((m) => m.id === flag.messageId)
+    if (!m || JSON.stringify(status(m, d.id)) !== JSON.stringify(from.flags[i])) continue
+    if (m.proposal && flag.proposal && m.proposal.id === flag.proposalId) m.proposal.status = flag.proposal
+    if (m.passage && m.passage.blockId === flag.blockId) m.passage.applied = flag.applied
+  }
+}
+
+const MAX_WEIGHT = 16 * 1024 ** 2
+const MAX_STEPS = 80
+export class DraftHistory {
+  private stacks = new Map<string, Stack>()
+  private replayed = new WeakSet<Draft>()
+  private weight = 0
+  private forget(id: string) {
+    this.weight -= this.stacks.get(id)?.size ?? 0
+    this.stacks.delete(id)
+  }
+  clear() {
+    this.stacks.clear()
+    this.weight = 0
+  }
+  prune(projects: Project[]) {
+    const keep = new Set(projects.flatMap((p) => p.drafts.map((d) => key(p, d.id))))
+    for (const id of this.stacks.keys()) if (!keep.has(id)) this.forget(id)
+  }
+  track(previous: Project, p: Project, old: Draft, d: Draft, at = Date.now()) {
+    if (this.replayed.delete(d)) return
+    const id = key(p, d.id)
+    const stack: Stack = this.stacks.get(id) ?? { undo: [], redo: [], size: 0 }
+    this.forget(id)
+    const { before, after } = changes(previous, p, old, d)
+    const input = typing.get(d)
+    const prior = stack.undo.at(-1)
+    const coalesce =
+      input &&
+      prior?.input &&
+      prior.input.field === input.field &&
+      prior.input.end === input.start &&
+      at >= prior.at &&
+      at - prior.at <= 900 &&
+      !stack.redo.length &&
+      !before.flags.length &&
+      !prior.before.flags.length
+    const start = coalesce ? prior.before : before
+    if (coalesce) stack.size -= stack.undo.pop()!.weight
+    for (const dropped of stack.redo) stack.size -= dropped.weight
+    stack.redo = []
+    const weight = (JSON.stringify(start).length + JSON.stringify(after).length) * 2
+    if (weight > MAX_WEIGHT) return
+    stack.undo.push({ before: start, after, at, input, weight })
+    stack.size += weight
+    while (stack.undo.length > MAX_STEPS || stack.size > MAX_WEIGHT) stack.size -= stack.undo.shift()!.weight
+    this.weight += stack.size
+    this.stacks.set(id, stack)
+    while (this.weight > MAX_WEIGHT || this.stacks.size > 12) this.forget(this.stacks.keys().next().value!)
+  }
+  label(p: Project) {
+    const step = this.stacks.get(key(p, p.draftId))?.undo.at(-1)
+    if (!step) return
+    const a = step.before.page,
+      b = step.after.page
+    if (b.lastInsert && a.lastInsert?.id !== b.lastInsert.id) return '撤销插入'
+    if (b.lastRewrite && JSON.stringify(a.lastRewrite) !== JSON.stringify(b.lastRewrite)) return '撤销修改'
+    return '撤销编辑'
+  }
+  can(p: Project, dir: Direction) {
+    return !!this.stacks.get(key(p, p.draftId))?.[dir].length
+  }
+  travel(p: Project, dir: Direction) {
+    const id = key(p, p.draftId)
+    const d = currentDraft(p)
+    const stack = this.stacks.get(id)
+    const step = stack?.[dir].at(-1)
+    if (!stack || !step) return
+    const [from, to] = dir === 'undo' ? [step.after, step.before] : [step.before, step.after]
+    if (d.title !== from.page.title || JSON.stringify(d.blocks) !== JSON.stringify(from.page.blocks)) {
+      this.forget(id)
+      return
+    }
+    restore(p, d, from, to)
+    this.replayed.add(d)
+    stack[dir].pop()
+    step.input = undefined
+    stack[dir === 'undo' ? 'redo' : 'undo'].push(step)
+    return { cursor: d.cursor, title: from.page.title !== to.page.title }
+  }
+}

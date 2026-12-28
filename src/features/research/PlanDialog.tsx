@@ -1,21 +1,52 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Dialog } from '../../shared/ui'
 import type { Project, EditProject, Source, PlanItem, PlanVersion } from '../../shared/model'
 import { sameSource, savePlan } from './shared'
 
-type Props = { project: Project; edit: EditProject; initial?: PlanItem; source?: Source; onClose: () => void }
-export function PlanDialog({ project: p, edit, initial, source, onClose }: Props) {
+type Prefill = {
+  text: string
+  original: string
+  kind: PlanItem['kind']
+  picker: (selected: Source[], add: (source: Source) => void) => ReactNode
+  create: (fields: Pick<PlanItem, 'kind' | 'date'>, version: PlanVersion) => boolean
+}
+type Props = {
+  project: Project
+  edit: EditProject
+  initial?: PlanItem
+  source?: Source
+  prefill?: Prefill
+  onClose: () => void
+}
+export function PlanDialog({ project: p, edit, initial, source, prefill, onClose }: Props) {
   const version = initial?.versions[0]
-  const [kind, setKind] = useState<PlanItem['kind']>(initial?.kind ?? '假设')
-  const [text, setText] = useState(version?.text ?? '')
+  const [kind, setKind] = useState<PlanItem['kind']>(initial?.kind ?? prefill?.kind ?? '假设')
+  const [text, setText] = useState(version?.text ?? prefill?.text ?? '')
+  const [selection, select] = useState('')
+  const [stale, setStale] = useState(false)
   const [date, setDate] = useState(initial?.date ?? '')
   const [sources, set] = useState<PlanVersion['sources']>(
     version?.sources ?? (source ? [{ kind: '参考', source }] : []),
   )
-  const notes = p.notes.filter((n) => n.source && !sources.some((e) => sameSource(e.source, n.source!)))
+  const selected = sources.map((e) => e.source)
+  const has = (s: Source) => selected.some((item) => sameSource(item, s))
+  const notes = p.notes.filter(
+    ({ source: s }) =>
+      s && !has(s) && (!prefill || (s.quote.trim() && p.papers.some((paper) => paper.id === s.paperId))),
+  )
+  function add(s: Source) {
+    if (!has(s)) set([...sources, { kind: '参考', source: s }])
+  }
+  function update(value: string) {
+    setText(value)
+    select('')
+  }
   function save() {
     if (!text.trim()) return
-    edit((d) => savePlan(d, { kind, date }, { text: text.trim(), created: Date.now(), sources }, initial?.id))
+    const next = { text: text.trim(), created: Date.now(), sources }
+    if (prefill) {
+      if (!prefill.create({ kind, date }, next)) return setStale(true)
+    } else edit((d) => savePlan(d, { kind, date }, next, initial?.id))
     onClose()
   }
   return (
@@ -42,12 +73,34 @@ export function PlanDialog({ project: p, edit, initial, source, onClose }: Props
         计划内容
         <textarea
           data-focus
-          rows={3}
+          rows={prefill ? 6 : 3}
           className="field"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => update(e.target.value)}
+          onSelect={
+            prefill
+              ? (e) => {
+                  const field = e.currentTarget
+                  select(field.value.slice(field.selectionStart, field.selectionEnd).trim())
+                }
+              : undefined
+          }
         />
       </label>
+      {prefill && (
+        <div className="row wrap">
+          <button className="ghost" disabled={!selection} onClick={() => update(selection)}>
+            仅保留选中内容
+          </button>
+          {text !== prefill.original && (
+            <button className="ghost" onClick={() => update(prefill.original)}>
+              恢复全文
+            </button>
+          )}
+          <span className="fill" />
+          {prefill.picker(selected, add)}
+        </div>
+      )}
       {sources.map((s, i) => (
         <div className="row" key={i}>
           <select
@@ -63,8 +116,18 @@ export function PlanDialog({ project: p, edit, initial, source, onClose }: Props
               <option key={x}>{x}</option>
             ))}
           </select>
-          <span className="cut fill" title={s.source.quote}>
-            {s.source.quote || '第 ' + s.source.page + ' 页'}
+          <span className="fill">
+            <span className="row">
+              <span className="cut">
+                {p.papers.find((paper) => paper.id === s.source.paperId)?.title ?? '缺少文献'}
+              </span>
+              <span>第 {s.source.page} 页</span>
+            </span>
+            {s.source.quote && (
+              <span className="muted cut" style={{ display: 'block' }} title={s.source.quote}>
+                {s.source.quote}
+              </span>
+            )}
           </span>
           <button className="ghost" onClick={() => set(sources.filter((_, j) => i !== j))}>
             移除
@@ -78,16 +141,21 @@ export function PlanDialog({ project: p, edit, initial, source, onClose }: Props
           aria-label="关联证据"
           onChange={(e) => {
             const n = notes.find((n) => n.id === e.target.value)
-            if (n?.source) set([...sources, { kind: '参考', source: n.source }])
+            if (n?.source) add(n.source)
           }}
         >
           <option value="">关联摘录…</option>
           {notes.map((n) => (
             <option key={n.id} value={n.id}>
-              {n.text.slice(0, 60)} · 第 {n.source!.page} 页
+              {(prefill ? n.source!.quote : n.text).slice(0, 60)} · 第 {n.source!.page} 页
             </option>
           ))}
         </select>
+      )}
+      {stale && (
+        <span className="red" role="alert">
+          回复或原文已变更，请重新核对。
+        </span>
       )}
       <div className="actions">
         <button className="btn" onClick={onClose}>

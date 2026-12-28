@@ -27,7 +27,7 @@ export function currentLocation(project: Project): Location {
     offset: project.scrolls[tab] ?? 0,
     ...(tab === 'notes' && { noteId: project.noteId, noteFilter: project.noteFilter }),
     ...(tab === 'submission' && { review: project.review }),
-    ...(tab === 'plan' && { planId: project.planId }),
+    ...(tab === 'plan' && { planId: project.planId ?? project.plans?.[0]?.id }),
     ...(tab === 'evidence' && {
       evidenceFilter: project.evidenceFilter,
       evidenceView: project.evidenceTimeline ? 'time' : project.evidenceMap ? 'map' : 'list',

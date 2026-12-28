@@ -1,5 +1,6 @@
 import { MaterialReview } from '../submission/MaterialReview'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { PlanAction } from './PlanAction'
 import { MemoryEditor } from './Memory'
 import { usageLabel } from './shared'
 import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
@@ -33,6 +34,7 @@ export function Exchange({
   onNote,
   onInsert,
 }: Props) {
+  const answer = useRef<HTMLParagraphElement>(null)
   const [saving, setSaving] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   type Action = 'note' | 'proposal' | 'write'
@@ -82,7 +84,7 @@ export function Exchange({
         </details>
       )}
       {m.busy && !m.answer && <p className="muted">正在等待模型回复…</p>}
-      <p>{m.answer}</p>
+      <p ref={answer}>{m.answer}</p>
       <AnswerSources project={p} message={m} openSource={openSource} />
       {choosing && (m.materialSources?.length || m.webChoices?.length) && (
         <SourceChoice
@@ -158,7 +160,7 @@ export function Exchange({
           </div>
         ))}
       {!m.busy && (
-        <div className="row wrap">
+        <div className="row wrap reply-actions">
           <IconButton label="重试" disabled={!!a.running} onClick={() => a.retry(m)}>
             <RotateCcw />
           </IconButton>
@@ -172,6 +174,7 @@ export function Exchange({
                 <NotebookPen />
                 存为笔记
               </button>
+              <PlanAction message={m} project={p} answer={answer} edit={edit} pick={pick} />
               <IconButton label="存为项目记忆" onClick={() => setSaving(true)}>
                 <Bookmark />
               </IconButton>

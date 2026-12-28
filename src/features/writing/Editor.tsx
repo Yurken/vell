@@ -1,12 +1,12 @@
 import { DraftSources } from './DraftSources'
 import { Manuscript } from './Manuscript'
-import { WritingActions } from './WritingActions'
 import { CompileDialog } from './CompileDialog'
-import { DraftManager } from './DraftManager'
-import { useState } from 'react'
+import type { DraftHistory } from './history'
+import { useDraftEditing } from './useDraftEditing'
+import { lazy, Suspense, useState } from 'react'
 import { PassageControls } from './PassageControls'
-import { canUndoChange, undoChange, validSelection, type PassageRange } from './passage'
-import { BookOpen, ChevronDown, Download, History, Printer, ListTree, Undo2 } from 'lucide-react'
+import { validSelection, type PassageRange } from './passage'
+import { BookOpen, ChevronDown, Download, History, Printer, ListTree, Undo2, Redo2 } from 'lucide-react'
 import {
   currentDraft,
   newBlock,
@@ -17,13 +17,16 @@ import {
   type Prepare,
 } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
-import { ExportDraft } from './ExportDraft'
 import { VersionDialog } from './VersionDialog'
 import type { Hit } from '../workspace/shared'
-import { asTex, snapshot, undo } from './shared'
+import { asTex, snapshot } from './shared'
 import './editor.css'
 
+const WritingActions = lazy(() => import('./WritingActions').then((m) => ({ default: m.WritingActions })))
+const DraftManager = lazy(() => import('./DraftManager').then((m) => ({ default: m.DraftManager })))
+const ExportDraft = lazy(() => import('./ExportDraft').then((m) => ({ default: m.ExportDraft })))
 type Props = {
+  history: DraftHistory
   project: Project
   edit: EditProject
   openSource: (s: Source) => void
@@ -33,7 +36,17 @@ type Props = {
   showSources: () => void
   openRun: (id: string) => void
 }
-export function Editor({ project, edit, openSource, notify, showSources, openRun, prepare, pick }: Props) {
+export function Editor({
+  history,
+  project,
+  edit,
+  openSource,
+  notify,
+  showSources,
+  openRun,
+  prepare,
+  pick,
+}: Props) {
   const d = currentDraft(project)
   const [range, setRange] = useState<PassageRange>()
   const activeBlock = d.blocks.find((block) => block.id === d.cursor?.blockId)
@@ -43,6 +56,10 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
   >()
   const [target, setTarget] = useState<string>()
   const [code, setCode] = useState(false)
+  const editing = useDraftEditing(project, edit, history, notify, () => {
+    setRange(undefined)
+    setCode(false)
+  })
   const update = (fn: (draft: Draft) => void) => edit((p) => fn(currentDraft(p)))
   const add = (section: boolean) => {
     const block = newBlock('', section)
@@ -54,7 +71,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
     requestAnimationFrame(() => document.getElementById(block.id)?.scrollIntoView({ block: 'center' }))
   }
   return (
-    <section className="writing">
+    <section className="writing" onKeyDown={editing.keyDown}>
       <div className="row writebar">
         <button className="ghost" onClick={() => setDialog('drafts')}>
           文稿
@@ -74,22 +91,16 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
             处理选区
           </button>
         )}
-        {canUndoChange(d) && (
-          <IconButton
-            label="撤销修改"
-            onClick={() => {
-              edit((p) => undoChange(currentDraft(p), p.messages))
-              setRange(undefined)
-            }}
-          >
-            <Undo2 />
-          </IconButton>
-        )}
-        {d.lastInsert && (
-          <IconButton label="撤销插入" onClick={() => update(undo)}>
-            <Undo2 />
-          </IconButton>
-        )}
+        <IconButton
+          label={editing.undoLabel ?? '撤销编辑'}
+          disabled={!editing.undoLabel}
+          onClick={() => editing.travel('undo')}
+        >
+          <Undo2 />
+        </IconButton>
+        <IconButton label="重做编辑" disabled={!editing.redo} onClick={() => editing.travel('redo')}>
+          <Redo2 />
+        </IconButton>
         <IconButton label="写作工具" onClick={() => setDialog('actions')}>
           <ListTree />
         </IconButton>
@@ -117,117 +128,120 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
       ) : (
         <Manuscript
           key={d.id}
-          {...{ project, edit, update, openSource, openRun, pick, setRange, add }}
+          {...{ project, editing, edit, update, openSource, openRun, pick, setRange, add }}
           remove={(id) => {
             setTarget(id)
             setDialog('delete')
           }}
         />
       )}
-      {dialog === 'sources' && (
-        <Dialog title="文稿来源" onClose={() => setDialog(undefined)}>
-          <DraftSources
-            project={project}
-            openSource={(s) => {
-              setDialog(undefined)
-              openSource(s)
-            }}
-            openRun={(id) => {
-              setDialog(undefined)
-              openRun(id)
-            }}
-            pick={(hit) => {
-              setDialog(undefined)
-              pick(hit)
-            }}
-          />
-        </Dialog>
-      )}
-      {dialog === 'delete' && (
-        <Dialog title="删除这段内容？" onClose={() => setDialog(undefined)}>
-          <p className="quote">{d.blocks.find((b) => b.id === target)?.text || '空白段落'}</p>
-          <div className="actions">
-            <button className="btn" onClick={() => setDialog(undefined)}>
-              取消
-            </button>
-            <button
-              className="btn primary"
-              onClick={() => {
-                update((x) => {
-                  snapshot(x, project)
-                  x.blocks = x.blocks.filter((b) => b.id !== target)
-                  delete x.cursor
-                  delete x.lastInsert
-                  if (x.lastRewrite?.after.id === target) delete x.lastRewrite
-                })
+      <Suspense fallback={null}>
+        {dialog === 'sources' && (
+          <Dialog title="文稿来源" onClose={() => setDialog(undefined)}>
+            <DraftSources
+              project={project}
+              openSource={(s) => {
                 setDialog(undefined)
-                notify('已保留删除前的版本')
+                openSource(s)
               }}
-            >
-              删除段落
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {dialog === 'versions' && (
-        <VersionDialog
-          draft={d}
-          project={project}
-          edit={edit}
-          notify={notify}
-          pick={pick}
-          onClose={() => setDialog(undefined)}
-        />
-      )}
-      {dialog === 'drafts' && (
-        <DraftManager
-          project={project}
-          edit={edit}
-          close={(changed) => {
-            setDialog(undefined)
-            if (changed) {
-              setCode(false)
-              setRange(undefined)
-            }
-          }}
-        />
-      )}
-      {dialog === 'passage' && selection && activeBlock && (
-        <Dialog title="处理选区" onClose={() => setDialog(undefined)}>
-          <PassageControls
+              openRun={(id) => {
+                setDialog(undefined)
+                openRun(id)
+              }}
+              pick={(hit) => {
+                setDialog(undefined)
+                pick(hit)
+              }}
+            />
+          </Dialog>
+        )}
+        {dialog === 'delete' && (
+          <Dialog title="删除这段内容？" onClose={() => setDialog(undefined)}>
+            <p className="quote">{d.blocks.find((b) => b.id === target)?.text || '空白段落'}</p>
+            <div className="actions">
+              <button className="btn" onClick={() => setDialog(undefined)}>
+                取消
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  update((x) => {
+                    snapshot(x, project)
+                    x.blocks = x.blocks.filter((b) => b.id !== target)
+                    delete x.cursor
+                    delete x.lastInsert
+                    if (x.lastRewrite?.after.id === target) delete x.lastRewrite
+                  })
+                  setDialog(undefined)
+                  notify('已保留删除前的版本')
+                }}
+              >
+                删除段落
+              </button>
+            </div>
+          </Dialog>
+        )}
+        {dialog === 'versions' && (
+          <VersionDialog
             draft={d}
-            block={activeBlock}
-            selection={selection}
-            prepare={prepare}
+            project={project}
+            edit={edit}
+            notify={notify}
+            pick={pick}
             onClose={() => setDialog(undefined)}
           />
-        </Dialog>
-      )}
-      {dialog === 'actions' && (
-        <WritingActions
-          selection={selection}
-          project={project}
-          edit={edit}
-          prepare={prepare}
-          onClose={() => setDialog(undefined)}
-          show={(_, id) => {
-            setDialog(undefined)
-            setCode(false)
-            requestAnimationFrame(() => {
-              if (!id) return
-              const field = document.getElementById(id)?.querySelector('textarea')
-              field?.focus({ preventScroll: true })
-              field?.scrollIntoView({ block: 'center' })
-            })
-          }}
-        />
-      )}
-      {dialog === 'compile' && (
-        <CompileDialog project={project} draft={d} onClose={() => setDialog(undefined)} />
-      )}
-      {dialog === 'export' && (
-        <ExportDraft project={project} draft={d} onClose={() => setDialog(undefined)} />
-      )}
+        )}
+        {dialog === 'drafts' && (
+          <DraftManager
+            project={project}
+            edit={edit}
+            close={(changed) => {
+              setDialog(undefined)
+              if (changed) {
+                setCode(false)
+                setRange(undefined)
+              }
+            }}
+          />
+        )}
+        {dialog === 'passage' && selection && activeBlock && (
+          <Dialog title="处理选区" onClose={() => setDialog(undefined)}>
+            <PassageControls
+              draft={d}
+              block={activeBlock}
+              selection={selection}
+              prepare={prepare}
+              onClose={() => setDialog(undefined)}
+            />
+          </Dialog>
+        )}
+        {dialog === 'actions' && (
+          <WritingActions
+            act={editing.act}
+            selection={selection}
+            project={project}
+            edit={edit}
+            prepare={prepare}
+            onClose={() => setDialog(undefined)}
+            show={(_, id) => {
+              setDialog(undefined)
+              setCode(false)
+              requestAnimationFrame(() => {
+                if (!id) return
+                const field = document.getElementById(id)?.querySelector('textarea')
+                field?.focus({ preventScroll: true })
+                field?.scrollIntoView({ block: 'center' })
+              })
+            }}
+          />
+        )}
+        {dialog === 'compile' && (
+          <CompileDialog project={project} draft={d} onClose={() => setDialog(undefined)} />
+        )}
+        {dialog === 'export' && (
+          <ExportDraft project={project} draft={d} onClose={() => setDialog(undefined)} />
+        )}
+      </Suspense>
     </section>
   )
 }

@@ -46,6 +46,7 @@ fn suggested_file(name: &str) -> Result<(String, &'static str, &'static str), St
         "tex" => ("tex", "LaTeX"),
         "bib" => ("bib", "BibTeX"),
         "csv" => ("csv", "CSV"),
+        "ics" => ("ics", "iCalendar"),
         _ => return Err(UNSUPPORTED.into()),
     };
     // A long heading must not truncate the extension or the final UTF-8 character.
@@ -213,7 +214,7 @@ mod tests {
 
     #[test]
     fn restricts_suggested_filename_and_format() {
-        for ext in ["txt", "md", "json", "tex", "bib", "csv"] {
+        for ext in ["txt", "md", "json", "tex", "bib", "csv", "ics"] {
             let (name, checked, _) =
                 suggested_file(&format!("{}.{}", "文稿".repeat(200), ext)).unwrap();
             assert_eq!(checked, ext);
@@ -227,6 +228,8 @@ mod tests {
             "a",
             "a.md.exe",
             "a.pdf",
+            "events.ics.exe",
+            "../events.ics",
         ] {
             assert!(suggested_file(name).is_err());
         }

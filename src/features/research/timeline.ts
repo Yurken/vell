@@ -3,6 +3,7 @@ import {
   paperTab,
   type Block,
   type Project,
+  type Draft,
   type Source,
   type Snapshot,
 } from '../../shared/model'
@@ -17,7 +18,7 @@ export type Moment = {
   paperId?: string
 }
 
-export function updateDraftTimes(previous: Project, next: Project) {
+export function updateDraftTimes(previous: Project, next: Project, changed?: (old: Draft, d: Draft) => void) {
   const byId = new Map(previous.drafts.map((d) => [d.id, d]))
   for (const d of next.drafts) {
     const was = byId.get(d.id)
@@ -25,7 +26,6 @@ export function updateDraftTimes(previous: Project, next: Project) {
       !was ||
       was.title !== d.title ||
       was.blocks.length !== d.blocks.length ||
-      was.memo !== d.memo ||
       was.blocks.some((b, i) => {
         const n = d.blocks[i]
         return (
@@ -36,11 +36,17 @@ export function updateDraftTimes(previous: Project, next: Project) {
           n.extraSources?.length !== b.extraSources?.length ||
           (n.extraSources?.length && JSON.stringify(n.extraSources) !== JSON.stringify(b.extraSources)) ||
           JSON.stringify(n.source) !== JSON.stringify(b.source) ||
-          n.web?.id !== b.web?.id
+          n.noteId !== b.noteId ||
+          n.runId !== b.runId ||
+          JSON.stringify(n.runIds) !== JSON.stringify(b.runIds) ||
+          JSON.stringify(n.web) !== JSON.stringify(b.web) ||
+          JSON.stringify(n.matrixCell) !== JSON.stringify(b.matrixCell)
         )
       })
-    )
+    ) {
       d.modified = Date.now()
+      if (was) changed?.(was, d)
+    } else if (was.memo !== d.memo) d.modified = Date.now()
   }
 }
 

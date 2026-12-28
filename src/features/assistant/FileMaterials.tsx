@@ -51,34 +51,7 @@ function Pages({ data, id, name, initial, projectFile, ...choice }: PdfProps) {
   const [value, setValue] = useState(String(initial))
   const number = Number(value)
   const result = useMaterialPage(pdf, number)
-  if (unlock)
-    return (
-      <form
-        className="row wrap"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const password = new FormData(e.currentTarget).get('password')
-          e.currentTarget.reset()
-          if (typeof password === 'string') unlock(password)
-        }}
-      >
-        {message && (
-          <p className="red" role="alert">
-            {message}
-          </p>
-        )}
-        <input
-          type="password"
-          name="password"
-          className="field fill"
-          required
-          autoComplete="off"
-          aria-label="PDF 密码"
-          placeholder="PDF 密码"
-        />
-        <button className="btn">打开文献</button>
-      </form>
-    )
+  if (unlock) return <PdfUnlock unlock={unlock} message={message} />
   if (message)
     return (
       <p role="alert" className="red">
@@ -223,5 +196,35 @@ export function FileMaterials({ papers, ...choice }: Choice & { papers: Paper[] 
         </p>
       )}
     </>
+  )
+}
+
+export function PdfUnlock({ unlock, message }: { unlock: (password: string) => void; message?: string }) {
+  return (
+    <form
+      className="row wrap"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const password = new FormData(e.currentTarget).get('password')
+        e.currentTarget.reset()
+        if (typeof password === 'string') unlock(password)
+      }}
+    >
+      {message && (
+        <p className="red" role="alert">
+          {message}
+        </p>
+      )}
+      <input
+        type="password"
+        name="password"
+        className="field fill"
+        required
+        autoComplete="off"
+        aria-label="PDF 密码"
+        placeholder="PDF 密码"
+      />
+      <button className="btn">打开文献</button>
+    </form>
   )
 }
