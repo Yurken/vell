@@ -1,0 +1,120 @@
+name: Vell desktop · unsigned development builds
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.label }} · unsigned
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows-x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            arch: x64
+            bundle: nsis
+            runtime: runtime
+            artifact: bundle/nsis/*-setup.exe
+          - label: macOS-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            arch: arm64
+            bundle: app
+            runtime: bundle/macos/Vell.app/Contents/Resources/runtime
+            artifact: Vell-macOS-arm64-unsigned.zip
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      OUTPUT_DIR: src-tauri/target/${{ matrix.target }}/release
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+          architecture: ${{ matrix.arch }}
+          package-manager-cache: false
+      - name: Install pnpm 9.0.0 from package.json
+        uses: pnpm/action-setup@v4
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} --no-self-update
+
+      # prepare-runtime.mjs needs Windows bsdtar for the official Node ZIP.
+      - name: Prefer Windows curl and tar over Git tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:SystemRoot 'System32'
+          foreach ($tool in 'curl.exe', 'tar.exe') {
+            if (!(Test-Path (Join-Path $bin $tool))) { throw "Missing $tool" }
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - run: pnpm install --frozen-lockfile
+      - run: npm --prefix runtime ci --no-audit --no-fund
+      - run: pnpm lint
+      - run: pnpm test
+      - run: npm --prefix runtime run type-check
+      - run: npm --prefix runtime test
+
+      # Tauri runs pnpm build:desktop, including the Node checksum and frontend type check.
+      - name: Build unsigned development package
+        run: pnpm tauri build --ci --no-sign --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} -- --locked
+      - name: Test local storage and IPC
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release --target ${{ matrix.target }} --lib
+      - name: Test the assistant against a loopback model
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release --target ${{ matrix.target }} --lib assistant::integration -- --ignored
+
+      - name: Check bundled Node and Vell startup without model credentials
+        shell: bash
+        env:
+          RUNTIME_DIR: ${{ env.OUTPUT_DIR }}/${{ matrix.runtime }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { spawnSync } from 'node:child_process'
+          import { statSync } from 'node:fs'
+          import { resolve } from 'node:path'
+          const dir = process.env.RUNTIME_DIR
+          const node = resolve(dir, process.platform === 'win32' ? 'node.exe' : 'node')
+          const run = (...args) => {
+            const child = spawnSync(node, args, {
+              cwd: dir, input: '', encoding: 'utf8', timeout: 15000,
+              env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}
+            })
+            assert.equal(child.status, 0, 'The bundled Node process failed during startup')
+            return child.stdout.trim()
+          }
+          assert.ok(statSync(resolve(dir, 'LICENSE.node')).size > 0)
+          assert.equal(run('-p', 'process.version + "/" + process.arch'), 'v24.16.0/' + process.env.EXPECTED_ARCH)
+          assert.deepEqual(JSON.parse(run('vell.mjs')), {
+            v: 1, type: 'ready', tools: ['read_page', 'propose_draft']
+          })
+          JS
+
+      - name: Preserve macOS executables and bundle structure
+        if: runner.os == 'macOS'
+        working-directory: ${{ env.OUTPUT_DIR }}
+        run: |
+          app=bundle/macos/Vell.app
+          test -x "$app/Contents/MacOS/vell"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/vell"
+          ditto -c -k --keepParent "$app" "${{ matrix.artifact }}"
+
+      # Only the installer / app archive is retained. No release, logs or workspace data.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Vell-${{ matrix.label }}-unsigned
+          path: ${{ env.OUTPUT_DIR }}/${{ matrix.artifact }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
