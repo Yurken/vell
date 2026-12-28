@@ -1,0 +1,64 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { Project } from '../../shared/model'
+import type { useNavigation } from './useNavigation'
+
+export function useTabNavigation(project: Project, nav: ReturnType<typeof useNavigation>) {
+  const tabs = useRef<HTMLDivElement>(null)
+  const orderKey = project.tabs.join('|')
+  useLayoutEffect(() => {
+    const bar = tabs.current
+    const selected = bar?.querySelector<HTMLElement>('.tab.selected')
+    if (!bar || !selected) return
+    const reveal = () => {
+      const x = selected.offsetLeft
+      const end = x + selected.offsetWidth
+      if (x < bar.scrollLeft || selected.offsetWidth > bar.clientWidth) bar.scrollLeft = x
+      else if (end > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = end - bar.clientWidth
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(bar)
+    observer.observe(selected)
+    return () => observer.disconnect()
+  }, [project.id, project.view, orderKey])
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open],[aria-modal="true"]'))
+        return
+      const ctrl = e.ctrlKey && !e.altKey && !e.metaKey
+      const cmd = e.metaKey && !e.altKey && !e.ctrlKey
+      if ((ctrl || cmd) && e.shiftKey && e.key.toLowerCase() === 't') {
+        e.preventDefault()
+        if (!e.repeat) nav.reopen()
+        return
+      }
+      const bracket = e.code === 'BracketLeft' ? -1 : e.code === 'BracketRight' ? 1 : 0
+      let cycle = 0
+      if (ctrl && e.key === 'Tab') cycle = e.shiftKey ? -1 : 1
+      else if (ctrl && !e.shiftKey && e.key === 'PageUp') cycle = -1
+      else if (ctrl && !e.shiftKey && e.key === 'PageDown') cycle = 1
+      else if (cmd && e.shiftKey) cycle = bracket
+      if (cycle) {
+        e.preventDefault()
+        const { tabs: order, view } = project
+        const next = order[(order.indexOf(view) + cycle + order.length) % order.length]
+        if (next && next !== view) nav.go(next)
+        return
+      }
+      if (e.shiftKey) return
+      const alt = e.altKey && !e.ctrlKey && !e.metaKey
+      // Option+arrow and Alt+arrow belong to the text editor or native control.
+      if (alt && e.target instanceof Element && e.target.closest('textarea,input,select,[contenteditable]'))
+        return
+      const step = cmd ? bracket : alt && e.key === 'ArrowLeft' ? -1 : alt && e.key === 'ArrowRight' ? 1 : 0
+      if (!step) return
+      e.preventDefault()
+      if (step < 0 && nav.back) nav.goBack()
+      if (step > 0 && nav.forward) nav.goForward()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [project, nav])
+  return tabs
+}

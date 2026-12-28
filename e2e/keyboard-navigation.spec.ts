@@ -1,0 +1,70 @@
+import { test, expect, type Page } from '@playwright/test'
+
+const nav = (page: Page, name: string) => page.locator('#left .nav').filter({ hasText: name }).first().click()
+const selected = (page: Page) => page.locator('.tabs button[aria-current="page"]')
+test('从文稿沿标签往返，按历史回到原页，跳过弹窗和输入法', async ({ page }) => {
+  await page.goto('/')
+  await page.getByText(/打开示例文献/).click()
+  const number = page.getByLabel('页码', { exact: true })
+  await number.fill('6')
+  await number.press('Enter')
+  await nav(page, '写作')
+  const field = page.getByLabel('段落正文')
+  await field.fill('待复核的数据')
+  await field.press('Alt+ArrowLeft')
+  await expect(field).toBeFocused()
+  await field.dispatchEvent('keydown', {
+    key: 'Tab',
+    ctrlKey: true,
+    isComposing: true,
+    bubbles: true,
+    cancelable: true,
+  })
+  await expect(field).toBeFocused()
+  await field.press('Control+Shift+Tab')
+  await expect(number).toHaveValue('6')
+  await page.keyboard.press('Control+Tab')
+  await expect(field).toHaveValue('待复核的数据')
+  await field.press('Meta+BracketLeft')
+  await expect(number).toHaveValue('6')
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(field).toHaveValue('待复核的数据')
+  await page.locator('#left .proj').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Control+Shift+Tab')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(field).toHaveValue('待复核的数据')
+})
+test('窄窗口按显示顺序循环，切换后标签可见，主动横滚不被正在保存的内容打断', async ({ page }) => {
+  await page.goto('/')
+  for (const name of ['研究计划', '笔记', '实验', '投稿', '文献库', '证据关系', '工具', '写作'])
+    await nav(page, name)
+  await page.setViewportSize({ width: 880, height: 640 })
+  await expect(selected(page)).toHaveText('未命名文稿')
+  const visible = () =>
+    selected(page).evaluate((el) => {
+      const tab = el.getBoundingClientRect()
+      const bar = el.closest('.tabs')!.getBoundingClientRect()
+      return tab.left >= bar.left - 1 && tab.right <= bar.right + 1
+    })
+  await expect.poll(visible).toBe(true)
+  await page.keyboard.press('Control+PageDown')
+  await expect(selected(page)).toHaveText('项目概览')
+  await expect.poll(visible).toBe(true)
+  await page.keyboard.press('Control+PageUp')
+  await expect(selected(page)).toHaveText('未命名文稿')
+  await expect.poll(visible).toBe(true)
+  const field = page.getByLabel('段落正文')
+  await page.setViewportSize({ width: 1060, height: 640 })
+  await expect(page.locator('.save-state')).toBeVisible()
+  await field.fill('第一个条件')
+  const tabs = page.locator('.tabs')
+  await tabs.evaluate((el) => (el.scrollLeft = 0))
+  await field.press('ArrowLeft')
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await expect.poll(() => tabs.evaluate((el) => el.scrollLeft)).toBe(0)
+  await field.press('Control+Shift+Tab')
+  await expect(selected(page)).toHaveText('工具')
+  await expect.poll(visible).toBe(true)
+})

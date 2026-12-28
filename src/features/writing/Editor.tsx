@@ -16,7 +16,7 @@ import {
   type Prepare,
 } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
-import { VersionDialog } from './VersionDialog'
+import { DraftVersions } from './DraftVersions'
 import type { Hit } from '../workspace/shared'
 import { asTex, snapshot } from './shared'
 import './editor.css'
@@ -182,7 +182,7 @@ export function Editor({
           </Dialog>
         )}
         {dialog === 'versions' && (
-          <VersionDialog
+          <DraftVersions
             openSource={openSource}
             draft={d}
             project={project}

@@ -1,7 +1,7 @@
 import { selectNote, changeLocation, followHistory } from './edits'
 import { useSplit } from './useSplit'
 import { restorePaper } from '../library/removal'
-import { useEffect, useState, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { currentLocation, type Hit, type Location } from './shared'
 import type { Project, EditProject, Tab, Go } from '../../shared/model'
 import { paperTab, type Source } from '../../shared/model'
@@ -64,17 +64,6 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     const tab = project.recent?.find((t) => !project.tabs.includes(t))
     if (tab) go(tab)
   }, [go, project.recent, project.tabs])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || document.querySelector('dialog[open]')) return
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 't') {
-        e.preventDefault()
-        reopen()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [reopen])
   function pin(tab: Tab) {
     edit((p) => {
       const pinned = (p.pinned ??= [])

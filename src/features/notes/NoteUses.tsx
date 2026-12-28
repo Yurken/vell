@@ -3,7 +3,7 @@ import { ArrowUpRight, ChevronLeft } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
 import type { Note } from '../../shared/model'
 import { changedPart } from '../writing/passage'
-import { VersionDialog } from '../writing/VersionDialog'
+import { DraftVersions } from '../writing/DraftVersions'
 import type { NotesProps } from './shared'
 import { usesOf, location, revise, type Use } from './adoption'
 import './adoption.css'
@@ -60,7 +60,7 @@ export default function NoteUses({ note, project, close, pick, notify, edit }: P
   const draft = project.drafts.find((d) => d.id === row?.draftId)
   if (version && draft && row?.version)
     return (
-      <VersionDialog
+      <DraftVersions
         project={project}
         draft={draft}
         edit={edit}

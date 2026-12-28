@@ -33,6 +33,7 @@ import {
 import { paperTab, type Project, type Tab, type Theme, type Go } from '../../shared/model'
 import { IconButton, Logo } from '../../shared/ui'
 import { label } from './shared'
+import { useTabNavigation } from './useTabNavigation'
 import type { useNavigation } from './useNavigation'
 
 const icons = {
@@ -185,6 +186,8 @@ export function TabBar({
   toggleRight: () => void
   onSplit: () => void
 }) {
+  const tabList = useTabNavigation(p, nav)
+  const mac = /Mac/.test(navigator.platform)
   return (
     <header className="top row">
       {openLeft && (
@@ -192,13 +195,26 @@ export function TabBar({
           <PanelLeft />
         </IconButton>
       )}
-      <IconButton label="后退" onClick={nav.goBack} disabled={!nav.back}>
+      <IconButton
+        label="后退"
+        title={mac ? '后退 · ⌘ [' : '后退 · Alt ←'}
+        aria-keyshortcuts={mac ? 'Meta+[' : 'Alt+ArrowLeft'}
+        onClick={nav.goBack}
+        disabled={!nav.back}
+      >
         <ChevronLeft />
       </IconButton>
-      <IconButton label="前进" onClick={nav.goForward} disabled={!nav.forward}>
+      <IconButton
+        label="前进"
+        title={mac ? '前进 · ⌘ ]' : '前进 · Alt →'}
+        aria-keyshortcuts={mac ? 'Meta+]' : 'Alt+ArrowRight'}
+        onClick={nav.goForward}
+        disabled={!nav.forward}
+      >
         <ChevronRight />
       </IconButton>
       <div
+        ref={tabList}
         className="tabs"
         onWheel={(e) => {
           e.currentTarget.scrollLeft += e.deltaY
@@ -224,16 +240,6 @@ export function TabBar({
               nav.pin(t)
             }}
             className={p.view === t ? 'tab selected' : 'tab'}
-            ref={(node) => {
-              if (node && p.view === t && node.parentElement) {
-                const parent = node.parentElement
-                if (
-                  node.offsetLeft < parent.scrollLeft ||
-                  node.offsetLeft + node.offsetWidth > parent.scrollLeft + parent.clientWidth
-                )
-                  parent.scrollLeft = node.offsetLeft
-              }
-            }}
           >
             <button
               title={label(p, t)}
@@ -263,7 +269,11 @@ export function TabBar({
         ))}
       </div>
       {p.recent?.some((t) => !p.tabs.includes(t)) && (
-        <IconButton label="重新打开关闭的标签" onClick={nav.reopen}>
+        <IconButton
+          label="重新打开关闭的标签"
+          title={mac ? '重新打开 · ⇧ ⌘ T' : '重新打开 · Ctrl Shift T'}
+          onClick={nav.reopen}
+        >
           <RotateCcw />
         </IconButton>
       )}

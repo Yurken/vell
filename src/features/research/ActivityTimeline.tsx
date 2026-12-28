@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Project, EditProject, Source } from '../../shared/model'
 import { Cite } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
-import { VersionDialog } from '../writing/VersionDialog'
+import { DraftVersions } from '../writing/DraftVersions'
 import type { Moment } from './timeline'
 
 type Props = {
@@ -54,7 +54,7 @@ export function Timeline({ project, rows, edit, pick, openSource }: Props) {
       )}
       {!rows.length && <p className="muted">没有匹配的活动</p>}
       {draft && viewing?.version && (
-        <VersionDialog
+        <DraftVersions
           project={project}
           draft={draft}
           edit={edit}
