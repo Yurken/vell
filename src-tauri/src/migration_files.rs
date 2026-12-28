@@ -18,7 +18,7 @@ fn regular(metadata: &Metadata, dir: bool) -> bool {
     }
 }
 
-fn uuid(s: &str) -> bool {
+pub(super) fn uuid(s: &str) -> bool {
     s.len() == 36
         && s.bytes().enumerate().all(|(i, b)| {
             if matches!(i, 8 | 13 | 18 | 23) {
@@ -28,7 +28,7 @@ fn uuid(s: &str) -> bool {
             }
         })
 }
-fn normalized(path: &str) -> String {
+pub(super) fn normalized(path: &str) -> String {
     path.strip_prefix(r"\\?\")
         .unwrap_or(path)
         .replace('\\', "/")

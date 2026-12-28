@@ -93,6 +93,7 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
     source: source && structuredClone(source),
     runId,
     noteId,
+    ...(noteId && { noteAt: p.notes.find((n) => n.id === noteId)?.modified }),
     figure: !!image || !!(source?.rect && !source.textRegion && figure),
   }))
   p.draftId = d.id

@@ -39,7 +39,7 @@ async fn library() -> (tempfile::TempDir, PathBuf) {
 async fn only_explicit_library_and_manuscript_fields_enter_the_read_only_preview() {
     let (_dir, path) = library().await;
     let original = fs::read(&path).await.unwrap();
-    let data = inspect(&path, true, None).await.unwrap();
+    let data = inspect(&path, true, false, None).await.unwrap();
     assert_eq!(data.rows["research_interests"][1]["parent_id"], "a");
     assert_eq!(data.rows["papers"][0]["venue"], "期刊");
     assert_eq!(data.rows["papers"][0]["research_interest_id"], "b");
@@ -75,7 +75,7 @@ async fn wiki_changes_and_stale_revisions_rollback_before_storing_shared_pdf_onc
     let store = Storage::open(&dir.path().join("target.sqlite"))
         .await
         .unwrap();
-    let old = inspect(&path, true, None).await.unwrap();
+    let old = inspect(&path, true, false, None).await.unwrap();
     let mut db = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
         .await
         .unwrap();
@@ -85,7 +85,7 @@ async fn wiki_changes_and_stale_revisions_rollback_before_storing_shared_pdf_onc
         .unwrap();
     db.close().await.unwrap();
     let original = fs::read(&path).await.unwrap();
-    let preview = inspect(&path, true, None).await.unwrap();
+    let preview = inspect(&path, true, false, None).await.unwrap();
     let data = r#"{"active":"copy","projects":[{"id":"source"},{"id":"copy"}]}"#;
     let state = || {
         sqlx::query_as::<_, (i64, i64)>(
@@ -94,21 +94,21 @@ async fn wiki_changes_and_stale_revisions_rollback_before_storing_shared_pdf_onc
         .fetch_one(&store.db)
     };
     assert_eq!(
-        apply(&store, &path, true, &old.token, 0, data)
+        apply(&store, &path, true, false, &old.token, 0, data)
             .await
             .unwrap_err(),
         CHANGED
     );
     assert_eq!(state().await.unwrap(), (0, 0));
     assert_eq!(
-        apply(&store, &path, true, &preview.token, 1, data)
+        apply(&store, &path, true, false, &preview.token, 1, data)
             .await
             .unwrap_err(),
         "workspace_conflict"
     );
     assert_eq!(state().await.unwrap(), (0, 0));
     assert_eq!(
-        apply(&store, &path, true, &preview.token, 0, data).await,
+        apply(&store, &path, true, false, &preview.token, 0, data).await,
         Ok(1)
     );
     assert_eq!(state().await.unwrap(), (1, 1));

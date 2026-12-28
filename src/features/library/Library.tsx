@@ -17,7 +17,9 @@ import './library.css'
 
 const Discovery = lazy(() => import('./Discovery').then((m) => ({ default: m.Discovery })))
 const FolderDialog = lazy(() => import('../imports/FolderDialog'))
+const VersionReviewDialog = lazy(() => import('./VersionReviewDialog'))
 type DialogState =
+  | { type: 'review'; pair: import('./versionReview').VersionPair }
   | { type: 'folder' }
   | { type: 'duplicates' }
   | { type: 'pair'; item: Candidate }
@@ -121,6 +123,9 @@ export function Library(props: LibraryProps) {
               notes={excerpts.get(entry.id)}
               topics={index.byEntry.get(entry.id)}
               versions={versions.get(entry.id)}
+              review={(to) =>
+                setDialog({ type: 'review', pair: { projectId: project.id, from: entry.id, to } })
+              }
               selected={selected.has(entry.id)}
               controls={props}
               toggle={() => toggle(entry.id)}
@@ -130,6 +135,11 @@ export function Library(props: LibraryProps) {
             />
           ))}
         </>
+      )}
+      {dialog?.type === 'review' && (
+        <Suspense fallback={null}>
+          <VersionReviewDialog {...props} pair={dialog.pair} close={close} />
+        </Suspense>
       )}
       {dialog?.type === 'folder' && (
         <Suspense fallback={null}>

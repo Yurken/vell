@@ -67,7 +67,11 @@ function merge(project: Project, draft: Draft, i: number): Change | string {
   const joined = { ...left, text: left.text + right.text }
   if (y) joined.web = y
   if (b) joined.matrixCell = b
-  if (right.noteId) joined.noteId = right.noteId
+  if (right.noteId && !left.noteId) {
+    joined.noteId = right.noteId
+    joined.noteAt = right.noteAt
+  }
+  if (right.noteId && left.noteId && left.noteAt !== right.noteAt) delete joined.noteAt
   if (right.runId) joined.runId = right.runId
   if (right.runIds?.length) joined.runIds = [...new Set([...(left.runIds ?? []), ...right.runIds])]
 

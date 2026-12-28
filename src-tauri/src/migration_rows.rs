@@ -31,7 +31,7 @@ async fn snapshot(path: &Path) -> Result<(u64, std::time::SystemTime), String> {
     Ok((info.len(), info.modified().map_err(|_| INVALID)?))
 }
 
-pub(super) async fn read(path: &Path) -> Result<Legacy, String> {
+pub(super) async fn read(path: &Path, attachments: bool) -> Result<Legacy, String> {
     let before = snapshot(path).await?;
     let options = SqliteConnectOptions::new()
         .filename(path)
@@ -85,7 +85,7 @@ pub(super) async fn read(path: &Path) -> Result<Legacy, String> {
             .await
             .map_err(|_| INVALID)?;
         result.counts.insert(table, count);
-        if fields.is_empty() || count == 0 {
+        if fields.is_empty() || count == 0 || (table == super::ATTACHMENTS && !attachments) {
             continue;
         }
         let columns: BTreeSet<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")

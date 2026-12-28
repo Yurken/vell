@@ -39,6 +39,12 @@ fn single_frame(bytes: &[u8]) -> bool {
     false
 }
 
+pub(crate) fn dimensions_fit(width: u32, height: u32) -> bool {
+    (1..=8192).contains(&width)
+        && (1..=8192).contains(&height)
+        && u64::from(width) * u64::from(height) <= 16_000_000
+}
+
 fn decode(bytes: &[u8]) -> Result<(), &'static str> {
     if !single_frame(bytes) {
         return Err(INVALID);
@@ -53,10 +59,7 @@ fn decode(bytes: &[u8]) -> Result<(), &'static str> {
         bytes: 32 * 1024 * 1024,
     });
     let info = decoder.read_header_info().map_err(|_| INVALID)?;
-    if !(1..=8192).contains(&info.width)
-        || !(1..=8192).contains(&info.height)
-        || u64::from(info.width) * u64::from(info.height) > 16_000_000
-    {
+    if !dimensions_fit(info.width, info.height) {
         return Err("图片最长边不能超过 8192 像素，总像素不能超过 1600 万。");
     }
     // Decode every scanline and check CRCs without retaining a full bitmap.

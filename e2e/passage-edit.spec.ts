@@ -93,6 +93,8 @@ test('翻译请求锁定原稿位置，正文变化后禁止覆盖，重试不�
   await button(page, '写作工具').click()
   await button(page, '翻译').click()
   await field.fill('作者刚修改的段落')
+  await expect(field).toHaveValue('作者刚修改的段落')
+  await expect(page.locator('#question')).not.toHaveValue(/作者刚修改/)
   await button(page, '发送').click()
   await button(page, '查看修改').click()
   const dialog = page.getByRole('dialog')

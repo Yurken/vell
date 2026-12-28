@@ -1,5 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useState } from 'react'
 import {
   paperAt,
   uid,
@@ -18,7 +18,6 @@ export type Mode = 'assist' | 'notes' | 'sources'
 type Selection = { session: string; items: Material[]; preview?: ReturnType<typeof studyPreview> }
 type Attachment = { source: Source; enabled: boolean; session: string }
 type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string }
-const focusInput = () => requestAnimationFrame(() => document.getElementById('question')?.focus())
 
 export function useAssistant(
   project: Project,
@@ -29,6 +28,13 @@ export function useAssistant(
   config: () => void,
   notify: (s: string) => void,
 ) {
+  // Focus when the handoff commits. A deferred frame can steal the next edit from the manuscript.
+  const [focusRequest, focusInput] = useReducer((n: number) => n + 1, 0)
+  useLayoutEffect(() => {
+    if (focusRequest && !document.documentElement.dataset.vellLocked) {
+      document.getElementById('question')?.focus({ preventScroll: true })
+    }
+  }, [focusRequest])
   const session = project.sessionId
   const prompt = project.assistantDraft ?? ''
   const [attachment, setAttachment] = useState<Attachment>()
@@ -172,6 +178,7 @@ export function useAssistant(
 
   return {
     ask,
+    focusInput,
     prepare,
     retry,
     newConversation,

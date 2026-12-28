@@ -9,11 +9,13 @@ import {
   type Project,
   type EditProject,
   type Prepare,
+  type Source,
   type Draft,
 } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { MetadataDialog } from '../library/LibraryDialogs'
 import { references } from './shared'
+import { CitationReview } from './CitationReview'
 import { PassageControls } from './PassageControls'
 import { validSelection, type PassageRange } from './passage'
 
@@ -29,13 +31,14 @@ type Props = {
   edit: EditProject
   prepare: Prepare
   selection?: PassageRange
+  openSource?: (source: Source) => void
   onClose: () => void
   show: (draft: Draft, blockId?: string) => void
 }
-export function WritingActions({ act, project, edit, prepare, selection, onClose, show }: Props) {
+export function WritingActions({ act, project, edit, prepare, selection, onClose, show, openSource }: Props) {
   const d = currentDraft(project)
   const [id, setId] = useState('')
-  const [tab, setTab] = useState<'大纲' | '便签' | '书目' | '模板'>('大纲')
+  const [tab, setTab] = useState<'大纲' | '便签' | '书目' | '核对引用' | '模板'>('大纲')
   const p = project.papers.find((f) => f.id === id)
   const target = d.blocks.find((b) => b.id === d.cursor?.blockId) ?? d.blocks[0]
   const [excerpt] = useState(() => {
@@ -66,8 +69,8 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
     )
   return (
     <Dialog title="写作工具" onClose={onClose}>
-      <div className="segments">
-        {(['大纲', '便签', '书目', '模板'] as const).map((name) => (
+      <div className="segments wrap">
+        {(['大纲', '便签', '书目', '核对引用', '模板'] as const).map((name) => (
           <button aria-pressed={tab === name} key={name} onClick={() => setTab(name)}>
             {name}
           </button>
@@ -99,6 +102,25 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
           {!d.blocks.some((b) => b.section) && <div className="muted">暂无章节</div>}
           <PassageControls draft={d} block={target} selection={excerpt} prepare={prepare} onClose={onClose} />
         </>
+      )}
+      {tab === '核对引用' && (
+        <CitationReview
+          project={project}
+          edit={edit}
+          jump={(id) => show(d, id)}
+          prepare={(input) => {
+            onClose()
+            prepare(input)
+          }}
+          locate={
+            openSource
+              ? (s) => {
+                  onClose()
+                  openSource(s)
+                }
+              : undefined
+          }
+        />
       )}
       {tab === '便签' && (
         <textarea

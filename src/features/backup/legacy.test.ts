@@ -189,3 +189,63 @@ it('只计实际导入行数，主题、Wiki、综述与嵌套版本可独立成
   expect(project.notes[0].versions?.[0].text).toContain('上一版')
   expect(convertLegacy(report({ review_comments: [{ id: 'o', submission_id: 'missing' }] })).mapped).toBe(0)
 })
+it('导入实验附件按记录保留关联，重复摘要只保存一次；不猜测快照的图片', () => {
+  const image = {
+    id: 'a',
+    attachmentName: 'a.png',
+    label: '收敛/趋势.jpg',
+    attachmentKind: 'png',
+    attachmentId: 'a'.repeat(64),
+    attachmentSize: '604',
+    experiment_id: 'run_a',
+  }
+  const rows = report({
+    experiment_records: [
+      { id: 'run_a', title: '基准' },
+      { id: 'run_b', title: '消融' },
+    ],
+    experiment_snapshots: [{ id: 'snap', experiment_id: 'run_a' }],
+    experiment_attachments: [
+      image,
+      { ...image, id: 'b' },
+      { ...image, id: 'c', experiment_id: 'run_b' },
+      { ...image, id: 'd', attachmentIssue: 'outside' },
+      { ...image, id: 'e', experiment_id: 'none' },
+    ],
+  })
+  const { project, issues, mapped, attachments } = convertLegacy(rows)
+  expect(project.runs[0].attachments?.[0].name).toBe('收敛-趋势.png')
+  expect(project.runs[0].attachments).toHaveLength(1)
+  expect(project.runs[1].attachments).toEqual(project.runs[0].attachments)
+  expect(project.runs[2].attachments).toBeUndefined()
+  expect(mapped).toBe(5)
+  expect(issues.join(' ')).toContain('2 份实验附件')
+  expect(attachments.filter((a) => a.skipped).map((a) => a.status)).toEqual([
+    '与同一实验的附件重复',
+    '不在受管目录或为链接',
+    '缺少所属实验',
+  ])
+  const archive = decodeManifest(manifest({ ...emptyWorkspace(), projects: [project], active: project.id }))
+  expect(archive.files).toEqual([{ id: image.attachmentId, kind: 'png', size: 604 }])
+  expect(archive.version).toBe(2)
+})
+it('旧库未授权不推断路径，缺失或格式不明不创建坏链接', () => {
+  const rows = report({ experiment_records: [{ id: 'r', title: '实验' }] })
+  rows.counts.experiment_attachments = 3
+  const skipped = convertLegacy(rows)
+  expect(skipped.issues.join(' ')).toContain('3 份实验附件留在旧库')
+  expect(skipped.attachments).toHaveLength(0)
+  rows.rows.experiment_attachments = [
+    { id: 'a', experiment_id: 'r', attachmentIssue: 'large' },
+    { id: 'b', experiment_id: 'r', attachmentIssue: 'limit' },
+    { id: 'c', experiment_id: 'r', attachmentId: 'bad' },
+  ]
+  const checked = convertLegacy(rows)
+  expect(checked.attachments.map((a) => a.status)).toEqual([
+    '文件超过上限',
+    '超出本次导入上限',
+    '附件信息不完整',
+  ])
+  expect(checked.mapped).toBe(1)
+  expect(checked.project.runs[0].attachments).toBeUndefined()
+})

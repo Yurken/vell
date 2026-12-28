@@ -140,6 +140,7 @@ export function citedPages(b: Pick<Block, 'source' | 'extraSources'>): Source[] 
 }
 export type Attachment = { id: string; size: number; name: string; kind: 'png' | 'pdf' }
 export interface Block {
+  noteAt?: number
   image?: Attachment
   extraSources?: Source[]
   matrixCell?: { paperId: string; field: 'method' | 'dataset' | 'result' }

@@ -29,7 +29,7 @@ export function useSkills(project: Project, workspace: Workspace, assistant: Ass
         : undefined,
     )
     setMenu(undefined)
-    requestAnimationFrame(() => document.getElementById('question')?.focus())
+    assistant.focusInput()
   }
   return { active, menu, setMenu, apply, promptAgain, release: () => setHeld(undefined) }
 }

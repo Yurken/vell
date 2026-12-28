@@ -217,6 +217,7 @@ export function Editor({
         )}
         {dialog === 'actions' && (
           <WritingActions
+            openSource={openSource}
             act={editing.act}
             selection={selection}
             project={project}

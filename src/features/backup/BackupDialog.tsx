@@ -3,6 +3,7 @@ import type { Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { inventory } from './shared'
 import { useBackup } from './useBackup'
+import { LegacyReview } from './LegacyReview'
 import { WebDavPanel } from './WebDavPanel'
 
 function size(bytes: number) {
@@ -42,6 +43,7 @@ const labels: Record<string, string> = {
   writing_drafts: '文稿',
   writing_versions: '文稿版本',
   experiment_records: '实验',
+  experiment_attachments: '实验附件',
   experiment_snapshots: '实验快照',
   submissions: '投稿',
   paper_versions: '投稿版本',
@@ -53,6 +55,12 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
   const b = useBackup(onClose)
   const p = b.preview
   const files = p ? inventory(p.projects) : []
+  const counts = p?.legacy
+    ? Object.entries(labels)
+        .filter(([t]) => p.legacy!.counts[t] > 0)
+        .map(([t, name]) => name + ' ' + p.legacy!.counts[t])
+        .join('　') || '没有可导入的资料'
+    : ''
   return (
     <Dialog title={p?.legacy ? '试迁移预览' : p ? '恢复预览' : '备份与恢复'} onClose={b.close}>
       {p ? (
@@ -66,12 +74,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
                 <strong>
                   {p.legacy.title} · {size(p.legacy.bytes)} · 可导入 {p.legacy.mapped} 条记录
                 </strong>
-                <div className="muted">
-                  {Object.entries(labels)
-                    .filter(([t]) => p.legacy!.counts[t] > 0)
-                    .map(([t, name]) => name + ' ' + p.legacy!.counts[t])
-                    .join('　') || '没有可导入的资料'}
-                </div>
+                <div className="muted">{counts}</div>
               </>
             )}
             {p.projects.map((project) => (
@@ -80,12 +83,19 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
                 <div className="muted">{summary(project, !!p.legacy)}</div>
               </div>
             ))}
+            {p.legacy && (
+              <LegacyReview
+                report={p.legacy}
+                counts={counts}
+                summary={p.projects.map((x) => summary(x, true)).join('\n')}
+              />
+            )}
             {p.legacy?.issues.map((item) => <div key={item}>{item}</div>)}
             {p.legacy && (
               <div className="muted">
                 {!!p.legacy.counts.wiki_pages && 'Wiki 页面转为笔记。'}
                 {!!p.legacy.counts.surveys && '综述转为文稿。'}
-                旧版设置、对话、索引、代码会话及附件留在原处。
+                旧版设置、对话、索引和代码会话留在原处。
               </div>
             )}
           </div>
@@ -148,6 +158,15 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
                   onChange={(e) => b.setPdfs(e.target.checked)}
                 />
                 读取数据库旁 papers 文件夹中的关联 PDF
+              </label>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  disabled={!!b.busy}
+                  checked={b.attachments}
+                  onChange={(e) => b.setAttachments(e.target.checked)}
+                />
+                同时读取 experiment_attachments 文件夹中的实验附件
               </label>
               <div className="row">
                 <button className="btn" disabled={!!b.busy} onClick={b.migrate}>

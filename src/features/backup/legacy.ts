@@ -1,4 +1,5 @@
 import { createProject, emptyWorkspace } from '../../shared/model'
+import { importAttachments } from './legacyAttachments'
 import { importKnowledge } from './knowledgeImport'
 import { importNotes } from './legacyAnnotations'
 import { importLibrary } from './legacyLibrary'
@@ -57,11 +58,15 @@ export function convertLegacy({ rows, counts, edition }: Legacy) {
   if (orphan) issues.push(orphan + ' 条历史版本、清单或审稿意见缺少所属记录，留在旧库。')
   if (counts.submissions) issues.push('投稿另建文稿，沿用历史版本，不推断送审时的引文关系。')
   if (counts.writing_drafts) issues.push('TeX、书目和附属文件清单按文本保存，图片资源留在旧库。')
-  if (counts.experiment_attachments) issues.push(counts.experiment_attachments + ' 份实验附件留在旧库。')
+  const attachments = importAttachments(project, rows, counts.experiment_attachments ?? 0, issues)
   const knowledge = importKnowledge(project, rows, issues)
-  const mapped = direct.reduce((total, table) => total + (rows[table]?.length ?? 0), 0) - orphan + knowledge
+  const mapped =
+    direct.reduce((total, table) => total + (rows[table]?.length ?? 0), 0) -
+    orphan +
+    knowledge +
+    attachments.added
   const source = edition === 'com.xiaoyan.desktop' ? '小妍独立版' : '小妍主版'
   // Require the new project to be recoverable before offering a copy.
   manifest({ ...emptyWorkspace(), projects: [project], active: project.id })
-  return { project, issues, mapped, source }
+  return { project, issues, mapped, source, attachments: attachments.report }
 }

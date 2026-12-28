@@ -1,6 +1,6 @@
 [package]
 name = "vell"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
 publish = false
 
@@ -15,6 +15,7 @@ regex = "1"
 uuid = {version="1",features= ["v4"] }
 base64 = "0.22.1"
 png = "0.17.16"
+image = { version = "0.25", default-features = false, features = ["jpeg", "webp"] }
 quick-xml = "0.38.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 tauri = { version = "2", features = ["tray-icon"] }

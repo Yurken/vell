@@ -11,6 +11,7 @@ export function EntryRow({
   notes,
   topics,
   versions,
+  review,
   selected,
   controls,
   toggle,
@@ -22,6 +23,7 @@ export function EntryRow({
   notes?: Extract[]
   topics?: TopicRow[]
   versions?: Paper[]
+  review: (to: string) => void
   selected: boolean
   controls: LibraryProps
   toggle: () => void
@@ -59,9 +61,14 @@ export function EntryRow({
               当前 · {entry.fileName} · {entry.id.slice(0, 8)}
             </div>
             {versions.map((item) => (
-              <button className="link lib-peer" key={item.id} onClick={() => go(paperTab(item.id))}>
-                {[item.title, item.year, item.fileName, item.id.slice(0, 8)].filter(Boolean).join(' · ')}
-              </button>
+              <div className="row" key={item.id}>
+                <button className="link lib-peer fill" onClick={() => go(paperTab(item.id))}>
+                  {[item.title, item.year, item.fileName, item.id.slice(0, 8)].filter(Boolean).join(' · ')}
+                </button>
+                <button className="ghost" onClick={() => review(item.id)}>
+                  核对版本
+                </button>
+              </div>
             ))}
           </details>
         )}

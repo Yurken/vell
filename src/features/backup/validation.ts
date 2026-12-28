@@ -142,6 +142,7 @@ const block: Guard = (x) =>
     { text: str, id: str },
     {
       image: validAttachment,
+      noteAt: number,
       extraSources: list(anchor),
       matrixCell: shape({ paperId: str, field: (v) => v === 'method' || v === 'dataset' || v === 'result' }),
       web,

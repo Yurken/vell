@@ -4,6 +4,8 @@ use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
 use tokio::fs;
 const PDF: &[u8] = b"%PDF-1.6\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF";
 
+#[path = "migration_attachment_tests.rs"]
+mod attachments;
 #[path = "migration_library_tests.rs"]
 mod library;
 
@@ -53,9 +55,9 @@ async fn two_editions_are_read_only_and_never_include_credentials_or_paths() {
     for standalone in [false, true] {
         let (_dir, path) = fixture(standalone).await;
         let before = fs::read(&path).await.unwrap();
-        let metadata_only = inspect(&path, false, None).await.unwrap();
+        let metadata_only = inspect(&path, false, false, None).await.unwrap();
         assert_eq!(metadata_only.rows["papers"][0]["issue"], "skipped");
-        let data = inspect(&path, true, None).await.unwrap();
+        let data = inspect(&path, true, false, None).await.unwrap();
         assert_eq!(
             data.edition,
             if standalone {
@@ -85,17 +87,17 @@ async fn two_editions_are_read_only_and_never_include_credentials_or_paths() {
 #[tokio::test]
 async fn changed_files_and_unmerged_journals_cannot_be_silently_imported() {
     let (dir, path) = fixture(false).await;
-    let preview = inspect(&path, true, None).await.unwrap();
+    let preview = inspect(&path, true, false, None).await.unwrap();
     fs::write(dir.path().join("papers/测试.pdf"), b"broken")
         .await
         .unwrap();
-    let later = inspect(&path, true, None).await.unwrap();
+    let later = inspect(&path, true, false, None).await.unwrap();
     assert_ne!(preview.token, later.token);
     assert_eq!(later.rows["papers"][0]["issue"], "invalid");
     fs::write(dir.path().join("research_copilot.db-wal"), b"pending")
         .await
         .unwrap();
-    assert!(inspect(&path, true, None).await.is_err());
+    assert!(inspect(&path, true, false, None).await.is_err());
 }
 #[cfg(unix)]
 #[tokio::test]
@@ -142,14 +144,14 @@ async fn relocated_standalone_library_binds_the_upload_hash_and_uses_only_its_uu
         .await
         .unwrap();
     db.close().await.unwrap();
-    let report = inspect(&path, true, None).await.unwrap();
+    let report = inspect(&path, true, false, None).await.unwrap();
     assert_eq!(report.rows["papers"][0]["pdfId"], hash);
     assert!(!serde_json::to_string(&report).unwrap().contains("private"));
     fs::write(nested.join("copy.pdf"), [PDF, b"\n"].concat())
         .await
         .unwrap();
     assert_eq!(
-        inspect(&path, true, None).await.unwrap().rows["papers"][0]["issue"],
+        inspect(&path, true, false, None).await.unwrap().rows["papers"][0]["issue"],
         "mismatch"
     );
 }

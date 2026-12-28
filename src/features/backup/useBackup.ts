@@ -7,6 +7,7 @@ import type { Project, Workspace } from '../../shared/model'
 import { copies, decodeManifest, manifest } from './shared'
 import { pack, restoreBrowser, token, unpack } from './archive'
 import { convertLegacy, type Legacy } from './legacy'
+import type { MigrationReport } from './LegacyReview'
 import type { Account } from './WebDavPanel'
 
 type Preview = {
@@ -15,7 +16,7 @@ type Preview = {
   active: string
   commit: Database['save']
   created?: number
-  legacy?: { title: string; issues: string[]; counts: Record<string, number>; bytes: number; mapped: number }
+  legacy?: MigrationReport
 }
 
 async function synced() {
@@ -38,6 +39,7 @@ export function useBackup(onClose: () => void) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState<Preview>()
+  const [attachments, setAttachments] = useState(false)
   const [pdfs, setPdfs] = useState(false)
 
   const run = async (text: string, task: () => Promise<void>) => {
@@ -98,15 +100,22 @@ export function useBackup(onClose: () => void) {
         filters: [{ name: '小妍 SQLite', extensions: ['db', 'sqlite', 'sqlite3'] }],
       })
       if (!path) return
-      const report = await invoke<Legacy>('preview_migration', { path, pdfs })
-      const { project, issues, source, mapped } = convertLegacy(report)
+      const report = await invoke<Legacy>('preview_migration', { path, pdfs, attachments })
+      const { project, issues, source, mapped, attachments: reportResult } = convertLegacy(report)
       const commit: Database['save'] = (revision, data) =>
-        invoke('apply_migration', { path, pdfs, token: report.token, revision, data })
+        invoke('apply_migration', { path, pdfs, attachments, token: report.token, revision, data })
       setPreview({
         base,
         ...copies(base, { projects: [project], active: project.id }),
         commit,
-        legacy: { title: source, issues, counts: report.counts, bytes: report.bytes, mapped },
+        legacy: {
+          title: source,
+          issues,
+          counts: report.counts,
+          bytes: report.bytes,
+          mapped,
+          attachments: reportResult,
+        },
       })
     })
 
@@ -147,6 +156,8 @@ export function useBackup(onClose: () => void) {
     preview,
     pdfs,
     setPdfs,
+    attachments,
+    setAttachments,
     save,
     read,
     migrate,

@@ -63,6 +63,9 @@ export function BlockSources({ quotes, b, project, openSource, openRun, pick }: 
           onClick={() => pick({ tab: 'notes', category: '笔记', title: noteTitle(note), noteId: note.id })}
         >
           笔记 · {noteTitle(note)}
+          {b.noteAt !== undefined && note.modified > b.noteAt && note.text.trim() !== b.text.trim()
+            ? ' · 已更新'
+            : ''}
         </button>
       ) : (
         b.noteId && <span className="muted">关联笔记已删除</span>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { Download, FilePenLine, History, Link2, MessageSquare, Trash2 } from 'lucide-react'
 import { Cite, IconButton } from '../../shared/ui'
 import { download } from '../../shared/files'
@@ -12,6 +12,7 @@ import { noteMarkdown, noteTitle, toAssistant, type NotesProps } from './shared'
 import { Preview, Relations, ChooseNote } from './NoteLinks'
 import { baseName } from './markdown'
 
+const NoteUses = lazy(() => import('./NoteUses'))
 type Props = NotesProps & {
   note: Note
   index: NoteIndex
@@ -30,6 +31,7 @@ export function NoteEditor({
   openSource,
   onInsert,
   onDelete,
+  pick,
   focus,
   prepare,
   index,
@@ -39,6 +41,13 @@ export function NoteEditor({
 }: Props) {
   const [figure, showFigure] = useState(false)
   const [preview, setPreview] = useState(false)
+  const [usage, showUsage] = useState(false)
+  const uses =
+    project.drafts.some(
+      (d) =>
+        d.blocks.some((b) => b.noteId === note.id) ||
+        d.versions.some((v) => v.blocks.some((b) => b.noteId === note.id)),
+    ) || project.submissions.some((s) => s.snapshot?.blocks.some((b) => b.noteId === note.id))
   const [history, setHistory] = useState(false)
   const checkpoint = useRef(0)
   const [inserting, setInserting] = useState(false)
@@ -86,6 +95,11 @@ export function NoteEditor({
           <IconButton label="插入笔记链接" onClick={() => setInserting(true)}>
             <Link2 />
           </IconButton>
+        )}
+        {uses && (
+          <button className="ghost" onClick={() => showUsage(true)}>
+            稿件引用
+          </button>
         )}
         <IconButton label="笔记版本" onClick={() => setHistory(true)}>
           <History />
@@ -181,6 +195,18 @@ export function NoteEditor({
           用于文稿
         </button>
       </div>
+      {usage && (
+        <Suspense fallback={null}>
+          <NoteUses
+            note={note}
+            project={project}
+            edit={edit}
+            pick={pick}
+            notify={notify}
+            close={() => showUsage(false)}
+          />
+        </Suspense>
+      )}
       {history && <NoteHistory note={note} edit={edit} notify={notify} close={() => setHistory(false)} />}
       {inserting && (
         <ChooseNote

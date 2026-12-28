@@ -1,0 +1,139 @@
+dialog:has(> .modal > .vr-body) {
+  width: min(1230px, 96vw);
+}
+dialog:has(> .modal > .vr-body) > .modal {
+  height: min(900px, 94vh);
+  max-height: 94vh;
+  gap: 10px;
+}
+.vr-heading {
+  color: var(--body);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 9px;
+}
+.vr-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(160px, 21%) minmax(0, 1fr);
+  gap: 18px;
+  font-size: 13px;
+}
+.vr-body aside,
+.vr-main,
+.vr-page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+}
+.vr-body strong {
+  font-weight: 500;
+}
+.vr-body aside {
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
+}
+.vr-list .list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px;
+  gap: 3px;
+  border: 0;
+  border-radius: 5px;
+}
+.vr-list .list-row[aria-current='true'] {
+  background: var(--chosen);
+}
+.vr-pair {
+  display: grid;
+  gap: 12px;
+  flex: 1;
+  min-height: 180px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.vr-page > .row {
+  gap: 5px;
+  min-height: 32px;
+}
+.vr-page input.field {
+  padding: 4px 5px;
+  width: 57px;
+}
+.vr-canvas {
+  background: var(--canvas);
+  padding: 10px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+}
+.vr-status {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 26px;
+}
+.vr-quote {
+  max-height: 76px;
+  overflow: auto;
+  color: var(--body);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.vr-uses {
+  max-height: 22vh;
+  overflow: auto;
+}
+.vr-use {
+  padding: 5px 0;
+  min-height: 39px;
+  border-bottom: 1px solid var(--line);
+}
+.vr-use > .link {
+  display: block;
+  text-align: left;
+}
+.vr-use .muted {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  dialog:has(> .modal > .vr-body) > .modal {
+    padding: 14px;
+  }
+  .vr-body {
+    display: flex;
+    gap: 8px;
+    flex-direction: column;
+    min-height: min-content;
+  }
+  .vr-body aside {
+    border: none;
+    padding: 0;
+  }
+  .vr-list {
+    max-height: 115px;
+  }
+  .vr-pair {
+    min-height: 235px;
+  }
+  .vr-use {
+    flex-wrap: wrap;
+  }
+  .vr-page > .row {
+    gap: 1px;
+  }
+}
+@media (max-width: 490px) {
+  .vr-pair {
+    display: flex;
+    flex-direction: column;
+  }
+  .vr-page {
+    min-height: 240px;
+  }
+  .vr-page .vr-canvas {
+    max-height: 230px;
+  }
+}
