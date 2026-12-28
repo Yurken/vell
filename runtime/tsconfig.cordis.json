@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./vendor/dsh/vendor",
+    "outDir": "./.types/cordis",
+    "tsBuildInfoFile": "./.types/cordis.tsbuildinfo",
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "noEmit": false,
+    "noImplicitAny": false,
+    "noImplicitThis": false,
+    "strictFunctionTypes": false,
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false,
+    "noImplicitOverride": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": [
+    "vendor/dsh/vendor"
+  ]
+}

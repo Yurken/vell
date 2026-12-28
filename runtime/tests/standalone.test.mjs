@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+test('bundled runtime starts with only vell.mjs in its resources directory', async t => {
+  const dist = fileURLToPath(new URL('../dist/', import.meta.url))
+  const resources = await mkdtemp(join(dist, 'Vell Resources-'))
+  t.after(() => rm(resources, { recursive: true, force: true }))
+  const cwd = join(resources, 'runtime')
+  await mkdir(cwd)
+  await copyFile(join(dist, 'vell.mjs'), join(cwd, 'vell.mjs'))
+  const output = execFileSync(process.execPath, ['--permission', '--allow-fs-read=' + cwd, 'vell.mjs'], {
+    cwd, input: '', encoding: 'utf8', timeout: 5000,
+    env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
+  })
+  assert.deepEqual(JSON.parse(output), { v: 1, type: 'ready', tools: ['read_page', 'propose_draft'] })
+})

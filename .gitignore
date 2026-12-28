@@ -1,0 +1,14 @@
+.DS_Store
+node_modules/
+dist/
+target/
+src-tauri/gen/
+public/pdfjs/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example

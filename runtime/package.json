@@ -1,0 +1,20 @@
+{
+  "name": "@vell/runtime",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "^22.19.0 || >=24.0.0" },
+  "scripts": {
+    "build": "node build.mjs",
+    "type-check": "tsc -b",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "1.1.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.0",
+    "esbuild": "0.28.1",
+    "typescript": "5.9.3"
+  }
+}
