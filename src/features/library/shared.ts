@@ -115,7 +115,11 @@ export function exportMatrix(papers: (Paper | Candidate)[]) {
           ' · 第 ' +
           source.page +
           ' 页　' +
-          escapeCell(source.rect ? '框选区域' + (source.quote ? ' · ' + source.quote : '') : source.quote),
+          escapeCell(
+            source.rect && !source.textRegion
+              ? '框选区域' + (source.quote ? ' · ' + source.quote : '')
+              : source.quote,
+          ),
       )
       return (
         text +

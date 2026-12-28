@@ -16,14 +16,26 @@ type Props = {
   onClose: () => void
 }
 export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
-  const [attach, attachOnly] = useState(false)
   const [items, change] = useState(() => previewRows(insert.items))
-  const [figure, setFigure] = useState(!!insert.source?.rect)
+  const [figure, setFigure] = useState(!!insert.source?.rect && !insert.source.textRegion)
   const [text, setText] = useState(insert.text)
   const [draftId, setDraft] = useState(insert.draftId || project.draftId)
   const draft = project.drafts.find((d) => d.id === draftId) ?? currentDraft(project)
   const [after, setAfter] = useState(insert.target || draft.cursor?.blockId || draft.blocks.at(-1)!.id)
   const target = draft.blocks.find((b) => b.id === after)
+  const [attach, attachOnly] = useState(
+    () =>
+      !!(
+        project.split &&
+        insert.source &&
+        !items &&
+        !insert.proposalId &&
+        !insert.text &&
+        !insert.source.rect &&
+        target?.text.trim() &&
+        !target.section
+      ),
+  )
   const issue = attach && insert.source ? citationIssue(target, insert.source) : ''
   const stale =
     insert.baseline !== undefined &&
@@ -61,7 +73,10 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
       )}
       {insert.source && (
         <div className="quote">
-          <div>{insert.source.quote || (insert.source.rect ? '原文框选' : '')}</div>
+          <div>
+            {insert.source.quote ||
+              (insert.source.textRegion ? '文字标注' : insert.source.rect ? '原文框选' : '页码引用')}
+          </div>
           <span className="muted">
             {entry?.title} · 第 {insert.source.page} 页
           </span>
@@ -92,7 +107,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           </button>
         </div>
       )}
-      {!attach && insert.source?.rect && (
+      {!attach && insert.source?.rect && !insert.source.textRegion && (
         <label className="row">
           <input type="checkbox" checked={figure} onChange={(e) => setFigure(e.target.checked)} />
           附上框选图片

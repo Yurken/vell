@@ -133,7 +133,7 @@ export function NoteEditor({
       {source && (
         <div className="nt-source">
           <Cite source={source} project={project} onOpen={openSource} />
-          {source.rect && hasSource && (
+          {source.rect && !source.textRegion && hasSource && (
             <>
               <button className="ghost" aria-expanded={figure} onClick={() => showFigure(!figure)}>
                 {figure ? '收起原图' : '查看原图'}
@@ -144,7 +144,12 @@ export function NoteEditor({
           <details open={source.quote !== text}>
             <summary>原文</summary>
             <blockquote>
-              {source.quote || (source.rect ? '原文框选 · 第 ' + source.page + ' 页' : '仅记录页码')}
+              {source.quote ||
+                (source.textRegion
+                  ? '文字标注'
+                  : source.rect
+                    ? '原文框选 · 第 ' + source.page + ' 页'
+                    : '仅记录页码')}
             </blockquote>
           </details>
         </div>

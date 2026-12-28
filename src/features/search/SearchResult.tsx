@@ -1,0 +1,133 @@
+import { ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
+import type { Project, Source, WebExcerpt } from '../../shared/model'
+import { IconButton } from '../../shared/ui'
+import { hasResult } from '../experiments/comparisonData'
+import { TabIcon } from '../workspace/Navigation'
+import type { Insert } from '../writing/shared'
+import type { Passage } from './corpus'
+import type { Result } from './continuation'
+
+type Props = {
+  row: Result
+  project: Project
+  current: boolean
+  isOpen: boolean
+  checked: boolean
+  full: boolean
+  pick: () => void
+  expand: () => void
+  toggle: (item: Passage) => void
+  split?: (source: Source) => void
+  targets: { source: Source; label: string }[]
+  target: number
+  choose: (index: number) => void
+  onInsert: (item: Insert) => void
+  onNote: (text: string, s?: Source, stay?: boolean, web?: WebExcerpt) => void
+}
+
+export function SearchResult({
+  row,
+  project,
+  current,
+  isOpen,
+  checked,
+  full,
+  pick,
+  expand,
+  toggle,
+  split,
+  targets,
+  target,
+  choose,
+  onInsert,
+  onNote,
+}: Props) {
+  const { hit, item, match } = row
+  const run = hit.runId ? project.runs.find((r) => r.id === hit.runId) : undefined
+  const unavailable = !!hit.runId && (!run || !hasResult(run))
+  const chosen = targets[target] ?? targets[0]
+  const multiple = targets.length > 1
+  return (
+    <div className="search-entry" aria-current={current ? 'location' : undefined}>
+      <div className="row">
+        <button className="list-row fill" onClick={pick}>
+          <TabIcon id={hit.tab} />
+          <span className="cut fill">{hit.title}</span>
+          <span className="muted cut" title={hit.category}>
+            {match ? match + ' · ' : ''}
+            {hit.category}
+          </span>
+        </button>
+        {!isOpen && split && chosen && !multiple && (
+          <IconButton
+            label="分屏写作"
+            title={'分屏写作 · ' + chosen.label}
+            onClick={() => split(chosen.source)}
+          >
+            <Columns2 />
+          </IconButton>
+        )}
+        {item && (
+          <IconButton label={isOpen ? '收起片段' : '查看片段'} aria-expanded={isOpen} onClick={expand}>
+            {isOpen ? <ChevronDown /> : <ChevronRight />}
+          </IconButton>
+        )}
+      </div>
+      {isOpen && item && (
+        <div className="search-fragment">
+          <p>{item.material.text}</p>
+          {split && multiple && (
+            <select
+              className="field"
+              value={target}
+              aria-label="分屏原文"
+              onChange={(e) => choose(Number(e.target.value))}
+            >
+              {targets.map(({ label }, index) => (
+                <option key={index} value={index}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="row wrap">
+            {split && chosen && (
+              <button className="ghost" title={chosen.label} onClick={() => split(chosen.source)}>
+                分屏写作
+              </button>
+            )}
+            <button
+              className="ghost"
+              onClick={() => onNote(item.material.text, item.material.source, false, item.web)}
+            >
+              存为笔记
+            </button>
+            <button
+              className="ghost"
+              disabled={unavailable}
+              onClick={() =>
+                onInsert({
+                  web: item.web,
+                  text: item.material.text,
+                  noteId: hit.noteId,
+                  source: item.material.source,
+                  run,
+                })
+              }
+            >
+              用于文稿
+            </button>
+            <button
+              className="btn"
+              aria-pressed={checked}
+              disabled={!checked && (full || unavailable)}
+              onClick={() => toggle(item)}
+            >
+              {checked ? '移出本次资料' : '加入本次资料'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

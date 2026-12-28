@@ -162,7 +162,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         study={props.prepare ? () => setStudying(true) : undefined}
         onReferences={props.onReferences}
         count={pdf.numPages}
-        onBack={props.onBack}
+        onBack={props.split ? undefined : props.onBack}
         backLabel={props.backLabel}
         tools={tools}
         canAnnotate={!!props.onAnnotations}

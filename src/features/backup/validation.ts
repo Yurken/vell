@@ -31,7 +31,7 @@ const rect: Guard = (x) =>
   Number(x.y) + Number(x.h) <= 1.000001
 const anchor = shape(
   { paperId: (x) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x), page, quote: str },
-  { start: number, end: number, rect },
+  { start: number, end: number, rect, textRegion: bool },
 )
 const cursor = shape({ blockId: str, offset: number })
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
@@ -304,6 +304,8 @@ export const validExtensions = shape(
     peek: viewport,
     split: viewport,
     lastSplit: viewport,
+    recentSplits: list(viewport),
+    splitPercent: number,
     noteId: str,
     noteFilter: str,
     compareRuns: strList,

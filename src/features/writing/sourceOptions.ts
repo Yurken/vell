@@ -13,7 +13,7 @@ export function sourceOptions(p: Project) {
     const key = anchorKey(source)
     if (rows.has(key)) return
     const title = paper.title + ' · 第 ' + source.page + ' 页'
-    const clip = source.quote || context || (source.rect ? '图表选区' : '')
+    const clip = source.quote || context || (source.textRegion ? '文字标注' : source.rect ? '图表选区' : '')
     const query = [title, context, clip, paper.authors, paper.year, paper.doi, paper.bibKey, kind]
       .join(' ')
       .toLocaleLowerCase()

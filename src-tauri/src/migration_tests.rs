@@ -4,6 +4,9 @@ use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
 use tokio::fs;
 const PDF: &[u8] = b"%PDF-1.6\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF";
 
+#[path = "migration_library_tests.rs"]
+mod library;
+
 async fn fixture(standalone: bool) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(if standalone {

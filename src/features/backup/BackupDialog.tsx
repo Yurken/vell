@@ -1,4 +1,5 @@
 import { Archive, ArchiveRestore, Database } from 'lucide-react'
+import type { Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { inventory } from './shared'
 import { useBackup } from './useBackup'
@@ -8,11 +9,34 @@ function size(bytes: number) {
   return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MiB' : Math.ceil(bytes / 1024) + ' KiB'
 }
 
+function summary(p: Project, migration: boolean) {
+  const drafts = migration ? p.drafts.filter((d) => d.id.startsWith('xy-')).length : p.drafts.length
+  const files = migration
+    ? [
+        `${p.topics?.length ?? 0} 个主题`,
+        `${p.papers.length} 份 PDF`,
+        `${p.candidates?.length ?? 0} 条候选书目`,
+      ]
+    : [`${p.papers.length} 篇文献`, `${p.submissions.filter((s) => s.submittedPdf).length} 份送审 PDF`]
+  return [
+    ...files,
+    `${p.notes.length} 条笔记`,
+    `${drafts} 篇文稿`,
+    `${p.runs.length} 条实验`,
+    `${p.submissions.length} 次投稿`,
+  ].join(' · ')
+}
+
 const labels: Record<string, string> = {
+  research_interests: '主题',
   papers: '文献',
   paper_notes: '批注',
   paper_corpus: '摘录',
   knowledge_notes: '笔记',
+  wiki_pages: 'Wiki 页面',
+  wiki_page_revisions: 'Wiki 版本',
+  wiki_page_links: '页面链接',
+  surveys: '综述',
   writing_drafts: '文稿',
   writing_versions: '文稿版本',
   experiment_records: '实验',
@@ -20,6 +44,7 @@ const labels: Record<string, string> = {
   submissions: '投稿',
   paper_versions: '投稿版本',
   review_comments: '审稿意见',
+  submission_checklist: '投稿清单项',
 }
 
 export function BackupDialog({ onClose }: { onClose: () => void }) {
@@ -37,7 +62,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
             {p.legacy && (
               <>
                 <strong>
-                  {p.legacy.title} · {size(p.legacy.bytes)}
+                  {p.legacy.title} · {size(p.legacy.bytes)} · 可导入 {p.legacy.mapped} 条记录
                 </strong>
                 <div className="muted">
                   {Object.entries(labels)
@@ -50,17 +75,15 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
             {p.projects.map((project) => (
               <div key={project.id}>
                 <strong>{project.name}</strong>
-                <div className="muted">
-                  {project.papers.length} 篇文献 · {project.submissions.filter((s) => s.submittedPdf).length}{' '}
-                  份送审 PDF · {project.notes.length} 条笔记 · {project.drafts.length} 篇文稿 ·{' '}
-                  {project.runs.length} 条实验 · {project.submissions.length} 次投稿
-                </div>
+                <div className="muted">{summary(project, !!p.legacy)}</div>
               </div>
             ))}
             {p.legacy?.issues.map((item) => <div key={item}>{item}</div>)}
             {p.legacy && (
               <div className="muted">
-                仅导入列出的资料。旧版设置、对话、检索索引、代码会话及附件留在原处。
+                {!!p.legacy.counts.wiki_pages && 'Wiki 页面转为笔记。'}
+                {!!p.legacy.counts.surveys && '综述转为文稿。'}
+                旧版设置、对话、索引、代码会话及附件留在原处。
               </div>
             )}
           </div>
@@ -114,7 +137,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
             <>
               <div className="sep" />
               <strong>小妍试迁移</strong>
-              <div>关闭小妍后，选择 research_copilot.db 或 xiaoyan.db。只读检查，确认后导入新项目。</div>
+              <div>关闭小妍后，选择 research_copilot.db 或 xiaoyan.db 副本。只读检查，确认后导入新项目。</div>
               <label className="row">
                 <input
                   type="checkbox"

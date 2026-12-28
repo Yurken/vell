@@ -1,25 +1,9 @@
+import { useSplit } from './useSplit'
 import { restorePaper } from '../library/removal'
 import { useEffect, useState, useCallback } from 'react'
 import { currentLocation, remember, navigate, travel, type Hit, type Location } from './shared'
-import type { Project, EditProject, Tab, Go, Viewport } from '../../shared/model'
-import { paperAt, paperTab, type Source } from '../../shared/model'
-
-function viewFor(p: Project, source?: Source): Viewport | undefined {
-  const paper = source
-    ? p.papers.find((f) => f.id === source.paperId)
-    : (paperAt(p) ??
-      p.papers.find((f) => paperTab(f.id) === p.tabs.filter((t) => t.startsWith('pdf:')).at(-1)) ??
-      p.papers[0])
-  if (!paper) return
-  return {
-    paperId: paper.id,
-    page: source?.page ?? paper.page,
-    scroll: source ? 0 : paper.scroll,
-    zoom: paper.zoom,
-    spread: paper.spread,
-    focus: source ?? p.focus,
-  }
-}
+import type { Project, EditProject, Tab, Go } from '../../shared/model'
+import { paperTab, type Source } from '../../shared/model'
 
 export function useNavigation(project: Project, edit: EditProject, after: () => void) {
   const [preview, setPreview] = useState<{ id: string; fromSearch: boolean }>()
@@ -27,6 +11,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField'>>()
   const [removedSource, restore] = useState<Source>()
   const [submitted, setSubmitted] = useState<{ id: string; blockId?: string }>()
+  const [historyKey, restoreHistory] = useState(0)
   const [writeKey, refreshEditor] = useState(0)
   const setNoteId = (id?: string) =>
     edit((p) => {
@@ -45,16 +30,22 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     },
     [project, edit, after],
   )
+  const split = useSplit(project, edit, move)
   const go: Go = useCallback(
     (tab, focus) => move({ tab, focus, returnTo: focus && tab !== project.view ? project.view : undefined }),
     [move, project.view],
   )
   const visit = (direction: 'back' | 'forward') => {
-    let runId: string | undefined
+    let target: Location | undefined
     edit((p) => {
-      runId = travel(p, direction)?.runId
+      target = travel(p, direction)
     })
-    if (runId) setPreview({ id: runId, fromSearch: true })
+    if (target) {
+      restoreHistory((n) => n + 1)
+      if (target.tab === 'write' && project.view === 'write' && target.cursor?.blockId)
+        refreshEditor((n) => n + 1)
+      if (target.runId) setPreview({ id: target.runId, fromSearch: true })
+    }
     after()
   }
   const close = (tab: Tab) => {
@@ -125,6 +116,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     move(
       {
         tab: hit.tab,
+        split: hit.tab === 'write' && project.view === 'write' ? project.split : undefined,
         ...(candidate || hit.comparisonId
           ? { libraryTopic: '', libraryFilter: 'all' as const, filter: candidate?.title ?? '', offset: 0 }
           : {}),
@@ -167,30 +159,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     if (ok) locate(removedSource)
   }
   function locate(source: Source) {
-    if (project.view === 'write' && project.split) {
-      edit((p) => {
-        p.split = viewFor(p, source)
-      })
-    } else go(paperTab(source.paperId), source)
-  }
-  const suspendSplit = () =>
-    edit((p) => {
-      if (p.split) {
-        p.lastSplit = p.split
-        delete p.split
-      }
-    })
-  const toggleSplit = () => {
-    if (project.split) {
-      suspendSplit()
-      return
-    }
-    const resume = project.lastSplit
-    const split =
-      project.view === 'write' && resume && project.papers.some((r) => r.id === resume.paperId)
-        ? resume
-        : viewFor(project)
-    if (split) move({ tab: 'write', split }, true)
+    if (project.view === 'write' && project.split) split.showInSplit(source)
+    else go(paperTab(source.paperId), source)
   }
   const returnTo = project.returnTo
   const returnFromSource = returnTo
@@ -202,7 +172,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   return {
     go,
     resume: (place: Location) => move(place, true),
-    suspendSplit,
+    ...split,
     submitted: submitted?.id,
     submittedBlockId: submitted?.blockId,
     focusCell,
@@ -219,13 +189,13 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     pin,
     reorder,
     reopen,
-    toggleSplit,
     openSource,
     returnFromSource,
     noteId: project.noteId,
     pick,
     openRun,
     writeKey,
+    historyKey,
     closeRun: () => setPreview(undefined),
     fromSearch: preview?.fromSearch,
     run: project.runs.find((r) => r.id === preview?.id),

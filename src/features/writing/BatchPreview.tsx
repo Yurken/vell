@@ -5,7 +5,11 @@ import type { InsertItem } from './shared'
 
 export type Row = InsertItem & { key: number }
 export function previewRows(items?: InsertItem[]): Row[] | undefined {
-  return items?.map((x, key) => ({ ...x, key, figure: x.figure ?? !!x.source?.rect }))
+  return items?.map((x, key) => ({
+    ...x,
+    key,
+    figure: x.figure ?? (!!x.source?.rect && !x.source.textRegion),
+  }))
 }
 export function BatchPreview({
   project,
@@ -81,7 +85,7 @@ export function BatchPreview({
                 <blockquote className="quote">{s.quote}</blockquote>
               </details>
             )}
-            {s?.rect && (
+            {s?.rect && !s.textRegion && (
               <label className="row">
                 <input
                   type="checkbox"

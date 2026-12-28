@@ -1,0 +1,38 @@
+.split-paper {
+  position: relative;
+}
+.split-head {
+  flex: none;
+  height: var(--bar);
+  padding: 0 9px;
+  border-bottom: 1px solid var(--line);
+}
+.split-head .ghost {
+  min-width: 0;
+  max-width: calc(100% - 50px);
+  color: var(--ink);
+  font-size: 13px;
+}
+.split-handle {
+  position: absolute;
+  z-index: 3;
+  left: -5px;
+  top: 0;
+  height: 100%;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.split-handle:after {
+  content: '';
+  position: absolute;
+  inset: 0 4px;
+  background: transparent;
+}
+.split-handle:is(:hover, :focus-visible, .active):after {
+  background: var(--accent);
+}
+.split-handle:focus-visible {
+  outline: none;
+}

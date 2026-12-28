@@ -13,7 +13,7 @@ type Ref = NonNullable<Snapshot['papers']>[number]
 const describe = (p: Ref) =>
   [p.title, p.authors, p.venue, p.year, p.doi, p.bibKey, p.url, p.accessed].filter(Boolean).join(' · ')
 function locationText(s: Source, refs: Map<string, string>) {
-  const region = s?.rect
+  const region = !s.textRegion && s.rect
   const location = region
     ? ' · 框选区域 ' +
       [region.x, region.y, region.w, region.h].map((n) => Math.round(n * 100) + '%').join(' / ')

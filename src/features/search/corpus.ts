@@ -9,7 +9,14 @@ import type { Hit } from '../workspace/shared'
 import { sourceAt, findMatches } from '../reader/shared'
 import type { IndexedPaper } from './useFullText'
 
-export type Passage = { web?: WebExcerpt; id: string; hit: Hit; material: AssistantMaterial }
+export type Passage = {
+  web?: WebExcerpt
+  id: string
+  hit: Hit
+  material: AssistantMaterial
+  extraSources?: Source[]
+  literal?: boolean
+}
 export type Scope = 'notes' | 'papers' | 'write' | 'experiments' | 'submission' | 'plan' | 'all'
 export const scopes: Record<Scope, string> = {
   all: '全部资料',
@@ -96,6 +103,7 @@ export function projectPassages(p: Project, scope: Scope) {
     dest: Omit<Hit, 'title' | 'category'>,
     source?: Source,
     web?: WebExcerpt,
+    extraSources?: Source[],
   ) {
     const hit = { ...dest, category, title: '' }
     if (!within(hit, scope)) return
@@ -104,6 +112,7 @@ export function projectPassages(p: Project, scope: Scope) {
       const passage = hit.passage ? { ...hit.passage, offset: start, length: end - start } : undefined
       items.push({
         web,
+        extraSources,
         id: id + ':' + start,
         hit: { ...hit, title: fragment, passage },
         material: { label: category, text: fragment, source },
@@ -148,7 +157,15 @@ export function projectPassages(p: Project, scope: Scope) {
     )
   add('question', p.question, '研究问题', { tab: 'plan' })
   for (const item of p.plans ?? [])
-    add('plan:' + item.id, item.versions[0].text, item.kind, { tab: 'plan', planId: item.id })
+    add(
+      'plan:' + item.id,
+      item.versions[0].text,
+      item.kind,
+      { tab: 'plan', planId: item.id },
+      undefined,
+      undefined,
+      item.versions[0].sources.map((x) => x.source),
+    )
   for (const note of p.notes)
     add(
       'note:' + note.id,
@@ -167,6 +184,7 @@ export function projectPassages(p: Project, scope: Scope) {
         { tab: 'write', draftId: d.id, passage: { blockId: b.id, offset: 0, length: 0 } },
         b.source,
         b.web,
+        b.extraSources,
       )
   for (const r of p.runs)
     add(

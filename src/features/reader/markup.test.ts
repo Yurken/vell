@@ -50,3 +50,12 @@ describe('标注样式与备注定位', () => {
     expect(existing).toEqual([area, entry, whole])
   })
 })
+
+it('从旧笔记迁移的行内坐标按文字标注展示，普通框选仍保持区域样式', () => {
+  const textRegion = { ...area, source: { ...area.source, textRegion: true, quote: '一行文字' } }
+  expect(styleOf(textRegion)).toBe('highlight')
+  expect(styleOf({ ...textRegion, kind: 'strike' })).toBe('strike')
+  expect(styleOf({ ...textRegion, kind: 'underline' })).toBe('underline')
+  expect(colorOf(textRegion)).toBe('amber')
+  expect(styleOf({ ...area, kind: 'underline' })).toBe('area')
+})

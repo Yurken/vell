@@ -59,9 +59,9 @@ async function readOriginal(id: string, signal: AbortSignal) {
 }
 
 // Parsing depends on the selected originals, never on the query being typed.
-export function useFullText(p: Project, enabled: boolean, selected: string) {
+export function useFullText(p: Project, enabled: boolean, selected: string, paused = false) {
   const [state, set] = useState<State>(empty)
-  const [stopped, cancel] = useState(false)
+  const [stopped, cancel] = useState(paused)
   const ids = JSON.stringify(
     p.papers.filter((f) => !selected || f.id === selected).map((f) => [f.id, f.title]),
   )

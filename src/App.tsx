@@ -6,6 +6,7 @@ import { useWorkflow } from './features/workspace/useWorkflow'
 import { download } from './shared/files'
 import { Sidebar, TabBar } from './features/workspace/Navigation'
 import { useWorkspace, workspaceStore as store } from './features/workspace/useWorkspace'
+import { SplitPane } from './features/workspace/SplitPane'
 import { PaperView } from './features/workspace/PaperView'
 import { Tools } from './features/tools/Tools'
 import { Plan } from './features/research/Plan'
@@ -232,30 +233,7 @@ function WorkArea({
         )}
       </main>
       <div className="scrim" onClick={layout.after} />
-      {split && (
-        <div className="split-paper">
-          <PaperView
-            pick={nav.pick}
-            prepare={prepare}
-            key={'split' + split.id}
-            project={project}
-            edit={edit}
-            paper={split}
-            split
-            onMore={research.setSelected}
-            onText={() => {}}
-            onAsk={(s) =>
-              prepare({
-                prompt: '解释这段原文，并说明适用条件。',
-                materials: [{ label: split.title + ' · 第 ' + s.page + ' 页', text: s.quote, source: s }],
-              })
-            }
-            onClip={(s, text) => note(text ?? s.quote, s, true)}
-            onInsert={onQuote}
-            onBack={nav.toggleSplit}
-          />
-        </div>
-      )}
+      {split && <SplitPane paper={split} workflow={workflow} />}
       {layout.right && !split && (
         <SidePanel
           workspace={workspace}

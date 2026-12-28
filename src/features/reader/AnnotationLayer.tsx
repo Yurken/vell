@@ -109,7 +109,7 @@ export function AnnotationLayer({
               data-ink={saved && colorOf(saved)}
             >
               {rects.map((rect, i) => (
-                <span key={i} style={rect} className={source.rect ? 'rd-area' : ''} />
+                <span key={i} style={rect} className={source.rect && !source.textRegion ? 'rd-area' : ''} />
               ))}
               {saved && (
                 <button

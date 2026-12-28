@@ -106,3 +106,37 @@
     opacity: 1;
   }
 }
+
+.writing {
+  container-type: inline-size;
+}
+@container (max-width:490px) {
+  .writing .writebar {
+    gap: 1px;
+    padding-inline: 6px;
+  }
+  .writebar .write-sources span {
+    display: none;
+  }
+  .writing .writebar .write-sources {
+    padding-inline: 6px;
+  }
+  .writebar .segments button {
+    padding-inline: 7px;
+  }
+  .writebar .ghost {
+    padding-inline: 5px;
+  }
+}
+@container (max-width:399px) {
+  .writebar .icon {
+    width: 26px;
+  }
+  .writing .writebar .write-sources {
+    width: 28px;
+    border: 0;
+  }
+  .writebar .segments button {
+    padding-inline: 5px;
+  }
+}

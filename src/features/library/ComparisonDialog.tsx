@@ -57,7 +57,7 @@ export function ComparisonDialog({ project, paper, session, excerpts, open, save
     const source = original?.source ?? excerpt?.source
     const text =
       source && !form.text.trim()
-        ? ((source.rect || !source.quote.trim()) && excerpt?.text) || source.quote
+        ? (((source.rect && !source.textRegion) || !source.quote.trim()) && excerpt?.text) || source.quote
         : form.text
     patch({ source, text, noteId: original?.noteId ?? excerpt?.id, checked: false })
   }

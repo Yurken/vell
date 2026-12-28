@@ -249,7 +249,7 @@
     width: min(380px, 95vw);
     z-index: 5;
   }
-  #shell:not(.no-right) .scrim {
+  #shell:not(.no-right):not(.split) .scrim {
     display: block;
     position: fixed;
     inset: 0;
@@ -258,10 +258,10 @@
   }
 }
 #shell.split {
-  grid-template-columns: var(--left) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: var(--left) minmax(0, 1fr) minmax(0, var(--split-pdf, 1fr));
 }
 #shell.split.no-left {
-  grid-template-columns: 0 minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 0 minmax(0, 1fr) minmax(0, var(--split-pdf, 1fr));
 }
 .split-paper {
   display: flex;

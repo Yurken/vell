@@ -4,56 +4,9 @@ use sqlx::{sqlite::SqliteConnectOptions, Connection, Row, SqliteConnection};
 use std::{collections::BTreeSet, path::Path};
 use tokio::fs;
 
-const COLUMNS: &[(&str, &str)] = &[
-    ("research_interests", "id topic"),
-    (
-        "papers",
-        "id title authors abstract year doi tags file_path file_sha256 notes research_interest_id created_at",
-    ),
-    (
-        "knowledge_notes",
-        "id title content tags research_interest_id updated_at",
-    ),
-    (
-        "paper_notes",
-        "id paper_id page content highlight_text highlight_positions style updated_at",
-    ),
-    ("paper_corpus", "id paper_id text note page created_at"),
-    (
-        "writing_drafts",
-        "id project_name main_tex bibtex tex_files notes research_interest_id updated_at",
-    ),
-    (
-        "writing_versions",
-        "id draft_id main_tex bibtex tex_files notes created_at",
-    ),
-    (
-        "experiment_records",
-        "id title config result notes created_at",
-    ),
-    (
-        "experiment_snapshots",
-        "id experiment_id title config_snapshot result_snapshot notes_snapshot created_at",
-    ),
-    ("submissions", "id title venue_name status deadline"),
-    (
-        "review_comments",
-        "id submission_id reviewer round content response resolved",
-    ),
-    (
-        "paper_versions",
-        "id submission_id label tag content notes created_at",
-    ),
-    ("experiment_attachments", ""),
-    ("experiment_code_sessions", ""),
-    ("paper_figures", ""),
-    ("paper_chunks", ""),
-    (
-        "submission_checklist",
-        "id submission_id label checked sort_order",
-    ),
-    ("review_rounds", ""),
-];
+#[path = "migration_schema.rs"]
+mod schema;
+use schema::COLUMNS;
 
 async fn snapshot(path: &Path) -> Result<(u64, std::time::SystemTime), String> {
     // immutable=1 has no WAL recovery or hot-journal handling. Require a quiescent copy.
@@ -107,6 +60,8 @@ pub(super) async fn read(path: &Path) -> Result<Legacy, String> {
             "writing_drafts",
             "knowledge_notes",
             "experiment_records",
+            "wiki_pages",
+            "surveys",
         ]
         .iter()
         .any(|s| tables.contains(*s))

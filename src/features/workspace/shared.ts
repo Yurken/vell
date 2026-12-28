@@ -1,3 +1,4 @@
+import { rememberSplit } from './splitState'
 import {
   currentDraft,
   paperTab,
@@ -96,7 +97,7 @@ export function navigate(p: Project, dest: Location): boolean {
         : undefined
   if (dest.filter !== undefined) p.filter = dest.filter
   if (dest.offset !== undefined) p.scrolls[tab] = dest.offset
-  if (p.split) p.lastSplit = p.split
+  rememberSplit(p)
   p.split = dest.split
   p.peek = peek
   p.focus = focus

@@ -27,13 +27,14 @@ export const colors: Record<InkColor, string> = {
 // Legacy annotations infer their appearance from the anchor. Never draw a
 // shape against text offsets or infer quoted words from a page-level note.
 export function styleOf({ source, kind }: PdfAnnotation): MarkStyle {
+  if (source.rect && source.textRegion) return kind === 'underline' || kind === 'strike' ? kind : 'highlight'
   if (source.rect) return kind === 'ellipse' || kind === 'rectangle' ? kind : 'area'
   if (!source.quote.trim()) return 'page'
   return kind === 'underline' || kind === 'strike' ? kind : 'highlight'
 }
 
 export function colorOf(entry: PdfAnnotation) {
-  return entry.color ?? (entry.source.rect ? 'blue' : 'amber')
+  return entry.color ?? (entry.source.rect && !entry.source.textRegion ? 'blue' : 'amber')
 }
 
 export function styleFields(style: MarkStyle, color: InkColor) {

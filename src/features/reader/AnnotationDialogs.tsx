@@ -50,6 +50,7 @@ function AnnotationEditor({
   const [style, setStyle] = useState(styleOf(entry))
   const [color, setColor] = useState(colorOf(entry))
   const isPage = style === 'page'
+  const shape = source.rect && !source.textRegion
   const empty = isPage && !note.trim()
   const changed = style !== styleOf(entry) || color !== colorOf(entry)
   function save() {
@@ -64,11 +65,11 @@ function AnnotationEditor({
   }
   return (
     <Dialog
-      title={isPage ? '第 ' + source.page + ' 页备注' : source.rect ? '框选标注' : '文字标注'}
+      title={isPage ? '第 ' + source.page + ' 页备注' : shape ? '框选标注' : '文字标注'}
       onClose={tools.close}
     >
       {!isPage &&
-        (source.rect ? (
+        (source.rect && (shape || !source.quote) ? (
           map && <AreaPreview area={source.rect} map={map} />
         ) : (
           <blockquote className="quote rd-quote">{source.quote}</blockquote>
@@ -77,8 +78,8 @@ function AnnotationEditor({
         <StyleChoices value={style} onChange={setStyle} />
         <InkChoices value={color} onChange={setColor} />
       </div>
-      {source.rect && <CaptionPicker source={source} text={map?.text ?? ''} change={setSource} />}
-      {source.rect && (
+      {shape && <CaptionPicker source={source} text={map?.text ?? ''} change={setSource} />}
+      {shape && (
         <OcrPanel
           image={{ pdf, source }}
           prepare={prepare}

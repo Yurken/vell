@@ -15,7 +15,13 @@ export function CellEvidence({ project, version, paper, open }: EvidenceProps) {
   const note = noteId ? project.notes.find((item) => item.id === noteId) : undefined
   const deleted = noteId ? project.deletedNotes?.find((row) => row.note.id === noteId) : undefined
   const linked = note || deleted?.note
-  const caption = source.rect ? '框选区域' : source.quote.trim() ? '原文' : '页码'
+  const caption = source.textRegion
+    ? '文字标注'
+    : source.rect
+      ? '框选区域'
+      : source.quote.trim()
+        ? '原文'
+        : '页码'
   return (
     <div className="lib-cell-source">
       <div className="row wrap">
@@ -27,7 +33,7 @@ export function CellEvidence({ project, version, paper, open }: EvidenceProps) {
         >
           {caption} · 第 {source.page} 页
         </button>
-        {source.rect && source.paperId === paper.id && (
+        {source.rect && !source.textRegion && source.paperId === paper.id && (
           <button type="button" className="link" onClick={() => show(!image)}>
             {image ? '收起原图' : '查看原图'}
           </button>

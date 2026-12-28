@@ -29,6 +29,7 @@ export type Source = {
   paperId: string
   page: number
   quote: string
+  textRegion?: boolean
   rect?: { x: number; y: number; w: number; h: number }
   start?: number
   end?: number
@@ -329,6 +330,8 @@ export interface Project {
   peek?: Viewport
   split?: Viewport
   lastSplit?: Viewport
+  recentSplits?: Viewport[]
+  splitPercent?: number
   noteId?: string
   noteFilter?: string
   compareRuns?: string[]

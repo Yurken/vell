@@ -31,6 +31,28 @@ dialog:has(.search-controls) {
   border: none;
   min-width: 0;
 }
+.search-entry[aria-current='location'] > .row {
+  background: var(--chosen);
+}
+.search-fragment select {
+  max-width: 100%;
+  margin-bottom: 8px;
+}
+.search-entry > .row > .icon {
+  flex-shrink: 0;
+}
+@media (max-width: 510px) {
+  .search-controls {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .search-controls input[type='search'] {
+    flex-basis: 100%;
+  }
+  .search-advanced > .row {
+    flex-wrap: wrap;
+  }
+}
 .search-results .list-row .muted {
   max-width: 42%;
 }

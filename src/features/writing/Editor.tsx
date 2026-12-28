@@ -1,3 +1,4 @@
+import { DraftSources } from './DraftSources'
 import { Manuscript } from './Manuscript'
 import { WritingActions } from './WritingActions'
 import { CompileDialog } from './CompileDialog'
@@ -38,7 +39,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
   const activeBlock = d.blocks.find((block) => block.id === d.cursor?.blockId)
   const selection = activeBlock && validSelection(range, activeBlock)
   const [dialog, setDialog] = useState<
-    'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'compile' | 'delete'
+    'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'compile' | 'delete' | 'sources'
   >()
   const [target, setTarget] = useState<string>()
   const [code, setCode] = useState(false)
@@ -101,9 +102,14 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
         <IconButton label="导出文稿" onClick={() => setDialog('export')}>
           <Download />
         </IconButton>
-        <button className="btn" onClick={showSources}>
+        <button
+          className="btn write-sources"
+          aria-label="来源"
+          title="来源"
+          onClick={() => (project.split ? setDialog('sources') : showSources())}
+        >
           <BookOpen />
-          来源
+          <span>来源</span>
         </button>
       </div>
       {code ? (
@@ -117,6 +123,25 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
             setDialog('delete')
           }}
         />
+      )}
+      {dialog === 'sources' && (
+        <Dialog title="文稿来源" onClose={() => setDialog(undefined)}>
+          <DraftSources
+            project={project}
+            openSource={(s) => {
+              setDialog(undefined)
+              openSource(s)
+            }}
+            openRun={(id) => {
+              setDialog(undefined)
+              openRun(id)
+            }}
+            pick={(hit) => {
+              setDialog(undefined)
+              pick(hit)
+            }}
+          />
+        </Dialog>
       )}
       {dialog === 'delete' && (
         <Dialog title="删除这段内容？" onClose={() => setDialog(undefined)}>

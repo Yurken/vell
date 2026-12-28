@@ -90,10 +90,11 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   const view = project.view
   const top = project.scrolls[view] ?? 0
   const previous = useRef<string>('')
+  const scrollKey = view + '-' + nav.historyKey
   useLayoutEffect(() => {
-    if (scroll.current && previous.current !== view) scroll.current.scrollTop = top
-    previous.current = view
-  }, [view, top])
+    if (scroll.current && previous.current !== scrollKey) scroll.current.scrollTop = top
+    previous.current = scrollKey
+  }, [scrollKey, top])
   function note(text = '', source?: Source, stay = false, web?: WebExcerpt) {
     const added = newNote(text, source)
     if (web) added.web = web

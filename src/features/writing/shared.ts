@@ -89,7 +89,7 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
     source: source && structuredClone(source),
     runId,
     noteId,
-    figure: !!(source?.rect && figure),
+    figure: !!(source?.rect && !source.textRegion && figure),
   }))
   p.draftId = d.id
   const replaced = takePlaceholder(d)

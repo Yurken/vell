@@ -98,6 +98,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         {overlay === 'global' && <GlobalLibrary workspace={workspace} edit={edit} go={go} onClose={close} />}
         {overlay === 'search' && (
           <SearchDialog
+            onSplit={nav.showInSplit}
             prepare={prepare}
             onNote={note}
             onInsert={setInsert}

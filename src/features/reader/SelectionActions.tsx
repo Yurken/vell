@@ -33,7 +33,13 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
     apply(onClip, (sources) => {
       for (const source of [...sources].reverse()) onClip(source)
     })
-  const quote = () => apply(onInsert)
+  const quote = () => {
+    if (reader.split && !popup?.sources.length && !fallback) {
+      onInsert({ paperId: reader.paperId, page: reader.page, quote: '' })
+      return
+    }
+    apply(onInsert)
+  }
   function paint(style: TextStyle) {
     if (!popup) return
     clearSelection()

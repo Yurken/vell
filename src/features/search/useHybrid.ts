@@ -31,9 +31,11 @@ const closed = {
   pending: false,
   items: undefined as Ranked[] | undefined,
 }
-export function useHybrid() {
+export function useHybrid(previous?: Ranked[]) {
   const [cfg, change] = useState(getConfig)
-  const [state, set] = useState(closed)
+  const [state, set] = useState(() =>
+    previous?.length ? { ...closed, items: previous, message: '已恢复上次排序' } : closed,
+  )
   const session = useRef(0)
   useEffect(
     () => () => {

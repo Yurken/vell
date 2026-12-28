@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useState, useRef } from 'react'
+import type { Project } from '../../shared/model'
+import { find } from '../workspace/shared'
+import { useFullText } from './useFullText'
+import { usePageMatches } from './usePageMatches'
+import { vectorCorpus, within, type Scope, type Passage } from './corpus'
+import { literalPassages } from './transfer'
+import { useHybrid } from './useHybrid'
+import { forgetSearch, resultKey, resumeSearch, saveSearch, type Result } from './continuation'
+import { splitTargets } from './split'
+
+export function useProjectSearch(p: Project) {
+  const [saved] = useState(() => resumeSearch(p))
+  const [q, setQ] = useState(saved?.q ?? '')
+  const [scope, setScope] = useState<Scope>(saved?.scope ?? 'all')
+  const [include, setInclude] = useState(saved?.include ?? false)
+  const [selected, setSelected] = useState(saved?.selected ?? '')
+  const [advanced, configure] = useState(saved?.advanced ?? false)
+  const [expanded, setExpanded] = useState(saved?.expanded?.id)
+  const [splitIndex, choose] = useState(saved?.splitIndex ?? 0)
+  function expand(id?: string) {
+    setExpanded(id)
+    choose(0)
+  }
+  const [picked, select] = useState<Passage[]>(saved?.picked ?? [])
+  const [clear, confirmClear] = useState(false)
+  const hybrid = useHybrid(saved?.ranked)
+  const allowPdf = !!p.papers.length && (scope === 'all' || scope === 'papers')
+  const active = allowPdf && include
+  const scan = useFullText(p, active, selected, saved?.paused)
+  const pages = usePageMatches(scan.papers, active ? q : '')
+  const only = active ? selected : ''
+  const corpus = useMemo(
+    () => (advanced ? vectorCorpus(p, scope, active ? scan.papers : [], only) : []),
+    [advanced, p, scope, active, scan.papers, only],
+  )
+  const literal = useMemo(
+    () =>
+      only || hybrid.items
+        ? []
+        : literalPassages(
+            p,
+            find(p, q).filter((hit) => within(hit, scope)),
+            q,
+          ),
+    [only, hybrid.items, p, q, scope],
+  )
+  const result: Result[] = hybrid.items
+    ? hybrid.items.map((item) => ({ item, hit: item.hit, match: item.match }))
+    : [...literal, ...(active ? pages.items.map((item) => ({ hit: item.hit, item })) : [])]
+  const pending = hybrid.pending || (active && (scan.running || pages.running))
+
+  const choices = useMemo(() => splitTargets(p), [p])
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const top = useRef(saved?.top ?? 0)
+  const [current, mark] = useState(saved?.current)
+  const [lost, setLost] = useState(saved?.lost ?? 0)
+  useEffect(() => {
+    if (saved?.q) input.current?.select()
+  }, [saved])
+  useEffect(() => {
+    if (!list.current || !top.current) return
+    list.current.scrollTop = top.current
+    if (Math.abs(list.current.scrollTop - top.current) < 1) top.current = 0
+  }, [result.length, pending])
+  function reset() {
+    top.current = 0
+    if (list.current) list.current.scrollTop = 0
+    expand(undefined)
+    mark(undefined)
+    setLost(0)
+    hybrid.reset()
+    confirmClear(false)
+  }
+  function startOver() {
+    forgetSearch(p.id)
+    reset()
+    setQ('')
+    setScope('all')
+    setSelected('')
+    setInclude(false)
+    configure(false)
+    select([])
+    scan.resume()
+    input.current?.focus()
+  }
+  const dirty = !!(q || scope !== 'all' || include || advanced || picked.length || selected || lost)
+  function save(row?: Result) {
+    saveSearch(p.id, {
+      q,
+      scope,
+      include,
+      advanced,
+      selected,
+      paused: scan.stopped,
+      top: list.current?.scrollTop ?? 0,
+      current: row ? resultKey(row) : current,
+      visited: row ? row.item : current ? saved?.visited : undefined,
+      splitIndex,
+      expanded: expanded ? result.find((r) => r.item?.id === expanded)?.item : undefined,
+      ranked: hybrid.items,
+      picked,
+    })
+  }
+  const ready =
+    q.trim() && corpus.length > 0 && corpus.length <= 20000 && !hybrid.pending && !(active && scan.running)
+  function toggle(item: Passage) {
+    select((current) =>
+      current.some((x) => x.id === item.id) ? current.filter((x) => x.id !== item.id) : [...current, item],
+    )
+  }
+
+  return {
+    q,
+    setQ,
+    scope,
+    setScope,
+    include,
+    setInclude,
+    selected,
+    setSelected,
+    advanced,
+    configure,
+    expanded,
+    splitIndex,
+    choose,
+    expand,
+    picked,
+    select,
+    clear,
+    confirmClear,
+    hybrid,
+    allowPdf,
+    active,
+    scan,
+    pages,
+    corpus,
+    result,
+    pending,
+    ready,
+    toggle,
+    reset,
+    startOver,
+    save,
+    current,
+    lost,
+    dirty,
+    input,
+    list,
+    choices,
+  }
+}

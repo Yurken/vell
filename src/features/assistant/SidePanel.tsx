@@ -1,11 +1,10 @@
 import { WebCitation } from '../web/WebCitation'
 import type { Hit } from '../workspace/shared'
-import { BlockSources } from '../writing/BlockSources'
+import { DraftSources } from '../writing/DraftSources'
 import { History, Settings2, SquarePen } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Cite, IconButton } from '../../shared/ui'
 import {
-  currentDraft,
   paperAt,
   type EditProject,
   type EditWorkspace,
@@ -50,9 +49,6 @@ export function SidePanel({
 }: Props) {
   const paper = paperAt(p)
   const notes = p.notes.filter((n) => !paper || n.source?.paperId === paper.id)
-  const blocks = currentDraft(p).blocks.filter(
-    (b) => b.web || b.source || b.extraSources?.length || b.noteId || b.runId || b.runIds?.length,
-  )
   const [history, setHistory] = useState(false)
   const session = a.archive ?? p.sessionId
   const messages = p.messages.filter((m) => (m.sessionId ?? 'legacy') === session)
@@ -119,29 +115,7 @@ export function SidePanel({
         </div>
       )}
       {a.mode === 'sources' && (
-        <div className="scroller side-list">
-          {blocks.length === 0 && <p className="muted">当前文稿尚无引用</p>}
-          {blocks.map((b) => (
-            <div key={b.id} className="side-note stack">
-              <p>{b.text}</p>
-              <button
-                className="link"
-                onClick={() =>
-                  pick({
-                    tab: 'write',
-                    title: b.text,
-                    category: '引用',
-                    draftId: p.draftId,
-                    passage: { blockId: b.id, offset: 0, length: b.text.length },
-                  })
-                }
-              >
-                定位段落
-              </button>
-              <BlockSources quotes b={b} project={p} openSource={openSource} openRun={openRun} pick={pick} />
-            </div>
-          ))}
-        </div>
+        <DraftSources project={p} openRun={openRun} openSource={openSource} pick={pick} />
       )}
       {a.mode === 'assist' && (
         <>

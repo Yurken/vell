@@ -45,7 +45,7 @@ export function noteTitle(note: Note) {
     baseName(note.fileName) ||
     first ||
     note.source?.quote ||
-    (note.source?.rect ? '框选标注' : '未命名笔记')
+    (note.source?.textRegion ? '文字标注' : note.source?.rect ? '框选标注' : '未命名笔记')
   )
 }
 

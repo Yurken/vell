@@ -43,7 +43,9 @@ export function EvidenceMap({ project: p, rows, openSource, pick, prepare }: Pro
                 </button>
               )}
               {source && (
-                <p className="ev-excerpt">{source.quote || (source.rect ? '原文框选' : '页码引用')}</p>
+                <p className="ev-excerpt">
+                  {source.quote || (source.textRegion ? '文字标注' : source.rect ? '原文框选' : '页码引用')}
+                </p>
               )}
               {source?.quote && (
                 <button

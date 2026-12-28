@@ -7,7 +7,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 use tauri::{State, Window};
@@ -37,9 +37,11 @@ async fn inspect(
 ) -> Result<Legacy, String> {
     let mut data = rows::read(path).await?;
     let parent = path.parent().ok_or(INVALID)?;
+    let mut stored = BTreeSet::new();
     if let Some(papers) = data.rows.get_mut("papers") {
         for paper in papers {
             let raw = paper.remove("file_path").unwrap_or_default();
+            let known = paper.remove("file_sha256").filter(|hash| !hash.is_empty());
             if !pdfs || raw.is_empty() {
                 paper.insert(
                     "issue",
@@ -47,13 +49,14 @@ async fn inspect(
                 );
                 continue;
             }
-            let known = paper.remove("file_sha256").filter(|hash| !hash.is_empty());
             match managed_pdf(parent, &raw, &paper["id"], known.as_deref()).await {
                 Ok((name, id, bytes)) => {
                     paper.insert("pdfName", name);
                     paper.insert("pdfSize", bytes.len().to_string());
                     if let Some(tx) = target.as_mut() {
-                        add_pdf(tx, &id, bytes).await?
+                        if stored.insert(id.clone()) {
+                            add_pdf(tx, &id, bytes).await?
+                        }
                     }
                     paper.insert("pdfId", id);
                 }
@@ -91,11 +94,22 @@ pub async fn apply_migration<R: tauri::Runtime>(
     data: String,
 ) -> Result<i64, String> {
     selected(&window, &path, TYPES).await?;
+    apply(&storage, &path, pdfs, &token, revision, &data).await
+}
+
+async fn apply(
+    storage: &Storage,
+    path: &Path,
+    pdfs: bool,
+    token: &str,
+    revision: i64,
+    data: &str,
+) -> Result<i64, String> {
     let mut tx = storage.db.begin().await.map_err(|_| STORE)?;
-    if inspect(&path, pdfs, Some(&mut tx)).await?.token != token {
+    if inspect(path, pdfs, Some(&mut tx)).await?.token != token {
         return Err(CHANGED.into());
     }
-    commit(tx, revision, &data).await
+    commit(tx, revision, data).await
 }
 
 #[cfg(test)]

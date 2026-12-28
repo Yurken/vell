@@ -68,7 +68,7 @@ export function noteMarkdown(note: Note, papers: Paper[]) {
     .split(/\r\n?|\n/)
     .map((line) => '> ' + line)
     .join('\n')
-  const rect = source.rect
+  const rect = !source.textRegion && source.rect
   const region = rect
     ? '框选区域（左、上、宽、高） · ' +
       [rect.x, rect.y, rect.w, rect.h].map((n) => (n * 100).toFixed(2) + '%').join('，')
