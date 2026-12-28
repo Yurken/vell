@@ -212,3 +212,139 @@
     flex-basis: 100%;
   }
 }
+.lib-controls .lib-filter {
+  width: auto;
+}
+.lib-entry .lib-book {
+  margin-top: 3px;
+  color: var(--muted);
+}
+.lib-entry .lib-screen {
+  font-size: 12.5px;
+  color: var(--muted);
+  height: 25px;
+  padding: 2px 4px;
+}
+.lib-entry .lib-screen svg {
+  width: 13px;
+  height: 13px;
+}
+.lib-state {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 4px;
+  white-space: nowrap;
+}
+.lib-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.lib-abstract {
+  color: var(--body);
+  margin: 8px 0 4px;
+  font-size: 13px;
+  line-height: 1.8;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lib-choice {
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.lib-choice strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.lib-choice p {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--body);
+}
+.lib-options {
+  min-height: 0;
+  overflow: auto;
+  max-height: 40vh;
+  flex-shrink: 0;
+}
+.lib-preview .cite {
+  max-width: 65%;
+  min-width: 0;
+}
+.lib-preview .lib-excerpts {
+  margin: 0;
+}
+.lib-preview .lib-quote {
+  margin-top: 6px;
+}
+.lib-preview textarea {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.lib-check {
+  font-size: 12px;
+  margin-top: 6px;
+  gap: 6px;
+  cursor: pointer;
+}
+.lib-check input {
+  margin: 0;
+}
+.lib-source {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.modal:has(.lib-options) > .segments {
+  align-self: flex-start;
+}
+@container (max-width:570px) {
+  .lib-root .pagehead,
+  .lib-controls {
+    flex-wrap: wrap;
+  }
+  .lib-controls .lib-search {
+    flex-basis: 100%;
+  }
+  .lib-root .lib-entry {
+    gap: 6px;
+  }
+  .lib-entry .lib-state {
+    font-size: 12px;
+  }
+  .lib-entry .lib-file,
+  .lib-entry .lib-book {
+    display: none;
+  }
+}
+@container (max-width:400px) {
+  .lib-root .lib-entry {
+    display: grid;
+    grid-template-columns: 24px 1fr auto auto;
+  }
+  .lib-entry .fill {
+    grid-column: 2/5;
+  }
+  .lib-entry .lib-state {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+}
+.lib-watch {
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+.lib-watch .field {
+  min-width: 120px;
+  padding: 5px 7px;
+}
+.lib-new {
+  font-size: 12px;
+  margin-right: 8px;
+  white-space: nowrap;
+}

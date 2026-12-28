@@ -24,6 +24,10 @@ export function useReaderKeyboard({
       if (event.isComposing || event.defaultPrevented || event.altKey) return
       if (document.querySelector('dialog[open], [aria-modal="true"]')) return
       const element = event.target instanceof Element ? event.target : null
+      const owner = element?.closest('.rd-root')
+      if (owner && !owner.contains(pane.current)) return
+      if (!owner && pane.current?.closest('.split-paper') && document.querySelectorAll('.rd-root').length > 1)
+        return
       if (event.key === 'Escape') {
         clearSelection()
         if (find.open) {

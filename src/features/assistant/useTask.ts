@@ -1,0 +1,162 @@
+import { historyFor } from './shared'
+import { Channel, invoke } from '@tauri-apps/api/core'
+import { useRef } from 'react'
+import {
+  currentDraft,
+  uid,
+  type EditProject,
+  type Project,
+  type Source,
+  type Workspace,
+  type Message,
+} from '../../shared/model'
+
+type Event = {
+  type: 'started' | 'done' | 'tool' | 'cancelled' | 'delta' | 'proposal' | 'error'
+  name: string
+  text: string
+  message: string
+  proposalId: string
+  seq: number
+  taskId: string
+  projectId: string
+  sessionId: string
+}
+type Submission = {
+  question: string
+  prompt: string
+  page?: { number: number; title: string; text: string }
+  source?: Source
+  materialLabels: string[]
+}
+
+export function useTask(
+  project: Project,
+  edit: EditProject,
+  settings: Workspace['settings'],
+  apiKey: string,
+  notify: (text: string) => void,
+) {
+  const pending = useRef<{ id: string; stopping: boolean } | undefined>(undefined)
+  const ready = !!settings.baseUrl && !!settings.model
+  const running = project.messages.find((m) => m.busy)
+  const stop = async () => {
+    const task = pending.current
+    if (!task || task.stopping) return
+    task.stopping = true
+    try {
+      await invoke('stop_assistant', { taskId: task.id })
+    } catch {
+      task.stopping = false
+      notify('未能停止任务，请重试')
+    }
+  }
+
+  async function run({ question, prompt, page, source, materialLabels }: Submission) {
+    if (pending.current || running) return
+    const id = uid()
+    const session = project.sessionId
+    const d = currentDraft(project)
+    const target = d.blocks.find((b) => b.id === d.cursor?.blockId) ?? d.blocks.at(-1)!
+    const task = { id, stopping: false }
+    pending.current = task
+    edit((p) => {
+      delete p.assistantDraft
+      p.messages.push({
+        id,
+        sessionId: session,
+        question,
+        materialLabels: materialLabels.length ? materialLabels : undefined,
+        excludeFromHistory: project.assistantHistory === false || undefined,
+        answer: '',
+        busy: true,
+        source: settings.tools === false ? source : undefined,
+      })
+    })
+    const change = (fn: (message: Message) => void) => {
+      if (pending.current !== task) return
+      edit((p) => {
+        const m = p.messages.find((m) => m.id === id)
+        if (m && m.busy && p.sessionId === session) fn(m)
+      })
+    }
+    const channel = new Channel<Event>()
+    let finish!: () => void
+    const terminal = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let received = false
+    channel.onmessage = (e) => {
+      if (received || e.taskId !== id || e.projectId !== project.id || e.sessionId !== session) return
+      const last = ['done', 'error', 'cancelled'].includes(e.type)
+      if (!task.stopping)
+        change((m) => {
+          if (e.type === 'delta') m.answer += e.text
+          if (e.type === 'tool') {
+            if (e.name === 'read_page') m.source = source
+            ;(m.tools ??= []).push(e.name === 'read_page' ? '读取原文' : '提出文稿建议')
+          }
+          if (e.type === 'proposal')
+            m.proposal = {
+              id: e.proposalId,
+              text: e.text,
+              draftId: d.id,
+              status: 'pending',
+              target: target.id,
+              baseline: target.text,
+              source: m.source,
+            }
+          if (e.type === 'error' || e.type === 'cancelled') m.error = e.message || '任务已停止'
+        })
+      if (last) {
+        received = true
+        finish()
+      }
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await invoke('start_assistant', {
+        request: {
+          v: 1,
+          type: 'start',
+          baseUrl: settings.baseUrl,
+          provider: settings.provider,
+          model: settings.model,
+          offline: settings.offline,
+          tools: settings.tools,
+          apiKey,
+          prompt,
+          projectId: project.id,
+          sessionId: session,
+          taskId: id,
+          attempt: 1,
+          page: settings.tools === false ? undefined : page,
+          history: historyFor(project),
+        },
+        onEvent: channel,
+      })
+      // Large Tauri channel frames can arrive after the command promise resolves.
+      if (!received && !task.stopping) {
+        timer = setTimeout(finish, 5000)
+        await terminal
+        if (!received)
+          change((m) => {
+            m.error = '回复传输中断，已保留部分结果'
+          })
+      }
+    } catch (e) {
+      change((m) => {
+        m.error = typeof e === 'string' ? e : '连接中断，请检查模型设置'
+      })
+    } finally {
+      clearTimeout(timer)
+      change((m) => {
+        m.busy = false
+        if (task.stopping) m.error = '任务已停止'
+        if (!m.answer && !m.proposal && !m.error) m.error = '没有收到模型回复'
+      })
+      if (pending.current === task) pending.current = undefined
+    }
+  }
+  return { run, running, stop, ready }
+}

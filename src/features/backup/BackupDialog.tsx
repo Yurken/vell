@@ -1,0 +1,143 @@
+import { Archive, ArchiveRestore, Database } from 'lucide-react'
+import { Dialog } from '../../shared/ui'
+import { inventory } from './shared'
+import { useBackup } from './useBackup'
+import { WebDavPanel } from './WebDavPanel'
+
+function size(bytes: number) {
+  return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MiB' : Math.ceil(bytes / 1024) + ' KiB'
+}
+
+const labels: Record<string, string> = {
+  papers: '文献',
+  paper_notes: '批注',
+  paper_corpus: '摘录',
+  knowledge_notes: '笔记',
+  writing_drafts: '文稿',
+  writing_versions: '文稿版本',
+  experiment_records: '实验',
+  experiment_snapshots: '实验快照',
+  submissions: '投稿',
+  paper_versions: '投稿版本',
+  review_comments: '审稿意见',
+}
+
+export function BackupDialog({ onClose }: { onClose: () => void }) {
+  const b = useBackup(onClose)
+  const p = b.preview
+  const files = p ? inventory(p.projects) : []
+  return (
+    <Dialog title={p?.legacy ? '试迁移预览' : p ? '恢复预览' : '备份与恢复'} onClose={b.close}>
+      {p ? (
+        <>
+          <div className="stack" style={{ maxHeight: '46vh', overflow: 'auto', overflowWrap: 'anywhere' }}>
+            {p.created !== undefined && (
+              <div className="muted">备份时间 · {new Date(p.created).toLocaleString()}</div>
+            )}
+            {p.legacy && (
+              <>
+                <strong>
+                  {p.legacy.title} · {size(p.legacy.bytes)}
+                </strong>
+                <div className="muted">
+                  {Object.entries(labels)
+                    .filter(([t]) => p.legacy!.counts[t] > 0)
+                    .map(([t, name]) => name + ' ' + p.legacy!.counts[t])
+                    .join('　') || '没有可导入的资料'}
+                </div>
+              </>
+            )}
+            {p.projects.map((project) => (
+              <div key={project.id}>
+                <strong>{project.name}</strong>
+                <div className="muted">
+                  {project.papers.length} 份 PDF · {project.notes.length} 条笔记 · {project.drafts.length}{' '}
+                  篇文稿 · {project.runs.length} 条实验 · {project.submissions.length} 次投稿
+                </div>
+              </div>
+            ))}
+            {p.legacy?.issues.map((item) => <div key={item}>{item}</div>)}
+            {p.legacy && (
+              <div className="muted">
+                仅导入列出的资料。旧版设置、对话、检索索引、代码会话及附件留在原处。
+              </div>
+            )}
+          </div>
+          <div>
+            {p.projects.length} 个项目副本
+            {files.length ? ' · PDF 去重后 ' + size(files.reduce((n, f) => n + f.size, 0)) : ''}
+            。保留现有项目和本机设置。
+          </div>
+          <div className="actions">
+            <button className="btn" disabled={!!b.busy} onClick={b.back}>
+              返回
+            </button>
+            <button className="btn primary" disabled={!!b.busy || p.legacy?.mapped === 0} onClick={b.apply}>
+              {p.legacy ? '确认导入副本' : '确认恢复为副本'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div>备份包含全部项目、PDF 和项目对话，不含模型设置和密钥。文件未加密，请妥善保管。</div>
+          <div className="row">
+            <button className="btn primary" disabled={!!b.busy} onClick={b.save}>
+              <Archive />
+              创建备份
+            </button>
+            <button
+              className="btn"
+              disabled={!!b.busy}
+              onClick={() => (b.desktop ? void b.read() : b.input.current?.click())}
+            >
+              <ArchiveRestore />
+              选择备份
+            </button>
+            <input
+              ref={b.input}
+              hidden
+              type="file"
+              accept=".vell"
+              aria-label="选择备份文件"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void b.read(file)
+              }}
+            />
+          </div>
+          {b.desktop && (
+            <>
+              <div className="sep" />
+              <strong>小妍试迁移</strong>
+              <div>关闭小妍后，选择 research_copilot.db 或 xiaoyan.db。只读检查，确认后导入新项目。</div>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  disabled={!!b.busy}
+                  checked={b.pdfs}
+                  onChange={(e) => b.setPdfs(e.target.checked)}
+                />
+                读取数据库旁 papers 文件夹中的关联 PDF
+              </label>
+              <div className="row">
+                <button className="btn" disabled={!!b.busy} onClick={b.migrate}>
+                  <Database />
+                  选择小妍数据库
+                </button>
+              </div>
+              <div className="sep" />
+              <WebDavPanel busy={!!b.busy} upload={b.upload} list={b.list} preview={b.remote} />
+            </>
+          )}
+        </>
+      )}
+      {(b.busy || b.notice) && (
+        <div className="muted" role="status">
+          {b.busy || b.notice}
+        </div>
+      )}
+      {b.error && <div role="alert">{b.error}</div>}
+    </Dialog>
+  )
+}

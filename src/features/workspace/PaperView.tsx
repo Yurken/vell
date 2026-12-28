@@ -8,23 +8,37 @@ export function PaperView({
   project,
   edit,
   onAsk,
+  onMore,
   onInsert,
   onClip,
   onText,
   onBack,
+  split = false,
 }: {
   paper: Paper
   project: Project
   edit: EditProject
   onAsk: (s: Source) => void
-  onInsert: (s: Source) => void
-  onClip: (s: Source) => void
+  onMore?: (s: Source) => void
+  onInsert: (s: Source, text?: string) => void
+  onClip: (s: Source, text?: string) => void
   onText: (s: string) => void
   onBack?: () => void
+  split?: boolean
 }) {
   const data = usePaperBytes(paper.id)
   const update = (fields: Partial<Paper>) =>
     edit((p) => {
+      const preview = split ? p.split : p.peek
+      if (preview?.paperId === paper.id) {
+        Object.assign(preview, fields)
+        if (fields.page) {
+          delete preview.focus
+          if (!split) delete p.focus
+        }
+        return
+      }
+      if (split || p.view !== 'pdf:' + paper.id) return
       const target = p.papers.find((f) => f.id === paper.id)
       if (!target) return
       Object.assign(target, fields)
@@ -35,10 +49,19 @@ export function PaperView({
     <Reader
       paperId={paper.id}
       data={data.bytes}
+      {...{
+        annotations: paper.annotations,
+        onAnnotations: (next: Paper['annotations']) =>
+          edit((p) => {
+            const f = p.papers.find((x) => x.id === paper.id)
+            if (f) f.annotations = next
+          }),
+        excerpts: project.notes.flatMap((n) => (n.source?.paperId === paper.id ? [n.source] : [])),
+      }}
       page={paper.page}
       zoom={paper.zoom}
       scroll={paper.scroll}
-      focus={project.focus}
+      focus={split ? project.split?.focus : project.focus}
       onScrollChange={(scroll) => {
         if (Math.abs(paper.scroll - scroll) > 0.001) update({ scroll })
       }}
@@ -46,13 +69,16 @@ export function PaperView({
       onZoom={(zoom) => update({ zoom })}
       onClip={onClip}
       onAsk={onAsk}
+      onMore={onMore}
       onInsert={onInsert}
       onText={onText}
       onBack={onBack}
       backLabel={
-        project.returnTo
-          ? '返回' + (project.returnTo === 'write' ? '文稿' : label(project, project.returnTo))
-          : undefined
+        split
+          ? '结束分屏'
+          : project.returnTo
+            ? '返回' + (project.returnTo === 'write' ? '文稿' : label(project, project.returnTo))
+            : undefined
       }
     />
   )

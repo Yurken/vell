@@ -2,6 +2,8 @@ import {
   currentDraft,
   newBlock,
   uid,
+  newDraft,
+  type Snapshot,
   type Project,
   type Source,
   type Run,
@@ -10,6 +12,7 @@ import {
 } from '../../shared/model'
 
 export type Insert = {
+  figure?: boolean
   text: string
   source?: Source
   run?: Run
@@ -34,29 +37,74 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
     if (stale && insert.reviewedText !== d.blocks[at].text) return false
     proposal.status = 'applied'
   }
-  const block = { ...newBlock(insert.text.trim()), source: insert.source, runId: insert.run?.id }
+  const block = {
+    ...newBlock(insert.text.trim()),
+    figure: !!insert.source?.rect && insert.figure,
+    source: insert.source,
+    runId: insert.run?.id,
+  }
   p.draftId = d.id
-  d.blocks.splice(at + 1, 0, block)
-  d.lastInsert = { id: block.id, text: block.text, after }
+  const replaced = takePlaceholder(d)
+  d.blocks.splice(replaced ? 0 : at + 1, 0, block)
+  d.lastInsert = { id: block.id, text: block.text, after, replaced }
   d.cursor = { blockId: block.id, offset: block.text.length }
   return true
 }
 export function undo(d: Draft) {
   const previous = d.lastInsert
-  if (
-    !previous ||
-    d.blocks.length < 2 ||
-    !d.blocks.some((b) => b.id === previous.id && b.text === previous.text)
-  )
-    return
-  d.blocks = d.blocks.filter((b) => b.id !== previous.id)
+  if (!previous) return
+  const batch = previous.batch?.length ? previous.batch : [previous]
+  if (batch.some((item) => !d.blocks.some((b) => b.id === item.id && b.text === item.text))) return
+  const ids = new Set(batch.map((item) => item.id))
+  d.blocks = d.blocks.filter((b) => !ids.has(b.id))
+  if (previous.replaced) d.blocks.unshift(previous.replaced)
+  if (!d.blocks.length) d.blocks = [newBlock()]
   const target = d.blocks.find((b) => b.id === previous.after) ?? d.blocks.at(-1)!
   d.cursor = { blockId: target.id, offset: target.text.length }
   delete d.lastInsert
 }
-export function snapshot(d: Draft) {
-  d.versions.unshift({ id: uid(), title: d.title, created: Date.now(), blocks: structuredClone(d.blocks) })
+export function takePlaceholder(d: Draft) {
+  const [first] = d.blocks
+  if (d.blocks.length === 1 && first.text === '' && !first.section && !first.runId && !first.source)
+    return d.blocks.pop()
 }
+
+type Inventory = Pick<Project, 'papers' | 'runs'>
+export function makeSnapshot(d: Draft, project: Inventory): Snapshot {
+  const used = new Set(d.blocks.flatMap((b) => (b.runId ? [b.runId] : [])))
+  return {
+    id: uid(),
+    title: d.title,
+    created: Date.now(),
+    blocks: structuredClone(d.blocks),
+    papers: references(project, d).map(({ id, title, authors, year, doi }) => ({
+      id,
+      title,
+      authors,
+      year,
+      doi,
+    })),
+    runs: Array.from(used)
+      .map((id) => d.frozenRuns?.find((run) => run.id === id) ?? project.runs.find((run) => run.id === id))
+      .filter((run) => !!run)
+      .map(({ id, name, result }) => ({ id, name, result })),
+  }
+}
+export function snapshot(d: Draft, project?: Inventory) {
+  const version = project
+    ? makeSnapshot(d, project)
+    : { id: uid(), title: d.title, created: Date.now(), blocks: structuredClone(d.blocks) }
+  d.versions.unshift({ ...version, memo: d.memo })
+}
+export function restoreDraft(v: Snapshot) {
+  const d = newDraft(v.title + ' · 恢复副本')
+  d.blocks = structuredClone(v.blocks)
+  d.memo = v.memo
+  d.frozenPapers = structuredClone(v.papers)
+  d.frozenRuns = structuredClone(v.runs)
+  return d
+}
+
 export function setBlockText(b: Block, text: string) {
   b.text = text
 }
@@ -72,10 +120,10 @@ export const escapeTex = (s: string) =>
       })[ch] ?? '\\' + ch,
   )
 export const citeKey = (id: string) => 'ref' + id.slice(0, 16)
-export function references(p: Project, draft: Draft) {
+export function references(p: Pick<Project, 'papers'>, draft: Draft) {
   const ids = new Set(draft.blocks.flatMap((b) => (b.source ? [b.source.paperId] : [])))
   return Array.from(ids)
-    .map((id) => p.papers.find((f) => f.id === id))
+    .map((id) => draft.frozenPapers?.find((f) => f.id === id) ?? p.papers.find((f) => f.id === id))
     .filter((p) => !!p)
 }
 export function asBib(p: Project, draft: Draft) {
@@ -95,9 +143,15 @@ export function asBib(p: Project, draft: Draft) {
     })
     .join('\n\n')
 }
-export function asTex(p: Project, draft: Draft) {
-  const lines = draft.blocks.map((b) => {
+export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
+  const lines = draft.blocks.map((b, i) => {
     let text = escapeTex(b.text)
+    if (figures?.has(i))
+      text =
+        '\\begin{center}\\includegraphics[width=0.88\\linewidth,height=0.42\\textheight,keepaspectratio]{' +
+        figures.get(i) +
+        '}\\end{center}\n' +
+        text
     if (b.section) text = '\\section{' + text + '}'
     if (b.source) text += '\\cite[p.~' + b.source.page + ']{' + citeKey(b.source.paperId) + '}'
     return text
@@ -114,6 +168,7 @@ export function asTex(p: Project, draft: Draft) {
   return [
     '% XeLaTeX',
     '\\documentclass[UTF8]{ctexart}',
+    ...(figures?.size ? ['\\usepackage{graphicx}'] : []),
     '\\title{' + escapeTex(draft.title) + '}',
     '\\date{}',
     '\\begin{document}',
@@ -122,10 +177,12 @@ export function asTex(p: Project, draft: Draft) {
     '\\end{document}',
   ].join('\n')
 }
-export function asMarkdown(p: Project, draft: Draft) {
-  const lines = draft.blocks.map((b) => {
-    const title = p.papers.find((f) => f.id === b.source?.paperId)?.title
+export function asMarkdown(p: Project, draft: Draft, figures?: Map<number, string>) {
+  const bibliography = new Map(references(p, draft).map((f) => [f.id, f.title]))
+  const lines = draft.blocks.map((b, i) => {
+    const title = b.source && bibliography.get(b.source.paperId)
     return (
+      (figures?.has(i) ? '![插图](' + figures.get(i) + ')\n\n' : '') +
       (b.section ? '## ' : '') +
       b.text +
       (b.source ? ' [' + (title || '缺少来源') + '，第 ' + b.source.page + ' 页]' : '')

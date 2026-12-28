@@ -1,0 +1,159 @@
+import { useRef, useState } from 'react'
+import { Download, FilePenLine, Link2, MessageSquare, Trash2 } from 'lucide-react'
+import { Cite, IconButton } from '../../shared/ui'
+import { download } from '../../shared/files'
+import type { Note } from '../../shared/model'
+import { bindLink, type NoteIndex } from './links'
+import { noteMarkdown, noteTitle, toAssistant, type NotesProps } from './shared'
+import { Preview, Relations, ChooseNote } from './NoteLinks'
+import { baseName } from './markdown'
+
+type Props = NotesProps & {
+  note: Note
+  index: NoteIndex
+  tag: (name: string) => void
+  follow: (title: string) => void
+  visit: (target: Note) => void
+  onDelete: () => void
+  focus: boolean
+}
+
+export function NoteEditor({
+  note,
+  project,
+  edit,
+  openSource,
+  onInsert,
+  onDelete,
+  focus,
+  prepare,
+  index,
+  follow,
+  visit,
+  tag,
+}: Props) {
+  const [preview, setPreview] = useState(false)
+  const [inserting, setInserting] = useState(false)
+  const area = useRef<HTMLTextAreaElement>(null)
+  const cursor = useRef<{ start: number; end: number } | undefined>(undefined)
+  const { text, source } = note
+  const hasSource = !source || project.papers.some((paper) => paper.id === source.paperId)
+  const exportNote = () =>
+    download(
+      (baseName(note.fileName) || noteTitle(note)).slice(0, 60) + '.md',
+      noteMarkdown(note, project.papers),
+      'text/markdown',
+    )
+  function change(value: string, binding?: { title: string; id: string }) {
+    edit((p) => {
+      const target = p.notes.find((n) => n.id === note.id)
+      if (!target) return
+      target.text = value
+      target.modified = Date.now()
+      if (binding) bindLink(target, binding.title, binding.id)
+    })
+  }
+  function insertLink(other: Note) {
+    const { start, end } = cursor.current ?? { start: text.length, end: text.length }
+    const title =
+      noteTitle(other)
+        .replace(/[[\]|#\n\r]/g, ' ')
+        .trim()
+        .slice(0, 240) || '未命名笔记'
+    const link = '[[' + title + ']]'
+    change(text.slice(0, start) + link + text.slice(end), { title, id: other.id })
+    setInserting(false)
+    requestAnimationFrame(() => {
+      area.current?.focus()
+      area.current?.setSelectionRange(start + link.length, start + link.length)
+    })
+  }
+  return (
+    <div className="nt-editor">
+      <div className="row nt-tools">
+        <div className="segments">
+          <button aria-pressed={!preview} onClick={() => setPreview(false)}>
+            编辑
+          </button>
+          <button aria-pressed={preview} onClick={() => setPreview(true)}>
+            预览
+          </button>
+        </div>
+        <span className="fill" />
+        {!preview && project.notes.length > 1 && (
+          <IconButton label="插入笔记链接" onClick={() => setInserting(true)}>
+            <Link2 />
+          </IconButton>
+        )}
+        <IconButton label="导出 Markdown" onClick={exportNote}>
+          <Download />
+        </IconButton>
+        <IconButton label="删除笔记" onClick={onDelete}>
+          <Trash2 />
+        </IconButton>
+      </div>
+      {preview ? (
+        <Preview text={text} follow={follow} tag={tag} />
+      ) : (
+        <textarea
+          ref={area}
+          className="nt-text"
+          aria-label="笔记内容"
+          autoFocus={focus}
+          value={text}
+          placeholder="记录想法…"
+          onBlur={(event) => {
+            const { selectionStart: start, selectionEnd: end } = event.currentTarget
+            cursor.current = { start, end }
+          }}
+          onChange={(event) => change(event.target.value)}
+        />
+      )}
+      {source && (
+        <div className="nt-source">
+          <Cite source={source} project={project} onOpen={openSource} />
+          <details open={source.quote !== text}>
+            <summary>原文</summary>
+            <blockquote>
+              {source.quote || (source.rect ? '原文框选 · 第 ' + source.page + ' 页' : '仅记录页码')}
+            </blockquote>
+          </details>
+        </div>
+      )}
+      <Relations note={note} index={index} follow={follow} visit={visit} tag={tag} />
+      <div className="nt-bottom row">
+        <time className="muted fill" dateTime={new Date(note.modified).toISOString()}>
+          {new Date(note.modified).toLocaleString('zh-CN', {
+            month: 'numeric',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </time>
+        <button
+          className="btn"
+          disabled={!text.trim() && !source?.quote.trim()}
+          onClick={() => prepare(toAssistant([note]))}
+        >
+          <MessageSquare />
+          询问 Vell
+        </button>
+        <button
+          className="btn"
+          disabled={!text.trim() || !hasSource}
+          onClick={() => onInsert({ text, source })}
+        >
+          <FilePenLine />
+          用于文稿
+        </button>
+      </div>
+      {inserting && (
+        <ChooseNote
+          options={project.notes.filter((n) => n.id !== note.id)}
+          choose={insertLink}
+          close={() => setInserting(false)}
+        />
+      )}
+    </div>
+  )
+}

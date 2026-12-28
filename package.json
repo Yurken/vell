@@ -1,7 +1,7 @@
 {
   "name": "vell",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@9.0.0",
   "engines": {
@@ -23,8 +23,10 @@
   "dependencies": {
     "@tauri-apps/api": "2.10.1",
     "@tauri-apps/plugin-dialog": "2.6.0",
+    "fflate": "0.8.2",
     "lucide-react": "0.469.0",
     "pdfjs-dist": "5.6.205",
+    "pptxgenjs": "4.0.1",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },

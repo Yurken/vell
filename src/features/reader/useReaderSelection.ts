@@ -3,6 +3,7 @@ import { clamp, locateSource, sourceAt } from './shared'
 import type { Match, ReaderProps, Rect, Span, TextMap } from './shared'
 import type { Source } from '../../shared/model'
 import { marksForRange, selectedOffsets } from './selection'
+import { areaRect } from './annotations'
 
 type Popup = { source: Source; x: number; y: number; map: TextMap }
 
@@ -25,7 +26,7 @@ export function useTextSelection(paperId: string, page: number, map?: TextMap) {
       setSelection({
         map,
         source,
-        x: clamp(r.left + r.width / 2, 124, innerWidth - 124),
+        x: clamp(r.left + r.width / 2, 190, innerWidth - 190),
         y: r.top > 53 ? r.top - 47 : Math.min(r.bottom + 7, innerHeight - 47),
       })
     }
@@ -84,7 +85,8 @@ export function useReaderMark(
   const start = source?.start
   const end = source?.end
   const quote = source?.quote
-  const enabled = query !== undefined || !!quote
+  const { x, y, w, h } = source?.rect ?? {}
+  const enabled = query !== undefined || !!quote || x !== undefined
   useLayoutEffect(() => {
     if (!map || !enabled) return
     const hit =
@@ -95,7 +97,11 @@ export function useReaderMark(
     const sheet = map.layer.parentElement
     if (!scroller || !sheet) return
     const bounds = sheet.getBoundingClientRect()
-    const rects = hit.span ? marksForRange(map.runs, hit.span, bounds) : []
+    const area =
+      query === undefined && x !== undefined && y !== undefined && w !== undefined && h !== undefined
+        ? areaRect({ x, y, w, h }, bounds.width, bounds.height)
+        : undefined
+    const rects = area ? [area] : hit.span ? marksForRange(map.runs, hit.span, bounds) : []
     if (rects.length > 0) {
       const view = scroller.getBoundingClientRect()
       const target = rects[0]
@@ -108,6 +114,6 @@ export function useReaderMark(
       rects,
       error: hit.error ?? (rects.length === 0 ? '已到原页，无法显示文字位置。' : undefined),
     })
-  }, [map, enabled, pane, paperId, page, quote, start, end, query, queryEnd])
+  }, [map, enabled, pane, paperId, page, quote, start, end, query, queryEnd, x, y, w, h])
   return enabled && result?.map === map ? result : null
 }

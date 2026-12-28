@@ -1,0 +1,126 @@
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde_json::{json, Value};
+
+fn sample_png(width: u32) -> String {
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, width, 8);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder
+            .add_text_chunk("Comment".into(), "private-marker".into())
+            .unwrap();
+        let mut writer = encoder.write_header().unwrap();
+        let mut pixels = vec![0; 8 * width as usize * 4];
+        pixels[..8].copy_from_slice(&[1, 2, 3, 255, 4, 5, 6, 0]);
+        writer.write_image_data(&pixels).unwrap();
+    }
+    png.extend_from_slice(b"trailing-marker");
+    STANDARD.encode(png)
+}
+
+#[test]
+fn only_reencoded_visible_pixels_reach_the_template() {
+    let mut draft = example();
+    draft["blocks"][1]["figure"] = json!(sample_png(20));
+    let source = render(draft).unwrap();
+    assert!(source.text.find("figure-1.png").unwrap() < source.text.find("研究结果").unwrap());
+    assert_eq!(source.figures.len(), 1);
+    let png = &source.figures[0];
+    assert!(!String::from_utf8_lossy(png).contains("marker"));
+    let mut reader = png::Decoder::new(png.as_slice()).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgb);
+    assert_eq!(&pixels[..6], &[1, 2, 3, 255, 255, 255]);
+}
+
+#[test]
+fn rejects_bad_png_dimensions_payloads_and_extra_images() {
+    let mut draft = example();
+    for image in [
+        "file.pdf".to_owned(),
+        STANDARD.encode("not a PNG"),
+        sample_png(8193),
+    ] {
+        draft["blocks"][1]["figure"] = json!(image);
+        assert!(render(draft.clone()).is_err());
+    }
+    let image = sample_png(2);
+    draft["blocks"] = json!(vec![json!({"text":"图","figure":image}); 65]);
+    assert!(render(draft).is_err());
+}
+fn example() -> Value {
+    json!({"title":"中文测试 #1","blocks":[{"section":true,"text":"方法"},
+        {"text":"研究结果 x_1 提高 5% & 3%。","cite":{"number":1,"page":7}}],
+        "references":["Smith J. 2026. 测试文献. DOI: 10.1/abc_xyz"]})
+}
+fn render(input: Value) -> Result<tex::Source, String> {
+    tex::render(&serde_json::from_value(input).map_err(|_| "schema")?)
+}
+
+#[test]
+fn renderer_cannot_provide_commands_paths_or_template_syntax() {
+    let mut data = example();
+    data["title"] = json!(r"\input{x}^^5c ^^7b");
+    data["blocks"][1]["text"] = json!(r"\end{document}\special{abc}%#$_&~");
+    data["references"][0] = json!(r"\write18{abc}");
+    let source = render(data.clone()).unwrap().text;
+    for literal in [r"\input", r"\special", r"\write18", "^^"] {
+        assert!(!source.contains(literal))
+    }
+    assert_eq!(source.matches(r"\end{document}").count(), 1);
+    assert!(source.contains(r"\cite[p.~7]{v1}"));
+    data["file"] = json!("test.tex");
+    assert!(render(data).is_err());
+}
+#[test]
+fn rejects_bad_references_and_bounded_size_and_reports_safe_diagnostics() {
+    let mut data = example();
+    data["blocks"][1]["cite"]["number"] = json!(2);
+    assert!(render(data).is_err());
+    let mut large = example();
+    large["title"] = json!("a".repeat(1024 * 1024));
+    assert!(render(large).is_err());
+    let source = render(example()).unwrap();
+    let issue = tex::diagnose("l.8 private-fragment", &source);
+    assert!(issue.contains("第 2 段") && !issue.contains("private"));
+    assert_eq!(
+        tex::warnings("Missing character: X\nOverfull \\hbox").len(),
+        2
+    )
+}
+
+#[tokio::test]
+async fn rejects_unknown_tokens_and_never_overwrites_files() {
+    let state = CompileState::default();
+    let bytes = Arc::new(b"synthetic".to_vec());
+    *state.0.lock().await = Some(Compiled {
+        token: "proof".into(),
+        pdf: Arc::clone(&bytes),
+    });
+    assert!(current(&state, "stale").is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("合成稿.pdf");
+    save(&path, &current(&state, "proof").unwrap())
+        .await
+        .unwrap();
+    assert!(save(&path, b"replacement").await.is_err());
+    assert!(save(&dir.path().join("test.tex"), b"test").await.is_err());
+    assert_eq!(fs::read(&path).await.unwrap(), bytes.as_slice());
+}
+
+#[tokio::test]
+#[ignore = "requires a system installation of TeX Live"]
+async fn installed_xelatex_produces_a_chinese_pdf_with_citations() {
+    let mut draft = example();
+    draft["blocks"][1]["figure"] = json!(sample_png(32));
+    let (proof, pdf) = build(render(draft).unwrap(), installation().unwrap())
+        .await
+        .unwrap();
+    assert!(pdf.windows(6).any(|s| s == b"/Image"));
+    assert!(!String::from_utf8_lossy(&pdf).contains("private-marker"));
+    assert!(pdf.len() > 1000);
+    assert_eq!(checked_digest(&pdf).unwrap(), proof.token);
+    assert!(proof.warnings.is_empty(), "{:?}", proof.warnings);
+}

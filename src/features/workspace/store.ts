@@ -1,4 +1,4 @@
-import { emptyWorkspace, type Workspace, type EditWorkspace } from '../../shared/model'
+import { emptyWorkspace, type Workspace, type EditWorkspace, type EditProject } from '../../shared/model'
 import type { Database } from './storage'
 
 type Status = 'loading' | 'ready' | 'saving' | 'error' | 'conflict'
@@ -72,6 +72,21 @@ export class WorkspaceStore {
     if (!this.state.data) return
     const data = structuredClone(this.state.data)
     change(data)
+    this.markPending(data)
+  }
+  // Typing and reader scrolling never need to copy unrelated projects.
+  editProject = (id: string, change: Parameters<EditProject>[0]) => {
+    const previous = this.state.data
+    if (!previous) return
+    const index = previous.projects.findIndex((p) => p.id === id)
+    if (index === -1) return
+    const projects = previous.projects.slice()
+    const next = structuredClone(projects[index])
+    change(next)
+    projects[index] = next
+    this.markPending({ ...previous, projects })
+  }
+  private markPending(data: Workspace) {
     this.pending = true
     if (this.state.status === 'conflict' || this.state.status === 'error') {
       this.publish({ ...this.state, data })
@@ -114,6 +129,37 @@ export class WorkspaceStore {
       if (!(await this.writing)) return false
     }
     return true
+  }
+  async appendCopies(
+    base: Workspace,
+    copies: Workspace['projects'],
+    active: string,
+    commit: Database['save'],
+  ) {
+    if (this.state.status !== 'ready' || this.dirty() || this.state.data !== base)
+      throw new Error('预览后工作区已变化，请重新选择文件。')
+    const ids = new Set([...base.projects, ...copies].map((p) => p.id))
+    if (ids.size !== base.projects.length + copies.length || !copies.some((p) => p.id === active))
+      throw new Error('项目副本标识冲突，请重新选择文件。')
+    const append = (w: Workspace) => ({ ...w, active, projects: [...w.projects, ...copies] })
+    let failure: unknown
+    this.writing = Promise.resolve()
+      .then(async () => {
+        try {
+          this.version = await commit(this.version, JSON.stringify(append(base)))
+          // Keep changes made to existing projects while the PDF transaction was in flight.
+          this.state = { data: append(this.state.data!), status: 'saving' }
+        } catch (e) {
+          failure = e || new Error('恢复失败。')
+        }
+        return this.drain()
+      })
+      .finally(() => {
+        this.writing = null
+      })
+    this.publish({ data: base, status: 'saving' })
+    await this.flush()
+    if (failure) throw failure
   }
   dirty = () => this.pending || Boolean(this.writing)
 }

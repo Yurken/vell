@@ -9,34 +9,83 @@ import {
   type Note,
 } from '../../shared/model'
 
-export type Location = { tab: Tab; focus?: Source; returnTo?: Tab; page?: number; scroll?: number }
+export type Location = import('../../shared/model').Place
 export function currentLocation(project: Project): Location {
   const paper = project.papers.find((p) => paperTab(p.id) === project.view)
+  const draft = currentDraft(project)
+  const tab = project.view
   return {
-    tab: project.view,
+    tab,
     focus: project.focus,
     returnTo: project.returnTo,
+    peek: project.peek,
+    split: project.split,
     page: paper?.page,
     scroll: paper?.scroll,
+    zoom: paper?.zoom,
+    offset: project.scrolls[tab] ?? 0,
+    ...(tab === 'notes' && { noteId: project.noteId, noteFilter: project.noteFilter }),
+    ...(tab === 'submission' && { review: project.review }),
+    ...(tab === 'plan' && { planId: project.planId }),
+    ...(tab === 'evidence' && { evidenceFilter: project.evidenceFilter }),
+    ...((tab === 'papers' || tab === 'matrix') && { filter: project.filter }),
+    ...(tab === 'write' && { draftId: draft.id, cursor: draft.cursor }),
   }
 }
-export function navigate(p: Project, dest: Location) {
-  const { tab, focus, returnTo, page, scroll } = dest
+
+export function navigate(p: Project, dest: Location): boolean {
+  const { tab, focus, returnTo } = dest
+  let peek = dest.peek
   if (tab.startsWith('pdf:')) {
     const paper = p.papers.find((item) => paperTab(item.id) === tab)
-    if (!paper) return
-    if (focus?.paperId === paper.id) {
-      paper.page = focus.page
-      paper.scroll = 0
-    } else if (page) {
-      paper.page = page
-      paper.scroll = scroll ?? 0
+    if (!paper) return false
+    if (!peek && focus?.paperId === paper.id) {
+      peek = { paperId: paper.id, page: focus.page, scroll: 0, zoom: paper.zoom, focus }
+    } else if (!peek && dest.page) {
+      paper.page = dest.page
+      paper.scroll = dest.scroll ?? 0
+      paper.zoom = dest.zoom ?? paper.zoom
     }
   }
+  const draft = p.drafts.find((d) => d.id === dest.draftId)
+  if (draft) {
+    p.draftId = draft.id
+    if (dest.cursor && draft.blocks.some((b) => b.id === dest.cursor?.blockId)) draft.cursor = dest.cursor
+  }
+  if (dest.noteId !== undefined) p.noteId = dest.noteId
+  if (dest.noteFilter !== undefined) p.noteFilter = dest.noteFilter
+  if (tab === 'plan' && 'planId' in dest) p.planId = dest.planId
+  if (tab === 'evidence' && 'evidenceFilter' in dest) p.evidenceFilter = dest.evidenceFilter
+  if (dest.review) p.review = dest.review
+  if (dest.filter !== undefined) p.filter = dest.filter
+  if (dest.offset !== undefined) p.scrolls[tab] = dest.offset
+  if (p.split) p.lastSplit = p.split
+  p.split = dest.split
+  p.peek = peek
   p.focus = focus
   p.returnTo = returnTo
   p.view = tab
   if (!p.tabs.includes(tab)) p.tabs.push(tab)
+  return true
+}
+
+export function remember(p: Project, from: Location) {
+  const history = (p.history ??= { back: [], forward: [] })
+  history.back = [...history.back.slice(-39), from]
+  history.forward = []
+}
+export function travel(p: Project, direction: 'back' | 'forward') {
+  const history = p.history
+  if (!history) return
+  const other = direction === 'back' ? 'forward' : 'back'
+  const from = currentLocation(p)
+  while (history[direction].length) {
+    const to = history[direction].pop()!
+    if (navigate(p, to)) {
+      history[other].push(from)
+      return
+    }
+  }
 }
 const labels = {
   home: '项目概览',
@@ -46,6 +95,9 @@ const labels = {
   experiments: '实验',
   submission: '投稿',
   matrix: '文献对比',
+  plan: '研究计划',
+  evidence: '证据关系',
+  tools: '工具',
 }
 export const tabs = Object.keys(labels) as (keyof typeof labels)[]
 export function label(p: Project, tab: Tab): string {
@@ -87,6 +139,9 @@ export type Hit = {
   draftId?: string
   noteId?: string
   runId?: string
+  submitted?: boolean
+  comparisonId?: string
+  planId?: string
   review?: Project['review']
   passage?: { blockId: string; offset: number; length: number }
 }
@@ -97,6 +152,26 @@ export function find(p: Project, query: string): Hit[] {
   for (const paper of p.papers) {
     if (includes([paper.title, paper.fileName, paper.authors, paper.doi, paper.tags, paper.year].join(' ')))
       hits.push({ title: paper.title, tab: paperTab(paper.id), category: '文献' })
+    if (q) {
+      for (const a of paper.annotations ?? []) {
+        const text = [a.note, a.source.quote].find(includes)
+        if (text)
+          hits.push({
+            title: text,
+            tab: paperTab(paper.id),
+            source: a.source,
+            category: '标注 · ' + paper.title + ' · 第 ' + a.source.page + ' 页',
+          })
+      }
+      for (const field of ['method', 'dataset', 'result'] as const)
+        if (includes(paper[field]))
+          hits.push({
+            title: paper[field],
+            tab: 'matrix',
+            comparisonId: paper.id,
+            category: '文献对比 · ' + paper.title,
+          })
+    }
   }
   for (const n of p.notes) {
     if (includes(n.text + ' ' + (n.source?.quote ?? '')))
@@ -124,8 +199,26 @@ export function find(p: Project, query: string): Hit[] {
         })
       }
   }
+  for (const item of p.plans ?? []) {
+    const text = item.versions[0].text
+    if (includes(text)) hits.push({ title: text, tab: 'plan', category: item.kind, planId: item.id })
+  }
   for (const r of p.runs)
-    if (includes(r.name + ' ' + r.config + ' ' + r.result))
+    if (
+      includes(
+        [
+          r.name,
+          r.config,
+          r.result,
+          r.log,
+          r.failure,
+          r.environment,
+          r.revision,
+          r.dataVersion,
+          r.repository,
+        ].join(' '),
+      )
+    )
       hits.push({ title: r.name, category: '实验', tab: 'experiments', runId: r.id })
   for (const entry of p.submissions) {
     if (includes(entry.venue))

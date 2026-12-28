@@ -1,24 +1,39 @@
-import type { Note, Paper } from '../../shared/model'
+import type { Note, Paper, Project, EditProject, Prepare, Source } from '../../shared/model'
+import type { Hit } from '../workspace/shared'
+import type { Insert } from '../writing/shared'
+import { noteTitle } from './markdown'
+import { keyOf, type NoteIndex } from './links'
+export { noteTitle, previewBlocks } from './markdown'
 
-export function noteTitle(note: Note) {
-  const title = note.text
-    .trim()
-    .split(/\r?\n/, 1)[0]
-    .replace(/^#{1,6}\s+/, '')
-  return title || note.source?.quote || '未命名笔记'
+export interface NotesProps {
+  project: Project
+  edit: EditProject
+  openSource: (source: Source) => void
+  onInsert: (item: Insert) => void
+  noteId?: string
+  setNoteId: (id: string | undefined) => void
+  notify: (text: string) => void
+  prepare: Prepare
+  pick: (hit: Hit) => void
 }
 
-export function searchNotes(notes: Note[], papers: Paper[], query: string) {
-  const words = query.normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean)
+export function searchNotes(notes: Note[], papers: Paper[], query: string, index?: NoteIndex) {
+  if (index && query.startsWith('#') && index.tagCounts.has(keyOf(query.slice(1)))) {
+    return notes.filter((n) => index.parsed.get(n.id)?.tags.has(keyOf(query.slice(1))))
+  }
+  const words = keyOf(query).split(/\s+/).filter(Boolean)
   if (!words.length) return notes
   const titles = new Map(papers.map((p) => [p.id, p.title]))
   return notes.filter((note) => {
     const source = note.source
-    const text = [note.text, source?.quote, source ? titles.get(source.paperId) : '']
-      .join('\n')
-      .normalize('NFKC')
-      .toLowerCase()
-    return words.every((word) => text.includes(word))
+    const text = keyOf(
+      [note.fileName, note.text, source?.quote, source ? titles.get(source.paperId) : ''].join('\n'),
+    )
+    return words.every((word) =>
+      index && word.startsWith('#') && word.length > 1
+        ? index.parsed.get(note.id)?.tags.has(word.slice(1))
+        : text.includes(word),
+    )
   })
 }
 
@@ -40,29 +55,27 @@ export function noteMarkdown(note: Note, papers: Paper[]) {
     .split(/\r\n?|\n/)
     .map((line) => '> ' + line)
     .join('\n')
-  return [text, '---', '来源　' + citation, original].join('\n\n') + '\n'
+  const rect = source.rect
+  const region = rect
+    ? '框选区域（左、上、宽、高） · ' +
+      [rect.x, rect.y, rect.w, rect.h].map((n) => (n * 100).toFixed(2) + '%').join('，')
+    : ''
+  return [text, '---', '来源　' + citation, region || original].join('\n\n') + '\n'
 }
 
-export type Chunk = { kind: 'heading' | 'paragraph' | 'quote' | 'list'; text: string; level: number }
-
-// Interpret only the supported plain Markdown blocks. Never parse input as HTML.
-export function previewBlocks(markdown: string) {
-  const blocks: Chunk[] = []
-  let lines: string[] = []
-  const flush = () => {
-    if (lines.length) blocks.push({ kind: 'paragraph', text: lines.join('\n'), level: 0 })
-    lines = []
+export function toAssistant(notes: Note[]) {
+  const materials = notes.flatMap((note) => {
+    const text = note.text.trim() || note.source?.quote
+    if (!text) return []
+    const title = noteTitle(note)
+    const short = title.length > 48 ? title.slice(0, 48).replace(/[\uD800-\uDBFF]$/, '') + '…' : title
+    return [{ label: '笔记 · ' + short, text, source: note.source }]
+  })
+  return {
+    prompt:
+      materials.length === 1
+        ? '整理笔记中的结论和待核实的问题。'
+        : '比较这些笔记的结论和证据，列出分歧与待核实的问题。',
+    materials,
   }
-  for (const line of markdown.split(/\r\n?|\n/)) {
-    const heading = /^(#{1,6})\s+(.+)$/.exec(line)
-    const quote = /^>\s?(.*)$/.exec(line)
-    const item = /^\s*[-*+]\s+(.+)$/.exec(line)
-    if (heading || quote || item || !line.trim()) flush()
-    if (heading) blocks.push({ kind: 'heading', text: heading[2], level: heading[1].length })
-    else if (quote) blocks.push({ kind: 'quote', text: quote[1], level: 0 })
-    else if (item) blocks.push({ kind: 'list', text: item[1], level: 0 })
-    else if (line.trim()) lines.push(line)
-  }
-  flush()
-  return blocks
 }

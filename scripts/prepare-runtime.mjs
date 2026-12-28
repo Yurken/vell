@@ -55,6 +55,8 @@ const notices = [
   'runtime/vendor/dsh/vendor/schemastery/LICENSE',
   'runtime/node_modules/zod/LICENSE',
   'node_modules/react/LICENSE',
+  'node_modules/fflate/LICENSE',
+  'node_modules/pptxgenjs/LICENSE',
   'node_modules/react-dom/LICENSE',
   'node_modules/lucide-react/LICENSE',
   'node_modules/@tauri-apps/api/LICENSE_MIT',

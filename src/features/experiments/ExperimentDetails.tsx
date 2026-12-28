@@ -1,0 +1,136 @@
+import { Copy, Pencil } from 'lucide-react'
+import { Dialog } from '../../shared/ui'
+import type { EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
+import { activeReviewTarget, appendResult, attachResult } from '../submission/shared'
+import { RunDetails } from './RunDialogs'
+import { analysisRequest, hasResult } from './comparisonData'
+import { linkedRun, type RunInput } from './shared'
+
+type Props = {
+  project: Project
+  run: Run
+  edit: EditProject
+  go: Go
+  prepare: Prepare
+  onInsertRun: (run: Run) => void
+  openSource: (s: Source) => void
+  change: (r: RunInput) => void
+  close: () => void
+}
+
+export function ExperimentDetails({
+  project,
+  run,
+  edit,
+  go,
+  prepare,
+  onInsertRun,
+  openSource,
+  change,
+  close,
+}: Props) {
+  const review = activeReviewTarget(project)
+  const locked = linkedRun(project, run.id)
+  const previous = project.runs.find((r) => r.id === run.previousId)
+  const plan = project.plans?.find((p) => p.id === run.planId)
+  function copy() {
+    const item: RunInput & Partial<Pick<Run, 'id' | 'created'>> = {
+      ...run,
+      name: run.name + ' 副本',
+      previousId: run.id,
+    }
+    delete item.id
+    delete item.created
+    change(item)
+  }
+  return (
+    <Dialog title="运行记录" onClose={close}>
+      <RunDetails project={project} run={run} openSource={openSource} />
+      {review &&
+        hasResult(run) &&
+        (!review.comment.runId || review.comment.runId === run.id) &&
+        appendResult(review.comment.reply, run) !== review.comment.reply && (
+          <div className="row exp-review">
+            <span className="fill cut">
+              {review.venue} · 意见 {review.number}
+            </span>
+            <button
+              className="btn"
+              onClick={() => {
+                edit((p) => {
+                  attachResult(p, review.comment.id, run.id)
+                })
+                close()
+                go('submission')
+              }}
+            >
+              引用到审稿回复
+            </button>
+          </div>
+        )}
+      {locked && <p className="muted">本次记录已有引用或后续版本，复制后可继续编辑。</p>}
+      <div className="actions">
+        {plan && (
+          <button
+            className="ghost"
+            onClick={() => {
+              edit((p) => {
+                p.planId = plan.id
+              })
+              close()
+              go('plan')
+            }}
+          >
+            打开研究计划
+          </button>
+        )}
+        {previous && (
+          <button
+            className="ghost"
+            onClick={() => {
+              edit((p) => {
+                p.compareRuns = [previous.id, run.id]
+              })
+              close()
+              requestAnimationFrame(() =>
+                document.querySelector('.exp-comparison')?.scrollIntoView({ block: 'nearest' }),
+              )
+            }}
+          >
+            对比上版
+          </button>
+        )}
+        <button
+          className="ghost"
+          onClick={() => {
+            close()
+            prepare(analysisRequest([run]))
+          }}
+        >
+          分析实验
+        </button>
+        {!locked && (
+          <button className="btn" onClick={() => change(run)}>
+            <Pencil />
+            编辑
+          </button>
+        )}
+        <button className="btn" onClick={copy}>
+          <Copy />
+          复制记录
+        </button>
+        {hasResult(run) && (
+          <button
+            className="btn primary"
+            onClick={() => {
+              close()
+              onInsertRun(run)
+            }}
+          >
+            用于文稿
+          </button>
+        )}
+      </div>
+    </Dialog>
+  )
+}

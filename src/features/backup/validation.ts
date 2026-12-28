@@ -1,0 +1,178 @@
+import { tabs } from '../workspace/shared'
+
+// Validate known fields used by renderers. Deliberately ignore unknown extension fields.
+type Guard = (value: unknown) => boolean
+const str: Guard = (x) => typeof x === 'string'
+const bool: Guard = (x) => typeof x === 'boolean'
+const number: Guard = (x) => typeof x === 'number' && Number.isFinite(x)
+const page: Guard = (x) => typeof x === 'number' && Number.isSafeInteger(x) && x > 0
+const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
+const list =
+  (accept: Guard): Guard =>
+  (x) =>
+    Array.isArray(x) && x.every(accept)
+const shape =
+  (fields: Record<string, Guard>, optional: Record<string, Guard> = {}): Guard =>
+  (x) =>
+    object(x) &&
+    Object.entries(fields).every(([k, test]) => test(x[k])) &&
+    Object.entries(optional).every(([k, test]) => !(k in x) || test(x[k]))
+const strList = list(str)
+const tab: Guard = (x) => typeof x === 'string' && (tabs.some((t) => t === x) || /^pdf:[a-f0-9]{64}$/.test(x))
+const rect: Guard = (x) =>
+  object(x) &&
+  [x.x, x.y, x.w, x.h].every(number) &&
+  Number(x.x) >= 0 &&
+  Number(x.y) >= 0 &&
+  Number(x.w) > 0 &&
+  Number(x.h) > 0 &&
+  Number(x.x) + Number(x.w) <= 1.000001 &&
+  Number(x.y) + Number(x.h) <= 1.000001
+const anchor = shape(
+  { paperId: (x) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x), page, quote: str },
+  { start: number, end: number, rect },
+)
+const cursor = shape({ blockId: str, offset: number })
+const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { focus: anchor })
+const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
+const place = shape(
+  { tab },
+  {
+    planId: str,
+    evidenceFilter: str,
+    focus: anchor,
+    returnTo: tab,
+    peek: viewport,
+    split: viewport,
+    page,
+    scroll: number,
+    zoom: number,
+    noteId: str,
+    noteFilter: str,
+    draftId: str,
+    cursor,
+    review,
+    offset: number,
+    filter: str,
+  },
+)
+const history = shape({ back: list(place), forward: list(place) })
+
+const evidence = shape({ kind: str, source: anchor })
+const planVersion = shape({ text: str, created: number, sources: list(evidence) })
+const plan = shape({
+  id: str,
+  kind: str,
+  done: bool,
+  date: str,
+  versions: (x) => Array.isArray(x) && x.length > 0 && x.every(planVersion),
+})
+const screening = shape({ status: str, reason: str })
+const cell = shape(
+  { modified: number, checked: bool },
+  {
+    selected: bool,
+    paragraph: str,
+    history: list(shape({ text: str }, { source: anchor, modified: number, checked: bool, paragraph: str })),
+  },
+)
+const matrix = (guard: Guard) => shape({}, { method: guard, dataset: guard, result: guard })
+const paper = shape(
+  { page },
+  {
+    abstract: str,
+    annotations: list(shape({ id: str, source: anchor, note: str })),
+    screening,
+    checks: matrix(cell),
+    evidence: matrix(anchor),
+  },
+)
+const note = shape(
+  { modified: number },
+  { source: anchor, fileName: str, wikiTargets: list(shape({ title: str, noteId: str })) },
+)
+const run = shape(
+  { created: number },
+  {
+    source: anchor,
+    status: str,
+    failure: str,
+    previousId: str,
+    planId: str,
+    reported: str,
+    revision: str,
+    environment: str,
+    dataVersion: str,
+    repository: str,
+  },
+)
+const message = shape(
+  {},
+  {
+    source: anchor,
+    sessionId: str,
+    busy: bool,
+    error: str,
+    excludeFromHistory: bool,
+    tools: strList,
+    materialLabels: strList,
+    proposal: shape({}, { source: anchor }),
+  },
+)
+const block: Guard = (x) =>
+  shape({ text: str, id: str }, { source: anchor, section: bool, runId: str, figure: bool })(x) &&
+  object(x) &&
+  (!x.figure || (object(x.source) && rect(x.source.rect)))
+const blocks: Guard = (x) => Array.isArray(x) && x.length > 0 && x.every(block)
+const papers = list(shape({ id: str, title: str, authors: str, year: str, doi: str }))
+const runs = list(shape({ id: str, name: str, result: str }))
+const snapshot = shape({ created: number, blocks }, { papers, runs, memo: str })
+const lastInsert = shape(
+  { id: str, text: str, after: str },
+  { replaced: block, batch: list(shape({ id: str, text: str })) },
+)
+const draft = shape(
+  { blocks, versions: list(snapshot) },
+  { memo: str, frozenPapers: papers, frozenRuns: runs, cursor, lastInsert },
+)
+const submission = shape(
+  { comments: list(shape({ resolved: bool }, { runId: str, blockId: str })) },
+  { previousId: str, round: number, checklist: list(shape({ id: str, label: str, done: bool })), snapshot },
+)
+
+export const validExtensions = shape(
+  {
+    papers: list(paper),
+    notes: list(note),
+    messages: list(message),
+    drafts: list(draft),
+    runs: list(run),
+    submissions: list(submission),
+    scrolls: (x) => object(x) && Object.values(x).every(number),
+  },
+  {
+    plans: list(plan),
+    planId: str,
+    evidenceFilter: str,
+    evidenceMap: bool,
+    recent: list(tab),
+    pinned: list(tab),
+    history,
+    peek: viewport,
+    split: viewport,
+    lastSplit: viewport,
+    noteId: str,
+    noteFilter: str,
+    compareRuns: strList,
+    candidates: list(shape({}, { screening })),
+    libraryFilter: str,
+    assistantDraft: str,
+    assistantHistory: bool,
+    savedSearches: list(shape({ query: str, seen: strList }, { checked: number })),
+    promptTemplates: list(shape({ id: str, name: str, text: str }, { locked: bool })),
+    comparisonIds: strList,
+    review,
+    focus: anchor,
+    returnTo: tab,
+  },
+)

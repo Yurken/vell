@@ -1,5 +1,7 @@
 import type { Source } from '../../shared/model'
 
+export type PdfAnnotation = { id: string; source: Source; note: string }
+
 export interface ReaderProps {
   paperId: string
   data: Uint8Array
@@ -10,9 +12,13 @@ export interface ReaderProps {
   onPage: (page: number) => void
   onZoom: (zoom: number) => void
   onScrollChange?: (fraction: number) => void
-  onClip: (source: Source) => void
+  onClip: (source: Source, text?: string) => void
+  annotations?: PdfAnnotation[]
+  excerpts?: Source[]
+  onAnnotations?: (next: PdfAnnotation[]) => void
+  onMore?: (source: Source) => void
   onAsk: (source: Source) => void
-  onInsert: (source: Source) => void
+  onInsert: (source: Source, text?: string) => void
   onText: (text: string) => void
   onBack?: () => void
   backLabel?: string

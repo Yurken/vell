@@ -10,6 +10,7 @@ import {
   Import,
 } from 'lucide-react'
 import { paperTab, type Project, type Go, type EditProject } from '../../shared/model'
+import { due } from '../research/shared'
 import { Dialog, IconButton, Title } from '../../shared/ui'
 
 export function Home({
@@ -33,6 +34,9 @@ export function Home({
   const [name, setName] = useState(p.name)
   const empty =
     !p.papers.length &&
+    !p.plans?.length &&
+    !p.candidates?.length &&
+    !p.question &&
     !p.notes.length &&
     !p.runs.length &&
     !p.submissions.length &&
@@ -83,7 +87,35 @@ export function Home({
         </div>
       ) : (
         <>
-          <h2>研究问题</h2>
+          {!!due(p).length && (
+            <>
+              <h2>近期截止</h2>
+              {due(p)
+                .slice(0, 4)
+                .map((x) => (
+                  <button
+                    key={x.planId || x.submissionId}
+                    className="list-row"
+                    onClick={() => {
+                      edit((d) => {
+                        if (x.planId) d.planId = x.planId
+                        else d.review = { submissionId: x.submissionId }
+                      })
+                      go(x.planId ? 'plan' : 'submission')
+                    }}
+                  >
+                    <time>{x.date}</time>
+                    <span className="cut">{x.text}</span>
+                  </button>
+                ))}
+            </>
+          )}
+          <div className="row">
+            <h2 className="fill">研究问题</h2>
+            <button className="link" onClick={() => go('plan')}>
+              查看计划
+            </button>
+          </div>
           <textarea
             aria-label="研究问题"
             className="field"

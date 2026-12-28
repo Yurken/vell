@@ -1,8 +1,23 @@
 import { useState } from 'react'
-import type { Run } from '../../shared/model'
+import type { Run, Prepare } from '../../shared/model'
+import { download } from '../../shared/files'
+import { analysisRequest, comparisonCSV, comparisonRows, hasResult } from './comparisonData'
 import { sharedMetrics } from './shared'
 
-export function Comparison({ runs, clear }: { runs: Run[]; clear: () => void }) {
+export function Comparison({
+  runs,
+  clear,
+  prepare,
+  insert,
+}: {
+  runs: Run[]
+  clear: () => void
+  prepare: Prepare
+  insert: () => void
+}) {
+  const [differences, setDifferences] = useState(false)
+  const rows = comparisonRows(runs).filter((row) => !differences || row.changed)
+  const recorded = runs.every(hasResult)
   const [selected, setSelected] = useState('')
   const options = sharedMetrics(runs)
   const metric = options.find((m) => m.name === selected) ?? options[0]
@@ -10,7 +25,7 @@ export function Comparison({ runs, clear }: { runs: Run[]; clear: () => void }) 
   const showBars = max > 0 && metric.entries.every((e) => e.value >= 0)
   return (
     <section className="exp-comparison" aria-label="实验对比">
-      <div className="row">
+      <div className="row wrap">
         <h2 className="fill">对比 · {runs.length} 组</h2>
         {options.length > 1 && (
           <select
@@ -55,21 +70,39 @@ export function Comparison({ runs, clear }: { runs: Run[]; clear: () => void }) 
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <th>参数</th>
-              {runs.map((r) => (
-                <td key={r.id}>{r.config || '—'}</td>
-              ))}
-            </tr>
-            <tr>
-              <th>结果</th>
-              {runs.map((r) => (
-                <td key={r.id}>{r.result || '未记录'}</td>
-              ))}
-            </tr>
+            {rows.map((row) => (
+              <tr key={row.label}>
+                <th>{row.label}</th>
+                {row.cells.map((cell, i) => (
+                  <td key={runs[i].id}>{cell || '—'}</td>
+                ))}
+              </tr>
+            ))}
+            {!rows.length && (
+              <tr>
+                <td colSpan={runs.length + 1}>记录字段一致</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+      <div className="row wrap exp-actions">
+        <label className="row">
+          <input type="checkbox" checked={differences} onChange={(e) => setDifferences(e.target.checked)} />
+          只看差异
+        </label>
+        <div className="fill" />
+        <button className="btn" onClick={() => download('实验对比.csv', comparisonCSV(runs), 'text/csv')}>
+          导出对比 CSV
+        </button>
+        <button className="btn" onClick={() => prepare(analysisRequest(runs))}>
+          分析对比
+        </button>
+        <button className="btn primary" disabled={!recorded} onClick={insert}>
+          对比写入文稿
+        </button>
+      </div>
+      {!recorded && <p className="muted">仅已记录且有结果的实验可写入正文。</p>}
     </section>
   )
 }

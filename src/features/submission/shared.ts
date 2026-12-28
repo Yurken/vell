@@ -1,4 +1,7 @@
-import { uid, type Draft, type Project, type Run, type Snapshot, type Submission } from '../../shared/model'
+import { hasResult } from '../experiments/comparisonData'
+import { archived } from './revisions'
+import { makeSnapshot } from '../writing/shared'
+import { type Draft, type Project, type Run, type Snapshot, type Submission } from '../../shared/model'
 
 export type Comment = Submission['comments'][number]
 export type ReviewState = NonNullable<Project['review']>
@@ -16,7 +19,7 @@ export function reviewRows(submission: Submission, review: ReviewState) {
 }
 
 export function appendResult(reply: string, run: Run) {
-  if (!run.result.trim()) return reply
+  if (!hasResult(run)) return reply
   const text = '「' + run.name + '」\n' + run.result.trim()
   if (reply.includes(text)) return reply
   return (reply.trim() ? reply.trimEnd() + '\n\n' : '') + text
@@ -29,18 +32,7 @@ export function saveSubmittedCopy(
 ) {
   if (submission.snapshot || draft.id !== submission.draftId || !draft.blocks.some((b) => b.text.trim()))
     return false
-  const cited = new Set(draft.blocks.map((b) => b.source?.paperId))
-  const used = new Set(draft.blocks.map((b) => b.runId))
-  submission.snapshot = {
-    id: uid(),
-    title: draft.title,
-    created: Date.now(),
-    blocks: structuredClone(draft.blocks),
-    papers: project.papers
-      .filter((p) => cited.has(p.id))
-      .map(({ id, title, authors, year, doi }) => ({ id, title, authors, year, doi })),
-    runs: project.runs.filter((r) => used.has(r.id)).map(({ id, name, result }) => ({ id, name, result })),
-  }
+  submission.snapshot = makeSnapshot(draft, project)
   return true
 }
 
@@ -79,14 +71,15 @@ export function updateComment(comment: Comment, fields: Partial<Omit<Comment, 'i
   const unverified =
     (fields.text !== undefined && fields.text !== comment.text) ||
     (fields.reply !== undefined && fields.reply !== comment.reply) ||
-    ('runId' in fields && fields.runId !== comment.runId)
+    ('runId' in fields && fields.runId !== comment.runId) ||
+    ('blockId' in fields && fields.blockId !== comment.blockId)
   Object.assign(comment, fields)
   if (unverified || !comment.reply.trim()) comment.resolved = false
 }
 
 export function activeReviewTarget(project: Project) {
   const { review } = project
-  if (!review?.commentId) return
+  if (!review?.commentId || archived(project, review.submissionId)) return
   const submission = project.submissions.find((s) => s.id === review.submissionId)
   const row = submission && reviewRows(submission, review).find((r) => r.comment.id === review.commentId)
   if (!submission || !row || row.comment.resolved) return
@@ -96,7 +89,7 @@ export function activeReviewTarget(project: Project) {
 export function attachResult(project: Project, commentId: string, runId: string) {
   const target = activeReviewTarget(project)
   const run = project.runs.find((r) => r.id === runId)
-  if (!target || target.comment.id !== commentId || !run?.result.trim()) return false
+  if (!target || target.comment.id !== commentId || !run || !hasResult(run)) return false
   if (target.comment.runId && target.comment.runId !== runId) return false
   updateComment(target.comment, { runId, reply: appendResult(target.comment.reply, run) })
   return true

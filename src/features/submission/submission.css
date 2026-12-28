@@ -88,3 +88,35 @@
     flex-wrap: wrap;
   }
 }
+.sub-tools {
+  padding: 9px 0;
+}
+.sub-tools .ghost {
+  color: var(--body);
+}
+.submission-checks {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.submission-checks summary,
+.sub-compare summary {
+  cursor: pointer;
+  color: var(--body);
+}
+.submission-checks .row {
+  margin-top: 5px;
+  min-height: 28px;
+  overflow-wrap: anywhere;
+}
+.submission-checks input[type='checkbox'] {
+  flex: none;
+}
+.sub-compare h3 {
+  margin: 8px 0;
+  font-weight: 500;
+}
+.sub-compare {
+  font-size: 13px;
+}

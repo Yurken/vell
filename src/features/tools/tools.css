@@ -1,0 +1,18 @@
+.tool-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  column-gap: 24px;
+}
+.tool-list h2 {
+  grid-column: 1/-1;
+  margin: 24px 0 6px;
+}
+.tool-list h2:first-child {
+  margin-top: 0;
+}
+.tool-list .list-row {
+  gap: 12px;
+}
+.tool-list .list-row svg {
+  color: var(--muted);
+}

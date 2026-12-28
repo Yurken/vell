@@ -1,7 +1,12 @@
 mod assistant;
+mod backup;
+mod compile;
+mod desktop;
+mod discovery;
 mod export;
 #[cfg(test)]
 mod ipc_tests;
+mod migration;
 mod pdf;
 mod storage;
 
@@ -11,17 +16,38 @@ use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(assistant::AssistantState::default())
+        .manage(compile::CompileState::default())
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let db = tauri::async_runtime::block_on(Storage::open(&dir.join("vell.sqlite3")))?;
             app.manage(db);
+            // A missing system tray should not prevent access to local projects.
+            let _ = desktop::install_tray(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            desktop::set_capture_shortcut,
+            backup::export_backup,
+            backup::preview_backup,
+            backup::restore_backup,
+            backup::list_webdav,
+            backup::upload_webdav,
+            backup::preview_webdav,
+            backup::restore_webdav,
+            migration::preview_migration,
+            migration::apply_migration,
+            discovery::search_papers,
+            discovery::lookup_repositories,
+            discovery::open_resource,
+            export::export_package,
+            compile::compile_draft,
+            compile::save_compiled_pdf,
+            compile::read_compiled_pdf,
             load_workspace,
             save_workspace,
             store_pdf,

@@ -1,0 +1,148 @@
+.relations {
+  display: grid;
+  grid-template-columns: minmax(155px, 34%) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+}
+.relation-body {
+  padding: 16px 0 24px 18px;
+  min-width: 0;
+}
+.relation-list {
+  padding: 10px 12px 10px 0;
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.relation-list .list-row {
+  border: 0;
+  border-radius: 6px;
+  min-height: 38px;
+  padding: 7px 9px;
+  justify-content: flex-start;
+}
+.relation-list [aria-current='true'] {
+  background: var(--chosen);
+}
+.plan-actions {
+  margin: 12px 0;
+}
+.prose {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.rel-item {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.rel-item > .link {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.relation-body .cite,
+.rel-item .cite {
+  max-width: calc(100% - 42px);
+}
+@media (max-width: 1060px) {
+  .relations {
+    grid-template-columns: 1fr;
+  }
+  .relation-list {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    padding-right: 0;
+  }
+  .relation-body {
+    padding-left: 0;
+  }
+}
+.ev-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 32px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+}
+.ev-root,
+.ev-group li {
+  position: relative;
+  min-width: 0;
+}
+.ev-root::after,
+.ev-group li::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  top: 50%;
+  border-top: 1px solid var(--line);
+}
+.ev-root::after {
+  right: -16px;
+}
+.ev-group li::after {
+  left: -16px;
+}
+.ev-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ev-group li::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  inset-block: 0;
+  border-left: 1px solid var(--line);
+}
+.ev-group li:first-child::before {
+  top: 50%;
+}
+.ev-group li:last-child::before {
+  bottom: 50%;
+}
+.ev-group li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  text-align: left;
+  width: 100%;
+  padding: 10px;
+  border-radius: 6px;
+  line-height: 1.55;
+}
+.ev-group li button:hover {
+  background: var(--chosen);
+}
+.ev-root .link {
+  max-width: 100%;
+  display: block;
+  text-align: left;
+}
+.ev-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.ev-root p {
+  margin: 8px 0;
+}
+@media (max-width: 1180px) {
+  .relations:has(.evidence-map) {
+    grid-template-columns: 1fr;
+  }
+  .relations:has(.evidence-map) .relation-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

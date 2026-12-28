@@ -1,0 +1,163 @@
+import { describe, it, expect } from 'vitest'
+import { createProject, currentProject, emptyWorkspace } from '../../shared/model'
+import { createPaper } from '../workspace/shared'
+import { pack, unpack, token } from './archive'
+import { copies, decodeManifest, manifest } from './shared'
+import { convertLegacy, type Legacy } from './legacy'
+import { conversations, historyFor } from '../assistant/shared'
+
+it('opens copies in isolated sessions without forwarding imported conversations or unsent text', () => {
+  const source = emptyWorkspace()
+  const project = currentProject(source)
+  project.assistantDraft = '未发送草稿'
+  project.assistantHistory = true
+  project.messages.push({ id: 'm', question: '仅本地', answer: '原始内容', sessionId: project.sessionId })
+  expect(historyFor(project)).toHaveLength(2)
+  const copy = copies(emptyWorkspace(), decodeManifest(manifest(source))).projects[0]
+  expect(copy.sessionId).not.toBe(project.sessionId)
+  expect(copy.assistantHistory).toBe(false)
+  expect(copy.assistantDraft).toBeUndefined()
+  expect(conversations(copy.messages)[0][1].map((m) => m.question)).toEqual(['仅本地', '未发送草稿'])
+  expect(copy.messages[0].answer).toBe('原始内容')
+  expect(copy.messages.every((m) => m.excludeFromHistory)).toBe(true)
+  expect(historyFor(copy)).toEqual([])
+  copy.assistantHistory = true
+  copy.sessionId = project.sessionId
+  expect(historyFor(copy)).toEqual([])
+  expect(historyFor(project)).toHaveLength(2)
+})
+
+it('rejects broken renderer fields before persistence and preserves unknown extensions', () => {
+  const w = emptyWorkspace()
+  const p = currentProject(w)
+  const archive = decodeManifest(manifest(w))
+  const decode = (fields: object) =>
+    decodeManifest(JSON.stringify({ ...archive, projects: [{ ...p, ...fields }] }))
+  for (const fields of [
+    { history: {} },
+    { history: { back: [{}], forward: [] } },
+    { history: { back: [], forward: null } },
+    { plans: [{ id: 'p', kind: '任务', date: '', done: false, versions: [] }] },
+    { plans: [{ id: 'p', kind: '任务', date: '', done: false, versions: [{ created: 0, text: '任务' }] }] },
+    { savedSearches: [{ query: 'query', seen: 1 }] },
+    { pinned: {} },
+    { split: { paperId: 'x' } },
+    { promptTemplates: [{ name: '测试' }] },
+    { drafts: [{ ...p.drafts[0], frozenRuns: [{}] }] },
+    { messages: [{ id: 'm', question: 'q', answer: 'a', tools: 3 }] },
+    { drafts: [{ ...p.drafts[0], blocks: [{ id: 'f', text: '图', figure: true }] }] },
+  ])
+    expect(() => decode(fields)).toThrow('校验失败')
+  const future = { extension: { source: 'future', nested: [1, 2, 3] } }
+  expect(decode(future).projects[0]).toMatchObject(future)
+})
+
+const pdf = '%PDF-1.7\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF'
+const bytes = new TextEncoder().encode(pdf)
+
+describe('project archive', () => {
+  it('round trips projects and extension fields, writes shared PDFs once, and excludes settings', async () => {
+    const original = emptyWorkspace()
+    original.settings.baseUrl = 'https://fixture.invalid/private-service'
+    original.projects.push(createProject('独立研究'))
+    const paper = createPaper(await token(pdf), '测试.pdf', bytes.length)
+    for (const p of original.projects) p.papers.push(paper)
+    currentProject(original).notes.push({
+      id: 'n',
+      text: '摘录',
+      modified: 1,
+      source: { paperId: paper.id, page: 3, quote: '原文' },
+    })
+    currentProject(original).history = { back: [{ tab: 'papers', offset: 12 }], forward: [] }
+    const raw = manifest(original)
+    expect(raw).not.toContain('private-service')
+    const blob = await pack(raw, async () => bytes)
+    expect(blob.size).toBe(43 + new TextEncoder().encode(raw).length + bytes.length)
+    const { archive, pdfs } = await unpack(blob)
+    expect(archive.projects).toEqual(original.projects)
+    expect(pdfs.get(paper.id)).toEqual(bytes)
+    expect(archive.files).toHaveLength(1)
+    const restored = copies(original, archive)
+    expect(restored.projects[0].id).toBe(restored.active)
+    expect(restored.active).not.toBe(original.active)
+    expect(restored.projects[0].name).toBe('我的研究（副本）')
+    expect(restored.projects[0].notes[0].source?.paperId).toBe(paper.id)
+  })
+
+  it('rejects broken envelopes, missing blobs, forged names, content and duplicate project IDs', async () => {
+    const w = emptyWorkspace()
+    const p = currentProject(w)
+    const id = await token(pdf)
+    p.papers.push(createPaper(id, 'test.pdf', bytes.length))
+    const raw = manifest(w)
+    const blob = await pack(raw, async () => bytes)
+    for (const i of [0, 8, 24, 59, blob.size - 1]) {
+      const content = new Uint8Array(await blob.arrayBuffer())
+      content[i] ^= 1
+      await expect(unpack(new Blob([content]))).rejects.toThrow()
+    }
+    await expect(unpack(blob.slice(0, -1))).rejects.toThrow()
+    await expect(unpack(new Blob([blob, '?']))).rejects.toThrow()
+    await expect(pack(raw, async () => new Uint8Array(bytes.length))).rejects.toThrow()
+    expect(() => decodeManifest(raw.replace(id, '../malformed'))).toThrow()
+    const archive = JSON.parse(raw)
+    expect(() => decodeManifest(JSON.stringify({ ...archive, files: [] }))).toThrow()
+    expect(() => decodeManifest(JSON.stringify({ ...archive, projects: [p, p] }))).toThrow()
+    expect(() => decodeManifest(JSON.stringify({ ...archive, projects: [{ ...p, drafts: [] }] }))).toThrow()
+  })
+})
+
+it('maps old documents, notes, experiments and reviews without fabricating missing anchors', () => {
+  const legacy: Legacy = {
+    edition: 'com.researchcopilot.desktop',
+    bytes: 100,
+    token: 'test',
+    counts: { experiment_attachments: 3, submissions: 1, writing_drafts: 1 },
+    rows: {
+      papers: [
+        {
+          id: 'p',
+          title: '研究',
+          authors: '["李甲","周乙"]',
+          pdfId: 'a'.repeat(64),
+          pdfName: 'a.pdf',
+          pdfSize: '128',
+        },
+        { id: 'unlinked', title: '外部论文', issue: 'outside' },
+      ],
+      paper_notes: [
+        { id: 'n', paper_id: 'p', content: '笔记', highlight_positions: '[0.125]', page: '3' },
+        { id: 'orphan', paper_id: 'unlinked', content: '保留摘录', page: '2' },
+        {
+          id: 'rect',
+          paper_id: 'p',
+          content: '图注',
+          page: '4',
+          highlight_positions: '[{"x":0.2,"y":0.3,"w":0.2,"h":0.1}]',
+        },
+      ],
+      writing_drafts: [{ id: 'd', project_name: '草稿', main_tex: '正文', bibtex: '书目' }],
+      writing_versions: [{ id: 'v', draft_id: 'd', main_tex: '初版' }],
+      experiment_records: [{ id: 'r', title: '基线', result: '34' }],
+      experiment_snapshots: [{ id: 's', experiment_id: 'r', title: '对照', result_snapshot: '35' }],
+      submissions: [{ id: 'sub', title: '手稿', status: 'submitted' }],
+      review_comments: [{ id: 'c', submission_id: 'sub', content: '意见', response: '回复', resolved: '1' }],
+    },
+  }
+  const { project, issues } = convertLegacy(legacy)
+  expect(project.papers[0].authors).toBe('李甲, 周乙')
+  expect(project.candidates?.[0].title).toBe('外部论文')
+  expect(project.notes[0].source).toEqual({ paperId: 'a'.repeat(64), quote: '', page: 3 })
+  expect(project.notes[0].text).toContain('[0.125]')
+  expect(project.notes[1].source).toBeUndefined()
+  expect(project.notes[1].text).toContain('第 2 页')
+  expect(project.papers[0].annotations?.[0].source).toEqual(project.notes[2].source)
+  expect(project.notes[2].source?.rect).toEqual({ x: 0.2, y: 0.3, w: 0.2, h: 0.1 })
+  expect(project.drafts[0].versions[0].blocks[0].text).toBe('初版')
+  expect(project.drafts[0].blocks[1].text).toBe('书目')
+  expect(project.runs.map((r) => r.result)).toEqual(['34', '35'])
+  expect(project.submissions[0].comments[0]).toMatchObject({ reply: '回复', resolved: true })
+  expect(issues.join(' ')).toContain('3 份实验附件')
+  const base = emptyWorkspace()
+  expect(() => manifest({ ...base, projects: [project], active: project.id })).not.toThrow()
+})

@@ -1,3 +1,4 @@
+import { hasResult } from './comparisonData'
 import { FlaskConical } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import type { Project, Run, Source } from '../../shared/model'
@@ -38,7 +39,7 @@ export function RunPreview({
           openSource(s)
         }}
       />
-      {run.result && onInsert && (
+      {hasResult(run) && onInsert && (
         <div className="actions">
           <button
             className="btn primary"

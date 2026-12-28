@@ -1,14 +1,26 @@
 import { useState } from 'react'
-import { Copy, FileInput, FilePenLine, Pencil, Plus } from 'lucide-react'
-import { uid, type Project, type EditProject, type Go, type Run, type Source } from '../../shared/model'
-import { Dialog, IconButton, Title } from '../../shared/ui'
-import { activeReviewTarget, appendResult, attachResult } from '../submission/shared'
+import { FileInput, FilePenLine, Plus } from 'lucide-react'
+import {
+  uid,
+  type Project,
+  type EditProject,
+  type Go,
+  type Run,
+  type Prepare,
+  type Source,
+} from '../../shared/model'
+import { IconButton, Title } from '../../shared/ui'
+import { ExperimentDetails } from './ExperimentDetails'
+import { ComparisonInsert } from './ComparisonInsert'
+import { hasResult } from './comparisonData'
 import { Comparison } from './Comparison'
-import { ImportDialog, RecordDialog, RunDetails } from './RunDialogs'
+import { ImportDialog } from './ImportDialog'
+import { RecordDialog } from './RunDialogs'
 import { linkedRun, type RunInput } from './shared'
 import { useLogImport } from './useLogImport'
 
 type Props = {
+  prepare: Prepare
   project: Project
   edit: EditProject
   go: Go
@@ -21,14 +33,17 @@ export function Experiments(props: Props) {
   return <ProjectRuns key={props.project.id} {...props} />
 }
 
-function ProjectRuns({ project, edit, go, onInsertRun, openSource, notify }: Props) {
-  const [ids, setIds] = useState<string[]>([])
+function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, notify }: Props) {
+  const ids = project.compareRuns ?? []
+  const setIds = (next: string[]) =>
+    edit((p) => {
+      p.compareRuns = next
+    })
   const [detailId, setDetailId] = useState('')
   const { fileInput, reading, record, sheet, setRecord, setSheet, openLog } = useLogImport(notify)
-  const selected = project.runs.filter((r) => ids.includes(r.id))
+  const [inserting, setInserting] = useState(false)
+  const selected = ids.flatMap((id) => project.runs.find((r) => r.id === id) ?? [])
   const detail = project.runs.find((r) => r.id === detailId)
-  const review = activeReviewTarget(project)
-  const locked = detail && linkedRun(project, detail.id)
 
   function save(records: RunInput[]) {
     if (record && 'id' in record && typeof record.id === 'string') {
@@ -87,7 +102,23 @@ function ProjectRuns({ project, edit, go, onInsertRun, openSource, notify }: Pro
       >
         实验
       </Title>
-      {selected.length >= 2 && <Comparison runs={selected} clear={() => setIds([])} />}
+      {selected.length >= 2 && (
+        <Comparison
+          runs={selected}
+          clear={() => setIds([])}
+          prepare={prepare}
+          insert={() => setInserting(true)}
+        />
+      )}
+      {inserting && (
+        <ComparisonInsert
+          project={project}
+          edit={edit}
+          runs={selected}
+          close={() => setInserting(false)}
+          onInserted={() => go('write')}
+        />
+      )}
       {project.runs.length ? (
         <>
           <div className="row exp-count">
@@ -123,15 +154,22 @@ function ProjectRuns({ project, edit, go, onInsertRun, openSource, notify }: Pro
                     <button className="exp-link" onClick={() => setDetailId(r.id)}>
                       {r.name}
                     </button>
+                    {r.previousId && <small className="muted">修订版</small>}
                   </td>
                   <td>
                     <span>{r.config || '—'}</span>
                   </td>
                   <td>
-                    <span>{r.result || '未记录'}</span>
+                    <span className={r.status === '失败' ? 'red' : undefined}>
+                      {r.status === '失败'
+                        ? '失败' + (r.failure ? ' · ' + r.failure : '')
+                        : r.status === '计划中'
+                          ? '计划中'
+                          : r.result || '未记录'}
+                    </span>
                   </td>
                   <td>
-                    {r.result && (
+                    {hasResult(r) && (
                       <IconButton label={r.name + ' · 用于文稿'} onClick={() => onInsertRun(r)}>
                         <FilePenLine />
                       </IconButton>
@@ -147,73 +185,20 @@ function ProjectRuns({ project, edit, go, onInsertRun, openSource, notify }: Pro
       )}
 
       {detail && (
-        <Dialog title="运行记录" onClose={() => setDetailId('')}>
-          <RunDetails project={project} run={detail} openSource={openSource} />
-          {review &&
-            detail.result &&
-            (!review.comment.runId || review.comment.runId === detail.id) &&
-            appendResult(review.comment.reply, detail) !== review.comment.reply && (
-              <div className="row exp-review">
-                <span className="fill cut">
-                  {review.venue} · 意见 {review.number}
-                </span>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    edit((p) => {
-                      attachResult(p, review.comment.id, detail.id)
-                    })
-                    setDetailId('')
-                    go('submission')
-                  }}
-                >
-                  引用到审稿回复
-                </button>
-              </div>
-            )}
-          {locked && <p className="muted">本次记录已有引用。要调整参数或结果，请复制后编辑。</p>}
-          <div className="actions">
-            {!locked && (
-              <button
-                className="btn"
-                onClick={() => {
-                  setDetailId('')
-                  setRecord(detail)
-                }}
-              >
-                <Pencil />
-                编辑
-              </button>
-            )}
-            <button
-              className="btn"
-              onClick={() => {
-                setDetailId('')
-                setRecord({
-                  name: detail.name + ' 副本',
-                  config: detail.config,
-                  result: detail.result,
-                  log: detail.log,
-                  source: detail.source,
-                })
-              }}
-            >
-              <Copy />
-              复制记录
-            </button>
-            {detail.result && (
-              <button
-                className="btn primary"
-                onClick={() => {
-                  setDetailId('')
-                  onInsertRun(detail)
-                }}
-              >
-                用于文稿
-              </button>
-            )}
-          </div>
-        </Dialog>
+        <ExperimentDetails
+          project={project}
+          run={detail}
+          edit={edit}
+          go={go}
+          prepare={prepare}
+          openSource={openSource}
+          onInsertRun={onInsertRun}
+          change={(item) => {
+            setDetailId('')
+            setRecord(item)
+          }}
+          close={() => setDetailId('')}
+        />
       )}
       {record && (
         <RecordDialog

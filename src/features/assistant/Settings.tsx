@@ -101,9 +101,18 @@ export function Settings({ initial, apiKey, apply, onClose }: Props) {
           checked={settings.tools !== false}
           onChange={(e) => set({ ...settings, tools: e.target.checked })}
         />
-        允许模型读取所选资料、提出文稿建议
+        允许模型按需读取所选原文、提出文稿建议
       </label>
-      {!settings.offline && <p>发送时，问题、当前设置下最近六轮对话和你允许读取的材料可能提交到所选服务。</p>}
+      {!settings.offline && <p>发送时，所选服务会收到问题和指定材料。可在侧栏关闭历史对话。</p>}
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={settings.allowSearch === true}
+          onChange={(e) => set({ ...settings, allowSearch: e.target.checked })}
+        />
+        允许手动联网检索文献
+      </label>
+      <p className="muted">仅在你主动检索时向 Crossref 发送检索词。此设置独立于本机模型限制。</p>
       {error && (
         <p className="red" role="alert">
           {error}

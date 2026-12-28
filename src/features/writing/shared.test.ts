@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createProject, currentDraft, newDraft, type Message } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
-import { applyInsert, asBib, asMarkdown, asTex, undo, snapshot } from './shared'
+import { applyInsert, asBib, asMarkdown, asTex, undo, snapshot, restoreDraft, makeSnapshot } from './shared'
 
 function scenario() {
   const p = createProject('研究')
@@ -61,6 +61,34 @@ describe('文稿与出处', () => {
     expect(applyInsert(p, { ...item, source: { paperId: 'x', page: 1, quote: '' } }, first.id)).toBe(false)
     expect(applyInsert(p, item, 'removed')).toBe(false)
     expect(p).toEqual(before)
+  })
+  it('空白占位不生成冗余段落，撤销时原位置可复用', () => {
+    const p = createProject('写作'),
+      d = currentDraft(p)
+    const first = d.blocks[0]
+    expect(applyInsert(p, { text: '原文' }, first.id)).toBe(true)
+    expect(d.blocks.map((b) => b.text)).toEqual(['原文'])
+    undo(d)
+    expect(d.blocks).toEqual([first])
+    expect(d.cursor?.blockId).toBe(first.id)
+  })
+  it('恢复的文稿和二次送审仍然沿用旧书目，便签不进入送审稿', () => {
+    const { p, d, first } = scenario()
+    const paper = createPaper('foo', '早期稿.pdf', 22)
+    p.papers.push(paper)
+    first.source = { paperId: 'foo', page: 3, quote: '示例' }
+    d.memo = '内部资料'
+    snapshot(d, p)
+    paper.title = '重命名'
+    d.memo = ''
+    const restored = restoreDraft(d.versions[0])
+    expect(restored.memo).toBe('内部资料')
+    expect(asBib(p, restored)).toContain('早期稿')
+    expect(asMarkdown(p, restored)).toContain('[早期稿，第 3 页]')
+    expect(asTex(p, d)).toContain('重命名')
+    const copy = makeSnapshot(restored, p)
+    expect(copy.papers?.[0].title).toBe('早期稿')
+    expect(copy).not.toHaveProperty('memo')
   })
   it('书目按原文去重，保留页码并转义外部文本', () => {
     const { p, first, d } = scenario()

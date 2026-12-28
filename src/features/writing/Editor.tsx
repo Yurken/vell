@@ -1,6 +1,19 @@
+import { Figure } from './Figure'
+import { WritingActions } from './WritingActions'
+import { CompileDialog } from './CompileDialog'
 import { RunLink } from '../experiments/RunPreview'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { BookOpen, ChevronDown, Download, History, Plus, Trash2, Undo2, X } from 'lucide-react'
+import {
+  BookOpen,
+  ChevronDown,
+  Download,
+  History,
+  Plus,
+  Printer,
+  ListTree,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import {
   currentDraft,
   newBlock,
@@ -10,10 +23,11 @@ import {
   type Source,
   type Block,
   type Draft,
+  type Prepare,
 } from '../../shared/model'
 import { Cite, Dialog, IconButton } from '../../shared/ui'
-import { download } from '../../shared/files'
-import { asBib, asMarkdown, asTex, snapshot, undo } from './shared'
+import { ExportDraft } from './ExportDraft'
+import { asTex, snapshot, restoreDraft, undo } from './shared'
 import './editor.css'
 
 function Paragraph({
@@ -66,12 +80,13 @@ type Props = {
   edit: EditProject
   openSource: (s: Source) => void
   notify: (text: string) => void
+  prepare: Prepare
   showSources: () => void
   openRun: (id: string) => void
 }
-export function Editor({ project, edit, openSource, notify, showSources, openRun }: Props) {
+export function Editor({ project, edit, openSource, notify, showSources, openRun, prepare }: Props) {
   const d = currentDraft(project)
-  const [dialog, setDialog] = useState<'versions' | 'drafts' | 'export' | 'delete'>()
+  const [dialog, setDialog] = useState<'versions' | 'drafts' | 'actions' | 'export' | 'compile' | 'delete'>()
   const [target, setTarget] = useState<string>()
   const [code, setCode] = useState(false)
   const update = (fn: (draft: Draft) => void) => edit((p) => fn(currentDraft(p)))
@@ -83,10 +98,6 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
       r.cursor = { blockId: block.id, offset: 0 }
     })
     requestAnimationFrame(() => document.getElementById(block.id)?.scrollIntoView({ block: 'center' }))
-  }
-  const exportFile = (ext: string, data: string) => {
-    download(d.title + '.' + ext, data)
-    setDialog(undefined)
   }
   return (
     <section className="writing">
@@ -109,8 +120,14 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
             <Undo2 />
           </IconButton>
         )}
+        <IconButton label="写作工具" onClick={() => setDialog('actions')}>
+          <ListTree />
+        </IconButton>
         <IconButton label="版本" onClick={() => setDialog('versions')}>
           <History />
+        </IconButton>
+        <IconButton label="排版预览" onClick={() => setDialog('compile')}>
+          <Printer />
         </IconButton>
         <IconButton label="导出文稿" onClick={() => setDialog('export')}>
           <Download />
@@ -141,13 +158,15 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
           />
           {d.blocks.map((b, i) => (
             <div id={b.id} key={b.id} className={'paragraph' + (b.section ? ' section' : '')}>
+              {b.figure && b.source?.rect && <Figure source={b.source} />}
               <Paragraph
                 b={b}
                 restore={d.cursor?.blockId === b.id ? d.cursor.offset : undefined}
                 onEdit={(text) =>
                   update((x) => {
                     x.blocks[i].text = text
-                    if (x.lastInsert?.id === b.id) delete x.lastInsert
+                    if (x.lastInsert?.id === b.id || x.lastInsert?.batch?.some((item) => item.id === b.id))
+                      delete x.lastInsert
                   })
                 }
                 onCaret={(offset) => {
@@ -196,7 +215,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
               className="btn primary"
               onClick={() => {
                 update((x) => {
-                  snapshot(x)
+                  snapshot(x, project)
                   x.blocks = x.blocks.filter((b) => b.id !== target)
                   delete x.cursor
                   delete x.lastInsert
@@ -215,7 +234,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
           <button
             className="btn"
             onClick={() => {
-              update(snapshot)
+              update((x) => snapshot(x, project))
               notify('已保存当前版本')
             }}
           >
@@ -230,8 +249,7 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
                 className="btn"
                 onClick={() => {
                   edit((p) => {
-                    const next = newDraft(v.title + ' · 恢复副本')
-                    next.blocks = structuredClone(v.blocks)
+                    const next = restoreDraft(v)
                     p.drafts.unshift(next)
                     p.draftId = next.id
                   })
@@ -277,26 +295,29 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
           </button>
         </Dialog>
       )}
+      {dialog === 'actions' && (
+        <WritingActions
+          project={project}
+          edit={edit}
+          prepare={prepare}
+          onClose={() => setDialog(undefined)}
+          show={(_, id) => {
+            setDialog(undefined)
+            setCode(false)
+            requestAnimationFrame(() => {
+              if (!id) return
+              const field = document.getElementById(id)?.querySelector('textarea')
+              field?.focus({ preventScroll: true })
+              field?.scrollIntoView({ block: 'center' })
+            })
+          }}
+        />
+      )}
+      {dialog === 'compile' && (
+        <CompileDialog project={project} draft={d} onClose={() => setDialog(undefined)} />
+      )}
       {dialog === 'export' && (
-        <Dialog title="导出文稿" onClose={() => setDialog(undefined)}>
-          <button className="list-row" onClick={() => exportFile('tex', asTex(project, d))}>
-            LaTeX（含参考文献）
-          </button>
-          <button className="list-row" onClick={() => exportFile('md', asMarkdown(project, d))}>
-            Markdown
-          </button>
-          <button
-            className="list-row"
-            disabled={!asBib(project, d)}
-            onClick={() => exportFile('bib', asBib(project, d))}
-          >
-            BibTeX 书目
-          </button>
-          <button className="btn" onClick={() => setDialog(undefined)}>
-            <X />
-            取消
-          </button>
-        </Dialog>
+        <ExportDraft project={project} draft={d} onClose={() => setDialog(undefined)} />
       )}
     </section>
   )

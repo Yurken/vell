@@ -1,90 +1,8 @@
 import './experiments.css'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { Project, Run, Source } from '../../shared/model'
 import { Cite, Dialog } from '../../shared/ui'
-import { defaultSheetColumns, runInputs, type RunInput, type RunSheet } from './shared'
-
-export function ImportDialog({
-  sheet,
-  onClose,
-  onSave,
-}: {
-  sheet: RunSheet
-  onClose: () => void
-  onSave: (rows: RunInput[]) => void
-}) {
-  const [{ nameIndex, resultIndices }, setColumns] = useState(() => defaultSheetColumns(sheet.headers))
-  const rows = useMemo(() => runInputs(sheet, nameIndex, resultIndices), [sheet, nameIndex, resultIndices])
-  return (
-    <Dialog title="导入实验记录" onClose={onClose}>
-      <div className="stack">
-        <div className="row">
-          <span className="fill cut">{sheet.filename}</span>
-          <span className="muted">{rows.length} 条</span>
-        </div>
-        <label>
-          实验名称
-          <select
-            data-focus
-            className="field"
-            value={nameIndex}
-            onChange={(e) => {
-              const index = Number(e.target.value)
-              setColumns({ nameIndex: index, resultIndices: resultIndices.filter((i) => i !== index) })
-            }}
-          >
-            <option value={-1}>文件名与序号</option>
-            {sheet.headers.map((key, i) => (
-              <option value={i} key={i}>
-                {key}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset className="exp-columns">
-          <legend>结果列</legend>
-          {sheet.headers.map(
-            (key, i) =>
-              nameIndex !== i && (
-                <label key={i} className="row">
-                  <input
-                    type="checkbox"
-                    checked={resultIndices.includes(i)}
-                    onChange={(e) =>
-                      setColumns({
-                        nameIndex,
-                        resultIndices: e.target.checked
-                          ? [...resultIndices, i]
-                          : resultIndices.filter((v) => v !== i),
-                      })
-                    }
-                  />
-                  {key}
-                </label>
-              ),
-          )}
-        </fieldset>
-        <div className="muted">未勾选的列记入参数。每条记录保留原始行。</div>
-        <dl className="exp-summary">
-          <dt>首条记录</dt>
-          <dd>{rows[0].name}</dd>
-          <dt>参数</dt>
-          <dd>{rows[0].config || '—'}</dd>
-          <dt>结果</dt>
-          <dd>{rows[0].result || '—'}</dd>
-        </dl>
-        <div className="actions">
-          <button className="btn" onClick={onClose}>
-            取消
-          </button>
-          <button className="btn primary" onClick={() => onSave(rows)}>
-            导入 {rows.length} 条
-          </button>
-        </div>
-      </div>
-    </Dialog>
-  )
-}
+import type { RunInput } from './shared'
 
 export function RecordDialog({
   project,
@@ -111,7 +29,13 @@ export function RecordDialog({
         onSubmit={(e) => {
           e.preventDefault()
           if (run.name.trim())
-            onSave({ ...run, name: run.name.trim(), config: run.config.trim(), result: run.result.trim() })
+            onSave({
+              ...run,
+              name: run.name.trim(),
+              config: run.config.trim(),
+              result: run.result.trim(),
+              failure: run.status === '失败' ? run.failure?.trim() : undefined,
+            })
         }}
       >
         <label>
@@ -125,6 +49,46 @@ export function RecordDialog({
           />
         </label>
         <label>
+          实验状态
+          <select
+            className="field"
+            value={run.status ?? '已记录'}
+            onChange={(e) => setRun({ ...run, status: e.target.value as Run['status'] })}
+          >
+            <option>已记录</option>
+            <option>计划中</option>
+            <option>失败</option>
+          </select>
+        </label>
+        {run.status === '失败' && (
+          <label>
+            失败原因
+            <textarea
+              rows={2}
+              className="field"
+              value={run.failure ?? ''}
+              onChange={(e) => setRun({ ...run, failure: e.target.value })}
+            />
+          </label>
+        )}
+        {!!project.plans?.length && (
+          <label>
+            关联研究计划
+            <select
+              className="field"
+              value={run.planId ?? ''}
+              onChange={(e) => setRun({ ...run, planId: e.target.value || undefined })}
+            >
+              <option value="">无</option>
+              {project.plans.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.kind} · {item.versions[0]?.text.slice(0, 60)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
           参数
           <textarea
             className="field"
@@ -135,7 +99,7 @@ export function RecordDialog({
           />
         </label>
         <label>
-          结果
+          {run.status === '失败' ? '中断前记录' : run.status === '计划中' ? '预期结果' : '结果'}
           <textarea
             className="field"
             rows={3}
@@ -158,6 +122,30 @@ export function RecordDialog({
             </select>
           </label>
         )}
+        {run.source && <blockquote className="quote">{run.source.quote}</blockquote>}
+        <details open={!!run.reported || !!run.repository}>
+          <summary>复现条件与代码</summary>
+          <div className="stack">
+            {(
+              [
+                ['reported', '论文报告值'],
+                ['repository', '代码仓库或目录'],
+                ['revision', '代码版本'],
+                ['environment', '运行环境'],
+                ['dataVersion', '数据版本'],
+              ] as const
+            ).map(([key, title]) => (
+              <label key={key}>
+                {title}
+                <input
+                  value={run[key] ?? ''}
+                  className="field"
+                  onChange={(e) => setRun({ ...run, [key]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+        </details>
         <label>
           运行日志
           <textarea
@@ -189,16 +177,68 @@ export function RunDetails({
   run: Run
   openSource: (s: Source) => void
 }) {
+  const plan = project.plans?.find((item) => item.id === run.planId)
+  const before = project.runs.find((item) => item.id === run.previousId)
   return (
     <div className="stack">
       <dl className="exp-summary">
         <dt>实验名称</dt>
         <dd>{run.name}</dd>
+        <dt>实验状态</dt>
+        <dd>{run.status ?? '已记录'}</dd>
+        {run.status === '失败' && (
+          <>
+            <dt>失败原因</dt>
+            <dd>{run.failure || '待补充'}</dd>
+          </>
+        )}
+        {plan && (
+          <>
+            <dt>研究计划</dt>
+            <dd>{plan.versions[0]?.text}</dd>
+          </>
+        )}
+        {before && (
+          <>
+            <dt>上一版</dt>
+            <dd>{before.name}</dd>
+          </>
+        )}
         <dt>记录时间</dt>
         <dd>{new Date(run.created).toLocaleString('zh-CN')}</dd>
         <dt>参数</dt>
         <dd>{run.config || '—'}</dd>
-        <dt>结果</dt>
+        {run.reported && (
+          <>
+            <dt>论文报告值</dt>
+            <dd>{run.reported}</dd>
+          </>
+        )}
+        {run.repository && (
+          <>
+            <dt>代码</dt>
+            <dd>{run.repository}</dd>
+          </>
+        )}
+        {run.revision && (
+          <>
+            <dt>版本</dt>
+            <dd>{run.revision}</dd>
+          </>
+        )}
+        {run.environment && (
+          <>
+            <dt>环境</dt>
+            <dd>{run.environment}</dd>
+          </>
+        )}
+        {run.dataVersion && (
+          <>
+            <dt>数据版本</dt>
+            <dd>{run.dataVersion}</dd>
+          </>
+        )}
+        <dt>{run.status === '失败' ? '中断前记录' : run.status === '计划中' ? '预期结果' : '结果'}</dt>
         <dd>{run.result || '未记录'}</dd>
       </dl>
       {run.source && <Cite project={project} source={run.source} onOpen={openSource} />}

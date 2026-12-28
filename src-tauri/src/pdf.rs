@@ -32,7 +32,7 @@ fn check_id(id: &str) -> Result<(), String> {
 }
 
 // Validate the file envelope before storing bytes. PDF.js parses the document itself.
-fn checked_digest(bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn checked_digest(bytes: &[u8]) -> Result<String, String> {
     if bytes.len() as u64 > MAX_SIZE {
         return Err(TOO_LARGE.into());
     }

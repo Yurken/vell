@@ -1,6 +1,4 @@
 import {
-  BookOpen,
-  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -10,6 +8,9 @@ import {
   FlaskConical,
   Layers,
   LayoutGrid,
+  ListTodo,
+  Network,
+  Wrench,
   Library,
   Maximize2,
   Minimize2,
@@ -19,30 +20,25 @@ import {
   PanelLeft,
   PanelRight,
   Plus,
+  Pin,
+  PinOff,
+  RotateCcw,
   Search,
   Send,
   Settings2,
   Sun,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
-import {
-  currentProject,
-  createProject,
-  paperTab,
-  type EditWorkspace,
-  type Project,
-  type Tab,
-  type Theme,
-  type Workspace,
-  type Go,
-} from '../../shared/model'
-import { Dialog, IconButton, Logo } from '../../shared/ui'
-import { find, label, type Hit } from './shared'
+import { paperTab, type Project, type Tab, type Theme, type Go } from '../../shared/model'
+import { IconButton, Logo } from '../../shared/ui'
+import { label } from './shared'
 import type { useNavigation } from './useNavigation'
 
 const icons = {
   home: LayoutGrid,
+  plan: ListTodo,
+  evidence: Network,
+  tools: Wrench,
   papers: Library,
   notes: NotebookPen,
   write: FilePenLine,
@@ -52,13 +48,16 @@ const icons = {
 }
 const pages = [
   ['home', '项目概览'],
+  ['plan', '研究计划'],
   ['papers', '文献库'],
   ['notes', '笔记'],
   ['experiments', '实验'],
   ['write', '写作'],
   ['submission', '投稿'],
+  ['evidence', '证据关系'],
+  ['tools', '工具'],
 ] as const
-function TabIcon({ id }: { id: Tab }) {
+export function TabIcon({ id }: { id: Tab }) {
   const Icon = icons[id as keyof typeof icons] ?? FileText
   return <Icon className={id.startsWith('pdf:') ? 'red' : id === 'write' ? 'blue' : ''} />
 }
@@ -171,6 +170,7 @@ export function TabBar({
   focus,
   toggleFocus,
   toggleRight,
+  onSplit,
   right,
 }: {
   project: Project
@@ -181,6 +181,7 @@ export function TabBar({
   focus: boolean
   toggleFocus: () => void
   toggleRight: () => void
+  onSplit: () => void
 }) {
   return (
     <header className="top row">
@@ -204,6 +205,22 @@ export function TabBar({
         {p.tabs.map((t) => (
           <div
             key={t}
+            draggable
+            onDragStart={(e) => e.dataTransfer.setData('application/x-vell-tab', t)}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes('application/x-vell-tab')) e.preventDefault()
+            }}
+            onDrop={(e) => {
+              const from = e.dataTransfer.getData('application/x-vell-tab')
+              if (from) {
+                e.preventDefault()
+                nav.reorder(from as Tab, t)
+              }
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              nav.pin(t)
+            }}
             className={p.view === t ? 'tab selected' : 'tab'}
             ref={(node) => {
               if (node && p.view === t && node.parentElement) {
@@ -224,18 +241,39 @@ export function TabBar({
               <TabIcon id={t} />
               <span className="cut">{label(p, t)}</span>
             </button>
-            {(p.tabs.length > 1 || t !== 'home') && (
-              <IconButton label={'关闭 ' + label(p, t)} onClick={() => nav.close(t)}>
-                <X />
+            {p.pinned?.includes(t) ? (
+              <IconButton label={'取消固定 ' + label(p, t)} className="pinned" onClick={() => nav.pin(t)}>
+                <PinOff />
               </IconButton>
+            ) : (
+              <>
+                <IconButton label={'固定 ' + label(p, t)} className="pin-tab" onClick={() => nav.pin(t)}>
+                  <Pin />
+                </IconButton>
+                {(p.tabs.length > 1 || t !== 'home') && (
+                  <IconButton label={'关闭 ' + label(p, t)} onClick={() => nav.close(t)}>
+                    <X />
+                  </IconButton>
+                )}
+              </>
             )}
           </div>
         ))}
       </div>
+      {p.recent?.some((t) => !p.tabs.includes(t)) && (
+        <IconButton label="重新打开关闭的标签" onClick={nav.reopen}>
+          <RotateCcw />
+        </IconButton>
+      )}
       <IconButton label="打开资料" onClick={openSearch}>
         <Plus />
       </IconButton>
       <div className="fill" />
+      {(p.view.startsWith('pdf:') || p.view === 'write') && !!p.papers.length && (
+        <IconButton label={p.split ? '关闭分屏' : '分屏写作'} aria-pressed={!!p.split} onClick={onSplit}>
+          <Columns2 />
+        </IconButton>
+      )}
       <IconButton label={focus ? '退出专注' : '专注模式'} onClick={toggleFocus}>
         {focus ? <Minimize2 /> : <Maximize2 />}
       </IconButton>
@@ -243,105 +281,5 @@ export function TabBar({
         <PanelRight />
       </IconButton>
     </header>
-  )
-}
-export function SearchDialog({
-  project,
-  onPick,
-  onClose,
-}: {
-  project: Project
-  onPick: (hit: Hit) => void
-  onClose: () => void
-}) {
-  const [q, setQ] = useState('')
-  const hits = find(project, q)
-  return (
-    <Dialog title="搜索项目" onClose={onClose}>
-      <input
-        data-focus
-        className="field"
-        type="search"
-        placeholder="搜索项目内容或前往页面"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (!e.nativeEvent.isComposing && e.key === 'Enter' && hits.length) {
-            e.preventDefault()
-            onPick(hits[0])
-          }
-        }}
-      />
-      <div className="scroller results">
-        {hits.map((hit, i) => (
-          <button className="list-row" key={i} onClick={() => onPick(hit)}>
-            <TabIcon id={hit.tab} />
-            <span className="cut fill">{hit.title}</span>
-            <span className="muted">{hit.category}</span>
-          </button>
-        ))}
-        {!hits.length && <p className="muted">未找到匹配的资料</p>}
-      </div>
-    </Dialog>
-  )
-}
-
-export function ProjectDialog({
-  workspace,
-  update,
-  onClose,
-  blocked,
-}: {
-  workspace: Workspace
-  update: EditWorkspace
-  onClose: () => void
-  blocked: boolean
-}) {
-  const [name, setName] = useState('')
-  const p = currentProject(workspace)
-  function select(id?: string) {
-    update((w) => {
-      if (id) w.active = id
-      else {
-        const project = createProject(name.trim())
-        w.projects.unshift(project)
-        w.active = project.id
-      }
-    })
-    onClose()
-  }
-  return (
-    <Dialog title="项目" onClose={onClose}>
-      <div className="scroller results">
-        {workspace.projects.map((item) => (
-          <button key={item.id} className="list-row" disabled={blocked} onClick={() => select(item.id)}>
-            <BookOpen />
-            <span className="cut fill">{item.name}</span>
-            {p.id === item.id && <Check />}
-          </button>
-        ))}
-      </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!blocked && name.trim()) select()
-        }}
-      >
-        <input
-          data-focus
-          className="field fill"
-          aria-label="项目名称"
-          maxLength={90}
-          placeholder="新项目名称"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button className="btn primary" disabled={blocked || !name.trim()}>
-          新建项目
-        </button>
-      </form>
-      {blocked && <p>请先停止当前任务或等待导入完成。</p>}
-    </Dialog>
   )
 }

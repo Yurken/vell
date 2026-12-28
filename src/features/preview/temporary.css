@@ -1,0 +1,31 @@
+dialog:has(.temporary-reader .rd-root) {
+  width: min(1040px, 94vw);
+}
+dialog:has(.temporary-reader .rd-root) .modal {
+  height: min(1060px, 94vh);
+  max-height: 94vh;
+  gap: 10px;
+  padding-block: 14px;
+}
+.temporary-reader {
+  min-height: 0;
+  flex: 1;
+}
+.temporary-reader > .row,
+.temporary-reader .actions {
+  flex: none;
+}
+.temporary-reader .rd-root {
+  min-height: 180px;
+  border: 1px solid var(--line);
+}
+.temporary-reader .rd-password {
+  align-self: center;
+  margin: 22px auto;
+}
+.temporary-reader > .row .muted {
+  max-width: 34%;
+}
+.temporary-reader .rd-toolbar {
+  flex-wrap: wrap;
+}

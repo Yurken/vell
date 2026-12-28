@@ -7,7 +7,7 @@ import { createPaper } from './shared'
 import { paperTab, type EditProject, type Project, type Go } from '../../shared/model'
 
 type Import = { id: string; name: string; size: number }
-async function importOne(file: File | string): Promise<Import> {
+export async function importOne(file: File | string): Promise<Import> {
   if (typeof file === 'string') return invoke<Import>('import_pdf', { path: file })
   if (file.size > 128 * 1024 * 1024) throw new Error('单份 PDF 不能超过 128 MiB')
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -27,7 +27,7 @@ export function usePapers(project: Project, edit: EditProject, go: Go, notify: (
   const loading = useRef(false)
   const input = useRef<HTMLInputElement>(null)
   const mounted = useRef(true)
-  const importFiles = async (files: (File | string)[]) => {
+  const importFiles = async (files: (File | string)[], position?: { page: number; zoom: number }) => {
     if (loading.current || !files.length) return
     loading.current = true
     setBusy(true)
@@ -47,7 +47,12 @@ export function usePapers(project: Project, edit: EditProject, go: Go, notify: (
         }
         seen.add(id)
         edit((p) => {
-          p.papers.unshift(createPaper(id, name, size))
+          const paper = createPaper(id, name, size)
+          if (files.length === 1 && position) {
+            paper.page = position.page
+            paper.zoom = position.zoom
+          }
+          p.papers.unshift(paper)
           p.filter = ''
         })
         added++
@@ -74,7 +79,7 @@ export function usePapers(project: Project, edit: EditProject, go: Go, notify: (
     mounted.current = true
     const subscription = isTauri()
       ? getCurrentWebview().onDragDropEvent((event) => {
-          if (!mounted.current) return
+          if (!mounted.current || document.querySelector('dialog[open]')) return
           const e = event.payload
           setDropping(e.type === 'enter' || e.type === 'over')
           if (e.type === 'drop') void importRef.current(e.paths)
@@ -83,7 +88,7 @@ export function usePapers(project: Project, edit: EditProject, go: Go, notify: (
     const drag = (event: DragEvent) => {
       if (!event.dataTransfer?.types.includes('Files')) return
       event.preventDefault()
-      if (isTauri()) return
+      if (isTauri() || document.querySelector('dialog[open]')) return
       setDropping(event.type === 'dragover')
       if (event.type === 'drop') void importRef.current(Array.from(event.dataTransfer.files))
     }

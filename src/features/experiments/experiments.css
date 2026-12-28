@@ -165,3 +165,16 @@
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
+
+.exp-actions {
+  padding-bottom: 10px;
+}
+.exp-comparison .exp-table th:first-child {
+  min-width: 95px;
+}
+.exp-page details summary {
+  cursor: pointer;
+}
+.exp-page details[open] > summary {
+  margin-bottom: 10px;
+}

@@ -1,0 +1,93 @@
+use super::*;
+use serde_json::json;
+const PDF: &[u8] = b"%PDF-1.7\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF";
+async fn fixture() -> (tempfile::TempDir, PathBuf, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Storage::open(&dir.path().join("source.db")).await.unwrap();
+    let id = checked_digest(PDF).unwrap();
+    sqlx::query("INSERT INTO pdf(id,bytes) VALUES(?,?)")
+        .bind(&id)
+        .bind(PDF)
+        .execute(&store.db)
+        .await
+        .unwrap();
+    let entry = json!({"id":id,"size":PDF.len()});
+    let raw =
+        json!({"version":1,"projects":[{"papers":[entry]},{"papers":[entry]}],"files":[entry]})
+            .to_string();
+    let path = dir.path().join("备份.vell");
+    write_file(&store, &raw, &path).await.unwrap();
+    store.db.close().await;
+    (dir, path, raw)
+}
+
+#[tokio::test]
+async fn roundtrip_preserves_shared_pdf_and_protects_existing_files() {
+    let (dir, path, raw) = fixture().await;
+    let store = Storage::open(&dir.path().join("target.db")).await.unwrap();
+    assert!(write_file(&store, &raw, &path).await.is_err());
+    assert_eq!(scan(&path, None, None).await.unwrap(), raw);
+    assert_eq!(
+        fs::metadata(&path).await.unwrap().len() as usize,
+        43 + raw.len() + PDF.len()
+    );
+    let mut tx = store.db.begin().await.unwrap();
+    let token = format!("{:x}", Sha256::digest(raw.as_bytes()));
+    scan(&path, Some(&token), Some(&mut tx)).await.unwrap();
+    assert_eq!(commit(tx, 0, &raw).await.unwrap(), 1);
+    let bytes: Vec<u8> = sqlx::query_scalar("SELECT bytes FROM pdf")
+        .fetch_one(&store.db)
+        .await
+        .unwrap();
+    assert_eq!(bytes, PDF);
+    let workspace: String = sqlx::query_scalar("SELECT data FROM workspace")
+        .fetch_one(&store.db)
+        .await
+        .unwrap();
+    assert_eq!(workspace, raw);
+}
+
+#[tokio::test]
+async fn stale_revision_or_bad_archive_never_commits_bytes() {
+    let (dir, path, raw) = fixture().await;
+    let store = Storage::open(&dir.path().join("target.db")).await.unwrap();
+    let mut tx = store.db.begin().await.unwrap();
+    scan(&path, None, Some(&mut tx)).await.unwrap();
+    assert_eq!(commit(tx, 3, &raw).await.unwrap_err(), "workspace_conflict");
+    assert!(scan(&path, Some("old"), None).await.is_err());
+    let bytes = fs::read(&path).await.unwrap();
+    for i in [0, 8, 20, 47, bytes.len() - 1] {
+        let mut damaged = bytes.clone();
+        damaged[i] ^= 1;
+        fs::write(&path, damaged).await.unwrap();
+        assert!(scan(&path, None, None).await.is_err());
+    }
+    for damaged in [
+        &bytes[..bytes.len() - 2],
+        &[bytes.as_slice(), b"extra"].concat(),
+    ] {
+        fs::write(&path, damaged).await.unwrap();
+        assert!(scan(&path, None, None).await.is_err());
+    }
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pdf")
+        .fetch_one(&store.db)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    let missing = dir.path().join("partial.vell");
+    assert!(write_file(&store, &raw, &missing).await.is_err());
+    assert!(!missing.exists());
+}
+
+#[test]
+fn requires_exactly_the_referenced_files() {
+    let item = json!({"id":"a".repeat(64),"size":128});
+    for files in [
+        json!([]),
+        json!([item, item]),
+        json!([{"id":"a".repeat(64),"size":127}]),
+    ] {
+        let raw = json!({"version":1,"projects":[{"papers":[item]}],"files":files}).to_string();
+        assert!(entries(&raw).is_err());
+    }
+}

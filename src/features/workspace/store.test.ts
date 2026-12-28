@@ -44,6 +44,22 @@ describe('WorkspaceStore', () => {
     vi.useRealTimers()
   })
 
+  it('isolates project changes without cloning other open projects', async () => {
+    const { open } = localDatabase()
+    const store = await open()
+    store.edit((w) => {
+      w.projects.push(createProject('其他项目'))
+    })
+    const before = store.get().data!
+    store.editProject(before.active, (p) => {
+      p.name = '当前项目'
+    })
+    const next = store.get().data!
+    expect(currentProject(next).name).toBe('当前项目')
+    expect(currentProject(before).name).not.toBe('当前项目')
+    expect(next.projects[1]).toBe(before.projects[1])
+    expect(await store.flush()).toBe(true)
+  })
   it('coalesces typing and saves edits made during a write against the new revision', async () => {
     const { open, save, holdNextSave } = localDatabase()
     const store = await open()
@@ -217,5 +233,47 @@ describe('WorkspaceStore', () => {
     })
     expect(await store.flush()).toBe(false)
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('publishes restored projects only after commit and drains edits made while restoring', async () => {
+    const { open, holdNextSave, save } = localDatabase()
+    const store = await open()
+    const base = store.get().data!
+    const copy = createProject('副本')
+    const release = holdNextSave()
+    const saving = store.appendCopies(base, [copy], copy.id, save)
+    const closing = store.flush()
+    store.edit((w) => {
+      w.theme = 'dark'
+    })
+    expect(store.get().data?.projects).toHaveLength(1)
+    expect(store.dirty()).toBe(true)
+    release()
+    await saving
+    expect(await closing).toBe(true)
+    expect(save.mock.calls.map(([v]) => v)).toEqual([0, 1])
+    const restored = (await open()).get().data!
+    expect(restored.theme).toBe('dark')
+    expect(currentProject(restored)).toEqual(copy)
+    expect(restored.projects[0]).toEqual(base.projects[0])
+  })
+
+  it('rejects stale previews, competing writers and failed PDF restores without publishing copies', async () => {
+    const { open, save } = localDatabase()
+    const store = await open()
+    const base = store.get().data!
+    const copy = createProject('副本')
+    save.mockRejectedValueOnce(new Error('disk full'))
+    await expect(store.appendCopies(base, [copy], copy.id, save)).rejects.toThrow('disk full')
+    expect(store.get().data).toBe(base)
+    expect(store.dirty()).toBe(false)
+    await save(0, JSON.stringify(emptyWorkspace()))
+    await expect(store.appendCopies(base, [copy], copy.id, save)).rejects.toThrow('workspace_conflict')
+    expect(store.get().data).toBe(base)
+    store.edit((w) => {
+      w.theme = 'light'
+    })
+    await expect(store.appendCopies(base, [copy], copy.id, save)).rejects.toThrow('工作区已变化')
+    expect(save).toHaveBeenCalledTimes(3)
   })
 })

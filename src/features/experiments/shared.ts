@@ -1,3 +1,4 @@
+import { hasResult } from './comparisonData'
 import type { Project, Run } from '../../shared/model'
 
 export type RunInput = Omit<Run, 'id' | 'created'>
@@ -93,6 +94,7 @@ export function runInputs(sheet: RunSheet, nameIndex: number, resultIndices: num
 
 export function linkedRun(project: Project, runId: string) {
   return (
+    project.runs.some((r) => r.previousId === runId) ||
     project.drafts.some(
       (d) =>
         d.blocks.some((b) => b.runId === runId) ||
@@ -125,7 +127,7 @@ function values(text: string): Map<string, Numeric> {
 
 // A missing value is never a zero. Only compare explicit metrics with matching units.
 export function sharedMetrics(runs: Run[]) {
-  if (runs.length < 2) return []
+  if (runs.length < 2 || !runs.every(hasResult)) return []
   const parsed = runs.map((r) => values(r.result))
   return [...parsed[0].keys()].flatMap((name) => {
     const first = parsed[0].get(name)!

@@ -2,10 +2,10 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   height: var(--bar);
   border-bottom: 1px solid var(--line);
-  padding: 0 20px;
+  padding: 0 14px;
 }
 .panel-tabs button[aria-pressed] {
   height: 100%;
@@ -66,6 +66,7 @@
   margin-top: 12px;
 }
 .composer {
+  flex: none;
   padding: 11px;
   margin: 0 14px 16px;
   border: 1px solid var(--edge);
@@ -102,4 +103,59 @@
   background: var(--side);
   font-size: 12px;
   padding-left: 8px;
+}
+
+.assistant-actions {
+  gap: 1px;
+}
+.composer-tools {
+  gap: 3px;
+}
+.composer-tools .ghost {
+  font-size: 12px;
+}
+.assistant-files {
+  max-height: 90px;
+}
+.selected-quote {
+  border-radius: 5px;
+  margin-bottom: 2px;
+}
+.selected-quote .fill,
+.template-entry .fill {
+  justify-content: flex-start;
+  text-align: left;
+  font: inherit;
+}
+.template-entry {
+  gap: 3px;
+}
+.template-entry .fill {
+  min-height: 32px;
+  padding-left: 5px;
+}
+.archived {
+  padding: 16px;
+  border-top: 1px solid var(--line);
+}
+.material-option {
+  cursor: pointer;
+}
+.material-option:hover {
+  background: var(--hover);
+}
+.material-option .cut {
+  display: block;
+}
+.material-option input {
+  flex: none;
+  margin-left: 6px;
+}
+.scope-history {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.composer .results summary {
+  cursor: pointer;
 }

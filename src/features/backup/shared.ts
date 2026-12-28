@@ -1,0 +1,157 @@
+import { uid, type Project, type Workspace } from '../../shared/model'
+import { parseWorkspace } from '../workspace/store'
+import { tabs } from '../workspace/shared'
+import { validExtensions } from './validation'
+
+export const INVALID = '备份数据不完整或校验失败，请选择其他备份。'
+export const MAX_MANIFEST = 64 * 1024 * 1024
+export const MAX_PDF = 128 * 1024 * 1024
+export type FileEntry = { id: string; size: number }
+export type Archive = { version: 1; created: number; active: string; projects: Project[]; files: FileEntry[] }
+
+function check(condition: unknown): asserts condition {
+  if (!condition) throw new Error(INVALID)
+}
+function strings(obj: object, fields: string) {
+  check(obj && fields.split(' ').every((key) => typeof (obj as Record<string, unknown>)[key] === 'string'))
+}
+function ids(items: { id: string }[]) {
+  check(Array.isArray(items))
+  const ids = new Set<string>()
+  for (const item of items) {
+    check(item && typeof item.id === 'string' && item.id.length > 0 && !ids.has(item.id))
+    ids.add(item.id)
+  }
+  return ids
+}
+function validateProject(project: Project) {
+  check(validExtensions(project))
+  strings(project, 'name question view filter draftId sessionId')
+  const papers = ids(project.papers)
+  const validTab = (tab: string) =>
+    typeof tab === 'string' &&
+    (tabs.some((t) => t === tab) || (tab.startsWith('pdf:') && papers.has(tab.slice(4))))
+  check(validTab(project.view) && project.tabs.includes(project.view) && project.tabs.every(validTab))
+  check(project.scrolls && typeof project.scrolls === 'object')
+  for (const paper of project.papers) {
+    strings(paper, 'title fileName authors year doi tags method dataset result')
+    check(
+      /^[a-f0-9]{64}$/.test(paper.id) &&
+        Number.isSafeInteger(paper.size) &&
+        paper.size >= 1 &&
+        paper.size <= MAX_PDF,
+    )
+    check([paper.page, paper.zoom, paper.scroll, paper.added].every(Number.isFinite))
+  }
+  ids(project.notes)
+  ids(project.runs)
+  ids(project.messages)
+  ids(project.submissions)
+  if (project.candidates) {
+    ids(project.candidates)
+    for (const c of project.candidates) strings(c, 'title authors year doi tags abstract')
+  }
+  for (const note of project.notes) strings(note, 'text')
+  for (const run of project.runs) strings(run, 'name config log result')
+  for (const m of project.messages) {
+    strings(m, 'question answer')
+    if (m.proposal) strings(m.proposal, 'text id status target baseline draftId')
+  }
+  const drafts = ids(project.drafts)
+  for (const d of project.drafts) {
+    strings(d, 'title')
+    check(d.blocks?.length > 0)
+    ids(d.blocks)
+    for (const block of d.blocks) strings(block, 'text')
+    ids(d.versions)
+  }
+  for (const sub of project.submissions) {
+    strings(sub, 'venue deadline status draftId')
+    check(drafts.has(sub.draftId))
+    ids(sub.comments)
+    for (const c of sub.comments) strings(c, 'text reply')
+  }
+  const versions = [
+    ...project.drafts.flatMap((d) => d.versions),
+    ...project.submissions.map((s) => s.snapshot),
+  ]
+  for (const v of versions) {
+    if (!v) continue
+    strings(v, 'id title')
+    ids(v.blocks)
+    for (const b of v.blocks) strings(b, 'text')
+  }
+}
+
+// Do not interpret keys in unknown extension data as Vell anchors.
+function safeFields(key: string, value: unknown) {
+  check(!['__proto__', 'constructor', 'prototype'].includes(key))
+  return value
+}
+
+export function inventory(projects: Project[]): FileEntry[] {
+  const files = new Map<string, number>()
+  for (const project of projects)
+    for (const paper of project.papers) {
+      check(!files.has(paper.id) || files.get(paper.id) === paper.size)
+      files.set(paper.id, paper.size)
+    }
+  return Array.from(files, ([id, size]) => ({ id, size }))
+}
+
+export function decodeManifest(raw: string): Archive {
+  try {
+    const archive = JSON.parse(raw, safeFields) as Archive
+    check(archive.version === 1 && Number.isFinite(archive.created))
+    check(ids(archive.projects).has(archive.active))
+    const workspace = parseWorkspace(
+      JSON.stringify({ schema: 1, active: archive.active, projects: archive.projects }),
+    )
+    for (const p of workspace.projects) validateProject(p)
+    const expected = inventory(workspace.projects)
+    check(Array.isArray(archive.files) && archive.files.length === expected.length)
+    check(expected.every((e, i) => archive.files[i].id === e.id && archive.files[i].size === e.size))
+    return { ...archive, projects: workspace.projects }
+  } catch {
+    throw new Error(INVALID)
+  }
+}
+
+export function manifest({ active, projects }: Workspace) {
+  // Model settings, service addresses, local credentials and unrelated PDF blobs stay on this device.
+  const raw = JSON.stringify({
+    version: 1,
+    created: Date.now(),
+    active,
+    projects,
+    files: inventory(projects),
+  })
+  if (new TextEncoder().encode(raw).length > MAX_MANIFEST) throw new Error('项目清单超过 64 MiB。')
+  decodeManifest(raw)
+  return raw
+}
+
+export function copies(base: Workspace, source: Pick<Archive, 'projects' | 'active'>) {
+  const taken = new Set(base.projects.map((p) => p.name))
+  let active = ''
+  const projects = source.projects.map((p) => {
+    const id = uid()
+    if (p.id === source.active) active = id
+    let name = p.name
+    for (let n = 1; taken.has(name); n++) name = p.name + (n === 1 ? '（副本）' : '（副本 ' + n + '）')
+    taken.add(name)
+    const messages: Project['messages'] = p.messages.map((m) => ({ ...m, excludeFromHistory: true }))
+    // The destination may use another model provider. Keep even an unsent draft out of the composer.
+    if (p.assistantDraft?.trim())
+      messages.push({
+        id: uid(),
+        sessionId: p.sessionId,
+        excludeFromHistory: true,
+        question: p.assistantDraft,
+        answer: '',
+        error: '从备份恢复的草稿，尚未发送。',
+      })
+    return { ...p, id, name, sessionId: uid(), messages, assistantHistory: false, assistantDraft: undefined }
+  })
+  return { projects, active }
+}

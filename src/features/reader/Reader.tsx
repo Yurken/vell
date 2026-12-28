@@ -3,6 +3,10 @@ import { createPortal } from 'react-dom'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { Lock, RotateCw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
+import { useAnnotations } from './useAnnotations'
+import { AnnotationLayer } from './AnnotationLayer'
+import { AnnotationDialogs } from './AnnotationDialogs'
+import { PageThumbnails } from './PageThumbnails'
 import { usePdfOutline } from './usePdfOutline'
 import { ReaderToolbar } from './ReaderToolbar'
 import { usePdfDocument } from './usePdfDocument'
@@ -78,9 +82,15 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
   const { pane, sheet, current, issue, retry } = usePdfPage({ pdf, page, zoom, onText: props.onText })
   const find = usePdfFind(pdf, page, onPage)
   const outline = usePdfOutline(pdf, onPage)
+  const tools = useAnnotations(props)
   const { popup, clearSelection } = useTextSelection(paperId, page, current?.map)
   useReadingProgress(pane, current, props.scroll, props.onScrollChange)
-  const mark = useReaderMark(pane, current?.map, props, find.match)
+  const mark = useReaderMark(
+    pane,
+    current?.map,
+    { paperId, page, focus: props.focus ?? tools.jump },
+    find.match,
+  )
   useReaderKeyboard({ page, onPage, zoom, onZoom, find, count: pdf.numPages, pane, clearSelection })
   const [hint, setHint] = useState(false)
   useEffect(() => {
@@ -115,6 +125,8 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         count={pdf.numPages}
         onBack={props.onBack}
         backLabel={props.backLabel}
+        tools={tools}
+        canAnnotate={!!props.onAnnotations}
       />
       <div className="rd-viewport">
         <div
@@ -126,6 +138,18 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         >
           <div className="rd-sheet" style={{ visibility: current ? 'visible' : 'hidden' }}>
             <div ref={sheet} className="rd-page" />
+            {current && (
+              <AnnotationLayer
+                key={page}
+                map={current.map}
+                paperId={paperId}
+                page={page}
+                annotations={tools.annotations}
+                excerpts={props.excerpts}
+                open={tools.open}
+                draw={tools.mode === 'draw'}
+              />
+            )}
             {mark && (
               <div className="rd-marks" aria-hidden>
                 {mark.rects.map((rect, i) => (
@@ -155,6 +179,10 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
           )
         )}
       </div>
+      {tools.mode === 'thumbs' && (
+        <PageThumbnails pdf={pdf} page={page} onPage={onPage} close={tools.close} />
+      )}
+      <AnnotationDialogs tools={tools} map={current?.map} onClip={onClip} onInsert={onInsert} />
       {outline.open && (
         <Dialog title="文献目录" onClose={outline.close}>
           {outline.error && (
@@ -189,12 +217,27 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
             <button type="button" onClick={() => applyText(onClip)}>
               摘录
             </button>
+            {props.onAnnotations && (
+              <>
+                <button type="button" onClick={() => applyText((s) => tools.open(s, true))}>
+                  高亮
+                </button>
+                <button type="button" onClick={() => applyText((s) => tools.open(s))}>
+                  备注
+                </button>
+              </>
+            )}
             <button type="button" onClick={() => applyText(onAsk)}>
               询问 Vell
             </button>
             <button type="button" onClick={() => applyText(onInsert)}>
               用于文稿
             </button>
+            {props.onMore && (
+              <button type="button" aria-label="更多选区操作" onClick={() => applyText(props.onMore!)}>
+                更多
+              </button>
+            )}
           </div>,
           document.body,
         )}

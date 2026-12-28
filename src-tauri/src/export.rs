@@ -58,7 +58,7 @@ fn suggested_file(name: &str) -> Result<(String, &'static str, &'static str), St
     Ok((filename, ext, label))
 }
 
-fn write_new(path: &Path, text: &str) -> io::Result<()> {
+fn write_new(path: &Path, text: &[u8]) -> io::Result<()> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -67,9 +67,7 @@ fn write_new(path: &Path, text: &str) -> io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
-    let result = file
-        .write_all(text.as_bytes())
-        .and_then(|_| file.sync_all());
+    let result = file.write_all(text).and_then(|_| file.sync_all());
     drop(file);
     if result.is_err() {
         let _ = fs::remove_file(path);
@@ -80,9 +78,10 @@ fn write_new(path: &Path, text: &str) -> io::Result<()> {
 fn save_selection(
     selected: Option<PathBuf>,
     ext: &str,
-    text: &str,
+    bytes: impl AsRef<[u8]>,
     confirm_replace: impl FnOnce(&Path) -> bool,
 ) -> Result<(), String> {
+    let text = bytes.as_ref();
     let Some(path) = selected else { return Ok(()) };
     if !path.is_absolute()
         || !path
@@ -136,6 +135,39 @@ pub async fn export_text<R: tauri::Runtime>(
     text: String,
 ) -> Result<(), String> {
     let (filename, ext, label) = suggested_file(&name)?;
+    show_save_dialog(window, filename, ext, label, text.into_bytes()).await
+}
+
+#[tauri::command]
+pub async fn export_package<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(UNSUPPORTED.into());
+    };
+    if bytes.len() > 256 * 1024 * 1024 || !bytes.starts_with(b"PK\x03\x04") {
+        return Err("资料包超过 256 MiB 或内容无效。".into());
+    }
+    let (name, ext, label) = match request
+        .headers()
+        .get("x-vell-format")
+        .and_then(|x| x.to_str().ok())
+    {
+        Some("pptx") => ("Vell.pptx", "pptx", "PowerPoint"),
+        Some("zip") => ("Vell.zip", "zip", "ZIP"),
+        _ => return Err(UNSUPPORTED.into()),
+    };
+    show_save_dialog(window, name.into(), ext, label, bytes.clone()).await
+}
+
+async fn show_save_dialog<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    filename: String,
+    ext: &'static str,
+    label: &'static str,
+    text: Vec<u8>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let selected = window
             .dialog()

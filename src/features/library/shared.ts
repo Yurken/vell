@@ -8,9 +8,14 @@ export interface LibraryProps {
   openSource: (source: Source) => void
   notify: (text: string) => void
   onInsert: (source: Source) => void
+  onGlobal?: () => void
+  discover?: { query: string; id: string }
+  onDiscoverClosed?: () => void
+  allowOnline?: boolean
+  onSettings?: () => void
 }
 
-export type Metadata = Pick<Paper, 'title' | 'authors' | 'year' | 'doi' | 'tags'>
+export type Metadata = Pick<Paper, 'title' | 'authors' | 'year' | 'doi' | 'tags' | 'abstract'>
 export const columns = { method: '方法', dataset: '数据集', result: '结果' } as const
 export type Column = keyof typeof columns
 export const keys = Object.keys(columns) as Column[]
@@ -50,6 +55,8 @@ export function filterPapers(papers: Paper[], notes: Map<string, Extract[]>, que
         paper.fileName,
         paper.doi,
         paper.tags,
+        paper.abstract,
+        paper.screening?.reason,
         ...keys.map((k) => paper[k]),
         ...(notes.get(paper.id) ?? []).flatMap((n) => [n.text, n.source.quote]),
       ].join('\n'),
@@ -58,13 +65,44 @@ export function filterPapers(papers: Paper[], notes: Map<string, Extract[]>, que
   })
 }
 
-export function effectiveSelection(project: Pick<Project, 'comparisonIds' | 'papers'>) {
-  const available = new Set(project.papers.map((p) => p.id))
+export function effectiveSelection(project: Pick<Project, 'comparisonIds' | 'papers' | 'candidates'>) {
+  const available = new Set(
+    [...project.papers, ...(project.candidates ?? [])]
+      .filter((p) => p.screening?.status !== 'excluded')
+      .map((p) => p.id),
+  )
   return new Set(project.comparisonIds?.filter((id) => available.has(id)))
 }
 
-export function updateCell(paper: Paper, field: Column, text: string, source?: Source) {
+export function updateCell(paper: Paper, field: Column, text: string, source?: Source, checked = false) {
   if (source && source.paperId !== paper.id) throw new Error('摘录与当前文献不匹配')
+  const previous = paper.checks?.[field]
+  const before = paper.evidence?.[field]
+  const changed =
+    paper[field] !== text.trim() ||
+    before?.quote !== source?.quote ||
+    before?.page !== source?.page ||
+    before?.start !== source?.start ||
+    before?.end !== source?.end ||
+    JSON.stringify(before?.rect) !== JSON.stringify(source?.rect)
+  const history = previous?.history ?? []
+  if (changed && paper[field])
+    history.unshift({
+      text: paper[field],
+      source: before,
+      modified: previous?.modified,
+      checked: previous?.checked,
+      paragraph: previous?.paragraph,
+    })
+  const reviewed = !!(checked && text.trim() && (source?.quote.trim() || source?.rect) && source.page > 0)
+  paper.checks ??= {}
+  paper.checks[field] = {
+    modified: Date.now(),
+    checked: reviewed,
+    selected: !changed && reviewed && previous?.selected,
+    paragraph: changed ? undefined : previous?.paragraph,
+    history,
+  }
   paper[field] = text.trim()
   if (!paper.evidence) paper.evidence = {}
   if (source && paper[field]) paper.evidence[field] = source
@@ -90,7 +128,13 @@ export function exportMatrix(papers: Paper[]) {
       if (!source || source.paperId !== p.id || !p[key]) return text
       const n = quotes.length + 1
       quotes.push(
-        n + '. ' + escapeCell(p.title) + ' · 第 ' + source.page + ' 页　' + escapeCell(source.quote),
+        n +
+          '. ' +
+          escapeCell(p.title) +
+          ' · 第 ' +
+          source.page +
+          ' 页　' +
+          escapeCell(source.rect ? '框选区域' : source.quote),
       )
       return text + ' [' + n + ']'
     })

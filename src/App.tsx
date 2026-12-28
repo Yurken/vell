@@ -1,35 +1,29 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import {
-  uid,
-  currentProject,
-  currentDraft,
-  paperAt,
-  type EditProject,
-  type Source,
-  type Workspace,
-  type Run,
-} from './shared/model'
+import { useState } from 'react'
+import { uid, type Workspace } from './shared/model'
+import { useWorkflow } from './features/workspace/useWorkflow'
 import { download } from './shared/files'
-import { Sidebar, TabBar, ProjectDialog, SearchDialog } from './features/workspace/Navigation'
-import { useNavigation } from './features/workspace/useNavigation'
-import { useLayout } from './features/workspace/useLayout'
-import { usePapers } from './features/workspace/usePapers'
+import { Sidebar, TabBar } from './features/workspace/Navigation'
+import { ProjectDialog, SearchDialog } from './features/workspace/WorkspaceDialogs'
+import { TemporaryReader } from './features/preview/TemporaryReader'
+import { CaptureDialog } from './features/workspace/CaptureDialog'
 import { useWorkspace, workspaceStore as store } from './features/workspace/useWorkspace'
-import { newNote } from './features/workspace/shared'
 import { PaperView } from './features/workspace/PaperView'
+import { Tools } from './features/tools/Tools'
+import { BackupDialog } from './features/backup/BackupDialog'
+import { Plan } from './features/research/Plan'
+import { Evidence } from './features/research/Evidence'
+import { ResearchDialogs } from './features/research/ResearchDialogs'
+import { GlobalLibrary } from './features/workspace/GlobalLibrary'
 import { Home } from './features/workspace/Home'
 import { Settings } from './features/assistant/Settings'
 import { SidePanel } from './features/assistant/SidePanel'
-import { useAssistant } from './features/assistant/useAssistant'
 import { Editor } from './features/writing/Editor'
-import { applyInsert, type Insert } from './features/writing/shared'
 import { InsertDialog } from './features/writing/InsertDialog'
 import { Library } from './features/library/Library'
 import { RunPreview } from './features/experiments/RunPreview'
 import { Experiments } from './features/experiments/Experiments'
 import { Submission } from './features/submission/Submission'
 import { Notes } from './features/notes/Notes'
-import report from '../docs/vell-research-plan.pdf?url'
 
 export default function App() {
   const { data, status, error } = useWorkspace()
@@ -85,98 +79,44 @@ function WorkArea({
   setKey: (v: string) => void
   saveStatus: string
 }) {
-  const project = currentProject(workspace)
-  const projectId = project.id
-  const edit: EditProject = useCallback(
-    (change) =>
-      store.edit((w) => {
-        const p = w.projects.find((x) => x.id === projectId)
-        if (p) change(p)
-      }),
-    [projectId],
-  )
-  const [toast, setToast] = useState('')
-  const timer = useRef<number | undefined>(undefined)
-  const notify = useCallback((s: string) => {
-    window.clearTimeout(timer.current)
-    setToast(s)
-    timer.current = window.setTimeout(() => setToast(''), 3400)
-  }, [])
-  const layout = useLayout(workspace.theme)
-  const { overlay, setOverlay } = layout
-  const nav = useNavigation(project, edit, layout.after)
-  const { go, openSource } = nav
-  const files = usePapers(project, edit, go, notify)
-  const paper = paperAt(project)
-  const [pageText, setText] = useState<{ key: string; text: string }>()
-  const key = paper?.id + ':' + paper?.page
-  const configure = () => {
-    if (project.messages.some((m) => m.busy)) {
-      notify('请先停止当前任务，再更改模型设置')
-      return
-    }
-    setOverlay('settings')
-  }
-  const assistant = useAssistant(
+  const {
+    common,
+    onInsertRun,
+    close,
     project,
     edit,
-    workspace.settings,
-    apiKey,
-    pageText?.key === key ? pageText.text : '',
+    layout,
+    overlay,
+    setOverlay,
+    nav,
+    go,
+    openSource,
+    files,
+    paper,
+    key,
+    setText,
     configure,
-    notify,
-  )
-  const [insert, setInsert] = useState<Insert>()
-  const scroll = useRef<HTMLDivElement>(null)
-  const view = project.view
-  const top = project.scrolls[view] ?? 0
-  const previous = useRef<string>('')
-  useLayoutEffect(() => {
-    if (scroll.current && previous.current !== view) scroll.current.scrollTop = top
-    previous.current = view
-  }, [view, top])
-  function note(text = '', source?: Source, stay = false) {
-    const added = newNote(text, source)
-    edit((p) => p.notes.unshift(added))
-    nav.setNoteId(added.id)
-    if (stay) {
-      assistant.setMode('notes')
-      layout.showRight()
-      notify('已存为笔记')
-    } else go('notes')
-  }
-  const onQuote = (source: Source) => setInsert({ source, text: source.quote })
-  const apply = (item: Insert, after: string) => {
-    let accepted = false
-    edit((p) => {
-      accepted = applyInsert(p, item, after)
-    })
-    if (!accepted) {
-      notify('目标已改变，请重新选择')
-      return
-    }
-    const block = currentDraft(currentProject(store.get().data!)).cursor!.blockId
-    setInsert(undefined)
-    go('write')
-    assistant.setMode('sources')
-    requestAnimationFrame(() => document.getElementById(block)?.scrollIntoView({ block: 'center' }))
-  }
-  async function example() {
-    try {
-      const result = await fetch(report)
-      if (!result.ok) throw Error()
-      await files.importFiles([
-        new File([await result.blob()], 'Vell 科研工作区调研与产品规划.pdf', { type: 'application/pdf' }),
-      ])
-    } catch {
-      notify('示例文件读取失败，请直接导入本地 PDF')
-    }
-  }
-  const common = { project, edit, go, openSource, notify, openRun: nav.openRun }
-  const onInsertRun = (run: Run) => setInsert({ text: run.result, run })
-  const close = () => setOverlay(undefined)
+    assistant,
+    split,
+    showRight,
+    prepare,
+    research,
+    insert,
+    setInsert,
+    scroll,
+    view,
+    top,
+    note,
+    onQuote,
+    apply,
+    example,
+    toast,
+  } = useWorkflow(workspace, apiKey)
   return (
-    <div id="shell" className={(layout.left ? '' : 'no-left ') + (layout.right ? '' : 'no-right')}>
+    <div
+      id="shell"
+      className={(layout.left ? '' : 'no-left ') + (layout.right ? '' : 'no-right ') + (split ? 'split' : '')}
+    >
       {layout.left && (
         <Sidebar
           project={project}
@@ -200,8 +140,15 @@ function WorkArea({
           openSearch={() => setOverlay('search')}
           focus={layout.focus}
           toggleFocus={layout.toggleFocus}
-          right={layout.right}
-          toggleRight={() => (layout.right ? layout.setRight(false) : layout.showRight())}
+          onSplit={nav.toggleSplit}
+          right={layout.right && !split}
+          toggleRight={() => {
+            if (layout.right && !split) layout.setRight(false)
+            else {
+              assistant.setMode('assist')
+              showRight()
+            }
+          }}
         />
         {paper ? (
           <PaperView
@@ -209,8 +156,9 @@ function WorkArea({
             project={project}
             edit={edit}
             paper={paper}
+            onMore={research.setSelected}
             onText={(text) => setText({ key, text })}
-            onClip={(s) => note(s.quote, s, true)}
+            onClip={(s, text) => note(text ?? s.quote, s, true)}
             onAsk={(s) => {
               assistant.ask(s)
               layout.showRight()
@@ -240,8 +188,30 @@ function WorkArea({
                 newNote={() => note()}
               />
             )}
+            {view === 'tools' && (
+              <Tools
+                {...common}
+                openCapture={() => setOverlay('capture')}
+                temporary={() => setOverlay('temporary')}
+                newNote={(text) => note(text)}
+                blocked={files.busy || !!assistant.running}
+                openGlobal={() => setOverlay('global')}
+                openBackup={() => setOverlay('backup')}
+              />
+            )}
+            {view === 'plan' && <Plan {...common} />}
+            {view === 'evidence' && <Evidence {...common} />}
             {(view === 'papers' || view === 'matrix') && (
-              <Library {...common} onImport={files.choose} onInsert={onQuote} />
+              <Library
+                {...common}
+                onImport={files.choose}
+                onInsert={onQuote}
+                onGlobal={() => setOverlay('global')}
+                allowOnline={!!workspace.settings.allowSearch}
+                onSettings={configure}
+                discover={research.discovery}
+                onDiscoverClosed={research.consumed}
+              />
             )}
             {view === 'notes' && (
               <Notes {...common} onInsert={setInsert} noteId={nav.noteId} setNoteId={nav.setNoteId} />
@@ -252,7 +222,7 @@ function WorkArea({
                 {...common}
                 showSources={() => {
                   assistant.setMode('sources')
-                  layout.showRight()
+                  showRight()
                 }}
               />
             )}
@@ -262,7 +232,29 @@ function WorkArea({
         )}
       </main>
       <div className="scrim" onClick={layout.after} />
-      {layout.right && (
+      {split && (
+        <div className="split-paper">
+          <PaperView
+            key={'split' + split.id}
+            project={project}
+            edit={edit}
+            paper={split}
+            split
+            onMore={research.setSelected}
+            onText={() => {}}
+            onAsk={(s) =>
+              prepare({
+                prompt: '解释这段原文，并说明适用条件。',
+                materials: [{ label: split.title + ' · 第 ' + s.page + ' 页', text: s.quote, source: s }],
+              })
+            }
+            onClip={(s, text) => note(text ?? s.quote, s, true)}
+            onInsert={onQuote}
+            onBack={nav.toggleSplit}
+          />
+        </div>
+      )}
+      {layout.right && !split && (
         <SidePanel
           {...common}
           assistant={assistant}
@@ -272,6 +264,15 @@ function WorkArea({
           onInsert={setInsert}
         />
       )}
+      {overlay === 'temporary' && (
+        <TemporaryReader project={project} onClose={close} keep={files.importFiles} />
+      )}
+      {overlay === 'capture' && (
+        <CaptureDialog {...common} enabled={!!workspace.desktopShortcut} onClose={close} onNote={note} />
+      )}
+      {overlay === 'backup' && <BackupDialog onClose={close} />}
+      <ResearchDialogs project={project} edit={edit} research={research} />
+      {overlay === 'global' && <GlobalLibrary workspace={workspace} edit={edit} go={go} onClose={close} />}
       {overlay === 'search' && <SearchDialog project={project} onClose={close} onPick={nav.pick} />}
       {nav.run && (
         <RunPreview
@@ -296,7 +297,11 @@ function WorkArea({
           apiKey={apiKey}
           apply={(s, k) => {
             store.edit((w) => {
-              if (k !== apiKey || JSON.stringify(w.settings) !== JSON.stringify(s)) {
+              if (
+                k !== apiKey ||
+                JSON.stringify({ ...w.settings, allowSearch: undefined }) !==
+                  JSON.stringify({ ...s, allowSearch: undefined })
+              ) {
                 for (const p of w.projects) p.sessionId = uid()
               }
               w.settings = s

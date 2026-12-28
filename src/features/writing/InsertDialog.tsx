@@ -10,6 +10,7 @@ type Props = {
   onClose: () => void
 }
 export function InsertDialog({ project, insert, apply, onClose }: Props) {
+  const [figure, setFigure] = useState(!!insert.source?.rect)
   const [text, setText] = useState(insert.text)
   const [draftId, setDraft] = useState(insert.draftId || project.draftId)
   const draft = project.drafts.find((d) => d.id === draftId) ?? currentDraft(project)
@@ -25,11 +26,17 @@ export function InsertDialog({ project, insert, apply, onClose }: Props) {
     <Dialog title="用于文稿" onClose={onClose}>
       {insert.source && (
         <div className="quote">
-          <div>{insert.source.quote}</div>
+          <div>{insert.source.quote || (insert.source.rect ? '原文框选' : '')}</div>
           <span className="muted">
             {paper?.title} · 第 {insert.source.page} 页
           </span>
         </div>
+      )}
+      {insert.source?.rect && (
+        <label className="row">
+          <input type="checkbox" checked={figure} onChange={(e) => setFigure(e.target.checked)} />
+          附上框选图片
+        </label>
       )}
       {insert.run && <p>实验 · {insert.run.name}</p>}
       <label>
@@ -104,7 +111,7 @@ export function InsertDialog({ project, insert, apply, onClose }: Props) {
         <button
           className="btn primary"
           disabled={!text.trim() || !target || (!!insert.source && !paper) || (stale && !reviewed)}
-          onClick={() => apply({ ...insert, text, draftId: draft.id, reviewedText }, after)}
+          onClick={() => apply({ ...insert, figure, text, draftId: draft.id, reviewedText }, after)}
         >
           {paper ? '插入段落与引用' : '插入段落'}
         </button>

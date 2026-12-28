@@ -1,3 +1,4 @@
+import { Figure } from '../writing/Figure'
 import { useState } from 'react'
 import { Download } from 'lucide-react'
 import type { Project, Submission, Snapshot, Source } from '../../shared/model'
@@ -158,6 +159,7 @@ export function SubmittedCopy({
           const file = b.source && files.get(b.source.paperId)
           return (
             <div key={b.id}>
+              {b.figure && b.source?.rect && <Figure source={b.source} />}
               {b.section ? <h3>{b.text}</h3> : <p>{b.text}</p>}
               {b.source &&
                 (file ? (
