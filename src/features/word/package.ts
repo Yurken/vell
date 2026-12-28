@@ -1,15 +1,16 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { footer, styles } from './styles'
+import { wordPixels } from '../tools/scaleFigure'
 
 export type Figure = { id: number; width: number; height: number; bytes: Uint8Array }
 type Crop = { width: number; height: number; data: string }
 
-// The only media source is the existing PDF crop renderer (canvas.toDataURL).
+// Only re-rendered PNGs (PDF crops or experiment images) belong in a document.
 // Never accept linked images or derive ZIP entries from document/file names.
 export function embeddedFigure(id: number, { width, height, data }: Crop): Figure {
-  const invalid = () => Error('插图无法嵌入，请重新框选。')
+  const invalid = () => Error('插图无法嵌入，请检查原件。')
   const prefix = 'data:image/png;base64,'
-  if (!data.startsWith(prefix) || width < 1 || height < 1 || width * height > 4_000_000) throw invalid()
+  if (!data.startsWith(prefix) || width < 1 || height < 1 || width * height > wordPixels) throw invalid()
   let bytes: Uint8Array
   try {
     bytes = Uint8Array.from(atob(data.slice(prefix.length)), (ch) => ch.charCodeAt(0))

@@ -106,7 +106,8 @@ export function applyPassage(project: Project, { messageId, proposalId, mode, te
       !project.papers.some((paper) => paper.id === anchor.paperId)
     )
       return
-    if (block.web || block.extraSources?.length) (block.extraSources ??= []).push(structuredClone(anchor))
+    if (block.image || block.web || block.extraSources?.length)
+      (block.extraSources ??= []).push(structuredClone(anchor))
     else block.source = structuredClone(anchor)
   }
   block.text = after

@@ -4,6 +4,7 @@ import type { Project, Submission, Snapshot, Source, EditProject } from '../../s
 import { download } from '../../shared/files'
 import { Dialog } from '../../shared/ui'
 import { Figure } from '../writing/Figure'
+import { inlineFigures } from '../writing/figures'
 import { VersionChanges } from '../writing/VersionChanges'
 import { SubmittedPdf } from './SubmittedPdf'
 import { FrozenMaterials } from './FrozenMaterials'
@@ -38,6 +39,21 @@ export function SubmittedCopy({
   const { paragraphs, references } = submittedContent(copy)
   const draft = project.drafts.find((d) => d.id === entry.draftId)
   const [compare, toggle] = useState(false)
+  const [exporting, wait] = useState(false)
+  const [error, fail] = useState('')
+  async function exportCopy() {
+    if (exporting) return
+    fail('')
+    wait(true)
+    try {
+      const images = await inlineFigures(copy)
+      download(copy.title + '-送审稿.md', submittedMarkdown(copy, images), 'text/markdown')
+    } catch (error) {
+      fail(error instanceof Error ? error.message : '送审稿导出失败，请重试。')
+    } finally {
+      wait(false)
+    }
+  }
   return (
     <Dialog title="送审稿" onClose={onClose}>
       <div className="stack sub-copy">
@@ -45,14 +61,16 @@ export function SubmittedCopy({
           <span className="muted fill">
             {copy.title} · {new Date(copy.created).toLocaleString('zh-CN')}
           </span>
-          <button
-            className="btn"
-            onClick={() => download(copy.title + '-送审稿.md', submittedMarkdown(copy), 'text/markdown')}
-          >
+          <button className="btn" disabled={exporting} onClick={exportCopy}>
             <Download />
-            导出 Markdown
+            {exporting ? '正在导出…' : '导出 Markdown'}
           </button>
         </div>
+        {error && (
+          <p role="alert" className="red">
+            {error}
+          </p>
+        )}
         <FrozenMaterials entry={entry} />
         <SubmittedPdf project={project} entry={entry} copy={copy} edit={edit} locked={locked} />
         {draft && (
@@ -69,7 +87,7 @@ export function SubmittedCopy({
               ref={blockId === b.id ? anchor : undefined}
               aria-current={blockId === b.id ? 'location' : undefined}
             >
-              {b.figure && b.source?.rect && <Figure source={b.source} />}
+              {(b.figure || b.image) && <Figure block={b} />}
               {b.section ? <h3>{b.text}</h3> : <p>{b.text}</p>}
               <PassageSources block={b} project={project} sources={item} openSource={openSource} />
               {(single ? [single, ...related] : related).map((run) => (

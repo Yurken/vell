@@ -33,6 +33,7 @@ export function literalResolver(project: Project) {
   const plans = new Map(project.plans?.map((item) => [item.id, item.versions[0]]))
   const drafts = new Map(project.drafts.map((d) => [d.id, new Map(d.blocks.map((b) => [b.id, b]))]))
   return (hit: Hit, q?: string): Passage | undefined => {
+    if (hit.attachmentId) return
     const note = hit.noteId && notes.get(hit.noteId)
     const run = hit.runId && runs.get(hit.runId)
     const plan = hit.planId && plans.get(hit.planId)

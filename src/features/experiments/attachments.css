@@ -1,0 +1,80 @@
+.exp-attachments {
+  font-size: 13px;
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.exp-attachments strong {
+  font-weight: 550;
+}
+.exp-attachment-errors,
+.exp-attachment-note {
+  overflow-wrap: anywhere;
+}
+.exp-attachment-errors {
+  max-height: 110px;
+  margin-top: 6px;
+  color: var(--red);
+}
+.exp-file-list {
+  max-height: 26vh;
+  margin-top: 5px;
+}
+.exp-attachment {
+  gap: 3px;
+}
+.exp-attachment > button.row {
+  padding: 6px;
+  text-align: left;
+}
+.exp-attachment > button.row span {
+  display: block;
+}
+.exp-attachment .muted {
+  margin-top: 2px;
+  font-size: 12px;
+}
+dialog:has(> .modal > .exp-file-preview) {
+  width: min(820px, 94vw);
+}
+.exp-file-preview {
+  min-height: 0;
+}
+.exp-file-preview img {
+  max-width: 100%;
+  max-height: 55vh;
+  min-height: 0;
+  align-self: center;
+  object-fit: contain;
+}
+.exp-file-preview .rd-study-source {
+  height: 56vh;
+  gap: 6px;
+}
+.exp-file-preview .rd-study-source > .row {
+  flex: none;
+}
+.exp-file-pages {
+  justify-content: center;
+}
+.exp-file-pages .field {
+  width: 74px;
+}
+@media (max-width: 480px) {
+  .exp-attachments .exp-attachment {
+    gap: 0;
+  }
+  .exp-attachment > button.row {
+    padding-inline: 0;
+    gap: 5px;
+  }
+  .exp-attachment > button.row > svg {
+    display: none;
+  }
+  .exp-attachments .icon {
+    width: 27px;
+    height: 30px;
+  }
+  .exp-attachments .modal {
+    padding: 14px;
+  }
+}

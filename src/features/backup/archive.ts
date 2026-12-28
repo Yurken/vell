@@ -1,3 +1,4 @@
+import { verifyPng } from '../attachments/images'
 import { decodeManifest, INVALID, MAX_MANIFEST, type Archive } from './shared'
 import type { Database } from '../workspace/storage'
 
@@ -17,7 +18,16 @@ export async function token(raw: string) {
   return hex(await hash(new TextEncoder().encode(raw)))
 }
 
-async function checkPdf(bytes: Uint8Array<ArrayBuffer>, id: string, size: number) {
+async function checkFile(bytes: Uint8Array<ArrayBuffer>, id: string, size: number, kind?: 'png') {
+  if (kind === 'png') {
+    if (size !== bytes.length || hex(await hash(bytes)) !== id) throw Error(INVALID)
+    try {
+      await verifyPng(bytes)
+    } catch {
+      throw Error(INVALID)
+    }
+    return
+  }
   const head = new TextDecoder().decode(bytes.slice(0, 8))
   const tail = new TextDecoder().decode(bytes.slice(-4096))
   if (
@@ -30,7 +40,7 @@ async function checkPdf(bytes: Uint8Array<ArrayBuffer>, id: string, size: number
     throw new Error(INVALID)
 }
 
-// This format is shared with src-tauri/src/backup.rs. PDF bytes never go through JSON.
+// This format is shared with src-tauri/src/backup.rs. File bytes never go through JSON.
 export async function pack(raw: string, read: Database['readPdf']) {
   const { files } = decodeManifest(raw)
   const content = new TextEncoder().encode(raw)
@@ -38,9 +48,9 @@ export async function pack(raw: string, read: Database['readPdf']) {
   const length = new DataView(new ArrayBuffer(4))
   length.setUint32(0, content.length, true)
   const parts: BlobPart[] = [magic, length, await hash(content), content]
-  for (const { id, size } of files) {
+  for (const { id, size, kind } of files) {
     const pdf = new Uint8Array(await read(id))
-    await checkPdf(pdf, id, size)
+    await checkFile(pdf, id, size, kind)
     parts.push(pdf)
   }
   return new Blob(parts, { type: 'application/octet-stream' })
@@ -60,9 +70,9 @@ export async function unpack(file: Blob): Promise<{ archive: Archive; pdfs: Byte
   const archive = decodeManifest(new TextDecoder('utf-8', { fatal: true }).decode(content))
   const pdfs: Bytes = new Map()
   let offset = 43 + n
-  for (const { id, size } of archive.files) {
+  for (const { id, size, kind } of archive.files) {
     const bytes = await part(offset, size)
-    await checkPdf(bytes, id, size)
+    await checkFile(bytes, id, size, kind)
     pdfs.set(id, bytes)
     offset += size
   }

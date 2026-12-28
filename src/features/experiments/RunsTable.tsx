@@ -37,7 +37,16 @@ export function RunsTable({ project, choose, setDetailId, onInsertRun }: Props) 
               <button className="exp-link" onClick={() => setDetailId(r.id)}>
                 {r.name}
               </button>
-              {r.previousId && <small className="muted">{r.retry ? '复跑' : '修订版'}</small>}
+              {(r.previousId || !!r.attachments?.length) && (
+                <small className="muted">
+                  {[
+                    r.previousId && (r.retry ? '复跑' : '修订版'),
+                    r.attachments?.length && '附件 ' + r.attachments.length,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
+              )}
             </td>
             <td>
               <span>{r.config || '—'}</span>

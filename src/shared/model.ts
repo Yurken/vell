@@ -138,7 +138,9 @@ export function citedPages(b: Pick<Block, 'source' | 'extraSources'>): Source[] 
     return true
   })
 }
+export type Attachment = { id: string; size: number; name: string; kind: 'png' | 'pdf' }
 export interface Block {
+  image?: Attachment
   extraSources?: Source[]
   matrixCell?: { paperId: string; field: 'method' | 'dataset' | 'result' }
   web?: WebExcerpt
@@ -183,6 +185,7 @@ export interface Draft {
 export type CodeFile = { path: string; text: string; sha256: string }
 export type CodeSnapshot = { id: string; name: string; created: number; files: CodeFile[] }
 export type Run = {
+  attachments?: Attachment[]
   retry?: boolean
   group?: string
   seed?: string

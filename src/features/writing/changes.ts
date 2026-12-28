@@ -24,6 +24,7 @@ function locationText(s: Source, refs: Map<string, string>) {
 }
 function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, string>) {
   return [
+    b.image && '实验插图 · ' + b.image.name + ' · ' + b.image.id.slice(0, 12),
     b.web && b.web.title + ' · ' + b.web.quote,
     ...blockSources(b).map((s) => locationText(s, refs)),
     ...[...(b.runId ? [b.runId] : []), ...(b.runIds ?? [])].map(
@@ -35,6 +36,7 @@ function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, strin
 }
 const signature = (b: Block) =>
   JSON.stringify([
+    b.image && [b.image.id, b.image.kind, b.image.size, b.image.name],
     b.web,
     b.extraSources ?? [],
     b.source?.paperId,

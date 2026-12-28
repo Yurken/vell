@@ -2,7 +2,7 @@ import { citedPages, type Draft, type Project, type Block, type Source } from '.
 import { references } from '../writing/shared'
 import { webDescription } from '../web/address'
 
-type Page = { heading: string; lines: string[]; refs: string[]; figure?: Source }
+type Page = { heading: string; lines: string[]; refs: string[]; figure?: Source; figureIndex?: number }
 export function outline(p: Project, d: Draft) {
   const papers = new Map(references(p, d).map((ref) => [ref.id, ref]))
   const runs = new Map(p.runs.map((r) => [r.id, r.name]))
@@ -24,8 +24,8 @@ export function outline(p: Project, d: Draft) {
   let heading = d.title
   let headingRefs = new Map<string, string>()
   let refs = new Map<string, string>()
-  for (const b of d.blocks) {
-    if (!b.text.trim()) continue
+  for (const [index, b] of d.blocks.entries()) {
+    if (!b.text.trim() && !b.figure) continue
     if (b.section) {
       heading = b.text
       headingRefs = labels(b)
@@ -33,18 +33,22 @@ export function outline(p: Project, d: Draft) {
     }
     const listed = labels(b)
     const chars = Array.from(b.text)
-    for (let i = 0; i < chars.length; i += 160) {
+    for (let i = 0; i < Math.max(1, chars.length); i += 160) {
       const line = chars.slice(i, i + 160).join('')
       let last = pages.at(-1)
       if (
         !last ||
-        last.figure ||
+        last.figureIndex !== undefined ||
         b.figure ||
         last.heading !== heading ||
         last.lines.length >= 3 ||
         last.lines.join('').length + line.length > 205
       ) {
-        last = { heading, lines: [], refs: [], figure: b.figure && i === 0 ? b.source : undefined }
+        last = { heading, lines: [], refs: [] }
+        if (b.figure && i === 0) {
+          last.figureIndex = index
+          if (!b.image) last.figure = b.source
+        }
         pages.push(last)
         refs = new Map(headingRefs)
       }

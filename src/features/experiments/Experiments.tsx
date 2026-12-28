@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ClipboardPaste, FileInput, FolderCode, Plus } from 'lucide-react'
 import {
   type Project,
+  type Attachment,
   type EditProject,
   type Go,
   type Run,
@@ -16,22 +17,22 @@ import { RunsTable } from './RunsTable'
 import { LogDialogs } from './LogDialogs'
 import { saveRecords } from './recordChanges'
 import { Comparison } from './Comparison'
-import { ImportDialog } from './ImportDialog'
 import { RecordDialog } from './RunDialogs'
-import { SnapshotDialog } from './SnapshotDialog'
-import { MetricDialog } from './MetricDialog'
 import { type RunInput } from './shared'
 import { useLogImport } from './useLogImport'
 import { DirectoryBar } from './DirectoryBar'
 import { useExperimentDirectory } from './useExperimentDirectory'
 
+const ImportDialog = lazy(() => import('./ImportDialog').then((m) => ({ default: m.ImportDialog })))
+const SnapshotDialog = lazy(() => import('./SnapshotDialog').then((m) => ({ default: m.SnapshotDialog })))
+const MetricDialog = lazy(() => import('./MetricDialog').then((m) => ({ default: m.MetricDialog })))
 type Props = {
   pick?: (hit: Hit) => void
   prepare: Prepare
   project: Project
   edit: EditProject
   go: Go
-  onInsertRun: (run: Run) => void
+  onInsertRun: (run: Run, image?: Attachment) => void
   openSource: (source: Source) => void
   notify: (text: string) => void
 }
@@ -152,67 +153,69 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
         <div className="empty">暂无实验记录。可导入 CSV、TSV 或文本日志。</div>
       )}
 
-      {metrics && (
-        <MetricDialog
-          project={project}
-          edit={edit}
-          close={() => setMetrics(false)}
-          done={() => {
-            setMetrics(false)
-            go('write')
-          }}
-        />
-      )}
-      {detail && (
-        <ExperimentDetails
-          pick={pick}
-          project={project}
-          run={detail}
-          edit={edit}
-          go={go}
-          prepare={prepare}
-          openSource={openSource}
-          onInsertRun={onInsertRun}
-          openRelated={setDetailId}
-          change={(item) => {
-            setDetailId('')
-            setRecord(item)
-          }}
-          close={() => setDetailId('')}
-        />
-      )}
-      {record && (
-        <RecordDialog
-          project={project}
-          record={record}
-          onSave={(v) => save([v])}
-          onClose={() => setRecord(undefined)}
-        />
-      )}
-      <LogDialogs logs={logs} />
-      {sheet && (
-        <ImportDialog runs={project.runs} sheet={sheet} onSave={save} onClose={() => setSheet(undefined)} />
-      )}
-      {snapshots && (
-        <SnapshotDialog
-          project={project}
-          directory={local.directory}
-          edit={edit}
-          onClose={() => setSnapshots(false)}
-          record={(snapshot) => {
-            setSnapshots(false)
-            setRecord({ name: '', config: '', result: '', log: '', codeSnapshotId: snapshot.id })
-          }}
-          importLog={(file, id) => {
-            setSnapshots(false)
-            void openLog(file, id)
-          }}
-          openRun={(id) => {
-            setSnapshots(false)
-            setDetailId(id)
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {metrics && (
+          <MetricDialog
+            project={project}
+            edit={edit}
+            close={() => setMetrics(false)}
+            done={() => {
+              setMetrics(false)
+              go('write')
+            }}
+          />
+        )}
+        {detail && (
+          <ExperimentDetails
+            pick={pick}
+            project={project}
+            run={detail}
+            edit={edit}
+            go={go}
+            prepare={prepare}
+            openSource={openSource}
+            onInsertRun={onInsertRun}
+            openRelated={setDetailId}
+            change={(item) => {
+              setDetailId('')
+              setRecord(item)
+            }}
+            close={() => setDetailId('')}
+          />
+        )}
+        {record && (
+          <RecordDialog
+            project={project}
+            record={record}
+            onSave={(v) => save([v])}
+            onClose={() => setRecord(undefined)}
+          />
+        )}
+        <LogDialogs logs={logs} />
+        {sheet && (
+          <ImportDialog runs={project.runs} sheet={sheet} onSave={save} onClose={() => setSheet(undefined)} />
+        )}
+        {snapshots && (
+          <SnapshotDialog
+            project={project}
+            directory={local.directory}
+            edit={edit}
+            onClose={() => setSnapshots(false)}
+            record={(snapshot) => {
+              setSnapshots(false)
+              setRecord({ name: '', config: '', result: '', log: '', codeSnapshotId: snapshot.id })
+            }}
+            importLog={(file, id) => {
+              setSnapshots(false)
+              void openLog(file, id)
+            }}
+            openRun={(id) => {
+              setSnapshots(false)
+              setDetailId(id)
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

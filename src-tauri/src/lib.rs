@@ -1,4 +1,5 @@
 mod assistant;
+mod attachment;
 mod backup;
 mod compile;
 mod desktop;
@@ -78,6 +79,8 @@ pub fn run() {
             save_workspace,
             store_pdf,
             read_pdf,
+            attachment::store_image,
+            attachment::read_image,
             preview_pdf,
             import_pdf,
             pdf::folder::choose_pdf_folder,

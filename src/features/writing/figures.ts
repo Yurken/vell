@@ -1,11 +1,40 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import type { Source, Draft } from '../../shared/model'
+import type { Source, Draft, Block, Attachment } from '../../shared/model'
 import { database } from '../workspace/storage'
 import { areaRect, anchorKey } from '../reader/annotations'
+import {
+  scaleFigure,
+  pngPrefix,
+  type RenderedFigure as Figure,
+  type FigureFormat,
+} from '../tools/scaleFigure'
 
-type Figure = { data: string; width: number; height: number }
 const cache = new Map<string, Promise<Figure>>()
 let rendering = Promise.resolve()
+const decoding = new Map<string, Promise<Figure>>()
+
+// A full-resolution experiment image may occupy 64 MB when decoded. Coalesce
+// concurrent views, but verify the file afresh on each subsequent export.
+function experimentFigure(file: Attachment) {
+  const key = JSON.stringify([file.id, file.size])
+  const existing = decoding.get(key)
+  if (existing) return existing
+  const task = rendering
+    .then(async () => {
+      const { imageFigure } = await import('../attachments/files')
+      return imageFigure(file)
+    })
+    .catch(() => {
+      throw Error('实验插图不可用，请检查原始附件或从备份恢复。')
+    })
+    .finally(() => decoding.delete(key))
+  rendering = task.then(
+    () => {},
+    () => {},
+  )
+  decoding.set(key, task)
+  return task
+}
 
 async function render(source: Source): Promise<Figure> {
   const { rect, page, paperId } = source
@@ -61,18 +90,54 @@ export function figureFor(source: Source) {
   return pending
 }
 
-export async function draftFigures(d: Draft) {
+export type FigureInput = Pick<Block, 'image' | 'source' | 'section' | 'figure' | 'runId'>
+
+export async function blockFigure(block: FigureInput): Promise<Figure> {
+  const { image, source } = block
+  if (!block.figure || block.section) throw Error('插图必须单独放在正文段落中。')
+  if (image) {
+    if (image.kind !== 'png' || source || !block.runId) throw Error('实验插图关联无效，请重新插入。')
+    // Do not look up the current experiment when displaying a frozen copy.
+    return experimentFigure(image)
+  }
+  if (!source?.rect || source.textRegion || !areaRect(source.rect, 1, 1))
+    throw Error('插图缺少有效选区，请重新框选。')
+  return figureFor(source)
+}
+
+export async function draftFigures(d: Pick<Draft, 'blocks'>, format: FigureFormat = 'original') {
   const result = new Map<number, Figure>()
   let size = 0,
     pixels = 0
   for (const [i, b] of d.blocks.entries()) {
-    if (!b.figure || !b.source?.rect) continue
-    const fig = await figureFor(b.source)
-    size += fig.data.length * 0.75
+    if (!b.figure && !b.image) continue
+    if (result.size >= 64) throw Error('插图超过 64 张，请按章节导出。')
+    const original = await blockFigure(b).catch((error: Error) => {
+      throw Error('第 ' + (i + 1) + ' 段，' + error.message)
+    })
+    if (
+      !original.data.startsWith(pngPrefix + 'iVBORw0KGgo') ||
+      !Number.isSafeInteger(original.width) ||
+      !Number.isSafeInteger(original.height) ||
+      original.width < 1 ||
+      original.height < 1
+    )
+      throw Error('第 ' + (i + 1) + ' 段插图无效，请检查原件。')
+    const fig = b.image
+      ? await scaleFigure(original, format).catch((error: Error) => {
+          throw Error('第 ' + (i + 1) + ' 段，' + error.message)
+        })
+      : original
+    const raw = fig.data.slice(pngPrefix.length)
+    size += raw.length * 0.75 - (raw.endsWith('==') ? 2 : raw.endsWith('=') ? 1 : 0)
     pixels += fig.width * fig.height
-    if (size > 32 * 1024 ** 2 || pixels > 32_000_000 || result.size >= 64)
-      throw Error('插图总量过大，请按章节导出。')
+    if (size > 32 * 1024 ** 2 || pixels > 32_000_000) throw Error('插图总量过大，请按章节导出。')
     result.set(i, fig)
   }
   return result
+}
+
+export async function inlineFigures(d: Pick<Draft, 'blocks'>) {
+  const figures = await draftFigures(d)
+  return new Map(Array.from(figures, ([i, fig]) => [i, fig.data]))
 }

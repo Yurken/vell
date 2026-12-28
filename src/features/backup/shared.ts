@@ -1,13 +1,20 @@
 import { uid, type Project, type Workspace } from '../../shared/model'
 import { parseWorkspace } from '../workspace/store'
 import { tabs } from '../workspace/shared'
+import { collectFiles, type FileEntry } from './inventory'
+export { inventory, type FileEntry } from './inventory'
 import { validExtensions } from './validation'
 
 export const INVALID = '备份数据不完整或校验失败，请选择其他备份。'
 export const MAX_MANIFEST = 64 * 1024 * 1024
 export const MAX_PDF = 128 * 1024 * 1024
-export type FileEntry = { id: string; size: number }
-export type Archive = { version: 1; created: number; active: string; projects: Project[]; files: FileEntry[] }
+export type Archive = {
+  version: 1 | 2
+  created: number
+  active: string
+  projects: Project[]
+  files: FileEntry[]
+}
 
 function check(condition: unknown): asserts condition {
   if (!condition) throw new Error(INVALID)
@@ -106,32 +113,26 @@ function safeFields(key: string, value: unknown) {
   return value
 }
 
-export function inventory(projects: Project[]): FileEntry[] {
-  const files = new Map<string, number>()
-  for (const project of projects)
-    for (const paper of [
-      ...project.papers,
-      ...(project.removedPapers ?? []).map((item) => item.paper),
-      ...project.submissions.flatMap((s) => (s.submittedPdf ? [s.submittedPdf] : [])),
-    ]) {
-      check(!files.has(paper.id) || files.get(paper.id) === paper.size)
-      files.set(paper.id, paper.size)
-    }
-  return Array.from(files, ([id, size]) => ({ id, size }))
-}
-
 export function decodeManifest(raw: string): Archive {
   try {
     const archive = JSON.parse(raw, safeFields) as Archive
-    check(archive.version === 1 && Number.isFinite(archive.created))
+    check((archive.version === 1 || archive.version === 2) && Number.isFinite(archive.created))
     check(ids(archive.projects).has(archive.active))
     const workspace = parseWorkspace(
       JSON.stringify({ schema: 1, active: archive.active, projects: archive.projects }),
     )
     for (const p of workspace.projects) validateProject(p)
-    const expected = inventory(workspace.projects)
+    const { version, files: expected } = collectFiles(workspace.projects)
+    check(archive.version === version)
     check(Array.isArray(archive.files) && archive.files.length === expected.length)
-    check(expected.every((e, i) => archive.files[i].id === e.id && archive.files[i].size === e.size))
+    check(
+      expected.every(
+        (e, i) =>
+          archive.files[i].id === e.id &&
+          archive.files[i].size === e.size &&
+          archive.files[i].kind === e.kind,
+      ),
+    )
     return { ...archive, projects: workspace.projects }
   } catch {
     throw new Error(INVALID)
@@ -141,11 +142,10 @@ export function decodeManifest(raw: string): Archive {
 export function manifest({ active, projects }: Workspace) {
   // Model settings, service addresses, local credentials and unrelated PDF blobs stay on this device.
   const raw = JSON.stringify({
-    version: 1,
+    ...collectFiles(projects),
     created: Date.now(),
     active,
     projects,
-    files: inventory(projects),
   })
   if (new TextEncoder().encode(raw).length > MAX_MANIFEST) throw new Error('项目清单超过 64 MiB。')
   decodeManifest(raw)

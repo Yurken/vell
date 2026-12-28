@@ -4,28 +4,35 @@ import type { Project, Draft } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { download } from '../../shared/files'
 import { downloadPackage } from '../tools/packages'
-import { asBib, asMarkdown, asTex } from './shared'
+import { asBib, asMarkdown } from './shared'
+import { inlineFigures } from './figures'
 
 type Props = { project: Project; draft: Draft; onClose: () => void }
+type Format = 'zip' | 'docx' | 'tex' | 'md'
 export function ExportDraft({ project, draft: d, onClose }: Props) {
-  const [saving, setSaving] = useState<'zip' | 'docx'>()
+  const [saving, setSaving] = useState<Format>()
   const busy = !!saving
   const [error, setError] = useState('')
-  const illustrated = d.blocks.some((b) => b.figure)
+  const illustrated = d.blocks.some((b) => b.figure || b.image)
   const single = (ext: string, data: string) => {
     download(d.title + '.' + ext, data)
     onClose()
   }
-  async function save(format: 'zip' | 'docx') {
+  async function save(format: Format) {
     if (busy) return
     setSaving(format)
     setError('')
     try {
-      const bytes =
-        format === 'zip'
-          ? await (await import('../tools/exportProject')).exportDraft(project, d)
-          : await (await import('../word/export')).exportWord(project, d)
-      await downloadPackage(format, bytes, d.title)
+      if (format === 'tex') await (await import('../tools/exportProject')).exportTexSource(project, d)
+      else if (format === 'md')
+        download(d.title + '.md', asMarkdown(project, d, await inlineFigures(d)), 'text/markdown')
+      else {
+        const bytes =
+          format === 'zip'
+            ? await (await import('../tools/exportProject')).exportDraft(project, d)
+            : await (await import('../word/export')).exportWord(project, d)
+        await downloadPackage(format, bytes, d.title)
+      }
       onClose()
     } catch (e) {
       setError(typeof e === 'string' ? e : e instanceof Error ? e.message : '文稿打包失败。')
@@ -50,11 +57,11 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
             ? '文稿包（含插图与书目）'
             : '文稿包（TeX、Markdown、BibTeX）'}
       </button>
-      <button className="list-row" disabled={busy} onClick={() => single('tex', asTex(project, d))}>
-        {illustrated ? 'LaTeX（不含插图）' : 'LaTeX（含参考文献）'}
+      <button className="list-row" disabled={busy} onClick={() => void save('tex')}>
+        {saving === 'tex' ? '正在导出 TeX…' : illustrated ? 'LaTeX（含插图，ZIP）' : 'LaTeX（含参考文献）'}
       </button>
-      <button className="list-row" disabled={busy} onClick={() => single('md', asMarkdown(project, d))}>
-        {illustrated ? 'Markdown（不含插图）' : 'Markdown'}
+      <button className="list-row" disabled={busy} onClick={() => void save('md')}>
+        {saving === 'md' ? '正在导出 Markdown…' : illustrated ? 'Markdown（内嵌插图）' : 'Markdown'}
       </button>
       <button
         className="list-row"
@@ -63,6 +70,9 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
       >
         BibTeX 书目
       </button>
+      {d.blocks.some((b) => b.image) && (
+        <p className="muted">Word 和 TeX 会按比例缩小超限插图的副本，保留实验原图。</p>
+      )}
       {error && <div role="alert">{error}</div>}
       <button className="btn" disabled={busy} onClick={onClose}>
         <X />

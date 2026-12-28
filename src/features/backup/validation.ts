@@ -1,39 +1,22 @@
+import {
+  type Guard,
+  str,
+  bool,
+  number,
+  page,
+  object,
+  list,
+  shape,
+  strList,
+  tab,
+  rect,
+  anchor,
+  cursor,
+} from './guards'
+import { screening, study, paper } from './paperGuards'
+import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
-import { tabs } from '../workspace/shared'
 
-// Validate known fields used by renderers. Deliberately ignore unknown extension fields.
-type Guard = (value: unknown) => boolean
-const str: Guard = (x) => typeof x === 'string'
-const bool: Guard = (x) => typeof x === 'boolean'
-const number: Guard = (x) => typeof x === 'number' && Number.isFinite(x)
-const page: Guard = (x) => typeof x === 'number' && Number.isSafeInteger(x) && x > 0
-const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
-const list =
-  (accept: Guard): Guard =>
-  (x) =>
-    Array.isArray(x) && x.every(accept)
-const shape =
-  (fields: Record<string, Guard>, optional: Record<string, Guard> = {}): Guard =>
-  (x) =>
-    object(x) &&
-    Object.entries(fields).every(([k, test]) => test(x[k])) &&
-    Object.entries(optional).every(([k, test]) => !(k in x) || test(x[k]))
-const strList = list(str)
-const tab: Guard = (x) => typeof x === 'string' && (tabs.some((t) => t === x) || /^pdf:[a-f0-9]{64}$/.test(x))
-const rect: Guard = (x) =>
-  object(x) &&
-  [x.x, x.y, x.w, x.h].every(number) &&
-  Number(x.x) >= 0 &&
-  Number(x.y) >= 0 &&
-  Number(x.w) > 0 &&
-  Number(x.h) > 0 &&
-  Number(x.x) + Number(x.w) <= 1.000001 &&
-  Number(x.y) + Number(x.h) <= 1.000001
-const anchor = shape(
-  { paperId: (x) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x), page, quote: str },
-  { start: number, end: number, rect, textRegion: bool },
-)
-const cursor = shape({ blockId: str, offset: number })
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
 const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
 const place = shape(
@@ -74,65 +57,6 @@ const plan = shape({
   date: str,
   versions: (x) => Array.isArray(x) && x.length > 0 && x.every(planVersion),
 })
-const screening = shape({ status: str, reason: str })
-const cell = shape(
-  { modified: number, checked: bool },
-  {
-    selected: bool,
-    paragraph: str,
-    noteId: str,
-    history: list(
-      shape(
-        { text: str },
-        { noteId: str, selected: bool, source: anchor, modified: number, checked: bool, paragraph: str },
-      ),
-    ),
-  },
-)
-const matrix = (guard: Guard) => shape({}, { method: guard, dataset: guard, result: guard })
-const paperFields = shape(
-  { page },
-  {
-    abstract: str,
-    bibKey: str,
-    venue: str,
-    screeningHistory: list(screening),
-    spread: bool,
-    remarkSide: (x) => x === 'left' || x === 'right',
-    annotations: list(
-      shape(
-        { id: str, source: anchor, note: str },
-        {
-          kind: (x) =>
-            typeof x === 'string' && ['highlight', 'underline', 'strike', 'rectangle', 'ellipse'].includes(x),
-          color: (x) => typeof x === 'string' && ['amber', 'green', 'blue', 'rose', 'purple'].includes(x),
-        },
-      ),
-    ),
-    screening,
-    checks: matrix(cell),
-    evidence: matrix(anchor),
-  },
-)
-const studyFields = {
-  paperId: (x: unknown) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x),
-  task: (x: unknown) => x === '精读' || x === '翻译' || x === '复现提纲',
-  start: page,
-  count: (x: unknown) => page(x) && Number(x) <= 6,
-}
-const study = shape(studyFields, { language: str })
-const record = shape({ ...studyFields, id: str, created: number, text: str }, { language: str, model: str })
-const paper: Guard = (x) => {
-  if (!paperFields(x) || !object(x)) return false
-  if (x.studies === undefined) return true
-  if (!Array.isArray(x.studies)) return false
-  const ids = new Set<string>()
-  for (const row of x.studies) {
-    if (!record(row) || row.paperId !== x.id || !row.id || ids.has(row.id) || !row.text.trim()) return false
-    ids.add(row.id)
-  }
-  return true
-}
 const web = shape({
   id: str,
   title: str,
@@ -155,6 +79,7 @@ const note = shape(
 const run = shape(
   { created: number },
   {
+    attachments: list(validAttachment),
     source: anchor,
     status: str,
     failure: str,
@@ -216,6 +141,7 @@ const block: Guard = (x) =>
   shape(
     { text: str, id: str },
     {
+      image: validAttachment,
       extraSources: list(anchor),
       matrixCell: shape({ paperId: str, field: (v) => v === 'method' || v === 'dataset' || v === 'result' }),
       web,
@@ -228,7 +154,16 @@ const block: Guard = (x) =>
     },
   )(x) &&
   object(x) &&
-  (!x.figure || (object(x.source) && rect(x.source.rect)))
+  (x.image
+    ? object(x.image) &&
+      x.image.kind === 'png' &&
+      x.figure === true &&
+      typeof x.runId === 'string' &&
+      !!x.runId &&
+      !x.section &&
+      !x.source &&
+      !x.web
+    : !x.figure || (object(x.source) && rect(x.source.rect)))
 const blocks: Guard = (x) => Array.isArray(x) && x.length > 0 && x.every(block)
 const papers = list(
   shape(

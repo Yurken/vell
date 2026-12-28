@@ -14,6 +14,7 @@ function paragraph(b?: Block) {
   if (!b) return
   // Empty extraSources and old blocks without the field are equivalent.
   const signature: unknown[] = [b.text, b.section, b.figure, b.source, b.runId, b.runIds]
+  if (b.image) signature.push(b.image.id)
   if (b.extraSources?.length) signature.push(b.extraSources)
   return JSON.stringify(signature)
 }
@@ -35,6 +36,7 @@ function observations(r?: Run) {
       r.revision,
       r.dataVersion,
       r.codeSnapshotId,
+      r.attachments?.map((a) => a.id),
     ])
   )
 }

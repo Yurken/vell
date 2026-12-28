@@ -2,20 +2,32 @@ import { useEffect, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { citedPages, type Project, type Draft } from '../../shared/model'
-import { download } from '../../shared/files'
 import { draftFigures } from './figures'
+import { texBase64Limit, texPixels } from '../tools/scaleFigure'
 import { publicAddress, referenceText } from '../web/address'
-import { asTex, references } from './shared'
+import { references } from './shared'
 
 type Proof = { token: string; warnings: string[]; bytes: Uint8Array }
 
-export async function compileManuscript(project: Project, draft: Draft) {
-  const images = await draftFigures(draft)
+export async function compileManuscript(project: Project, draft: Draft, resized?: (count: number) => void) {
+  const images = await draftFigures(draft, 'tex')
+  resized?.(Array.from(images.values()).filter((image) => image.resized).length)
   const papers = references(project, draft)
   const numbers = new Map(papers.map((paper, i) => [paper.id, i + 1]))
   return {
     title: draft.title,
     blocks: draft.blocks.map((block, i) => {
+      const image = images.get(i)
+      if ((block.figure || block.image) && !image)
+        throw Error('第 ' + (i + 1) + ' 段插图未能生成，请检查原件。')
+      const figure = image?.data.split(',')[1]
+      if (
+        image &&
+        (!figure ||
+          figure.length > (block.image ? texBase64Limit : Math.ceil((8 * 1024 * 1024) / 3) * 4) ||
+          image.width * image.height > texPixels)
+      )
+        throw Error('第 ' + (i + 1) + ' 段插图超过排版上限，请缩小至 8 MiB、800 万像素以内。')
       const pages = citedPages(block).map(({ paperId, page }) => ({
         number: numbers.get(paperId) ?? 0,
         page,
@@ -23,7 +35,7 @@ export async function compileManuscript(project: Project, draft: Draft) {
       // Keep the original single-citation payload for manuscripts without extra pages.
       const cite = block.web ? { number: numbers.get(block.web.id) ?? 0, page: 0, web: true } : pages.shift()
       return {
-        figure: images.get(i)?.data.split(',')[1],
+        figure,
         text: block.text,
         section: !!block.section,
         cite,
@@ -64,17 +76,27 @@ export function useCompile(project: Project, draft: Draft) {
   const compile = () =>
     perform('正在本机排版…', async () => {
       setProof(undefined)
+      let scaled = 0
       const result = await invoke<Omit<Proof, 'bytes'>>('compile_draft', {
-        draft: await compileManuscript(project, draft),
+        draft: await compileManuscript(project, draft, (count) => {
+          scaled = count
+        }),
       })
       const buffer = await invoke<ArrayBuffer>('read_compiled_pdf', { token: result.token })
-      setProof({ ...result, bytes: new Uint8Array(buffer) })
+      const warnings = scaled
+        ? [...result.warnings, scaled + ' 张实验插图已按比例缩小，原图保留。']
+        : result.warnings
+      setProof({ ...result, warnings, bytes: new Uint8Array(buffer) })
     })
   const save = () =>
     perform('正在保存 PDF…', async () => {
       if (proof) setSaved(await invoke<boolean>('save_compiled_pdf', { token: proof.token }))
     })
-  const exportTex = () => download(draft.title + '.tex', asTex(project, draft), 'application/x-tex')
+  const exportTex = () =>
+    perform('正在导出 TeX…', async () => {
+      const { exportTexSource } = await import('../tools/exportProject')
+      await exportTexSource(project, draft)
+    })
   return { proof, busy, error, saved, desktop, compile, save, exportTex }
 }
 

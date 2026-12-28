@@ -62,6 +62,10 @@ it('只在显式点击时打开关联目录和终端，按次读取目录日志�
     )
     expect(target, text).toBeTruthy()
     await act(async () => target!.click())
+    // Import and snapshot dialogs load on first use.
+    await act(async () => {
+      await vi.dynamicImportSettled()
+    })
   }
   try {
     await render(p)

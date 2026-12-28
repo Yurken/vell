@@ -1,5 +1,6 @@
 use super::*;
 use crate::backup::{
+    attachment_tests::seed_image,
     commit, scan,
     tests::{seed_pdf, PDF},
 };
@@ -102,15 +103,29 @@ fn requires_https_and_only_accepts_own_digest_filenames() {
 
 #[tokio::test]
 async fn upload_verify_list_preview_and_restore_with_temporary_databases() {
+    roundtrip(false).await;
+    roundtrip(true).await;
+}
+
+async fn roundtrip(include_image: bool) {
     let dir = tempfile::tempdir().unwrap();
     let db = Storage::open(&dir.path().join("source.db")).await.unwrap();
     let target = Storage::open(&dir.path().join("target.db")).await.unwrap();
     let file = seed_pdf(&db).await;
-    let manifest = serde_json::json!({
+    let mut manifest = serde_json::json!({
         "version":1, "files":[file],
         "projects":[{"papers":[], "removedPapers":[{"paper":file, "removed":123}]}]
-    })
-    .to_string();
+    });
+    let png = if include_image {
+        let (image, entry, bytes) = seed_image(&db).await;
+        manifest["version"] = serde_json::json!(2);
+        manifest["files"] = serde_json::json!([file, entry]);
+        manifest["projects"][0]["runs"] = serde_json::json!([{"attachments":[image]}]);
+        bytes
+    } else {
+        Vec::new()
+    };
+    let manifest = manifest.to_string();
     let raw = manifest.as_str();
     let (dav, listener) = fixture().await;
     let client = async {
@@ -138,6 +153,14 @@ async fn upload_verify_list_preview_and_restore_with_temporary_databases() {
             .await
             .unwrap();
         assert_eq!(bytes, PDF);
+        if include_image {
+            let restored: Vec<u8> = sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=?")
+                .bind(format!("{:x}", Sha256::digest(&png)))
+                .fetch_one(&target.db)
+                .await
+                .unwrap();
+            assert_eq!(restored, png);
+        }
     };
     let server = async {
         let (socket, _, _) = request(&listener, "MKCOL").await;
@@ -146,7 +169,7 @@ async fn upload_verify_list_preview_and_restore_with_temporary_databases() {
         answer(socket, 404, b"").await;
         let (socket, path, backup) = request(&listener, "PUT").await;
         assert_eq!(path, key);
-        assert_eq!(backup.len(), 43 + raw.len() + PDF.len());
+        assert_eq!(backup.len(), 43 + raw.len() + PDF.len() + png.len());
         assert!(!backup.windows(12).any(|w| w == b"not-a-secret"));
         answer(socket, 201, b"").await;
         let (socket, _, _) = request(&listener, "GET").await;

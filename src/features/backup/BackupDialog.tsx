@@ -18,8 +18,10 @@ function summary(p: Project, migration: boolean) {
         `${p.candidates?.length ?? 0} 条候选书目`,
       ]
     : [`${p.papers.length} 篇文献`, `${p.submissions.filter((s) => s.submittedPdf).length} 份送审 PDF`]
+  const attachments = p.runs.reduce((n, r) => n + (r.attachments?.length ?? 0), 0)
   return [
     ...files,
+    ...(attachments ? [attachments + ' 个实验附件'] : []),
     `${p.notes.length} 条笔记`,
     `${drafts} 篇文稿`,
     `${p.runs.length} 条实验`,
@@ -89,7 +91,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div>
             {p.projects.length} 个项目副本
-            {files.length ? ' · PDF 去重后 ' + size(files.reduce((n, f) => n + f.size, 0)) : ''}
+            {files.length ? ' · 原件去重后 ' + size(files.reduce((n, f) => n + f.size, 0)) : ''}
             。保留现有项目和本机设置。
           </div>
           <div className="actions">
@@ -105,7 +107,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
         <>
           <div>
             备份包含全部项目、文献与送审
-            PDF、代码快照、项目记忆和对话，不含模型设置和密钥。文件未加密，请妥善保管。
+            PDF、实验附件、代码快照、项目记忆和对话，不含模型设置和密钥。文件未加密，请妥善保管。
           </div>
           <div className="row">
             <button className="btn primary" disabled={!!b.busy} onClick={b.save}>

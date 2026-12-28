@@ -1,30 +1,51 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Project, Draft } from '../../shared/model'
 import { draftFigures } from '../writing/figures'
-import { asBib, asMarkdown, asTex } from '../writing/shared'
+import { asBib, asMarkdown, asTex, figurePath } from '../writing/shared'
+import { download } from '../../shared/files'
+import { downloadPackage } from './packages'
 import { noteMarkdown, noteTitle } from '../notes/shared'
 import { database } from '../workspace/storage'
 import { safeName } from './shared'
 
-async function addDraft(content: Zippable, project: Project, d: Draft, i: number, folder: string) {
+async function addDraft(
+  content: Zippable,
+  project: Project,
+  d: Draft,
+  i: number,
+  folder: string,
+  texOnly = false,
+) {
   const prefix = folder + (i + 1) + '-' + safeName(d.title)
   const paths = new Map<number, string>()
-  for (const [index, figure] of await draftFigures(d)) {
-    const path = 'figures/' + (i + 1) + '-' + (index + 1) + '.png'
+  for (const [index, figure] of await draftFigures(d, texOnly ? 'tex' : 'original')) {
+    const path = figurePath(index, i)
     paths.set(index, path)
     content[folder + path] = [
       Uint8Array.from(atob(figure.data.split(',')[1]), (ch) => ch.charCodeAt(0)),
       { level: 0 },
     ]
   }
-  content[prefix + '.md'] = strToU8(asMarkdown(project, d, paths))
   content[prefix + '.tex'] = strToU8(asTex(project, d, paths))
-  content[prefix + '.bib'] = strToU8(asBib(project, d))
+  if (!texOnly) {
+    content[prefix + '.md'] = strToU8(asMarkdown(project, d, paths))
+    content[prefix + '.bib'] = strToU8(asBib(project, d))
+  }
+  return paths
 }
-export async function exportDraft(project: Project, d: Draft) {
+export async function exportDraft(project: Project, d: Draft, texOnly = false) {
   const content: Zippable = {}
-  await addDraft(content, project, d, 0, '')
+  await addDraft(content, project, d, 0, '', texOnly)
   return zipSync(content, { level: 1 })
+}
+
+export async function exportTexSource(project: Project, draft: Draft) {
+  if (!draft.blocks.some((block) => block.figure || block.image)) {
+    download(draft.title + '.tex', asTex(project, draft), 'application/x-tex')
+    return
+  }
+  const bytes = await exportDraft(project, draft, true)
+  await downloadPackage('zip', bytes, draft.title + '-TeX')
 }
 
 export async function exportProject(project: Project, files: boolean) {
@@ -115,12 +136,13 @@ export async function exportProject(project: Project, files: boolean) {
     put('笔记/' + (i + 1) + '-' + safeName(noteTitle(n)) + '.md', noteMarkdown(n, project.papers))
   for (const [i, d] of project.drafts.entries()) {
     const prefix = '文稿/' + (i + 1) + '-' + safeName(d.title)
-    await addDraft(content, project, d, i, '文稿/')
+    const paths = await addDraft(content, project, d, i, '文稿/')
     put(
       prefix + '-出处.json',
       JSON.stringify(
-        d.blocks.map(({ id, source, extraSources, web, runId, runIds, noteId }) => ({
+        d.blocks.map(({ id, source, extraSources, web, runId, runIds, noteId, image }, index) => ({
           id,
+          image: image && { id: image.id, kind: image.kind, size: image.size, file: paths.get(index) },
           source,
           extraSources,
           web,

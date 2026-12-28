@@ -1,4 +1,5 @@
 use super::*;
+use crate::pdf::checked_digest;
 use serde_json::json;
 pub(super) const PDF: &[u8] = b"%PDF-1.7\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF";
 

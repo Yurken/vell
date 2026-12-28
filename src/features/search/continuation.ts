@@ -41,6 +41,7 @@ export function resultKey({ hit, item }: Result) {
     JSON.stringify([
       hit.tab,
       hit.studyId,
+      hit.attachmentId,
       hit.noteId,
       hit.draftId,
       hit.runId,

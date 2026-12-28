@@ -79,7 +79,7 @@ export function Manuscript({
               }
             }}
           >
-            {b.figure && b.source?.rect && <Figure source={b.source} />}
+            {(b.figure || b.image) && <Figure block={b} />}
             <Paragraph
               b={b}
               restore={d.cursor?.blockId === b.id ? d.cursor.offset : undefined}

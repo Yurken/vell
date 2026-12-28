@@ -1,9 +1,10 @@
-import { figureFor } from '../writing/figures'
+import { draftFigures } from '../writing/figures'
 import type { Draft, Project } from '../../shared/model'
 import { outline } from './outline'
 export { outline } from './outline'
 
 export async function slides(p: Project, d: Draft) {
+  const figures = await draftFigures(d)
   const { default: Pptx } = await import('pptxgenjs')
   const ppt = new Pptx()
   ppt.layout = 'LAYOUT_WIDE'
@@ -44,8 +45,9 @@ export async function slides(p: Project, d: Draft) {
       color: '3862BA',
       align: 'right',
     })
-    if (page.figure?.rect) {
-      const fig = await figureFor(page.figure)
+    if (page.figureIndex !== undefined) {
+      const fig = figures.get(page.figureIndex)
+      if (!fig) throw Error('第 ' + (page.figureIndex + 1) + ' 段插图未能生成，请检查原件。')
       const scale = Math.min(6.2 / fig.width, 4.28 / fig.height)
       const w = fig.width * scale,
         h = fig.height * scale
@@ -54,7 +56,7 @@ export async function slides(p: Project, d: Draft) {
     slide.addText(page.lines.join('\n\n'), {
       x: 0.78,
       y: 1.78,
-      w: page.figure ? 5.15 : 11.6,
+      w: page.figureIndex !== undefined ? 5.15 : 11.6,
       h: 4.28,
       valign: 'top',
       fontSize: 20,

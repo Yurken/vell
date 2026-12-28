@@ -66,10 +66,12 @@ export function submittedContent(copy: Snapshot) {
   return { paragraphs, references }
 }
 
-export function submittedMarkdown(copy: Snapshot) {
+export function submittedMarkdown(copy: Snapshot, figures?: Map<number, string>) {
   const { paragraphs, references } = submittedContent(copy)
   const lines = ['# ' + copy.title]
-  for (const { block, web, pages, run: single, related } of paragraphs) {
+  for (const [index, { block, web, pages, run: single, related }] of paragraphs.entries()) {
+    const image = figures?.get(index)
+    if (image) lines.push('![插图](' + image + ')')
     const sources = [
       ...(web ? [webDescription(web)] : []),
       ...pages.map(({ source, paper }) => (paper?.title || '原文') + '，第 ' + source.page + ' 页'),

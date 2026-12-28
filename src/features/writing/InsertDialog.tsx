@@ -1,3 +1,4 @@
+import { useImagePreview } from '../attachments/useImagePreview'
 import { useState } from 'react'
 import { currentDraft, type Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
@@ -16,6 +17,7 @@ type Props = {
   onClose: () => void
 }
 export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
+  const preview = useImagePreview(insert.image)
   const [items, change] = useState(() => previewRows(insert.items))
   const [figure, setFigure] = useState(!!insert.source?.rect && !insert.source.textRegion)
   const [text, setText] = useState(insert.text)
@@ -113,7 +115,24 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           附上框选图片
         </label>
       )}
-      {insert.run && <p>实验 · {insert.run.name}</p>}
+      {insert.run && (
+        <p>
+          实验 · {insert.run.name}
+          {insert.image && ' · ' + (insert.run.status ?? '已记录')}
+        </p>
+      )}
+      {insert.image &&
+        (preview?.src ? (
+          <img
+            src={preview.src}
+            style={{ maxWidth: '100%', maxHeight: '26vh', objectFit: 'contain' }}
+            alt={insert.image.name}
+          />
+        ) : preview?.error ? (
+          <p role="alert">{preview.error}</p>
+        ) : (
+          <span className="muted">正在读取插图…</span>
+        ))}
       <label>
         目标文稿
         <select
@@ -178,11 +197,11 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
         <BatchPreview project={project} items={items} change={change} />
       ) : (
         <label>
-          段落预览
+          {insert.image ? '图题' : '段落预览'}
           <textarea
             data-focus
             className="field"
-            rows={5}
+            rows={insert.image ? 2 : 5}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
@@ -198,6 +217,9 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
             (attach ? !!issue : items ? !readyForDraft(project, items) : !text.trim()) ||
             !target ||
             (!!insert.source && !paper) ||
+            (!!insert.image &&
+              (!preview?.src ||
+                !readyForDraft(project, [{ image: insert.image, runId: insert.run?.id, text }]))) ||
             (stale && !reviewed)
           }
           onClick={() =>
@@ -215,13 +237,15 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
             )
           }
         >
-          {attach
-            ? '添加引用'
-            : items
-              ? '插入 ' + items.length + ' 个段落'
-              : paper || web
-                ? '插入段落与引用'
-                : '插入段落'}
+          {insert.image
+            ? '插入图片'
+            : attach
+              ? '添加引用'
+              : items
+                ? '插入 ' + items.length + ' 个段落'
+                : paper || web
+                  ? '插入段落与引用'
+                  : '插入段落'}
         </button>
       </div>
     </Dialog>

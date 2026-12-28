@@ -1,4 +1,5 @@
-import type { Project, Run, Source } from '../../shared/model'
+import { RunAttachments } from './RunAttachments'
+import type { Project, Run, Source, Attachment, EditProject } from '../../shared/model'
 import { Cite } from '../../shared/ui'
 import { ConditionValues } from './RunConditions'
 import { SnapshotFiles } from './SnapshotFiles'
@@ -7,7 +8,13 @@ export function RunDetails({
   run,
   openRelated,
   openSource,
+  edit,
+  insertImage,
+  openPaper,
 }: {
+  openPaper?: (id: string) => void
+  edit?: EditProject
+  insertImage?: (file: Attachment) => void
   project: Project
   run: Run
   openRelated?: (id: string) => void
@@ -83,6 +90,14 @@ export function RunDetails({
           <pre className="exp-log">{run.log}</pre>
         </details>
       )}
+      <RunAttachments
+        key={project.id + ':' + run.id}
+        project={project}
+        openPaper={openPaper}
+        run={run}
+        edit={edit}
+        insertImage={insertImage}
+      />
     </div>
   )
 }

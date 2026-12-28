@@ -1,133 +1,17 @@
 import {
   citedPages,
-  currentDraft,
-  newBlock,
   uid,
   newDraft,
   type Reference,
-  type WebExcerpt,
   type Snapshot,
   type Project,
-  type Source,
-  type Run,
   type Draft,
   type Block,
 } from '../../shared/model'
 
-import { replaceCitations } from './citationEdit'
+export { applyInsert, undo, readyForDraft, takePlaceholder, type Insert, type InsertItem } from './insert'
 import { referenceText, webDescription } from '../web/address'
 import { citationKeys, citeKey } from '../library/keys'
-
-export type InsertItem = {
-  text: string
-  web?: WebExcerpt
-  source?: Source
-  noteId?: string
-  runId?: string
-  figure?: boolean
-  label?: string
-}
-export type Insert = {
-  attachTo?: Block
-  web?: WebExcerpt
-  noteId?: string
-  items?: InsertItem[]
-  figure?: boolean
-  text: string
-  source?: Source
-  run?: Run
-  proposalId?: string
-  draftId?: string
-  target?: string
-  baseline?: string
-  reviewedText?: string
-}
-
-export function readyForDraft(p: Project, items: InsertItem[]) {
-  return (
-    items.length > 0 &&
-    items.every(
-      (item) =>
-        item.text.trim() &&
-        (!item.source || p.papers.some((f) => f.id === item.source?.paperId)) &&
-        (!item.noteId || p.notes.some((n) => n.id === item.noteId)) &&
-        (!item.runId || p.runs.some((r) => r.id === item.runId)),
-    )
-  )
-}
-export function applyInsert(p: Project, insert: Insert, after: string): boolean {
-  const d = insert.draftId ? p.drafts.find((d) => d.id === insert.draftId) : currentDraft(p)
-  if (!d) return false
-  const at = d.blocks.findIndex((b) => b.id === after)
-  if (insert.attachTo) {
-    const anchor = insert.source
-    if (
-      !anchor ||
-      insert.items ||
-      insert.proposalId ||
-      insert.attachTo.id !== after ||
-      !p.papers.some((f) => f.id === anchor.paperId)
-    )
-      return false
-    return replaceCitations(p, d, insert.attachTo, [...(insert.attachTo.extraSources ?? []), anchor])
-  }
-  const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]
-  if (at < 0 || !readyForDraft(p, items) || (insert.proposalId && insert.items)) return false
-  if (insert.proposalId) {
-    const proposal = p.messages.find((m) => m.proposal?.id === insert.proposalId)?.proposal
-    if (!proposal || proposal.status !== 'pending') return false
-    const stale =
-      proposal.draftId !== d.id || proposal.target !== after || proposal.baseline !== d.blocks[at].text
-    if (stale && insert.reviewedText !== d.blocks[at].text) return false
-    proposal.status = 'applied'
-  }
-  const blocks = items.map(({ text, source, runId, noteId, figure, web }) => ({
-    web: !source
-      ? structuredClone(web ?? (noteId ? p.notes.find((n) => n.id === noteId)?.web : undefined))
-      : undefined,
-    ...newBlock(text.trim()),
-    source: source && structuredClone(source),
-    runId,
-    noteId,
-    figure: !!(source?.rect && !source.textRegion && figure),
-  }))
-  p.draftId = d.id
-  const replaced = takePlaceholder(d)
-  d.blocks.splice(replaced ? 0 : at + 1, 0, ...blocks)
-  const batch = blocks.map(({ id, text }) => ({ id, text }))
-  const last = batch.at(-1)!
-  d.lastInsert = { ...last, after, replaced, batch: batch.length > 1 ? batch : undefined }
-  d.cursor = { blockId: last.id, offset: last.text.length }
-  return true
-}
-export function undo(d: Draft) {
-  const previous = d.lastInsert
-  if (!previous) return
-  const batch = previous.batch?.length ? previous.batch : [previous]
-  if (batch.some((item) => !d.blocks.some((b) => b.id === item.id && b.text === item.text))) return
-  const ids = new Set(batch.map((item) => item.id))
-  d.blocks = d.blocks.filter((b) => !ids.has(b.id))
-  if (previous.replaced) d.blocks.unshift(previous.replaced)
-  if (!d.blocks.length) d.blocks = [newBlock()]
-  const target = d.blocks.find((b) => b.id === previous.after) ?? d.blocks.at(-1)!
-  d.cursor = { blockId: target.id, offset: target.text.length }
-  delete d.lastInsert
-}
-export function takePlaceholder(d: Draft) {
-  const [first] = d.blocks
-  if (
-    d.blocks.length === 1 &&
-    first.text === '' &&
-    !first.section &&
-    !first.noteId &&
-    !first.runId &&
-    !first.runIds?.length &&
-    !first.web &&
-    !first.extraSources?.length &&
-    !first.source
-  )
-    return d.blocks.pop()
-}
 
 type Inventory = Pick<Project, 'papers' | 'runs' | 'removedPapers'>
 export function currentContent(d: Draft, project: Inventory) {
@@ -234,15 +118,26 @@ export function asBib(p: Project, draft: Draft) {
     })
     .join('\n\n')
 }
+export const figurePath = (block: number, draft = 0) => 'figures/' + (draft + 1) + '-' + (block + 1) + '.png'
+
+function figureLink(b: Block, index: number, figures?: Map<number, string>) {
+  if (!b.figure && !b.image) return
+  // The source viewer uses the same stable relative filenames as the TeX package.
+  if (!figures) return figurePath(index)
+  const link = figures.get(index)
+  if (!link) throw Error('第 ' + (index + 1) + ' 段插图未能生成，请检查原件。')
+  return link
+}
 export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
   const refs = references(p, draft)
   const keys = citationKeys(refs)
   const lines = draft.blocks.map((b, i) => {
     let text = escapeTex(b.text)
-    if (figures?.has(i))
+    const image = figureLink(b, i, figures)
+    if (image)
       text =
         '\\begin{center}\\includegraphics[width=0.88\\linewidth,height=0.42\\textheight,keepaspectratio]{' +
-        figures.get(i) +
+        image +
         '}\\end{center}\n' +
         text
     if (b.section) text = '\\section{' + text + '}'
@@ -262,7 +157,7 @@ export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
   return [
     '% XeLaTeX',
     '\\documentclass[UTF8]{ctexart}',
-    ...(figures?.size ? ['\\usepackage{graphicx}'] : []),
+    ...(draft.blocks.some((b) => b.figure || b.image) ? ['\\usepackage{graphicx}'] : []),
     '\\title{' + escapeTex(draft.title) + '}',
     '\\date{}',
     '\\begin{document}',
@@ -274,11 +169,12 @@ export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
 export function asMarkdown(p: Project, draft: Draft, figures?: Map<number, string>) {
   const bibliography = new Map(references(p, draft).map((f) => [f.id, f.title]))
   const lines = draft.blocks.map((b, i) => {
+    const image = figureLink(b, i, figures)
     const cites = citedPages(b)
       .map((s) => ' [' + (bibliography.get(s.paperId) || '缺少来源') + '，第 ' + s.page + ' 页]')
       .join('')
     return (
-      (figures?.has(i) ? '![插图](' + figures.get(i) + ')\n\n' : '') +
+      (image ? '![插图](' + image + ')\n\n' : '') +
       (b.section ? '## ' : '') +
       b.text +
       (b.web ? ' [' + webDescription(b.web) + ']' : '') +

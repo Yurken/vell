@@ -1,28 +1,43 @@
 import { useState, useEffect } from 'react'
 import type { Source } from '../../shared/model'
-import { anchorKey } from '../reader/annotations'
-import { figureFor } from './figures'
+import { blockFigure, figureFor, type FigureInput } from './figures'
 
-export function Figure({ source }: { source: Source }) {
-  const [data, set] = useState<string>()
-  const key = anchorKey(source)
+type Props = { source: Source } | { block: FigureInput }
+
+function useFigure(key: string) {
+  const [result, set] = useState<{ key: string; data?: string; error?: string }>()
   useEffect(() => {
     let active = true
-    const [paperId, page, start, end, quote, x, y, w, h] = JSON.parse(key)
-    void figureFor({ paperId, page, start, end, quote, rect: { x, y, w, h } }).then(
-      (result) => {
-        if (active) set(result.data)
+    const figure = JSON.parse(key) as Props
+    const loading = 'source' in figure ? figureFor(figure.source) : blockFigure(figure.block)
+    void loading.then(
+      ({ data }) => {
+        if (active) set({ key, data })
       },
-      () => {
-        if (active) set('')
+      (error: unknown) => {
+        if (active) set({ key, error: error instanceof Error ? error.message : '插图不可用，请检查原件。' })
       },
     )
     return () => {
       active = false
     }
   }, [key])
-  if (data === undefined) return <p className="muted">正在读取插图…</p>
-  if (!data) return <p role="alert">插图不可用，请检查原件。</p>
+  return {
+    result: result?.key === key ? result : undefined,
+    failed: () => set({ key, error: '插图无法显示，请检查原件。' }),
+  }
+}
+
+export function Figure(props: Props) {
+  // Workspace edits can replace the whole block. A caption change alone never
+  // needs to decode the image again, and a replacement never shows the old PNG.
+  const { source, image, figure, runId, section }: FigureInput = 'block' in props ? props.block : props
+  const key = JSON.stringify(
+    'block' in props ? { block: { image, source, figure, runId, section } } : { source },
+  )
+  const { result, failed } = useFigure(key)
+  if (!result) return <p className="muted">正在读取插图…</p>
+  if (!result.data) return <p role="alert">{result.error}</p>
   return (
     <img
       style={{
@@ -32,8 +47,9 @@ export function Figure({ source }: { source: Source }) {
         display: 'block',
         margin: '0 auto 14px',
       }}
-      src={data}
-      alt={'原文插图 · 第 ' + source.page + ' 页'}
+      src={result.data}
+      onError={failed}
+      alt={image ? '实验插图 · ' + image.name : '原文插图 · 第 ' + source?.page + ' 页'}
     />
   )
 }

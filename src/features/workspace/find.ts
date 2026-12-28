@@ -19,6 +19,7 @@ export function label(p: Project, tab: Tab): string {
 }
 export type Hit = {
   studyId?: string
+  attachmentId?: string
   venue?: import('../venues/types').Venue
   submissionField?: keyof import('../../shared/model').SubmissionMaterials
   matrixCell?: import('../../shared/model').Block['matrixCell']
@@ -120,6 +121,16 @@ export function find(p: Project, query: string): Hit[] {
     if (q)
       for (const b of d.blocks) {
         const offset = b.text.toLocaleLowerCase().indexOf(q)
+        if (offset < 0 && b.image && includes(b.image.name)) {
+          hits.push({
+            title: b.image.name,
+            category: d.title + ' · 插图',
+            tab: 'write',
+            draftId: d.id,
+            passage: { blockId: b.id, offset: 0, length: 0 },
+            attachmentId: b.image.id,
+          })
+        }
         if (offset < 0) continue
         const title =
           (offset > 18 ? '…' : '') + b.text.slice(Math.max(0, offset - 18), offset + q.length + 50)
@@ -136,7 +147,18 @@ export function find(p: Project, query: string): Hit[] {
     const text = item.versions[0].text
     if (includes(text)) hits.push({ title: text, tab: 'plan', category: item.kind, planId: item.id })
   }
-  for (const r of p.runs)
+  for (const r of p.runs) {
+    if (q)
+      for (const a of r.attachments ?? []) {
+        if (includes(a.name))
+          hits.push({
+            title: a.name,
+            category: '实验附件 · ' + r.name,
+            tab: 'experiments',
+            runId: r.id,
+            attachmentId: a.id,
+          })
+      }
     if (
       includes(
         [
@@ -153,6 +175,7 @@ export function find(p: Project, query: string): Hit[] {
       )
     )
       hits.push({ title: r.name, category: '实验', tab: 'experiments', runId: r.id })
+  }
   for (const entry of p.submissions) {
     if (q && entry.materials) {
       for (const field of ['abstract', 'letter', 'review'] as const) {

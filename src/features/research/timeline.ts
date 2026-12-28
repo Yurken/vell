@@ -33,6 +33,7 @@ export function updateDraftTimes(previous: Project, next: Project, changed?: (ol
           n.text !== b.text ||
           n.section !== b.section ||
           n.figure !== b.figure ||
+          n.image?.id !== b.image?.id ||
           n.extraSources?.length !== b.extraSources?.length ||
           (n.extraSources?.length && JSON.stringify(n.extraSources) !== JSON.stringify(b.extraSources)) ||
           JSON.stringify(n.source) !== JSON.stringify(b.source) ||

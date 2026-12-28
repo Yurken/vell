@@ -1,6 +1,7 @@
 import { Copy, Pencil, RotateCcw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
-import type { EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
+import { paperTab } from '../../shared/model'
+import type { Attachment, EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
 import { activeReviewTarget, appendResult, attachResult } from '../submission/shared'
 import type { Hit } from '../workspace/shared'
 import { RunUses } from './RunUses'
@@ -16,7 +17,7 @@ type Props = {
   go: Go
   pick?: (hit: Hit) => void
   prepare: Prepare
-  onInsertRun: (run: Run) => void
+  onInsertRun: (run: Run, image?: Attachment) => void
   openSource: (s: Source) => void
   change: (r: RunInput) => void
   openRelated: (id: string) => void
@@ -49,11 +50,26 @@ export function ExperimentDetails({
     delete item.id
     delete item.created
     delete item.retry
+    delete item.attachments
     change(item)
   }
   return (
     <Dialog title="运行记录" onClose={close}>
-      <RunDetails project={project} run={run} openSource={openSource} openRelated={openRelated} />
+      <RunDetails
+        project={project}
+        run={run}
+        openSource={openSource}
+        openRelated={openRelated}
+        edit={edit}
+        openPaper={(id) => {
+          close()
+          go(paperTab(id))
+        }}
+        insertImage={(file) => {
+          close()
+          onInsertRun(run, file)
+        }}
+      />
       {pick && <RunUses key={run.id} project={project} run={run} pick={pick} close={close} />}
       {review &&
         hasResult(run) &&
@@ -77,7 +93,7 @@ export function ExperimentDetails({
             </button>
           </div>
         )}
-      {locked && <p className="muted">本次记录已有引用或后续版本，复制后可继续编辑。</p>}
+      {locked && <p className="muted">本次实验已有引用或后续版本，复制后可修改实验内容。</p>}
       <div className="actions">
         {plan && (
           <button

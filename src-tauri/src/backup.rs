@@ -1,12 +1,9 @@
-//! VELL01\n, little-endian u32 length, SHA-256 of the UTF-8 manifest, then its PDFs in order.
-use crate::{pdf::checked_digest, storage::Storage};
-use serde::Deserialize;
+//! VELL01\n, little-endian u32 length, SHA-256 of the UTF-8 manifest, then the listed files in order.
+use crate::{attachment, storage::Storage};
+use manifest::entries;
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 use tauri::{State, Window};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
@@ -22,73 +19,8 @@ const IO: &str = "无法写入备份，请检查目录权限和可用空间。";
 pub(crate) const CHANGED: &str = "文件与预览不一致，请重新选择。";
 pub(crate) const STORE: &str = "恢复失败，请检查存储权限和可用空间。";
 
-#[derive(Deserialize)]
-struct Entry {
-    id: String,
-    size: usize,
-}
-#[derive(Deserialize)]
-struct Submission {
-    #[serde(rename = "submittedPdf")]
-    submitted_pdf: Option<Entry>,
-}
-#[derive(Deserialize)]
-struct RemovedPaper {
-    paper: Entry,
-}
-#[derive(Deserialize)]
-struct Project {
-    papers: Vec<Entry>,
-    #[serde(default, rename = "removedPapers")]
-    removed_papers: Vec<RemovedPaper>,
-    #[serde(default)]
-    submissions: Vec<Submission>,
-}
-#[derive(Deserialize)]
-struct Manifest {
-    version: u32,
-    projects: Vec<Project>,
-    files: Vec<Entry>,
-}
-
-fn entries(raw: &str) -> Result<Vec<Entry>, String> {
-    if raw.len() > LIMIT {
-        return Err("项目清单超过 64 MiB。".into());
-    }
-    let data: Manifest = serde_json::from_str(raw).map_err(|_| INVALID)?;
-    if data.version != 1 || data.projects.is_empty() {
-        return Err(INVALID.into());
-    }
-    let mut expected = BTreeMap::new();
-    for paper in data.projects.into_iter().flat_map(|p| {
-        p.papers
-            .into_iter()
-            .chain(p.removed_papers.into_iter().map(|entry| entry.paper))
-            .chain(p.submissions.into_iter().filter_map(|s| s.submitted_pdf))
-    }) {
-        if !(1..=128 * 1024 * 1024).contains(&paper.size)
-            || paper.id.len() != 64
-            || !paper
-                .id
-                .bytes()
-                .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
-            || expected
-                .insert(paper.id, paper.size)
-                .is_some_and(|size| size != paper.size)
-        {
-            return Err(INVALID.into());
-        }
-    }
-    for file in &data.files {
-        if expected.remove(&file.id) != Some(file.size) {
-            return Err(INVALID.into());
-        }
-    }
-    if !expected.is_empty() {
-        return Err(INVALID.into());
-    }
-    Ok(data.files)
-}
+#[path = "backup_manifest.rs"]
+mod manifest;
 
 pub(crate) async fn selected<R: tauri::Runtime>(
     window: &Window<R>,
@@ -134,16 +66,16 @@ async fn write_file(storage: &Storage, raw: &str, path: &Path) -> Result<(), Str
             .await
             .map_err(|_| IO)?;
         out.write_all(raw.as_bytes()).await.map_err(|_| IO)?;
-        // A fixed project snapshot references immutable PDFs by digest. Never export other blobs.
+        // A fixed project snapshot references immutable files by digest. Never export other blobs.
         for item in files {
-            let bytes: Vec<u8> = sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=?")
-                .bind(&item.id)
-                .fetch_one(&storage.db)
-                .await
-                .map_err(|_| "找不到原始 PDF，请重新导入后备份。")?;
-            if bytes.len() != item.size || checked_digest(&bytes)? != item.id {
-                return Err(INVALID.into());
-            }
+            let bytes: Vec<u8> =
+                sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=? AND length(bytes)=?")
+                    .bind(&item.id)
+                    .bind(item.size as i64)
+                    .fetch_one(&storage.db)
+                    .await
+                    .map_err(|_| "原始文件缺失或大小不符，请重新导入后备份。")?;
+            let bytes = item.verify(bytes).await?;
             out.write_all(&bytes).await.map_err(|_| IO)?;
         }
         out.sync_all().await.map_err(|_| IO)?;
@@ -157,14 +89,16 @@ async fn write_file(storage: &Storage, raw: &str, path: &Path) -> Result<(), Str
     result
 }
 
-pub(crate) async fn add_pdf(
+pub(crate) use add_blob as add_pdf;
+
+pub(crate) async fn add_blob(
     tx: &mut Transaction<'_, Sqlite>,
     id: &str,
     bytes: Vec<u8>,
 ) -> Result<(), String> {
-    sqlx::query("INSERT INTO pdf(id,bytes) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes WHERE pdf.bytes!=excluded.bytes")
-        .bind(id).bind(bytes).execute(&mut **tx).await.map_err(|_|STORE)?;
-    Ok(())
+    attachment::put_verified(tx, id, bytes)
+        .await
+        .map_err(|_| STORE.into())
 }
 
 async fn scan(
@@ -195,13 +129,11 @@ async fn scan(
     }
     let raw = String::from_utf8(bytes).map_err(|_| INVALID)?;
     for item in entries(&raw)? {
-        let mut pdf = vec![0; item.size];
-        file.read_exact(&mut pdf).await.map_err(|_| INVALID)?;
-        if checked_digest(&pdf)? != item.id {
-            return Err(INVALID.into());
-        }
+        let mut data = vec![0; item.size];
+        file.read_exact(&mut data).await.map_err(|_| INVALID)?;
+        let data = item.verify(data).await?;
         if let Some(tx) = target.as_mut() {
-            add_pdf(tx, &item.id, pdf).await?
+            add_blob(tx, &item.id, data).await?
         }
     }
     if file.read(&mut [0; 1]).await.map_err(|_| INVALID)? != 0 {
@@ -259,7 +191,7 @@ pub async fn restore_backup<R: tauri::Runtime>(
     commit(tx, revision, &data).await
 }
 
-// Publish the project copies and their verified PDF bytes together or neither.
+// Publish the project copies and their verified files together or neither.
 pub(crate) async fn commit(
     mut tx: Transaction<'_, Sqlite>,
     revision: i64,
@@ -290,11 +222,11 @@ pub async fn upload_webdav<R: tauri::Runtime>(
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
     let dav = webdav::Dav::new(account)?;
-    let preview: Manifest = serde_json::from_str(&manifest).map_err(|_| INVALID)?;
+    let (projects, files) = manifest::inspect(&manifest)?;
+    let images = files.iter().filter(|file| file.is_image()).count();
+    let pdfs = files.len() - images;
     let prompt = format!(
-        "将 {} 个项目、{} 份 PDF、代码快照、项目记忆和对话上传至\n{}\n\n备份文件未加密。服务器可读取以上内容。",
-        preview.projects.len(),
-        preview.files.len(),
+        "将 {projects} 个项目、{pdfs} 份 PDF、{images} 张图片（含实验附件）、代码快照、项目记忆和对话上传至\n{}\n\n备份文件未加密。服务器可读取以上内容。",
         dav.folder
     );
     let allowed = tauri::async_runtime::spawn_blocking(move || {
@@ -342,3 +274,7 @@ pub async fn restore_webdav(
 #[cfg(test)]
 #[path = "backup_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "backup_attachment_tests.rs"]
+mod attachment_tests;

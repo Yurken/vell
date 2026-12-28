@@ -1,6 +1,7 @@
 import { citedPages, type Draft, type Project, type Reference } from '../../shared/model'
 import { publicAddress, referenceText } from '../web/address'
 import { references } from '../writing/shared'
+import { wordPixels } from '../tools/scaleFigure'
 import { wordDocument, type Manuscript } from './document'
 import { embeddedFigure, wordPackage, type Figure } from './package'
 
@@ -48,8 +49,13 @@ function manuscript(project: Project, draft: Draft): Manuscript {
 export async function exportWord(project: Project, draft: Draft): Promise<Uint8Array> {
   const content = manuscript(project, draft)
   const figures = new Map<number, Figure>()
-  if (draft.blocks.some((block) => block.figure)) {
+  if (draft.blocks.some((block) => block.figure || block.image)) {
     for (const block of draft.blocks) {
+      if (block.image) {
+        if (!block.figure || block.image.kind !== 'png' || !block.runId || block.source)
+          throw Error('实验插图关联无效，请重新插入。')
+        continue
+      }
       if (!block.figure) continue
       const area = block.source?.rect
       if (
@@ -67,11 +73,13 @@ export async function exportWord(project: Project, draft: Draft): Promise<Uint8A
       }
     }
     const { draftFigures } = await import('../writing/figures')
-    const rendered = await draftFigures(draft)
+    const rendered = await draftFigures(draft, 'word')
     for (const [index, block] of draft.blocks.entries()) {
       if (!block.figure) continue
       const crop = rendered.get(index)
-      if (!crop) throw Error('插图未能生成，请检查 PDF 原件。')
+      if (!crop) throw Error('第 ' + (index + 1) + ' 段插图未能生成，请检查原件。')
+      if (crop.width * crop.height > wordPixels)
+        throw Error('第 ' + (index + 1) + ' 段插图超过 Word 的单图上限，请缩小至 400 万像素以内。')
       figures.set(index, embeddedFigure(figures.size + 1, crop))
     }
   }

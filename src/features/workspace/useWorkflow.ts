@@ -20,6 +20,7 @@ import {
   type Source,
   type Workspace,
   type Run,
+  type Attachment,
 } from '../../shared/model'
 export function useWorkflow(workspace: Workspace, apiKey: string) {
   const project = currentProject(workspace)
@@ -155,7 +156,8 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     submittedBlockId: nav.submittedBlockId,
     closeSubmitted: nav.closeSubmitted,
   }
-  const onInsertRun = (run: Run) => setInsert({ text: run.result, run })
+  const onInsertRun = (run: Run, image?: Attachment) =>
+    setInsert({ text: image ? image.name.replace(/\.png$/i, '') : run.result, run, image })
   const close = () => {
     drop(undefined)
     setOverlay(undefined)
