@@ -33,4 +33,7 @@ export const anchor = shape(
   { paperId: (x) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x), page, quote: str },
   { start: number, end: number, rect, textRegion: bool },
 )
-export const cursor = shape({ blockId: str, offset: number })
+export const cursor = shape(
+  { blockId: str, offset: number },
+  { end: number, backward: bool, selectionAt: number },
+)

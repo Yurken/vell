@@ -13,6 +13,9 @@ import { topicIndex } from './topics'
 import { filterEntries } from './organization'
 import { versionIndex } from './merge'
 import { Duplicates } from './Duplicates'
+import { Pager } from './Pager'
+import { useLibraryPage } from './useLibraryPage'
+import { firstPage } from './pagination'
 import './library.css'
 
 const Discovery = lazy(() => import('./Discovery').then((m) => ({ default: m.Discovery })))
@@ -28,7 +31,17 @@ type DialogState =
 
 export function Library(props: LibraryProps) {
   const { project, go, edit, onImport, notify, onGlobal, discover, onDiscoverClosed } = props
-  const { papers, candidates, topics } = project
+  const {
+    papers,
+    candidates,
+    topics,
+    comparisonIds,
+    paperVersions,
+    filter,
+    libraryTopic,
+    libraryFilter,
+    librarySort,
+  } = project
   const unread = project.discoveryFeeds?.reduce((n, feed) => n + feed.unread.length, 0) ?? 0
   const [dialog, setDialog] = useState<DialogState>()
   const close = () => setDialog(undefined)
@@ -39,12 +52,24 @@ export function Library(props: LibraryProps) {
   }, [discover, onDiscoverClosed])
   const pair = (item: Candidate) => setDialog({ type: 'pair', item })
   const excerpts = useMemo(() => groupExcerpts(project.notes), [project.notes])
-  const selected = effectiveSelection(project)
+  const selected = useMemo(
+    () => effectiveSelection({ papers, candidates, comparisonIds }),
+    [papers, candidates, comparisonIds],
+  )
   const items = useMemo(() => [...(candidates ?? []), ...papers], [candidates, papers])
   const index = useMemo(() => topicIndex(topics, items), [topics, items])
-  const versions = useMemo(() => versionIndex(project), [project])
-  const matches = useMemo(() => filterEntries(project, excerpts, index), [project, excerpts, index])
-  const available = matches.filter((item) => statusOf(item) !== 'excluded')
+  const versions = useMemo(() => versionIndex({ papers, paperVersions }), [papers, paperVersions])
+  const matches = useMemo(
+    () =>
+      filterEntries(
+        { papers, candidates, filter, libraryTopic, libraryFilter, librarySort },
+        excerpts,
+        index,
+      ),
+    [papers, candidates, filter, libraryTopic, libraryFilter, librarySort, excerpts, index],
+  )
+  const available = useMemo(() => matches.filter((item) => statusOf(item) !== 'excluded'), [matches])
+  const { visible, host, pager } = useLibraryPage(matches, 'papers', props)
   function toggle(id: string) {
     edit((p) => {
       const ids = effectiveSelection(p)
@@ -57,12 +82,16 @@ export function Library(props: LibraryProps) {
     if (!selected.size)
       edit((p) => {
         p.comparisonIds = available.map((item) => item.id)
+        firstPage(p, 'matrix')
       })
     go('matrix')
   }
-  const rows = items.filter((item) => (selected.size ? selected.has(item.id) : statusOf(item) !== 'excluded'))
+  const rows = useMemo(
+    () => items.filter((item) => (selected.size ? selected.has(item.id) : statusOf(item) !== 'excluded')),
+    [items, selected],
+  )
   return (
-    <div className="page lib-root">
+    <div className="page lib-root" ref={host}>
       {project.view === 'matrix' ? (
         <Matrix items={rows} excerpts={excerpts} controls={props} onPair={pair} />
       ) : (
@@ -116,7 +145,8 @@ export function Library(props: LibraryProps) {
             selected={selected}
           />
           {!matches.length && <div className="empty">{items.length ? '未找到文献' : '将 PDF 拖入此处'}</div>}
-          {matches.map((entry) => (
+          <Pager name="文献库" {...pager} />
+          {visible.map((entry) => (
             <EntryRow
               key={entry.id}
               entry={entry}

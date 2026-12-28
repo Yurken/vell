@@ -108,7 +108,7 @@ export function unlinkPapers(p: Project, a: string, b: string) {
   p.paperVersions = p.paperVersions?.filter((v) => !(v.a === a && v.b === b) && !(v.a === b && v.b === a))
 }
 
-export function versionIndex(p: Project) {
+export function versionIndex(p: Pick<Project, 'papers' | 'paperVersions'>) {
   const papers = new Map(p.papers.map((item) => [item.id, item]))
   const result = new Map<string, Paper[]>()
   function add(item: Paper, peer: Paper) {

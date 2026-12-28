@@ -1,3 +1,5 @@
+import { useNotePosition } from './useNotePosition'
+import { positionOf, type ViewFields } from './noteView'
 import { writeNote } from '../workspace/edits'
 import { lazy, Suspense, useRef, useState, useMemo } from 'react'
 import { Download, FilePenLine, History, Link2, MessageSquare, Trash2 } from 'lucide-react'
@@ -54,8 +56,13 @@ export function NoteEditor({
   const [history, setHistory] = useState(false)
   const checkpoint = useRef(0)
   const [inserting, setInserting] = useState(false)
-  const area = useRef<HTMLTextAreaElement>(null)
-  const cursor = useRef<{ start: number; end: number } | undefined>(undefined)
+  const { area, rendered, cursor, remember, capturePreview, scrollPreview, scrollText } = useNotePosition(
+    project,
+    note,
+    edit,
+    preview,
+    focus,
+  )
   const { text, source } = note
   const hasSource = !source || project.papers.some((paper) => paper.id === source.paperId)
   const exportNote = () =>
@@ -64,19 +71,29 @@ export function NoteEditor({
       noteMarkdown(note, project.papers),
       'text/markdown',
     )
-  function change(value: string, binding?: { title: string; id: string }) {
+  function change(value: string, position: ViewFields, binding?: { title: string; id: string }) {
     const now = Date.now()
     const keep = !checkpoint.current || now - checkpoint.current >= 60_000 || !value.trim() || !!binding
     if (keep) checkpoint.current = now
-    edit(writeNote(note.id, value, index, keep, binding))
+    edit(writeNote(note.id, value, index, keep, binding, position))
   }
   function insertLink(other: Note) {
     const { start, end } = cursor.current ?? { start: text.length, end: text.length }
     const { title, markup: link } = linkFor(note, other)
-    change(text.slice(0, start) + link + text.slice(end), { title, id: other.id })
+    const caret = start + link.length
+    change(
+      text.slice(0, start) + link + text.slice(end),
+      { start: caret, end: caret, top: area.current?.scrollTop ?? 0 },
+      { title, id: other.id },
+    )
     setInserting(false)
     requestAnimationFrame(() => {
-      area.current?.focus()
+      if (
+        document.querySelector('dialog[open]') ||
+        document.activeElement?.matches('textarea:not(.nt-text),input,select,[contenteditable]')
+      )
+        return
+      area.current?.focus({ preventScroll: true })
       area.current?.setSelectionRange(start + link.length, start + link.length)
     })
   }
@@ -84,7 +101,13 @@ export function NoteEditor({
     <div className="nt-editor">
       <div className="row nt-tools">
         <div className="segments">
-          <button aria-pressed={!preview} onClick={() => setPreview(false)}>
+          <button
+            aria-pressed={!preview}
+            onClick={() => {
+              capturePreview()
+              setPreview(false)
+            }}
+          >
             编辑
           </button>
           <button aria-pressed={preview} onClick={() => setPreview(true)}>
@@ -113,20 +136,20 @@ export function NoteEditor({
         </IconButton>
       </div>
       {preview ? (
-        <Preview text={text} follow={follow} tag={tag} />
+        <Preview text={text} follow={follow} tag={tag} viewport={rendered} scroll={scrollPreview} />
       ) : (
         <textarea
           ref={area}
           className="nt-text"
           data-capture="笔记选区"
           aria-label="笔记内容"
-          autoFocus={focus}
+          onSelect={(event) => remember(event.currentTarget)}
+          onScroll={(event) => scrollText(event.currentTarget.scrollTop)}
           value={text}
           placeholder="记录想法…"
           onBlur={(event) => {
             checkpoint.current = 0
-            const { selectionStart: start, selectionEnd: end } = event.currentTarget
-            cursor.current = { start, end }
+            remember(event.currentTarget)
           }}
           onBeforeInput={(e) => {
             const target = e.currentTarget
@@ -141,7 +164,7 @@ export function NoteEditor({
               (data && data.length > 1 && text.length + data.length > event.target.value.length)
             )
               checkpoint.current = 0
-            change(event.target.value)
+            change(event.target.value, positionOf(event.currentTarget))
           }}
         />
       )}

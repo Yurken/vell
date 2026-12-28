@@ -1,13 +1,19 @@
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
 import type { Note } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { boundId, description, keyOf, needsChoice, type NoteIndex } from './links'
 import { inline, noteTitle, previewBlocks } from './markdown'
 
 type Handlers = { follow: (title: string) => void; tag: (tag: string) => void }
-export function Preview({ text, follow, tag }: Handlers & { text: string }) {
+export function Preview({
+  text,
+  follow,
+  tag,
+  viewport,
+  scroll,
+}: Handlers & { text: string; viewport?: Ref<HTMLDivElement>; scroll?: (top: number) => void }) {
   return (
-    <div className="nt-preview">
+    <div className="nt-preview" ref={viewport} onScroll={(e) => scroll?.(e.currentTarget.scrollTop)}>
       {previewBlocks(text).map(({ kind, level, text }, i) => {
         if (kind === 'code')
           return (

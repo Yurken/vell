@@ -2,6 +2,7 @@ import type { Project } from '../../shared/model'
 import { entries, inFilter, type Entry } from './records'
 import { filterPapers, tagsOf, type Extract } from './shared'
 import { scopedEntries, type TopicIndex } from './topics'
+import { firstPage } from './pagination'
 
 export const orders = {
   default: '默认排序',
@@ -39,23 +40,25 @@ type Scope = Pick<
 >
 export function filterEntries(p: Scope, excerpts: Map<string, Extract[]>, index: TopicIndex) {
   const words = normalize(p.filter).split(/\s+/u).filter(Boolean)
-  const books = (p.candidates ?? []).filter((item) => {
-    const text = normalize(
-      [
-        item.title,
-        item.doi,
-        item.bibKey,
-        item.authors,
-        item.venue,
-        item.year,
-        item.tags,
-        item.abstract,
-        item.screening?.reason,
-        ...(item.screeningHistory?.map((s) => s.reason) ?? []),
-      ].join('\n'),
-    )
-    return words.every((w) => text.includes(w))
-  })
+  const books = !words.length
+    ? (p.candidates ?? [])
+    : (p.candidates ?? []).filter((item) => {
+        const text = normalize(
+          [
+            item.title,
+            item.doi,
+            item.bibKey,
+            item.authors,
+            item.venue,
+            item.year,
+            item.tags,
+            item.abstract,
+            item.screening?.reason,
+            ...(item.screeningHistory?.map((s) => s.reason) ?? []),
+          ].join('\n'),
+        )
+        return words.every((w) => text.includes(w))
+      })
   const allowed = scopedEntries(index, p.libraryTopic)
   const matches = [...books, ...filterPapers(p.papers, excerpts, p.filter)].filter(
     (item) => (!allowed || allowed.has(item.id)) && inFilter(item, p.libraryFilter),
@@ -63,6 +66,7 @@ export function filterEntries(p: Scope, excerpts: Map<string, Extract[]>, index:
   return sortEntries(matches, p.librarySort)
 }
 export function clearFilters(p: Project) {
+  firstPage(p)
   p.filter = ''
   p.libraryFilter = 'all'
   delete p.libraryTopic

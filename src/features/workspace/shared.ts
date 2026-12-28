@@ -37,6 +37,8 @@ export function currentLocation(project: Project): Location {
       filter: project.filter,
       libraryTopic: project.libraryTopic ?? '',
       libraryFilter: project.libraryFilter ?? 'all',
+      librarySort: project.librarySort ?? 'default',
+      libraryPage: { ...project.libraryPage },
     }),
     ...(tab === 'write' && { draftId: draft.id, cursor: draft.cursor }),
   }
@@ -51,16 +53,21 @@ export function navigate(p: Project, dest: Location): boolean {
     if (!peek && focus?.paperId === paper.id) {
       peek = { paperId: paper.id, page: focus.page, scroll: 0, zoom: paper.zoom, spread: paper.spread, focus }
     } else if (!peek && dest.page) {
-      paper.page = dest.page
-      paper.scroll = dest.scroll ?? 0
-      paper.zoom = dest.zoom ?? paper.zoom
-      paper.spread = dest.spread ?? paper.spread
+      const restored = {
+        ...paper,
+        page: dest.page,
+        scroll: dest.scroll ?? 0,
+        zoom: dest.zoom ?? paper.zoom,
+        spread: dest.spread ?? paper.spread,
+      }
+      p.papers = p.papers.map((f) => (f === paper ? restored : f))
     }
   }
   const draft = p.drafts.find((d) => d.id === dest.draftId)
   if (draft) {
     p.draftId = draft.id
-    if (dest.cursor && draft.blocks.some((b) => b.id === dest.cursor?.blockId)) draft.cursor = dest.cursor
+    if (dest.cursor && draft.blocks.some((b) => b.id === dest.cursor?.blockId))
+      p.drafts = p.drafts.map((d) => (d === draft ? { ...draft, cursor: dest.cursor } : d))
   }
   if (dest.noteId !== undefined) p.noteId = dest.noteId
   if (dest.noteFilter !== undefined) p.noteFilter = dest.noteFilter
@@ -89,31 +96,34 @@ export function navigate(p: Project, dest: Location): boolean {
     p.review = review
   }
   if (dest.libraryFilter) p.libraryFilter = dest.libraryFilter
+  if (dest.librarySort) p.librarySort = dest.librarySort
+  if (dest.libraryPage && tab === 'papers')
+    p.libraryPage = { ...p.libraryPage, papers: dest.libraryPage.papers }
+  if (dest.libraryPage && tab === 'matrix')
+    p.libraryPage = { ...p.libraryPage, matrix: dest.libraryPage.matrix, left: dest.libraryPage.left }
   if (dest.libraryTopic !== undefined)
     p.libraryTopic =
       dest.libraryTopic === 'unfiled' || p.topics?.some((t) => t.id === dest.libraryTopic)
         ? dest.libraryTopic
         : undefined
   if (dest.filter !== undefined) p.filter = dest.filter
-  if (dest.offset !== undefined) p.scrolls[tab] = dest.offset
+  if (dest.offset !== undefined) p.scrolls = { ...p.scrolls, [tab]: dest.offset }
   rememberSplit(p)
   p.split = dest.split
   p.peek = peek
   p.focus = focus
   p.returnTo = returnTo
   p.view = tab
-  if (!p.tabs.includes(tab)) p.tabs.push(tab)
+  if (!p.tabs.includes(tab)) p.tabs = [...p.tabs, tab]
   return true
 }
 
 export function remember(p: Project, from: Location) {
-  const history = (p.history ??= { back: [], forward: [] })
-  history.back = [...history.back.slice(-39), from]
-  history.forward = []
+  p.history = { back: [...(p.history?.back.slice(-39) ?? []), from], forward: [] }
 }
 export function travel(p: Project, direction: 'back' | 'forward') {
-  const history = p.history
-  if (!history) return
+  if (!p.history) return
+  const history = (p.history = { back: p.history.back.slice(), forward: p.history.forward.slice() })
   const other = direction === 'back' ? 'forward' : 'back'
   const from = currentLocation(p)
   while (history[direction].length) {

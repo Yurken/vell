@@ -4,8 +4,10 @@ import { Dialog, IconButton } from '../../shared/ui'
 import type { Entry } from './records'
 import { organize } from './organization'
 import { tagsOf, type LibraryProps } from './shared'
-import { TopicEditor } from './TopicTree'
+import { TopicEditor } from './TopicEditor'
 import type { TopicIndex } from './topics'
+import { Pager } from './Pager'
+import { pageOf } from './pagination'
 
 type Props = Pick<LibraryProps, 'edit' | 'notify'> & {
   close: () => void
@@ -20,6 +22,8 @@ export function BatchDialog({ items, index, selected, edit, notify, close, topic
     () => new Set(items.filter((item) => selected.has(item.id)).map((item) => item.id)),
   )
   const [topicId, setTopicId] = useState('')
+  const [first, setFirst] = useState<string>()
+  const { visible, page } = pageOf(items, first, (t) => t.id)
   const [newTopic, setNewTopic] = useState(false)
   const [detach, setDetach] = useState(false)
   const [tags, setTags] = useState('')
@@ -66,8 +70,9 @@ export function BatchDialog({ items, index, selected, edit, notify, close, topic
           {all ? '取消全选' : '全选当前结果'}
         </button>
       </div>
-      <div className="lib-batch-list">
-        {items.map((item) => (
+      <Pager name="批量整理" page={page} count={items.length} jump={(n) => setFirst(items[n].id)} />
+      <div className="lib-batch-list" key={page}>
+        {visible.map((item) => (
           <label className="list-row" key={item.id}>
             <input type="checkbox" checked={ids.has(item.id)} onChange={() => toggle(item.id)} />
             <span className="fill cut" title={item.title}>

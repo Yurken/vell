@@ -35,6 +35,10 @@ export function Manuscript({
   remove,
 }: Props) {
   const d = currentDraft(project)
+  const cursor =
+    d.cursor?.end !== undefined && d.cursor.selectionAt !== (d.modified ?? 0)
+      ? { blockId: d.cursor.blockId, offset: d.cursor.offset }
+      : d.cursor
   const [manage, show] = useState<string>()
   const [menu, choose] = useState<string>()
   const active = d.blocks.find((b) => b.id === menu)
@@ -72,12 +76,17 @@ export function Manuscript({
             {(b.figure || b.image) && <Figure block={b} />}
             <Paragraph
               b={b}
-              restore={d.cursor?.blockId === b.id ? d.cursor.offset : undefined}
+              restore={cursor?.blockId === b.id ? cursor : undefined}
               onEdit={(text, end) => edit(writeDraft(d.id, { blockId: b.id, text, offset: end }))}
-              onCaret={(offset, end) => {
+              onCaret={(offset, end, backward) => {
                 setRange(end > offset ? { blockId: b.id, baseline: b.text, start: offset, end } : undefined)
-                if (d.cursor?.blockId !== b.id || d.cursor.offset !== offset)
-                  edit(writeDraft(d.id, { blockId: b.id, offset }))
+                if (
+                  d.cursor?.blockId !== b.id ||
+                  d.cursor.offset !== offset ||
+                  (d.cursor.end ?? offset) !== end ||
+                  (end > offset && !!d.cursor.backward !== backward)
+                )
+                  edit(writeDraft(d.id, { blockId: b.id, offset, end, backward }))
               }}
             />
             <BlockSources b={b} project={project} openSource={openSource} openRun={openRun} pick={pick} />

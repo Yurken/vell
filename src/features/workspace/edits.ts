@@ -1,7 +1,10 @@
 import type { EditProject, Project, Tab, Message, Paper, Draft } from '../../shared/model'
+import { recordView } from '../notes/noteView'
+import type { NoteView } from '../../shared/model'
 import { changeText } from '../notes/history'
 import { noteTitle } from '../notes/markdown'
 import type { NoteIndex } from '../notes/links'
+import { navigate, remember, travel, type Location } from './shared'
 import { markTyping } from '../writing/history'
 
 type Change = Parameters<EditProject>[0]
@@ -12,6 +15,25 @@ const local = (change: Change) => Object.assign(change, { [scoped]: true })
 export const baseForEdit = (p: Project, change: Change): Project =>
   scoped in change ? { ...p } : structuredClone(p)
 
+type PositionFields = Partial<Omit<NoteView, 'id' | 'modified'>>
+export const editNoteView = (id: string, updated: number, fields: PositionFields) =>
+  local((p) => {
+    recordView(p, id, updated, fields)
+  })
+export const selectNote = (id?: string) =>
+  local((p) => {
+    p.noteId = id
+  })
+export const setLibraryPage = (tab: 'papers' | 'matrix', id: string | undefined, left?: number) =>
+  local((p) => {
+    p.libraryPage = { ...p.libraryPage, [tab]: id, ...(left === undefined ? {} : { left }) }
+  })
+export const changeLocation = (to: Location, from: Location) =>
+  local((p) => {
+    if (navigate(p, to)) remember(p, from)
+  })
+export const followHistory = (dir: 'back' | 'forward', done: (target?: Location) => void) =>
+  local((p) => done(travel(p, dir)))
 export const scrollView = (tab: Tab, offset: number) =>
   local((p) => {
     p.scrolls = { ...p.scrolls, [tab]: offset }
@@ -66,6 +88,7 @@ export const writeNote = (
   index: NoteIndex,
   keep: boolean,
   binding?: { title: string; id: string },
+  position?: PositionFields,
 ) =>
   local((p) => {
     const target = p.notes.find((n) => n.id === id)
@@ -79,12 +102,12 @@ export const writeNote = (
       return structuredClone(n)
     })
     changeText(p, id, text, index, keep, binding)
+    if (position) recordView(p, id, p.notes.find((n) => n.id === id)!.modified, position)
   })
 
-type DraftEdit = { title: string } | { blockId: string; offset: number; text?: string }
-function isText(input: DraftEdit): input is { blockId: string; offset: number; text: string } {
-  return 'blockId' in input && input.text !== undefined
-}
+type DraftEdit =
+  | { title: string }
+  | { blockId: string; offset: number; text?: string; end?: number; backward?: boolean }
 function protectReview(p: Project, d: Draft, blockId: string) {
   // refreshReviews can reopen a resolved comment in this same transaction.
   if (
@@ -113,7 +136,7 @@ export const writeDraft = (id: string, input: DraftEdit) =>
       const { blockId, offset } = input
       const i = d.blocks.findIndex((b) => b.id === blockId)
       if (i < 0) return
-      if (isText(input)) {
+      if (input.text !== undefined) {
         markTyping(d, blockId, d.cursor?.blockId === blockId ? d.cursor.offset : 0, offset)
         d.blocks = d.blocks.slice()
         d.blocks[i] = { ...d.blocks[i], text: input.text }
@@ -122,7 +145,11 @@ export const writeDraft = (id: string, input: DraftEdit) =>
           delete d.lastInsert
         protectReview(p, d, blockId)
       }
-      d.cursor = { blockId, offset }
+      const range =
+        input.text === undefined && input.end !== undefined && input.end > offset
+          ? { end: input.end, backward: input.backward || undefined, selectionAt: d.modified ?? 0 }
+          : {}
+      d.cursor = { blockId, offset, ...range }
     }
     p.drafts = p.drafts.slice()
     p.drafts[at] = d

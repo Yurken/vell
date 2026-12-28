@@ -7,6 +7,7 @@ import { unfiled, type TopicIndex } from './topics'
 import { filters, type Entry } from './records'
 import { clearFilters, orders } from './organization'
 import type { LibraryProps } from './shared'
+import { firstPage } from './pagination'
 
 type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & {
   matches: Entry[]
@@ -44,6 +45,7 @@ export function LibraryControls({
             onChange={(e) =>
               edit((p) => {
                 p.filter = e.target.value
+                firstPage(p)
               })
             }
           />
@@ -55,6 +57,7 @@ export function LibraryControls({
           onChange={(e) =>
             edit((p) => {
               p.libraryFilter = e.target.value as typeof libraryFilter
+              firstPage(p)
             })
           }
         >
@@ -71,6 +74,7 @@ export function LibraryControls({
           onChange={(e) =>
             edit((p) => {
               p.librarySort = e.target.value as typeof librarySort
+              firstPage(p)
             })
           }
         >

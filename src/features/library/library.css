@@ -537,3 +537,43 @@ dialog:has(.lib-feed, .lib-choice) {
 .lib-matrix-progress + .lib-overflow {
   margin-top: 6px;
 }
+.lib-pager {
+  justify-content: flex-end;
+  gap: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--base);
+}
+.lib-pager .field {
+  width: 48px;
+  text-align: center;
+  padding: 4px;
+  font-size: 13px;
+}
+.lib-root > .lib-pager {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.lib-pager > .muted:first-child {
+  margin-right: auto;
+}
+.lib-pager + .lib-overflow {
+  margin-top: 4px;
+}
+@container (max-width:570px) {
+  .lib-root .pagehead .actions {
+    gap: 5px;
+  }
+  .lib-root .pagehead .btn {
+    padding-inline: 7px;
+  }
+}
+@media (max-height: 690px) {
+  dialog:has(.lib-pager) > .modal {
+    gap: 9px;
+    padding-block: 14px;
+  }
+}

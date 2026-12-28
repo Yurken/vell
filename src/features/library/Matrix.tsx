@@ -1,13 +1,15 @@
-import { lazy, Suspense, useState } from 'react'
-import { ChevronsLeft, Download, FilePenLine, History, Pencil, Quote } from 'lucide-react'
-import { paperTab } from '../../shared/model'
+import { lazy, Suspense, useState, useMemo } from 'react'
+import { ChevronsLeft, Download, FilePenLine } from 'lucide-react'
+import { Pager } from './Pager'
+import { useLibraryPage } from './useLibraryPage'
+import { MatrixRows } from './MatrixRows'
 import { download } from '../../shared/files'
 import { IconButton, Title } from '../../shared/ui'
 import { ComparisonDialog } from './ComparisonDialog'
 import { useComparison } from './useComparison'
-import { type Entry, accessLabel, hasPdf } from './records'
+import { type Entry, hasPdf } from './records'
 import { columns, keys, exportMatrix, type Extract, type LibraryProps } from './shared'
-import { findings, reviewed, reviewProgress, updateReview } from './survey'
+import { findings, reviewProgress } from './survey'
 import { SurveyDialog } from './SurveyDialog'
 import type { Candidate } from './types'
 
@@ -23,13 +25,18 @@ export function Matrix({
   controls: LibraryProps
   onPair: (entry: Candidate) => void
 }) {
-  const { go, edit, openSource, onInsert, project } = controls
+  const { go, project } = controls
+  const { visible, host, onScroll, pager } = useLibraryPage(items, 'matrix', controls)
+  const { papers: all, candidates, comparisonIds } = project
   const { session, paper: active, start: setCell, close, open, save } = useComparison(controls)
   const [extract, openExtract] = useState(false)
   const [preview, setPreview] = useState(false)
-  const papers = items.filter(hasPdf)
-  const rows = findings(project)
-  const progress = reviewProgress(items)
+  const papers = useMemo(() => items.filter(hasPdf), [items])
+  const rows = useMemo(
+    () => findings({ papers: all, candidates, comparisonIds }),
+    [all, candidates, comparisonIds],
+  )
+  const progress = useMemo(() => reviewProgress(items), [items])
   return (
     <>
       <Title
@@ -82,10 +89,11 @@ export function Matrix({
           )}
         </div>
       )}
+      <Pager name="文献对比" {...pager} />
       {!items.length ? (
         <div className="empty">暂无可对比文献。</div>
       ) : (
-        <div className="lib-overflow">
+        <div className="lib-overflow" ref={host} onScroll={onScroll}>
           <table className="lib-table">
             <thead>
               <tr>
@@ -96,102 +104,7 @@ export function Matrix({
               </tr>
             </thead>
             <tbody>
-              {items.map((paper) => (
-                <tr key={paper.id}>
-                  <th scope="row">
-                    {hasPdf(paper) ? (
-                      <button className="lib-open" onClick={() => go(paperTab(paper.id))}>
-                        {paper.title}
-                      </button>
-                    ) : (
-                      <span className="lib-title">{paper.title}</span>
-                    )}
-                    {(paper.authors || paper.year) && (
-                      <div className="lib-meta">
-                        {[paper.authors, paper.year].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-                  </th>
-                  {!hasPdf(paper) ? (
-                    <td colSpan={keys.length}>
-                      <div className="row">
-                        <span className="muted fill">{accessLabel(paper)} · 待核对</span>
-                        <button className="btn" onClick={() => onPair(paper)}>
-                          补充全文
-                        </button>
-                      </div>
-                      {paper.abstract && (
-                        <details className="lib-excerpts">
-                          <summary>查看摘要</summary>
-                          <p className="lib-abstract">{paper.abstract}</p>
-                        </details>
-                      )}
-                    </td>
-                  ) : (
-                    keys.map((field) => {
-                      const source = paper.evidence?.[field]
-                      const approved = reviewed(paper, field)
-                      return (
-                        <td key={field}>
-                          <button
-                            className={'lib-cell' + (paper[field] ? '' : ' muted')}
-                            aria-label={'编辑' + columns[field] + ' · ' + paper.title}
-                            onClick={() => setCell({ paper, field })}
-                          >
-                            {paper[field] || '待填写'}
-                            <Pencil aria-hidden />
-                          </button>
-                          {source && (
-                            <div className="row lib-source">
-                              <button
-                                className="cite"
-                                title={source.quote}
-                                onClick={() => openSource(source)}
-                              >
-                                第 {source.page} 页
-                              </button>
-                              <IconButton label="引用原文到文稿" onClick={() => onInsert(source)}>
-                                <Quote />
-                              </IconButton>
-                            </div>
-                          )}
-                          {source &&
-                            (approved ? (
-                              <label className="row lib-check">
-                                <input
-                                  type="checkbox"
-                                  checked={!!paper.checks?.[field]?.selected}
-                                  aria-label={'选入综述 · ' + paper.title + ' · ' + columns[field]}
-                                  onChange={(e) =>
-                                    edit((p) =>
-                                      updateReview(p, paper.id, field, { selected: e.target.checked }),
-                                    )
-                                  }
-                                />
-                                选入综述
-                              </label>
-                            ) : (
-                              <button className="link lib-check" onClick={() => setCell({ paper, field })}>
-                                核对原文
-                              </button>
-                            ))}
-                          {!!paper.checks?.[field]?.history?.length && (
-                            <button
-                              type="button"
-                              className="ghost lib-cell-versions"
-                              aria-label={'修改记录 · ' + paper.title + ' · ' + columns[field]}
-                              onClick={() => setCell({ paper, field }, true)}
-                            >
-                              <History />
-                              修改记录 · {paper.checks[field].history.length}
-                            </button>
-                          )}
-                        </td>
-                      )
-                    })
-                  )}
-                </tr>
-              ))}
+              <MatrixRows items={visible} {...{ controls, onPair, setCell }} />
             </tbody>
           </table>
         </div>

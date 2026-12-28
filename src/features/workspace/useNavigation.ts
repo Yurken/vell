@@ -1,7 +1,8 @@
+import { selectNote, changeLocation, followHistory } from './edits'
 import { useSplit } from './useSplit'
 import { restorePaper } from '../library/removal'
 import { useEffect, useState, useCallback } from 'react'
-import { currentLocation, remember, navigate, travel, type Hit, type Location } from './shared'
+import { currentLocation, type Hit, type Location } from './shared'
 import type { Project, EditProject, Tab, Go } from '../../shared/model'
 import { paperTab, type Source } from '../../shared/model'
 
@@ -14,18 +15,13 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   const [submitted, setSubmitted] = useState<{ id: string; blockId?: string }>()
   const [historyKey, restoreHistory] = useState(0)
   const [writeKey, refreshEditor] = useState(0)
-  const setNoteId = (id?: string) =>
-    edit((p) => {
-      p.noteId = id
-    })
+  const setNoteId = useCallback((id?: string) => edit(selectNote(id)), [edit])
   const move = useCallback(
     (to: Location, force = false, fromRunId?: string) => {
       if (force || project.view !== to.tab || to.focus) {
         const from = currentLocation(project)
         if (fromRunId) from.runId = fromRunId
-        edit((p) => {
-          if (navigate(p, to)) remember(p, from)
-        })
+        edit(changeLocation(to, from))
       }
       after()
     },
@@ -38,9 +34,11 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   )
   const visit = (direction: 'back' | 'forward') => {
     let target: Location | undefined
-    edit((p) => {
-      target = travel(p, direction)
-    })
+    edit(
+      followHistory(direction, (place) => {
+        target = place
+      }),
+    )
     if (target) {
       restoreHistory((n) => n + 1)
       if (target.tab === 'write' && project.view === 'write' && target.cursor?.blockId)

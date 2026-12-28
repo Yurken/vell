@@ -39,7 +39,7 @@ export function reviewProgress(items: Entry[]) {
   return progress
 }
 
-export function findings(project: Project) {
+export function findings(project: Pick<Project, 'papers' | 'candidates' | 'comparisonIds'>) {
   const selected = effectiveSelection(project)
   const rows: Finding[] = []
   for (const paper of project.papers) {

@@ -138,3 +138,42 @@ it('streaming cannot mutate unrelated chat or issue an update to another session
   expect(get().assistantDraft).toBe('下一句')
   await store.flush()
 })
+
+it('preserves immutable reference pages, history, filters and sorting across navigation', async () => {
+  const { store, get, edit } = await setup((p) => {
+    p.papers = [createPaper('a', 'paper.pdf', 10)]
+    p.libraryPage = { papers: 'a', left: 10 }
+    p.librarySort = 'author'
+    p.filter = 'paper'
+    p.libraryFilter = 'full'
+    p.view = 'papers'
+    p.tabs = ['papers']
+  })
+  const { currentLocation } = await import('./shared')
+  const { changeLocation, followHistory } = await import('./edits')
+  const initial = get()
+  edit(changeLocation({ tab: 'pdf:a', page: 6, scroll: 0.8 }, currentLocation(initial)))
+  const opened = get()
+  expect(opened.papers[0].page).toBe(6)
+  expect(initial.papers[0].page).toBe(1)
+  expect(initial.tabs).toEqual(['papers'])
+  expect(initial.history).toBeUndefined()
+  expect(initial.notes).toBe(opened.notes)
+  edit((p) => {
+    p.libraryPage = { matrix: 'a', left: 92 }
+    p.filter = ''
+    p.librarySort = 'default'
+  })
+  edit(followHistory('back', () => {}))
+  const restored = get()
+  expect(restored.filter).toBe('paper')
+  expect(restored.librarySort).toBe('author')
+  expect(restored.libraryPage).toEqual({ papers: 'a', matrix: 'a', left: 92 })
+  expect(initial.libraryPage).toEqual({ papers: 'a', left: 10 })
+  expect(opened.history?.back).toHaveLength(1)
+  edit(followHistory('forward', () => {}))
+  expect(restored.history?.forward).toHaveLength(1)
+  expect(get().view).toBe('pdf:a')
+  expect(get().papers[0].page).toBe(6)
+  await store.flush()
+})

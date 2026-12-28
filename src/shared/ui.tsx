@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { X, BookOpen } from 'lucide-react'
 import type { Source, Project } from './model'
 
@@ -26,7 +26,7 @@ export function Dialog({
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
     d.querySelector<HTMLElement>('[data-focus]')?.focus()

@@ -24,7 +24,7 @@ export function Notes(props: NotesProps) {
   const editor = useRef<HTMLDivElement>(null)
   const index = useMemo(() => indexNotes(notes), [notes])
   const matches = useMemo(() => searchNotes(notes, papers, filter, index), [notes, papers, filter, index])
-  const active = notes.find((n) => n.id === noteId) ?? matches[0] ?? notes[0]
+  const active = (noteId ? index.byId.get(noteId) : undefined) ?? matches[0] ?? notes[0]
   useEffect(() => {
     if (active && noteId !== active.id) setNoteId(active.id)
   }, [noteId, active, setNoteId])
@@ -143,6 +143,8 @@ export function Notes(props: NotesProps) {
       ) : (
         <div className="nt-layout">
           <NotesSidebar
+            key={project.id}
+            edit={edit}
             project={project}
             active={active}
             matches={matches}
@@ -156,7 +158,7 @@ export function Notes(props: NotesProps) {
           <div ref={editor} className="nt-main">
             <NoteEditor
               {...props}
-              key={active.id}
+              key={JSON.stringify([project.id, active.id])}
               note={active}
               focus={created === active.id}
               index={index}

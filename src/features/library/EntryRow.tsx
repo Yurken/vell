@@ -5,6 +5,7 @@ import { accessLabel, hasPdf, statusLabels, statusOf, type Entry } from './recor
 import { tagsOf, type LibraryProps, type Extract } from './shared'
 import type { Candidate } from './types'
 import type { TopicRow } from './topics'
+import { firstPage } from './pagination'
 
 export function EntryRow({
   entry,
@@ -80,11 +81,13 @@ export function EntryRow({
                 className="lib-entry-topic"
                 title={path}
                 aria-label={'查看主题 · ' + path}
-                onClick={() =>
+                onClick={(e) => {
+                  e.currentTarget.closest('#middle > .scroller')?.scrollTo(0, 0)
                   controls.edit((p) => {
                     p.libraryTopic = topic.id
+                    firstPage(p)
                   })
-                }
+                }}
               >
                 <Folder />
                 {topic.name}
@@ -93,11 +96,13 @@ export function EntryRow({
             {tagsOf(entry.tags).map((tag) => (
               <button
                 key={tag}
-                onClick={() =>
+                onClick={(e) => {
+                  e.currentTarget.closest('#middle > .scroller')?.scrollTo(0, 0)
                   controls.edit((p) => {
                     p.filter = tag
+                    firstPage(p)
                   })
-                }
+                }}
               >
                 {tag}
               </button>

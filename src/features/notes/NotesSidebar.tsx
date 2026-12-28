@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useListPosition } from './useNotePosition'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ListChecks, Search, X } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
 import type { Note, Prepare, Project } from '../../shared/model'
@@ -8,6 +9,7 @@ import { pickedNotes, notePayload } from './recovery'
 
 type Props = {
   project: Project
+  edit: NotesProps['edit']
   active: Note
   matches: Note[]
   index: NoteIndex
@@ -19,6 +21,7 @@ type Props = {
 }
 export function NotesSidebar({
   project,
+  edit,
   active,
   matches,
   index,
@@ -29,9 +32,60 @@ export function NotesSidebar({
   onInsert,
 }: Props) {
   const [chosen, setChosen] = useState<Set<string>>()
-  const paperNames = new Map(project.papers.map((p) => [p.id, p.title]))
+  const { list, save } = useListPosition(project, active, edit, filter)
+  const selector = useRef(select)
+  useLayoutEffect(() => {
+    selector.current = select
+  }, [select])
+  const paperNames = useMemo(() => new Map(project.papers.map((p) => [p.id, p.title])), [project.papers])
   const picked = chosen ? pickedNotes(project, chosen) : []
-  const order = new Map(picked.map((n, i) => [n.id, i + 1]))
+  const visible = useMemo(() => {
+    const order = new Map(
+      Array.from(chosen ?? [])
+        .filter((id) => index.byId.has(id))
+        .map((id, i) => [id, i + 1]),
+    )
+    return matches.map((note) => {
+      const title = noteTitle(note)
+      const duplicate = (index.byTitle.get(keyOf(title))?.length ?? 0) > 1
+      return (
+        <div className="row nt-record" key={note.id}>
+          {chosen && (
+            <input
+              type="checkbox"
+              checked={chosen.has(note.id)}
+              disabled={!chosen.has(note.id) && !note.text.trim() && !note.source?.quote.trim()}
+              aria-label={'选择笔记 · ' + title}
+              onChange={(e) => {
+                const next = new Set(chosen)
+                if (e.target.checked) next.add(note.id)
+                else next.delete(note.id)
+                setChosen(next)
+              }}
+            />
+          )}
+          {order.has(note.id) && (
+            <span className="nt-rank" aria-label={'第 ' + order.get(note.id) + ' 条'}>
+              {order.get(note.id)}
+            </span>
+          )}
+          <button
+            className="nt-item fill"
+            aria-current={note.id === active.id ? 'true' : undefined}
+            onClick={() => selector.current(note.id)}
+          >
+            <span className="cut">{title}</span>
+            {duplicate && <span className="cut muted">{description(note)}</span>}
+            {note.source && (
+              <span className="cut muted">
+                {paperNames.get(note.source.paperId) ?? '缺少文献'} · 第 {note.source.page} 页
+              </span>
+            )}
+          </button>
+        </div>
+      )
+    })
+  }, [active.id, chosen, index, matches, paperNames])
   const missing = picked.some((n) => n.source && !paperNames.has(n.source.paperId))
   const ready = picked.length > 0 && picked.every((n) => n.text.trim() || n.source?.quote.trim())
   const tag = filter.startsWith('#') && index.tagCounts.has(filter.slice(1)) ? filter.slice(1) : ''
@@ -97,48 +151,9 @@ export function NotesSidebar({
           </button>
         </div>
       )}
-      <div className="nt-list">
+      <div ref={list} onScroll={(e) => save(e.currentTarget.scrollTop)} className="nt-list">
         {!matches.length && <div className="muted">未找到笔记</div>}
-        {matches.map((note) => {
-          const title = noteTitle(note)
-          const duplicate = (index.byTitle.get(keyOf(title))?.length ?? 0) > 1
-          return (
-            <div className="row nt-record" key={note.id}>
-              {chosen && (
-                <input
-                  type="checkbox"
-                  checked={chosen.has(note.id)}
-                  disabled={!chosen.has(note.id) && !note.text.trim() && !note.source?.quote.trim()}
-                  aria-label={'选择笔记 · ' + title}
-                  onChange={(e) => {
-                    const next = new Set(chosen)
-                    if (e.target.checked) next.add(note.id)
-                    else next.delete(note.id)
-                    setChosen(next)
-                  }}
-                />
-              )}
-              {order.has(note.id) && (
-                <span className="nt-rank" aria-label={'第 ' + order.get(note.id) + ' 条'}>
-                  {order.get(note.id)}
-                </span>
-              )}
-              <button
-                className="nt-item fill"
-                aria-current={note.id === active.id ? 'true' : undefined}
-                onClick={() => select(note.id)}
-              >
-                <span className="cut">{title}</span>
-                {duplicate && <span className="cut muted">{description(note)}</span>}
-                {note.source && (
-                  <span className="cut muted">
-                    {paperNames.get(note.source.paperId) ?? '缺少文献'} · 第 {note.source.page} 页
-                  </span>
-                )}
-              </button>
-            </div>
-          )
-        })}
+        {visible}
       </div>
     </div>
   )

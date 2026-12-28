@@ -174,7 +174,7 @@ export interface Draft {
   memo?: string
   frozenPapers?: Snapshot['papers']
   frozenRuns?: Snapshot['runs']
-  cursor?: { blockId: string; offset: number }
+  cursor?: { blockId: string; offset: number; end?: number; backward?: boolean; selectionAt?: number }
   lastRewrite?: { before: Block; after: Block; messageId?: string; proposalId?: string }
   lastInsert?: {
     id: string
@@ -287,7 +287,19 @@ export type Viewport = {
   zoom: number
   focus?: Source
 }
+export type NoteView = {
+  id: string
+  modified: number
+  start: number
+  end: number
+  backward?: boolean
+  top: number
+  previewTop?: number
+  listTop?: number
+}
 export type Place = {
+  librarySort?: Project['librarySort']
+  libraryPage?: Project['libraryPage']
   tab: Tab
   runId?: string
   planId?: string
@@ -325,6 +337,8 @@ export type PlanItem = {
   versions: PlanVersion[]
 }
 export interface Project {
+  noteViews?: NoteView[]
+  libraryPage?: { papers?: string; matrix?: string; left?: number }
   deletedNotes?: { note: Note; deleted: number; position: number }[]
   paperVersions?: { a: string; b: string }[]
   topics?: { id: string; name: string; parentId?: string; entryIds: string[] }[]

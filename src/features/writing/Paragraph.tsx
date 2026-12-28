@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { Block } from '../../shared/model'
+import type { Block, Draft } from '../../shared/model'
 
 export function Paragraph({
   b,
@@ -9,11 +9,12 @@ export function Paragraph({
 }: {
   b: Block
   onEdit: (t: string, end: number) => void
-  onCaret: (start: number, end: number) => void
-  restore?: number
+  onCaret: (start: number, end: number, backward: boolean) => void
+  restore?: Draft['cursor']
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const initial = useRef(restore)
+  const initial = useRef({ restore, onCaret })
+  const restoring = useRef(false)
   useLayoutEffect(() => {
     const t = ref.current!
     const resize = () => {
@@ -27,11 +28,22 @@ export function Paragraph({
   }, [b.text])
   useLayoutEffect(() => {
     const t = ref.current!
-    if (initial.current !== undefined) {
-      t.setSelectionRange(initial.current, initial.current)
-      t.focus({ preventScroll: true })
+    if (initial.current.restore !== undefined) {
+      const { offset, end, backward } = initial.current.restore
+      const at = Math.max(0, Math.min(offset, t.value.length))
+      const to = end && end > at && end <= t.value.length ? end : at
+      // WebKit dispatches focus with a temporary caret before applying the selection.
+      restoring.current = true
+      if (!document.querySelector('dialog[open]')) t.focus({ preventScroll: true })
+      t.setSelectionRange(at, to, backward ? 'backward' : 'forward')
+      restoring.current = false
+      if (to > at) initial.current.onCaret(at, to, !!backward)
     }
   }, [])
+  function capture(t: HTMLTextAreaElement) {
+    if (restoring.current) return
+    onCaret(t.selectionStart, t.selectionEnd, t.selectionDirection === 'backward')
+  }
   return (
     <textarea
       ref={ref}
@@ -41,8 +53,8 @@ export function Paragraph({
       placeholder={b.section ? '章节标题' : '开始写作…'}
       value={b.text}
       onChange={(e) => onEdit(e.target.value, e.target.selectionStart)}
-      onSelect={(e) => onCaret(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)}
-      onFocus={(e) => onCaret(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)}
+      onSelect={(e) => capture(e.currentTarget)}
+      onFocus={(e) => capture(e.currentTarget)}
     />
   )
 }

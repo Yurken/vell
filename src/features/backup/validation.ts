@@ -19,6 +19,12 @@ import { validSnapshots } from '../experiments/snapshotData'
 
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
 const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
+const libraryPage = shape({}, { papers: str, matrix: str, left: number })
+const librarySort: Guard = (x) => ['default', 'title', 'year-desc', 'year-asc', 'author'].includes(String(x))
+const noteView = shape(
+  { id: str, modified: number, start: number, end: number, top: number },
+  { backward: bool, previewTop: number, listTop: number },
+)
 const place = shape(
   { tab },
   {
@@ -44,6 +50,8 @@ const place = shape(
     filter: str,
     libraryTopic: str,
     libraryFilter: str,
+    libraryPage,
+    librarySort,
   },
 )
 const history = shape({ back: list(place), forward: list(place) })
@@ -288,7 +296,9 @@ export const validExtensions = shape(
     topics: list(shape({ id: str, name: str, entryIds: strList }, { parentId: str })),
     libraryTopic: str,
     libraryCollapsed: strList,
-    librarySort: (x) => ['default', 'title', 'year-desc', 'year-asc', 'author'].includes(String(x)),
+    librarySort,
+    libraryPage,
+    noteViews: list(noteView),
     assistantDraft: str,
     assistantHistory: bool,
     assistantMemories: list(shape({ id: str, text: str, updated: number })),

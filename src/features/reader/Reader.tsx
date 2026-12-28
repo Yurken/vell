@@ -25,6 +25,29 @@ import './captions.css'
 
 export type { ReaderProps } from './shared'
 
+function PendingReturn({
+  onBack,
+  backLabel,
+  immediate,
+}: {
+  onBack: () => void
+  backLabel: string
+  immediate: boolean
+}) {
+  const [slow, show] = useState(false)
+  useEffect(() => {
+    if (immediate) return
+    const timeout = window.setTimeout(() => show(true), 900)
+    return () => clearTimeout(timeout)
+  }, [immediate])
+  if (!immediate && !slow) return null
+  return (
+    <button className="btn" onClick={onBack}>
+      {backLabel}
+    </button>
+  )
+}
+
 export function Reader(props: ReaderProps) {
   const { pdf, unlock, message, retry } = usePdfDocument(props.data)
   if (pdf) return <DocumentView key={props.paperId} {...props} pdf={pdf} />
@@ -70,9 +93,11 @@ export function Reader(props: ReaderProps) {
       )}
       {(message || unlock) && <StoredStudies key={props.paperId} {...props} />}
       {props.onBack && (
-        <button className="btn" onClick={props.onBack}>
-          {props.backLabel ?? '返回文稿'}
-        </button>
+        <PendingReturn
+          onBack={props.onBack}
+          backLabel={props.backLabel ?? '返回文稿'}
+          immediate={!!message || !!unlock}
+        />
       )}
     </div>
   )
