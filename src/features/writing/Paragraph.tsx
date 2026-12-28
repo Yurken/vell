@@ -35,6 +35,7 @@ export function Paragraph({
   return (
     <textarea
       ref={ref}
+      data-capture="文稿选区"
       rows={1}
       aria-label={b.section ? '章节标题' : '段落正文'}
       placeholder={b.section ? '章节标题' : '开始写作…'}

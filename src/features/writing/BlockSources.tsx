@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { blockSources, currentDraft, type Block, type Project, type Source } from '../../shared/model'
+import { VersionRun } from './VersionSources'
 import { WebCitation } from '../web/WebCitation'
 import { Cite } from '../../shared/ui'
 import { RunLink, RunLinks } from '../experiments/RunPreview'
@@ -15,7 +16,25 @@ type Props = {
   pick: (h: Hit) => void
 }
 export function BlockSources({ quotes, b, project, openSource, openRun, pick }: Props) {
-  const frozen = currentDraft(project)?.frozenPapers
+  const draft = currentDraft(project)
+  const frozen = draft?.frozenPapers
+  const savedRuns = draft?.frozenRuns
+  function experiment(id: string) {
+    const saved = savedRuns?.find((r) => r.id === id)
+    return saved ? (
+      <VersionRun
+        key={id}
+        project={project}
+        saved={saved}
+        current={project.runs.find((r) => r.id === id)}
+        papers={frozen}
+        openRun={openRun}
+        openSource={openSource}
+      />
+    ) : (
+      <RunLink key={id} project={project} runId={id} openRun={openRun} />
+    )
+  }
   const note = b.noteId && project.notes.find((n) => n.id === b.noteId)
   const cell = b.matrixCell
   const label = cell && { method: '方法', dataset: '数据集', result: '结果' }[cell.field]
@@ -54,8 +73,16 @@ export function BlockSources({ quotes, b, project, openSource, openRun, pick }: 
           />
         </Fragment>
       ))}
-      {!!b.runIds?.length && <RunLinks project={project} runIds={b.runIds} openRun={openRun} />}
-      {b.runId && <RunLink project={project} runId={b.runId} openRun={openRun} />}
+      {!!b.runIds?.length &&
+        (savedRuns?.some((r) => b.runIds!.includes(r.id)) ? (
+          <details className="v-run">
+            <summary>汇总来源 · {b.runIds.length} 条实验</summary>
+            {b.runIds.map(experiment)}
+          </details>
+        ) : (
+          <RunLinks project={project} runIds={b.runIds} openRun={openRun} />
+        ))}
+      {b.runId && experiment(b.runId)}
       {note ? (
         <button
           className="ghost cut block-note"

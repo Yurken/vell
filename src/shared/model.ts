@@ -400,6 +400,7 @@ export interface Workspace {
   projects: Project[]
   theme: Theme
   desktopShortcut?: boolean
+  selectionShortcut?: boolean
   settings: {
     provider: 'openai' | 'anthropic' | 'responses'
     baseUrl: string

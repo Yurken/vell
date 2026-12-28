@@ -11,6 +11,7 @@ import { hasResult } from '../experiments/comparisonData'
 import { anchorKey } from '../reader/annotations'
 import { hasCaption } from '../reader/captions'
 import { references } from './shared'
+import { runKey } from './versionEvidence'
 import { numberTerms, unmatchedNumbers } from './citationNumbers'
 
 export type Evidence = {
@@ -102,8 +103,8 @@ export function reviewRows(p: Project) {
         evidence.push({ label: saved?.name || run?.name || '实验', info })
         continue
       }
-      const changed = saved && saved.result !== run.result
-      if (changed) issues.add('版本结果有变更')
+      const changed = saved && runKey(saved) !== runKey(run)
+      if (changed) issues.add(saved.result !== run.result ? '版本结果有变更' : '版本实验有变更')
       const label = (changed ? '当前实验结果 · ' : '实验结果 · ') + run.name
       evidence.push({ label, material: { label, text: run.result } })
     }

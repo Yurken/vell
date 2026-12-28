@@ -16,12 +16,25 @@ type Props = {
   project: Project
   edit: EditProject
   prepare: Prepare
+  selection?: boolean
+  onInsert?: (item: { text: string }) => void
   enabled: boolean
   onClose: () => void
   onPage: (page: WebExcerpt) => void
   onNote: (text: string, source?: Source) => void
 }
-export function CaptureDialog({ image, project, edit, prepare, enabled, onClose, onNote, onPage }: Props) {
+export function CaptureDialog({
+  image,
+  project,
+  edit,
+  prepare,
+  enabled,
+  selection,
+  onClose,
+  onNote,
+  onPage,
+  onInsert,
+}: Props) {
   const [web, selectWeb] = useState(false)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
@@ -146,7 +159,7 @@ export function CaptureDialog({ image, project, edit, prepare, enabled, onClose,
           </label>
         </div>
       )}
-      {desktop && (
+      {desktop && !image && (
         <label className="row">
           <input
             type="checkbox"
@@ -156,6 +169,22 @@ export function CaptureDialog({ image, project, edit, prepare, enabled, onClose,
           />
           系统快捷键 <kbd>{/Mac/.test(navigator.platform) ? '⌥ ⇧ V' : 'Alt + Shift + V'}</kbd>
         </label>
+      )}
+      {desktop && !image && enabled && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={!!selection}
+            disabled={busy}
+            onChange={() => void perform(() => changeShortcut(true, !selection))}
+          />
+          按快捷键时带入其他应用的只读选区
+        </label>
+      )}
+      {desktop && !image && enabled && selection && (
+        <span className="muted">
+          {/Mac/.test(navigator.platform) ? '需已允许 Vell 使用辅助功能。' : ''}无法读取时可手动粘贴。
+        </span>
       )}
       {error && <div role="alert">{error}</div>}
       <div className="actions">
@@ -167,6 +196,18 @@ export function CaptureDialog({ image, project, edit, prepare, enabled, onClose,
             <button className="btn" disabled={!text.trim() || busy} onClick={() => handle(false)}>
               询问 Vell
             </button>
+            {onInsert && (
+              <button
+                className="btn"
+                disabled={!text.trim() || busy}
+                onClick={() => {
+                  onClose()
+                  onInsert({ text: text.trim() })
+                }}
+              >
+                用于文稿
+              </button>
+            )}
           </>
         )}
         <button

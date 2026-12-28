@@ -15,6 +15,8 @@ import {
 import { Dialog } from '../../shared/ui'
 import { MetadataDialog } from '../library/LibraryDialogs'
 import { references } from './shared'
+import { VersionUpdates } from './VersionUpdates'
+import { runIds } from './versionEvidence'
 import { CitationReview } from './CitationReview'
 import { PassageControls } from './PassageControls'
 import { validSelection, type PassageRange } from './passage'
@@ -38,6 +40,13 @@ type Props = {
 export function WritingActions({ act, project, edit, prepare, selection, onClose, show, openSource }: Props) {
   const d = currentDraft(project)
   const [id, setId] = useState('')
+  const [updating, update] = useState(false)
+  const locate = openSource
+    ? (s: Source) => {
+        onClose()
+        openSource(s)
+      }
+    : undefined
   const [tab, setTab] = useState<'大纲' | '便签' | '书目' | '核对引用' | '模板'>('大纲')
   const p = project.papers.find((f) => f.id === id)
   const target = d.blocks.find((b) => b.id === d.cursor?.blockId) ?? d.blocks[0]
@@ -53,6 +62,8 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
   })
   const sections = d.blocks.filter((b) => b.section)
   const refs = references(project, d)
+  const frozenRuns = new Set(d.frozenRuns?.map((r) => r.id))
+  const pinnedRuns = !!frozenRuns.size && d.blocks.some((b) => runIds(b).some((id) => frozenRuns.has(id)))
   if (p)
     return (
       <MetadataDialog
@@ -112,14 +123,7 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
             onClose()
             prepare(input)
           }}
-          locate={
-            openSource
-              ? (s) => {
-                  onClose()
-                  openSource(s)
-                }
-              : undefined
-          }
+          locate={locate}
         />
       )}
       {tab === '便签' && (
@@ -138,7 +142,7 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
       )}
       {tab === '书目' && (
         <>
-          {!refs.length && <div className="muted">正文还没有引用文献</div>}
+          {!refs.length && !pinnedRuns && <div className="muted">正文还没有引用文献</div>}
           {refs.map((f, i) => (
             <div className="list-row" key={f.id}>
               <span className="fill cut">
@@ -150,6 +154,10 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
               </span>
               {d.frozenPapers?.some((r) => r.id === f.id) ? (
                 <span className="muted">版本书目</span>
+              ) : f.url ? (
+                <span className="muted">网页</span>
+              ) : !project.papers.some((p) => p.id === f.id) ? (
+                <span className="muted">原文不可用</span>
               ) : (
                 <button className="btn" onClick={() => setId(f.id)}>
                   编辑书目
@@ -157,17 +165,19 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
               )}
             </div>
           ))}
-          {!!d.frozenPapers?.length && (
-            <button
-              className="btn"
-              onClick={() =>
-                edit((pr) => {
-                  delete currentDraft(pr).frozenPapers
-                })
-              }
-            >
-              改用文献库最新书目
+          {(pinnedRuns || refs.some((f) => !f.url && d.frozenPapers?.some((x) => x.id === f.id))) && (
+            <button className="btn" onClick={() => update(true)}>
+              更新版本依据
             </button>
+          )}
+          {updating && (
+            <VersionUpdates
+              project={project}
+              edit={edit}
+              close={() => update(false)}
+              done={onClose}
+              open={locate}
+            />
           )}
         </>
       )}

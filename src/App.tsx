@@ -1,3 +1,4 @@
+import { scrollView } from './features/workspace/edits'
 import { LockBoundary } from './features/preferences/LockBoundary'
 import { WorkspaceOverlays } from './features/workspace/WorkspaceOverlays'
 import { useModelSession, type ApplySettings } from './features/workspace/useModelSession'
@@ -166,10 +167,7 @@ function WorkArea({
             ref={scroll}
             onScroll={(e) => {
               const n = e.currentTarget.scrollTop
-              if (Math.abs(n - top) > 1)
-                edit((p) => {
-                  p.scrolls[view] = n
-                })
+              if (Math.abs(n - top) > 1) edit(scrollView(view, n))
             }}
           >
             {view === 'home' && (

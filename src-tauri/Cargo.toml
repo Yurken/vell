@@ -1,6 +1,6 @@
 [package]
 name = "vell"
-version = "0.11.0"
+version = "0.12.0"
 edition = "2021"
 publish = false
 
@@ -39,7 +39,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 
 [target.'cfg(windows)'.dependencies]
 windows-future = "0.2.1"
-windows = { version = "0.61.3", features = ["Security_Credentials_UI", "Win32_Foundation", "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Globalization", "Win32_System_WinRT"] }
+windows = { version = "0.61.3", features = ["Security_Credentials_UI", "Win32_Foundation", "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Globalization", "Win32_System_WinRT", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant"] }
 windows-sys = {version="0.61",features= ["Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Foundation"] }
 
 [dev-dependencies]

@@ -1,11 +1,11 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { writeNote } from '../workspace/edits'
+import { lazy, Suspense, useRef, useState, useMemo } from 'react'
 import { Download, FilePenLine, History, Link2, MessageSquare, Trash2 } from 'lucide-react'
 import { Cite, IconButton } from '../../shared/ui'
 import { download } from '../../shared/files'
 import type { Note } from '../../shared/model'
 import { linkFor, type NoteIndex } from './links'
 import { NoteHistory } from './NoteHistory'
-import { changeText } from './history'
 import { Figure } from '../writing/Figure'
 import { WebCitation } from '../web/WebCitation'
 import { noteMarkdown, noteTitle, toAssistant, type NotesProps } from './shared'
@@ -42,12 +42,15 @@ export function NoteEditor({
   const [figure, showFigure] = useState(false)
   const [preview, setPreview] = useState(false)
   const [usage, showUsage] = useState(false)
-  const uses =
-    project.drafts.some(
-      (d) =>
-        d.blocks.some((b) => b.noteId === note.id) ||
-        d.versions.some((v) => v.blocks.some((b) => b.noteId === note.id)),
-    ) || project.submissions.some((s) => s.snapshot?.blocks.some((b) => b.noteId === note.id))
+  const uses = useMemo(
+    () =>
+      project.drafts.some(
+        (d) =>
+          d.blocks.some((b) => b.noteId === note.id) ||
+          d.versions.some((v) => v.blocks.some((b) => b.noteId === note.id)),
+      ) || project.submissions.some((s) => s.snapshot?.blocks.some((b) => b.noteId === note.id)),
+    [project.drafts, project.submissions, note.id],
+  )
   const [history, setHistory] = useState(false)
   const checkpoint = useRef(0)
   const [inserting, setInserting] = useState(false)
@@ -65,9 +68,7 @@ export function NoteEditor({
     const now = Date.now()
     const keep = !checkpoint.current || now - checkpoint.current >= 60_000 || !value.trim() || !!binding
     if (keep) checkpoint.current = now
-    edit((p) => {
-      changeText(p, note.id, value, index, keep, binding)
-    })
+    edit(writeNote(note.id, value, index, keep, binding))
   }
   function insertLink(other: Note) {
     const { start, end } = cursor.current ?? { start: text.length, end: text.length }
@@ -117,6 +118,7 @@ export function NoteEditor({
         <textarea
           ref={area}
           className="nt-text"
+          data-capture="笔记选区"
           aria-label="笔记内容"
           autoFocus={focus}
           value={text}

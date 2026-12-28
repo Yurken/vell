@@ -52,3 +52,54 @@
 .v-version .list-row button {
   flex: none;
 }
+
+.v-original {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.v-original p,
+.v-update > .stack,
+.v-citation,
+.v-run {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font: 13px/1.65 var(--font);
+  color: var(--body);
+}
+.v-original > .prose {
+  font-size: 15px;
+  white-space: pre-wrap;
+}
+.v-run {
+  margin: 6px 0;
+}
+.v-run > summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.v-run p,
+.v-update > .stack > div {
+  white-space: pre-wrap;
+}
+.v-run p {
+  margin: 6px 0;
+}
+.v-citation {
+  margin: 6px 0;
+}
+.v-citation .quote {
+  margin: 4px 0;
+}
+.v-update > .stack {
+  gap: 5px;
+  padding-block: 10px;
+}
+.v-update > .stack + .stack {
+  border-top: 1px solid var(--line);
+}
+.v-update label {
+  font-weight: 550;
+}
+.v-update .row {
+  align-items: baseline;
+}

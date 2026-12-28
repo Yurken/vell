@@ -1,0 +1,56 @@
+import type { Note, Project, Source } from '../../shared/model'
+import { digest } from '../attachments/files'
+import { bindLink, boundId, indexNotes, keyOf, needsChoice } from '../notes/links'
+import { noteTitle } from '../notes/markdown'
+
+export type TransferredNote = { id: string; text: string; source: Source; originalId: string }
+
+// Independent local IDs also identify a previous copy after its text changes.
+// Keep source project, chat, and note IDs out of the destination workspace.
+export async function noteIds(to: string, from: Project, paperId: string) {
+  const notes = from.notes.filter((n) => n.source?.paperId === paperId)
+  const ids = new Map<string, string>()
+  const encoder = new TextEncoder()
+  for (let i = 0; i < notes.length; i += 64) {
+    await Promise.all(
+      notes.slice(i, i + 64).map(async (n) => {
+        const input = JSON.stringify(['vell-note', to, from.id, paperId, n.id])
+        ids.set(n.id, (await digest(encoder.encode(input))).slice(0, 32))
+      }),
+    )
+  }
+  return ids
+}
+
+function preserveLocalLinks(notes: Note[], incoming: Note[]) {
+  const titles = new Set(incoming.map((n) => keyOf(noteTitle(n))))
+  const index = indexNotes(notes)
+  for (const n of notes) {
+    for (const title of index.parsed.get(n.id)?.links ?? []) {
+      // Adding a copy cannot silently resolve an unbound or ambiguous local link.
+      if (!titles.has(keyOf(title)) || boundId(n, title) || needsChoice(n, title)) continue
+      const matches = index.resolve(n, title)
+      if (matches.length === 1) bindLink(n, title, matches[0].id)
+      else (n.ambiguousLinks ??= []).push(title)
+    }
+  }
+}
+
+export function bringNotes(target: Project, origin: Project, items: TransferredNote[]) {
+  if (!items.length) return
+  const old = indexNotes(origin.notes)
+  const ids = new Map(items.map((n) => [n.originalId, n.id]))
+  const incoming = items.map(({ id, originalId, text, source }) => {
+    const note: Note = { id, text, source: structuredClone(source), modified: Date.now() }
+    const original = old.byId.get(originalId)!
+    for (const title of old.parsed.get(originalId)?.links ?? []) {
+      const matches = old.resolve(original, title)
+      const newId = matches.length === 1 && ids.get(matches[0].id)
+      if (newId) bindLink(note, title, newId)
+      else (note.ambiguousLinks ??= []).push(title)
+    }
+    return note
+  })
+  preserveLocalLinks(target.notes, incoming)
+  target.notes.unshift(...incoming)
+}

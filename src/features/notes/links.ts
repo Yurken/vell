@@ -26,6 +26,15 @@ export function noteLinks(note: Note) {
   return { tags, links: [...targets.values()] }
 }
 
+const parsedNotes = new WeakMap<Note, { text: string; info: ReturnType<typeof noteLinks> }>()
+function parsedLinks(note: Note) {
+  const cached = parsedNotes.get(note)
+  if (cached?.text === note.text) return cached.info
+  const info = noteLinks(note)
+  parsedNotes.set(note, { text: note.text, info })
+  return info
+}
+
 export function indexNotes(notes: Note[]) {
   const byId = new Map(notes.map((n) => [n.id, n]))
   const byTitle = new Map<string, Note[]>()
@@ -40,7 +49,7 @@ export function indexNotes(notes: Note[]) {
       list.push(note)
       byTitle.set(key, list)
     }
-    const info = noteLinks(note)
+    const info = parsedLinks(note)
     parsed.set(note.id, info)
     info.tags.forEach((tag) => tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1))
   }

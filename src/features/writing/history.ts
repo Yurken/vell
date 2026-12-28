@@ -2,7 +2,10 @@ import type { Draft, Project, Message } from '../../shared/model'
 import { currentDraft } from '../../shared/model'
 
 export type Direction = 'undo' | 'redo'
-type Page = Pick<Draft, 'title' | 'blocks' | 'cursor' | 'lastRewrite' | 'lastInsert'>
+type Page = Pick<
+  Draft,
+  'title' | 'blocks' | 'cursor' | 'lastRewrite' | 'lastInsert' | 'frozenPapers' | 'frozenRuns'
+>
 type Flags = {
   messageId: string
   proposalId?: string
@@ -19,9 +22,19 @@ const typing = new WeakMap<Draft, Input>()
 export function markTyping(d: Draft, field: string, start: number, end: number) {
   typing.set(d, { field, start, end })
 }
-function state({ title, blocks, cursor, lastInsert, lastRewrite }: Draft): Page {
+function state(
+  { title, blocks, cursor, lastInsert, lastRewrite, frozenPapers, frozenRuns }: Draft,
+  includePins: boolean,
+): Page {
   // Store snapshots are immutable. Do not retain versions, attachments, other drafts or the project.
-  return { title, blocks, cursor, lastInsert, lastRewrite }
+  return { title, blocks, cursor, lastInsert, lastRewrite, ...(includePins && { frozenPapers, frozenRuns }) }
+}
+function pinsChanged(a: Page, b: Page) {
+  return (
+    (a.frozenPapers !== b.frozenPapers &&
+      JSON.stringify(a.frozenPapers) !== JSON.stringify(b.frozenPapers)) ||
+    (a.frozenRuns !== b.frozenRuns && JSON.stringify(a.frozenRuns) !== JSON.stringify(b.frozenRuns))
+  )
 }
 function status(m: Message, draftId: string): Flags {
   const proposal = m.proposal?.draftId === draftId ? m.proposal : undefined
@@ -35,8 +48,11 @@ function status(m: Message, draftId: string): Flags {
   }
 }
 function changes(previous: Project, p: Project, old: Draft, d: Draft) {
-  const before: Frame = { page: state(old), flags: [] },
-    after: Frame = { page: state(d), flags: [] }
+  // Typing does not need a second copy of every frozen reference or result.
+  const includePins = pinsChanged(old, d)
+  const before: Frame = { page: state(old, includePins), flags: [] },
+    after: Frame = { page: state(d, includePins), flags: [] }
+  if (previous.messages === p.messages) return { before, after }
   const messages = new Map(previous.messages.filter((m) => m.passage || m.proposal).map((m) => [m.id, m]))
   for (const m of p.messages) {
     const prev = messages.get(m.id)
@@ -89,7 +105,9 @@ export class DraftHistory {
     const prior = stack.undo.at(-1)
     const coalesce =
       input &&
+      !('frozenPapers' in before.page) &&
       prior?.input &&
+      !('frozenPapers' in prior.before.page) &&
       prior.input.field === input.field &&
       prior.input.end === input.start &&
       at >= prior.at &&
@@ -115,6 +133,7 @@ export class DraftHistory {
     if (!step) return
     const a = step.before.page,
       b = step.after.page
+    if ('frozenPapers' in a) return '撤销依据更新'
     if (b.lastInsert && a.lastInsert?.id !== b.lastInsert.id) return '撤销插入'
     if (b.lastRewrite && JSON.stringify(a.lastRewrite) !== JSON.stringify(b.lastRewrite)) return '撤销修改'
     return '撤销编辑'
@@ -129,7 +148,11 @@ export class DraftHistory {
     const step = stack?.[dir].at(-1)
     if (!stack || !step) return
     const [from, to] = dir === 'undo' ? [step.after, step.before] : [step.before, step.after]
-    if (d.title !== from.page.title || JSON.stringify(d.blocks) !== JSON.stringify(from.page.blocks)) {
+    if (
+      ('frozenPapers' in from.page && pinsChanged(d, from.page)) ||
+      d.title !== from.page.title ||
+      JSON.stringify(d.blocks) !== JSON.stringify(from.page.blocks)
+    ) {
       this.forget(id)
       return
     }

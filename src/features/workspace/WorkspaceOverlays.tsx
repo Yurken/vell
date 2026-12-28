@@ -17,6 +17,7 @@ const ProjectDialog = lazy(() =>
 const TemporaryReader = lazy(() =>
   import('../preview/TemporaryReader').then((m) => ({ default: m.TemporaryReader })),
 )
+const SelectedCapture = lazy(() => import('./SelectedCapture').then((m) => ({ default: m.SelectedCapture })))
 const CaptureDialog = lazy(() =>
   import('../workspace/CaptureDialog').then((m) => ({ default: m.CaptureDialog })),
 )
@@ -84,9 +85,20 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             blocked={files.busy || !!assistant.running}
           />
         )}
-        {overlay === 'capture' && (
+        {overlay === 'capture' && workflow.captureSeed.seed && (
+          <SelectedCapture
+            {...common}
+            seed={workflow.captureSeed.seed}
+            clear={workflow.captureSeed.clear}
+            onInsert={setInsert}
+            onClose={close}
+          />
+        )}
+        {overlay === 'capture' && !workflow.captureSeed.seed && (
           <CaptureDialog
             {...common}
+            onInsert={setInsert}
+            selection={!!workspace.selectionShortcut}
             enabled={!!workspace.desktopShortcut}
             onClose={close}
             onNote={note}

@@ -1,0 +1,87 @@
+dialog:has(> .modal > .gl-results),
+dialog:has(> .modal > .gl-origin) {
+  width: min(660px, 94vw);
+}
+.gl-meta {
+  display: grid;
+  gap: 7px;
+}
+.gl-meta > div {
+  min-width: 0;
+}
+.gl-results .muted {
+  margin-top: 2px;
+}
+.gl-attribution {
+  display: flex;
+  gap: 4px;
+}
+.gl-attribution .cut:last-child {
+  flex-shrink: 0;
+  max-width: 55%;
+}
+.gl-attribution .cut:only-child {
+  max-width: 100%;
+}
+.gl-results button {
+  white-space: nowrap;
+}
+.gl-origin,
+.gl-checks,
+.gl-title {
+  font-size: 13px;
+}
+.gl-title {
+  font-size: 15px;
+  font-weight: 500;
+  flex: none;
+}
+.gl-checks {
+  max-height: 45vh;
+  min-height: 60px;
+}
+.gl-checks section .gl-choice {
+  padding-left: 20px;
+}
+.gl-choice {
+  padding: 9px 3px;
+  border-bottom: 1px solid var(--line);
+}
+.gl-choice .muted {
+  font-size: 12px;
+}
+.gl-choice input,
+.gl-section input {
+  flex: none;
+}
+.gl-section {
+  padding: 8px 3px;
+  font-weight: 500;
+  margin-top: 4px;
+  background: var(--side);
+}
+.gl-preview {
+  margin: 8px 0 0 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  user-select: text;
+}
+.gl-preview .quote {
+  margin: 8px 0 0;
+}
+@media (max-width: 560px) {
+  .gl-results .list-row {
+    display: block;
+  }
+  .gl-results .actions {
+    margin-top: 6px;
+    justify-content: flex-start;
+  }
+  .gl-choice > .row {
+    flex-wrap: wrap;
+  }
+  .gl-choice label.fill {
+    flex-basis: 100%;
+  }
+}

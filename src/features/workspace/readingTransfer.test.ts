@@ -1,0 +1,185 @@
+import { describe, it, expect } from 'vitest'
+import { createProject, emptyWorkspace, type Source } from '../../shared/model'
+import { removePaper } from '../library/removal'
+import { indexNotes, bindLink, needsChoice } from '../notes/links'
+import { createPaper, newNote } from './shared'
+import { sharedLibrary, addPaper, readingCopies, projectNames } from './globalPapers'
+import { bringReading, previewReading, type ReadingPreview } from './readingTransfer'
+
+const pdf = 'a'.repeat(64)
+const other = 'b'.repeat(64)
+const s: Source = { paperId: pdf, page: 7, quote: 'checked excerpt', start: 4, end: 19 }
+const all = (r: ReadingPreview) => new Set(r.items.filter((i) => !i.skip).map((i) => i.key))
+function setup() {
+  const w = emptyWorkspace()
+  const target = w.projects[0]
+  const origin = createProject('来源项目')
+  const paper = createPaper(pdf, 'Study.pdf', 100)
+  paper.page = 7
+  paper.zoom = 135
+  paper.scroll = 0.56
+  paper.spread = true
+  paper.authors = 'Li Hua'
+  paper.tags = 'PRIVATE 标签'
+  paper.screening = { status: 'excluded', reason: 'PRIVATE 原因' }
+  paper.method = 'PRIVATE 评议'
+  paper.annotations = [{ id: 'mark', source: { ...s }, note: '人工备注', kind: 'underline', color: 'green' }]
+  paper.studies = [
+    {
+      id: 'PRIVATE 对话',
+      created: 40,
+      model: 'PRIVATE 模型',
+      task: '精读',
+      start: 6,
+      count: 2,
+      paperId: pdf,
+      text: '阶段结论',
+    },
+  ]
+  origin.papers = [paper]
+  w.projects.push(origin)
+  const note = newNote('---\ntitle: PRIVATE 标题\nauthor: PRIVATE 作者\n---\n# 结论\n证据已核对', { ...s })
+  note.fileName = 'PRIVATE 原文件.md'
+  note.versions = [{ id: 'old', text: 'PRIVATE 旧版', created: 3 }]
+  Object.assign(note.source!, { extra: 'PRIVATE 扩展' })
+  origin.notes = [note]
+  return { w, target, origin, paper, note }
+}
+
+describe('shared bibliography', () => {
+  it('disambiguates identically named projects without exposing IDs', () => {
+    const names = projectNames([createProject('记录'), createProject('来源'), createProject('记录')])
+    expect([...names.values()]).toEqual(['记录（1）', '来源', '记录（2）'])
+  })
+  it('filters each bibliography before merging copies by exact file identity', () => {
+    const { w, target, origin, paper } = setup()
+    const local = addPaper(target, paper)
+    local.title = '本地著录'
+    local.authors = '王'
+    expect(sharedLibrary(w)).toHaveLength(1)
+    expect(sharedLibrary(w)[0].matches).toHaveLength(2)
+    expect(sharedLibrary(w, 'LI HUA')[0].paper).toBe(paper)
+    expect(sharedLibrary(w, '王')[0].paper).toBe(local)
+    expect(sharedLibrary(w, '来源项目')[0].projects).toEqual([origin.name])
+    expect(sharedLibrary(w, 'PRIVATE 评议')).toEqual([])
+    expect(local).toMatchObject({ page: 1, zoom: 100, scroll: 0, method: '' })
+    expect(local.annotations).toBeUndefined()
+    expect(local.studies).toBeUndefined()
+    expect(target.notes).toEqual([])
+    expect(readingCopies(w).get(pdf)).toEqual([{ project: origin, paper }])
+    removePaper(target, pdf)
+    expect(sharedLibrary(w, '本地著录')[0].matches[0].removed).toBe(true)
+    expect(addPaper(target, paper)).toBe(local)
+    removePaper(origin, pdf)
+    expect(readingCopies(w).has(pdf)).toBe(false)
+    expect(sharedLibrary(w, 'Li Hua')).toEqual([])
+  })
+})
+
+describe('explicit reading transfer', () => {
+  it('isolates current note bodies, mark styles, retained answers and chosen progress', async () => {
+    const { target, origin, paper, note } = setup()
+    Object.assign(paper.annotations![0], { privateData: 'PRIVATE' })
+    origin.notes.push(newNote('PRIVATE unrelated', { ...s, paperId: other }))
+    paper.annotations!.push({ id: 'foreign', note: 'PRIVATE unrelated', source: { ...s, paperId: other } })
+    paper.studies!.push({ ...paper.studies![0], id: 'other', paperId: other })
+    const before = structuredClone(origin)
+    const review = await previewReading(target, origin, pdf)
+    expect(review.items).toHaveLength(4)
+    expect(bringReading(target, origin, review, all(review))).toMatchObject({ count: 4, added: true })
+    const copy = target.papers[0]
+    expect(copy).toMatchObject({ page: 7, zoom: 135, scroll: 0.56, spread: true })
+    expect(copy.studies![0].id).not.toBe(paper.studies![0].id)
+    expect(copy.annotations).toEqual([
+      { id: expect.any(String), source: s, note: '人工备注', kind: 'underline', color: 'green' },
+    ])
+    expect(copy.annotations![0].id).not.toBe('mark')
+    expect(target.notes[0]).toEqual({
+      id: expect.any(String),
+      source: s,
+      text: '# 结论\n证据已核对',
+      modified: expect.any(Number),
+    })
+    expect(target.notes[0].id).not.toBe(note.id)
+    expect(JSON.stringify(target)).not.toContain('PRIVATE')
+    copy.annotations![0].source.page = 1
+    copy.studies![0].text = '改动'
+    target.notes[0].source!.quote = '改动'
+    expect(origin).toEqual(before)
+  })
+  it('never restores, adds or overwrites a file for an invalid, stale or empty selection', async () => {
+    const { target, origin, paper } = setup()
+    const review = await previewReading(target, origin, pdf)
+    const otherTarget = createProject('其他项目')
+    expect(bringReading(target, origin, review, new Set())).toContain('变化')
+    expect(bringReading(otherTarget, origin, review, all(review))).toContain('变化')
+    expect(bringReading(target, structuredClone(origin), review, all(review))).toContain('变化')
+    paper.annotations![0].note = '更新'
+    expect(bringReading(target, origin, review, all(review))).toContain('变化')
+    expect(target.papers).toEqual([])
+    expect(otherTarget.papers).toEqual([])
+    await expect(previewReading(target, target, pdf)).rejects.toThrow()
+    await expect(previewReading(target, origin, other)).rejects.toThrow()
+    const copy = addPaper(target, paper)
+    copy.size++
+    removePaper(target, pdf)
+    expect(bringReading(target, origin, review, all(review))).toContain('变化')
+    expect(target.papers).toHaveLength(0)
+    expect(target.removedPapers).toHaveLength(1)
+  })
+  it('restores local metadata, topics, progress and marks before adding selected studies', async () => {
+    const { target, origin, paper } = setup()
+    const local = addPaper(target, paper)
+    local.title = '本地题名'
+    local.page = 5
+    local.annotations = [{ id: 'local', source: s, note: '本地批注' }]
+    target.topics = [{ id: 'topic', name: '本地主题', entryIds: [pdf] }]
+    removePaper(target, pdf)
+    const review = await previewReading(target, origin, pdf)
+    expect(all(review).size).toBe(2)
+    const only = new Set(review.items.filter((i) => i.kind === 'studies').map((i) => i.key))
+    expect(bringReading(target, origin, review, only)).toMatchObject({ restored: true, count: 1 })
+    expect(target.papers[0]).toBe(local)
+    expect(local.page).toBe(5)
+    expect(local.title).toBe('本地题名')
+    expect(local.annotations).toEqual([{ id: 'local', source: s, note: '本地批注' }])
+    expect(local.studies).toHaveLength(1)
+    expect(target.notes).toHaveLength(0)
+    expect(target.topics[0].entryIds).toEqual([pdf])
+    expect(bringReading(target, origin, review, only)).toContain('变化')
+  })
+  it('skips copied, edited and deleted notes and deduplicates records in one batch', async () => {
+    const { target, origin, paper } = setup()
+    paper.annotations!.push({ ...paper.annotations![0], id: 'duplicate' })
+    paper.studies!.push({ ...paper.studies![0], id: 'duplicate' })
+    const review = await previewReading(target, origin, pdf)
+    expect(all(review).size).toBe(4)
+    bringReading(target, origin, review, all(review))
+    target.notes[0].text = '保留修订'
+    expect(all(await previewReading(target, origin, pdf)).size).toBe(0)
+    target.deletedNotes = [{ note: target.notes.pop()!, position: 0, deleted: 100 }]
+    expect(all(await previewReading(target, origin, pdf)).size).toBe(0)
+  })
+  it('re-links only selected unambiguous notes and never captures a local title by accident', async () => {
+    const { target, origin, note } = setup()
+    const local = newNote('# 细节')
+    const links = newNote('[[细节]] [[结论]]')
+    target.notes = [local, links, newNote('# 未带入'), newNote('# 同名')]
+    const selected = newNote('# 细节', { ...s, page: 8 })
+    const privateNote = newNote('# 未带入')
+    note.text = '# 结论\n[[细节]] [[未带入]] [[同名]]'
+    bindLink(note, '细节', selected.id)
+    origin.notes.push(selected, privateNote, newNote('# 同名'), newNote('# 同名'))
+    const review = await previewReading(target, origin, pdf)
+    bringReading(target, origin, review, all(review))
+    const index = indexNotes(target.notes)
+    const [copy, detail] = target.notes
+    expect(index.resolve(copy, '细节')).toEqual([detail])
+    expect(index.resolve(links, '细节')).toEqual([local])
+    expect(index.resolve(links, '结论')).toEqual([])
+    for (const title of ['未带入', '同名']) {
+      expect(needsChoice(copy, title)).toBe(true)
+      expect(index.resolve(copy, title)).toEqual([])
+    }
+  })
+})

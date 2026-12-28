@@ -15,7 +15,7 @@ export function VersionChanges({
   locate?: (id: string) => void
 }) {
   const rows = changes(copy, project, draft)
-  if (!rows.length) return <p className="muted">未发现正文或已保存依据的变化。</p>
+  if (!rows.length) return <p className="muted">正文与可比的书目、实验记录未见差异。</p>
   return (
     <div className="changes-body">
       <div className="row">

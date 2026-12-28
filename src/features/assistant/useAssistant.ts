@@ -1,3 +1,4 @@
+import { editQuestion } from '../workspace/edits'
 import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useReducer, useState } from 'react'
 import {
@@ -81,9 +82,7 @@ export function useAssistant(
     setSelection(items.length ? { session, items, preview: selection?.preview } : undefined)
   }
   function setPrompt(text: string) {
-    edit((p) => {
-      p.assistantDraft = text
-    })
+    edit(editQuestion(text))
   }
 
   function accept(input: Preparation) {

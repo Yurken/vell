@@ -1,7 +1,15 @@
 import { useState } from 'react'
-import type { Draft, Project, EditProject, Snapshot } from '../../shared/model'
+import {
+  paperTab,
+  type Source,
+  type Draft,
+  type Project,
+  type EditProject,
+  type Snapshot,
+} from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { restoreDraft, snapshot } from './shared'
+import { OriginalDraft } from './OriginalDraft'
 import { VersionChanges } from './VersionChanges'
 import type { Hit } from '../workspace/shared'
 
@@ -10,11 +18,12 @@ type Props = {
   draft: Draft
   edit: EditProject
   initial?: Snapshot
+  openSource?: (source: Source) => void
   pick: (hit: Hit) => void
   onClose: () => void
   notify?: (text: string) => void
 }
-export function VersionDialog({ project, draft, edit, initial, pick, onClose, notify }: Props) {
+export function VersionDialog({ project, draft, edit, initial, pick, onClose, notify, openSource }: Props) {
   const [selected, choose] = useState(initial?.id)
   const [label, name] = useState('')
   const copy = draft.versions.find((v) => v.id === selected)
@@ -66,14 +75,21 @@ export function VersionDialog({ project, draft, edit, initial, pick, onClose, no
                 恢复为副本
               </button>
             </div>
-            <details>
-              <summary>查看原稿 · {new Date(copy.created).toLocaleString('zh-CN')}</summary>
-              {copy.blocks.map((b) => (
-                <p key={b.id} className="prose">
-                  {b.text}
-                </p>
-              ))}
-            </details>
+            <OriginalDraft
+              key={copy.id}
+              project={project}
+              copy={copy}
+              restoreAvailable={!!openSource}
+              openSource={(source) => {
+                onClose()
+                if (openSource) openSource(source)
+                else pick({ tab: paperTab(source.paperId), title: copy.title, category: '文稿版本', source })
+              }}
+              openRun={(runId) => {
+                onClose()
+                pick({ tab: 'experiments', title: copy.title, category: '文稿版本', runId })
+              }}
+            />
             <VersionChanges project={project} draft={draft} copy={copy} locate={locate} />
           </>
         ) : (

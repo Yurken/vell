@@ -35,7 +35,13 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   }, [])
   const layout = useLayout(workspace.theme)
   const { overlay, setOverlay } = layout
-  useCapture(!!workspace.desktopShortcut, setOverlay, notify)
+  const captureSeed = useCapture(
+    !!workspace.desktopShortcut,
+    !!workspace.selectionShortcut,
+    overlay === 'capture',
+    setOverlay,
+    notify,
+  )
   const nav = useNavigation(project, edit, layout.after)
   const { go, openSource } = nav
   const [dropped, drop] = useState<File | string>()
@@ -165,6 +171,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   return {
     common,
     onInsertRun,
+    captureSeed,
     dropped,
     drops,
     starter,

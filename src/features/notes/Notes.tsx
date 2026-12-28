@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileUp, Plus, Trash2 } from 'lucide-react'
 import type { Note } from '../../shared/model'
 import { Dialog, Title, IconButton } from '../../shared/ui'
+import { editFilter } from '../workspace/edits'
 import { newNote } from '../workspace/shared'
 import { noteTitle, searchNotes, type NotesProps } from './shared'
 import { DeleteNote, DeletedNotes } from './NoteRecovery'
@@ -28,9 +29,7 @@ export function Notes(props: NotesProps) {
     if (active && noteId !== active.id) setNoteId(active.id)
   }, [noteId, active, setNoteId])
   function setFilter(value: string) {
-    edit((p) => {
-      p.noteFilter = value
-    })
+    edit(editFilter(value))
   }
   function scroll() {
     requestAnimationFrame(() => editor.current?.scrollIntoView({ block: 'nearest' }))

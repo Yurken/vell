@@ -128,7 +128,7 @@ export function Editor({
       ) : (
         <Manuscript
           key={d.id}
-          {...{ project, editing, edit, update, openSource, openRun, pick, setRange, add }}
+          {...{ project, editing, edit, openSource, openRun, pick, setRange, add }}
           remove={(id) => {
             setTarget(id)
             setDialog('delete')
@@ -183,6 +183,7 @@ export function Editor({
         )}
         {dialog === 'versions' && (
           <VersionDialog
+            openSource={openSource}
             draft={d}
             project={project}
             edit={edit}

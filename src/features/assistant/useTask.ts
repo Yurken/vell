@@ -1,3 +1,4 @@
+import { streamingReply } from '../workspace/edits'
 import { historyFor, sourceScope, webScope } from './shared'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useRef } from 'react'
@@ -102,10 +103,7 @@ export function useTask(
     })
     const change = (fn: (message: Message) => void) => {
       if (pending.current !== task) return
-      edit((p) => {
-        const m = p.messages.find((m) => m.id === id)
-        if (m && m.busy && p.sessionId === session) fn(m)
-      })
+      edit(streamingReply(session, id, fn))
     }
     const channel = new Channel<Event>()
     let finish!: () => void

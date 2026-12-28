@@ -22,12 +22,17 @@ export function updateDraftTimes(previous: Project, next: Project, changed?: (ol
   const byId = new Map(previous.drafts.map((d) => [d.id, d]))
   for (const d of next.drafts) {
     const was = byId.get(d.id)
+    if (was === d) continue
     if (
       !was ||
       was.title !== d.title ||
+      (was.frozenPapers !== d.frozenPapers &&
+        JSON.stringify(was.frozenPapers) !== JSON.stringify(d.frozenPapers)) ||
+      (was.frozenRuns !== d.frozenRuns && JSON.stringify(was.frozenRuns) !== JSON.stringify(d.frozenRuns)) ||
       was.blocks.length !== d.blocks.length ||
       was.blocks.some((b, i) => {
         const n = d.blocks[i]
+        if (n === b) return false
         return (
           n.id !== b.id ||
           n.text !== b.text ||
@@ -38,6 +43,7 @@ export function updateDraftTimes(previous: Project, next: Project, changed?: (ol
           (n.extraSources?.length && JSON.stringify(n.extraSources) !== JSON.stringify(b.extraSources)) ||
           JSON.stringify(n.source) !== JSON.stringify(b.source) ||
           n.noteId !== b.noteId ||
+          n.noteAt !== b.noteAt ||
           n.runId !== b.runId ||
           JSON.stringify(n.runIds) !== JSON.stringify(b.runIds) ||
           JSON.stringify(n.web) !== JSON.stringify(b.web) ||

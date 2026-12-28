@@ -3,6 +3,7 @@ import { clamp, locateSource } from './shared'
 import type { Match, ReaderProps, Rect, Span, TextMap } from './shared'
 import type { Source } from '../../shared/model'
 import { marksForRange } from './selection'
+import { registerSelection } from './selectionBridge'
 import { selectionSources } from './spread'
 import { useLatest } from '../../shared/useLatest'
 import { areaRect } from './annotations'
@@ -20,6 +21,9 @@ export function useTextSelection(
   const onActive = useLatest(activate)
   useEffect(() => {
     if (!map) return
+    const release = registerSelection(map.layer, right?.layer, (range) =>
+      selectionSources(paperId, page, map, range, right),
+    )
     let selecting = false
     function capture() {
       if (selecting || !map) return
@@ -61,6 +65,7 @@ export function useTextSelection(
     document.addEventListener('selectionchange', capture)
     document.addEventListener('scroll', clear, true)
     return () => {
+      release()
       document.removeEventListener('pointerdown', down)
       document.removeEventListener('pointerup', up)
       document.removeEventListener('pointercancel', up)

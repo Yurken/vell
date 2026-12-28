@@ -1,3 +1,4 @@
+import { readerPosition } from './edits'
 import { useState } from 'react'
 import { Reader } from '../reader/Reader'
 import { ReaderLinks } from '../reader/ReaderLinks'
@@ -39,23 +40,8 @@ export function PaperView({
 }) {
   const data = usePaperBytes(paper.id)
   const [links, setLinks] = useState<{ page: number; count: number }>()
-  const update = (fields: Partial<Paper>) =>
-    edit((p) => {
-      const preview = split ? p.split : p.peek
-      if (preview?.paperId === paper.id) {
-        Object.assign(preview, fields)
-        if (fields.page) {
-          delete preview.focus
-          if (!split) delete p.focus
-        }
-        return
-      }
-      if (split || p.view !== 'pdf:' + paper.id) return
-      const target = p.papers.find((f) => f.id === paper.id)
-      if (!target) return
-      Object.assign(target, fields)
-      if (fields.page) delete p.focus
-    })
+  const update = (fields: Partial<Pick<Paper, 'scroll' | 'page' | 'zoom' | 'spread'>>) =>
+    edit(readerPosition(paper.id, split, fields))
   if (!data?.bytes)
     return (
       <div className="empty">

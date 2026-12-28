@@ -21,6 +21,7 @@ export const useLockAction = () => useContext(LockAction)
 function cover() {
   document.documentElement.dataset.vellLocked = 'true'
   window.getSelection()?.removeAllRanges()
+  window.dispatchEvent(new Event('vell-cover'))
 }
 function uncover() {
   delete document.documentElement.dataset.vellLocked

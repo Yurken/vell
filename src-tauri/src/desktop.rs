@@ -1,12 +1,15 @@
-//! Desktop entry points only notify the workspace. Clipboard data, drafts and
-//! unlock decisions stay in the webview; a locked capture is never queued.
-use std::sync::Mutex;
+//! Only a registered hotkey may request a one-shot, read-only selection.
+//! Tray actions never read text, and a locked capture is never queued.
+use std::sync::{Arc, Mutex};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     App, AppHandle, Emitter, Manager, Runtime, Window,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+#[path = "desktop_selection.rs"]
+mod selection;
 
 const CAPTURE: &str = "alt+shift+v";
 const MAIN_ONLY: &str = "请从 Vell 主窗口更改桌面设置。";
@@ -64,6 +67,7 @@ impl Status {
 #[derive(Default)]
 struct Desktop {
     status: Mutex<Status>,
+    selection: Arc<selection::Gate>,
     // Serialize overlapping restore / preferences changes, without blocking a
     // menu or shortcut callback while the native plugin waits on the UI thread.
     registration: tokio::sync::Mutex<()>,
@@ -85,8 +89,10 @@ fn status<R: Runtime>(app: &AppHandle<R>) -> Status {
 }
 
 fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Status)) {
-    if let Ok(mut state) = app.state::<Desktop>().status.lock() {
+    let desktop = app.state::<Desktop>();
+    if let Ok(mut state) = desktop.status.lock() {
         change(&mut state);
+        desktop.selection.cancel();
     }
     // Apply the latest state on the UI thread, never while holding the mutex.
     let handle = app.clone();
@@ -111,8 +117,9 @@ fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Status)) {
     });
 }
 
-fn dispatch<R: Runtime>(app: &AppHandle<R>, action: Action) {
-    let Some(action) = status(app).resolve(action) else {
+fn dispatch<R: Runtime>(app: &AppHandle<R>, source: Action) {
+    let intent = app.state::<Desktop>().selection.begin();
+    let Some(action) = status(app).resolve(source) else {
         return;
     };
     let Some(window) = app.get_webview_window("main") else {
@@ -120,15 +127,28 @@ fn dispatch<R: Runtime>(app: &AppHandle<R>, action: Action) {
     };
     if action == Action::Lock {
         // Do not bring private content to the front before it is covered.
+        update(app, |s| s.privacy = Privacy::Locked);
         let _ = window.emit("vell-lock", ());
         return;
     }
+    if source == Action::Shortcut && action == Action::Capture {
+        selection::shortcut(app, &window, intent);
+        return;
+    }
+    reveal(&window, action);
+}
+
+fn raise<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     let _ = window.show();
     let _ = window.unminimize();
     let _ = window.set_focus();
+}
+
+fn reveal<R: Runtime>(window: &tauri::WebviewWindow<R>, action: Action) {
+    raise(window);
     match action {
         Action::Capture => {
-            let _ = window.emit("vell-quick-capture", ());
+            let _ = window.emit("vell-quick-capture", "");
         }
         Action::Quit => {
             // The same close-request handler flushes pending edits and asks
@@ -214,19 +234,26 @@ pub fn set_tray_lock<R: Runtime>(
 pub async fn set_capture_shortcut<R: Runtime>(
     window: Window<R>,
     enabled: bool,
+    selection: Option<bool>,
 ) -> Result<(), String> {
     if window.label() != "main" {
         return Err(MAIN_ONLY.into());
     }
     let app = window.app_handle();
     let desktop = app.state::<Desktop>();
+    let change = desktop.selection.suspend();
     let _guard = desktop.registration.lock().await;
     let manager = app.global_shortcut();
     if enabled != manager.is_registered(CAPTURE) {
+        desktop.selection.pressed(false);
         if enabled {
             manager
                 .on_shortcut(CAPTURE, |app, _, event| {
-                    if event.state == ShortcutState::Pressed {
+                    if app
+                        .state::<Desktop>()
+                        .selection
+                        .pressed(event.state == ShortcutState::Pressed)
+                    {
                         dispatch(app, Action::Shortcut);
                     }
                 })
@@ -238,6 +265,9 @@ pub async fn set_capture_shortcut<R: Runtime>(
         }
     }
     update(app, |state| state.shortcut = enabled);
+    desktop
+        .selection
+        .configure(change, enabled && selection.unwrap_or(false));
     Ok(())
 }
 

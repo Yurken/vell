@@ -69,6 +69,7 @@ export function refreshReviews(previous: Project, next: Project) {
       if (!original?.resolved) continue
       const before = resolveReferences(previous, old, original)
       const after = resolveReferences(next, s, c)
+      if (before.block === after.block && before.run === after.run) continue
       const blockChanged =
         paragraph(before.block) !== paragraph(after.block) ||
         JSON.stringify(before.block?.web) !== JSON.stringify(after.block?.web)

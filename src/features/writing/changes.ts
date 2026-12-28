@@ -7,11 +7,9 @@ import {
   type Source,
 } from '../../shared/model'
 import { currentContent } from './shared'
+import { description, referenceKey, runKey, locationKey, runIds } from './versionEvidence'
 
 export type Change = { label: string; before?: string; after?: string; blockId?: string }
-type Ref = NonNullable<Snapshot['papers']>[number]
-const describe = (p: Ref) =>
-  [p.title, p.authors, p.venue, p.year, p.doi, p.bibKey, p.url, p.accessed].filter(Boolean).join(' · ')
 function locationText(s: Source, refs: Map<string, string>) {
   const region = !s.textRegion && s.rect
   const location = region
@@ -27,9 +25,7 @@ function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, strin
     b.image && '实验插图 · ' + b.image.name + ' · ' + b.image.id.slice(0, 12),
     b.web && b.web.title + ' · ' + b.web.quote,
     ...blockSources(b).map((s) => locationText(s, refs)),
-    ...[...(b.runId ? [b.runId] : []), ...(b.runIds ?? [])].map(
-      (id) => '实验 · ' + (runs.get(id) ?? '记录缺失'),
-    ),
+    ...runIds(b).map((id) => '实验 · ' + (runs.get(id) ?? '记录缺失')),
   ]
     .filter(Boolean)
     .join('\n')
@@ -38,16 +34,8 @@ const signature = (b: Block) =>
   JSON.stringify([
     b.image && [b.image.id, b.image.kind, b.image.size, b.image.name],
     b.web,
-    b.extraSources ?? [],
-    b.source?.paperId,
-    b.source?.page,
-    b.source?.quote,
-    b.source?.start,
-    b.source?.end,
-    b.source?.rect?.x,
-    b.source?.rect?.y,
-    b.source?.rect?.w,
-    b.source?.rect?.h,
+    locationKey(b.source),
+    b.extraSources?.map(locationKey) ?? [],
     b.runId,
     b.runIds ?? [],
   ])
@@ -55,17 +43,19 @@ function compareEntries<T extends { id: string }>(
   before: T[] | undefined,
   after: T[],
   label: string,
-  format: (r: T) => string,
+  format: (r: T, side: 'old' | 'new') => string,
+  signature: (r: T) => string,
   out: Change[],
 ) {
   // Historic copies without a bibliography cannot be compared with current records.
   if (!before) return
-  const left = new Map(before.map((x) => [x.id, format(x)]))
-  const right = new Map(after.map((x) => [x.id, format(x)]))
+  const left = new Map(before.map((x) => [x.id, x]))
+  const right = new Map(after.map((x) => [x.id, x]))
   for (const id of new Set([...left.keys(), ...right.keys()])) {
     const a = left.get(id),
       b = right.get(id)
-    if (a !== b) out.push({ label, before: a, after: b })
+    if (!a || !b || signature(a) !== signature(b))
+      out.push({ label, before: a && format(a, 'old'), after: b && format(b, 'new') })
   }
 }
 export function changes(copy: Snapshot, project: Project, draft: Draft) {
@@ -76,8 +66,10 @@ export function changes(copy: Snapshot, project: Project, draft: Draft) {
   const after = new Map(now.blocks.map((b, i) => [b.id, { b, i }]))
   const oldOrder = copy.blocks.filter((b) => after.has(b.id)).map((b) => b.id)
   let index = 0
-  const papers = new Map([...(copy.papers ?? []), ...now.papers].map((f) => [f.id, f.title]))
-  const runs = new Map([...(copy.runs ?? []), ...now.runs].map((f) => [f.id, f.name]))
+  const oldPapers = new Map(copy.papers?.map((f) => [f.id, f.title]))
+  const papers = new Map(now.papers.map((f) => [f.id, f.title]))
+  const oldRuns = new Map(copy.runs?.map((f) => [f.id, f.name]))
+  const runs = new Map(now.runs.map((f) => [f.id, f.name]))
   for (const [blockId, { b, i }] of after) {
     const older = before.get(blockId)
     const label = '第 ' + (i + 1) + ' 段'
@@ -92,7 +84,7 @@ export function changes(copy: Snapshot, project: Project, draft: Draft) {
     if (signature(was) !== signature(b))
       out.push({
         label: '出处 · ' + label,
-        before: sourceText(was, papers, runs),
+        before: sourceText(was, oldPapers, oldRuns),
         after: sourceText(b, papers, runs),
         blockId,
       })
@@ -103,8 +95,22 @@ export function changes(copy: Snapshot, project: Project, draft: Draft) {
   }
   for (const [id, { b, i }] of before)
     if (!after.has(id)) out.push({ label: '删除 · 原第 ' + (i + 1) + ' 段', before: b.text })
-  compareEntries(copy.papers, now.papers, '书目', describe, out)
-  compareEntries(copy.runs, now.runs, '实验记录', (x) => [x.name, x.result].join(' · '), out)
+  compareEntries(copy.papers, now.papers, '书目', description, referenceKey, out)
+  compareEntries(
+    copy.runs,
+    now.runs,
+    '实验记录',
+    (x, side) => {
+      const s = x.source
+      const title = s && (side === 'old' ? oldPapers : papers).get(s.paperId)
+      const location = s && (title || '原文') + ' · 第 ' + s.page + ' 页'
+      const range =
+        s?.start !== undefined && s.end !== undefined ? '字符 ' + (s.start + 1) + '–' + s.end : undefined
+      return [x.name, x.result, location, range].filter(Boolean).join(' · ')
+    },
+    runKey,
+    out,
+  )
   return out
 }
 

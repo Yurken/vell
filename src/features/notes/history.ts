@@ -36,7 +36,7 @@ export function saveVersion(note: Note, label = '', automatic = false) {
 }
 
 export function changeText(
-  project: Project,
+  project: Pick<Project, 'notes'>,
   id: string,
   text: string,
   index: NoteIndex,

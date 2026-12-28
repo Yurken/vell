@@ -5,6 +5,7 @@ import {
   type EditWorkspace,
   type EditProject,
 } from '../../shared/model'
+import { baseForEdit } from './edits'
 import { DraftHistory } from '../writing/history'
 import { updateDraftTimes } from '../research/timeline'
 import { refreshReviews } from '../submission/reviewState'
@@ -91,6 +92,12 @@ export class WorkspaceStore {
     this.markPending(data)
   }
   private trackChanges(previous: Project, next: Project) {
+    if (
+      previous.drafts === next.drafts &&
+      previous.runs === next.runs &&
+      previous.submissions === next.submissions
+    )
+      return
     refreshReviews(previous, next)
     updateDraftTimes(previous, next, (old, d) => this.draftHistory.track(previous, next, old, d))
   }
@@ -101,7 +108,7 @@ export class WorkspaceStore {
     const index = previous.projects.findIndex((p) => p.id === id)
     if (index === -1) return
     const projects = previous.projects.slice()
-    const next = structuredClone(projects[index])
+    const next = baseForEdit(projects[index], change)
     change(next)
     this.trackChanges(projects[index], next)
     projects[index] = next

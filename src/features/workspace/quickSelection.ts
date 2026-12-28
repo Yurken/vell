@@ -1,0 +1,24 @@
+import type { AssistantMaterial } from '../../shared/model'
+import { readerSelection } from '../reader/selectionBridge'
+
+export type QuickSelection = { items: AssistantMaterial[]; external?: boolean }
+export function selectedText(): QuickSelection | undefined {
+  const el = document.activeElement
+  if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+    if (el instanceof HTMLTextAreaElement && el.dataset.capture && el.selectionEnd > el.selectionStart) {
+      const text = el.value.slice(el.selectionStart, el.selectionEnd).trim()
+      if (text) return { items: [{ label: el.dataset.capture, text }] }
+    }
+    if (el instanceof HTMLInputElement && el.type === 'password') return
+  }
+  const sources = readerSelection(window.getSelection())
+  if (sources.length)
+    return {
+      items: sources.map((source) => ({ source, label: '第 ' + source.page + ' 页', text: source.quote })),
+    }
+}
+export function externalText(text: unknown, enabled: boolean): QuickSelection | undefined {
+  if (!enabled || typeof text !== 'string' || text.length > 8192 || !text.trim() || text.includes('\u0000'))
+    return
+  return { external: true, items: [{ label: '外部选区', text: text.trim() }] }
+}
