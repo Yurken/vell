@@ -1,0 +1,214 @@
+.lib-root {
+  container-type: inline-size;
+}
+.lib-controls {
+  margin: 14px 0 12px;
+  font-size: 13px;
+}
+.lib-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.lib-search .field {
+  padding-left: 34px;
+  width: 100%;
+  margin: 0;
+}
+.lib-search svg {
+  position: absolute;
+  left: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.lib-root .lib-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px 0;
+}
+.lib-entry .icon {
+  margin-top: -3px;
+}
+.lib-entry .lib-file {
+  color: var(--red);
+  margin-top: 3px;
+  flex: none;
+}
+.lib-select {
+  margin: 5px 0 0;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.lib-root .lib-open {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.55;
+  padding: 0;
+}
+.lib-root .lib-open:hover {
+  text-decoration: underline;
+  color: var(--accent);
+  background: none;
+}
+.lib-meta {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.lib-progress {
+  white-space: nowrap;
+}
+.lib-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.lib-tags button {
+  max-width: 100%;
+  font-size: 12px;
+  padding: 1px 6px;
+  background: var(--side);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.lib-tags button:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+.lib-excerpts {
+  margin-top: 6px;
+}
+.lib-excerpts summary {
+  width: max-content;
+  color: var(--accent);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.lib-excerpt {
+  padding-top: 12px;
+}
+.lib-excerpt p {
+  font-size: 13px;
+  color: var(--body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0 0 7px;
+}
+.lib-excerpt .row {
+  flex-wrap: wrap;
+}
+.lib-excerpt .cite {
+  max-width: 100%;
+  min-width: 0;
+}
+.lib-year {
+  width: 92px;
+}
+.lib-overflow {
+  overflow: auto;
+  margin-top: 20px;
+}
+.lib-table {
+  width: 100%;
+  min-width: 570px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.lib-table th,
+.lib-table td {
+  padding: 12px 9px;
+  vertical-align: top;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.lib-table th:first-child {
+  width: 28%;
+  position: sticky;
+  left: 0;
+  background: var(--base);
+  z-index: 1;
+}
+.lib-table thead th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.lib-table .lib-open {
+  font-size: 13px;
+}
+.lib-table .lib-cell {
+  font-size: 13px;
+  line-height: 1.6;
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px;
+  margin: -4px;
+}
+.lib-cell svg {
+  width: 13px;
+  height: 13px;
+  margin-left: 6px;
+  vertical-align: middle;
+  color: var(--muted);
+}
+.lib-cell:not(.muted) svg {
+  opacity: 0;
+}
+.lib-cell:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.lib-source {
+  margin-top: 8px;
+}
+.lib-source .cite {
+  font-size: 12px;
+}
+.lib-quote {
+  color: var(--body);
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--edge);
+  max-height: 150px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+@container (max-width:480px) {
+  .lib-progress,
+  .lib-entry .lib-file {
+    display: none;
+  }
+  .lib-root .pagehead {
+    flex-wrap: wrap;
+  }
+  .lib-root .pagehead h1 {
+    flex-basis: 100%;
+  }
+  .lib-controls {
+    flex-wrap: wrap;
+  }
+  .lib-controls .lib-search {
+    flex-basis: 100%;
+  }
+}

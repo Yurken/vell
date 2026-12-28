@@ -1,0 +1,66 @@
+.writing {
+  min-height: 100%;
+  background: var(--base);
+}
+.writebar {
+  position: sticky;
+  top: 0;
+  background: var(--base);
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+  flex-wrap: wrap;
+}
+.manuscript,
+.tex {
+  width: min(100%, 840px);
+  padding: clamp(30px, 5vw, 70px) clamp(34px, 5vw, 75px);
+  margin: auto;
+}
+.tex {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font:
+    14px/1.9 'SF Mono',
+    Consolas,
+    monospace;
+}
+.manuscript > input {
+  width: 100%;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
+  margin-bottom: 30px;
+}
+.manuscript > input:focus,
+.paragraph textarea:focus {
+  outline: none;
+}
+.paragraph {
+  position: relative;
+  margin: 0 0 19px;
+}
+.paragraph textarea {
+  font: 17px/1.94 var(--roman);
+  overflow: hidden;
+  resize: none;
+  width: 100%;
+  display: block;
+}
+.paragraph.section textarea {
+  font: 600 19px/1.5 var(--font);
+  margin-top: 30px;
+}
+.delete-block {
+  position: absolute;
+  right: -32px;
+  top: 0;
+  opacity: 0;
+}
+.paragraph:hover .delete-block,
+.paragraph:focus-within .delete-block {
+  opacity: 1;
+}
+.paragraph .cite {
+  margin-top: 6px;
+}

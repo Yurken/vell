@@ -1,0 +1,108 @@
+import type { EditProject, Go, Paper, Project, Source, Note } from '../../shared/model'
+
+export interface LibraryProps {
+  project: Project
+  edit: EditProject
+  go: Go
+  onImport: () => void
+  openSource: (source: Source) => void
+  notify: (text: string) => void
+  onInsert: (source: Source) => void
+}
+
+export type Metadata = Pick<Paper, 'title' | 'authors' | 'year' | 'doi' | 'tags'>
+export const columns = { method: '方法', dataset: '数据集', result: '结果' } as const
+export type Column = keyof typeof columns
+export const keys = Object.keys(columns) as Column[]
+export type Extract = Note & { source: Source }
+export type EditCell = { paper: Paper; field: Column }
+
+export function groupExcerpts(notes: Note[]) {
+  const grouped = new Map<string, Extract[]>()
+  for (const note of notes) {
+    if (!note.source) continue
+    const arr = grouped.get(note.source.paperId) ?? []
+    arr.push({ ...note, source: note.source })
+    grouped.set(note.source.paperId, arr)
+  }
+  return grouped
+}
+
+const fold = (input: string) => input.normalize('NFKC').toLowerCase()
+export const tagsOf = (text: string) => [
+  ...new Set(
+    text
+      .split(/[,，;；、\n]/)
+      .map((t) => t.trim())
+      .filter(Boolean),
+  ),
+]
+
+export function filterPapers(papers: Paper[], notes: Map<string, Extract[]>, query: string) {
+  const words = fold(query).split(/\s+/u).filter(Boolean)
+  if (!words.length) return papers
+  return papers.filter((paper) => {
+    const text = fold(
+      [
+        paper.title,
+        paper.authors,
+        paper.year,
+        paper.fileName,
+        paper.doi,
+        paper.tags,
+        ...keys.map((k) => paper[k]),
+        ...(notes.get(paper.id) ?? []).flatMap((n) => [n.text, n.source.quote]),
+      ].join('\n'),
+    )
+    return words.every((word) => text.includes(word))
+  })
+}
+
+export function effectiveSelection(project: Pick<Project, 'comparisonIds' | 'papers'>) {
+  const available = new Set(project.papers.map((p) => p.id))
+  return new Set(project.comparisonIds?.filter((id) => available.has(id)))
+}
+
+export function updateCell(paper: Paper, field: Column, text: string, source?: Source) {
+  if (source && source.paperId !== paper.id) throw new Error('摘录与当前文献不匹配')
+  paper[field] = text.trim()
+  if (!paper.evidence) paper.evidence = {}
+  if (source && paper[field]) paper.evidence[field] = source
+  else delete paper.evidence[field]
+}
+
+function escapeCell(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[\\|*_[\]~\x60]/g, '\\$&')
+    .replace(/[\r\n]+/g, '<br>')
+}
+
+export function exportMatrix(papers: Paper[]) {
+  const quotes: string[] = []
+  const rows = papers.map((p) => {
+    const title = [p.title, p.authors, p.year, p.doi].filter(Boolean).join(' · ')
+    const cells = keys.map((key) => {
+      const text = escapeCell(p[key] || '—')
+      const source = p.evidence?.[key]
+      if (!source || source.paperId !== p.id || !p[key]) return text
+      const n = quotes.length + 1
+      quotes.push(
+        n + '. ' + escapeCell(p.title) + ' · 第 ' + source.page + ' 页　' + escapeCell(source.quote),
+      )
+      return text + ' [' + n + ']'
+    })
+    return '| ' + [escapeCell(title), ...cells].join(' | ') + ' |'
+  })
+  return [
+    '# 文献对比',
+    '',
+    '| 文献 | 方法 | 数据集 | 结果 |',
+    '| --- | --- | --- | --- |',
+    ...rows,
+    ...(quotes.length ? ['', '## 引用原文', '', ...quotes] : []),
+    '',
+  ].join('\n')
+}

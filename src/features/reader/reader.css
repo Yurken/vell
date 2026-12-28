@@ -1,0 +1,280 @@
+.rd-root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--canvas);
+  container-type: inline-size;
+}
+.rd-toolbar,
+.rd-find {
+  display: flex;
+  flex: none;
+  align-items: center;
+  background: var(--base);
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  min-height: 45px;
+  padding: 0 14px;
+}
+.rd-toolbar {
+  justify-content: space-between;
+}
+.rd-toolbar > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.rd-toolbar .btn {
+  margin-left: 5px;
+}
+.rd-clip {
+  display: flex;
+}
+.rd-pagenum {
+  font-size: 12.5px;
+  height: 25px;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  background: var(--base);
+  border-radius: 5px;
+  text-align: center;
+}
+.rd-pagenum:focus {
+  border-color: var(--accent);
+}
+.rd-count {
+  margin: 0 4px;
+  white-space: nowrap;
+}
+.rd-scale {
+  font-size: 13px;
+  color: var(--muted);
+  width: 51px;
+  height: 30px;
+}
+.rd-find input {
+  margin-left: 3px;
+  font-size: 13px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--edge);
+}
+.rd-find input:focus {
+  border-color: var(--accent);
+}
+.rd-find [role='status'] {
+  font-size: 12px;
+  padding: 0 6px;
+}
+.rd-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.rd-pane {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 24px;
+  scroll-padding: 24px;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.rd-pane:focus-visible {
+  outline-offset: -2px;
+}
+.rd-sheet {
+  position: relative;
+  width: max-content;
+  margin: 0 auto;
+  background: var(--paper);
+  outline: 1px solid var(--line);
+}
+.rd-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+[data-theme='dark'] .rd-page canvas {
+  filter: invert(89%) hue-rotate(180deg);
+}
+.rd-status {
+  flex: 1;
+  background: var(--canvas);
+  display: flex;
+  gap: 15px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.rd-viewport .rd-status {
+  position: absolute;
+  inset: 0;
+}
+.rd-password {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  width: min(100%, 240px);
+}
+.rd-password .btn {
+  width: 100%;
+}
+.rd-popup,
+.rd-hint {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  padding: 4px;
+  background: var(--base);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  width: max-content;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
+  transform: translateX(-50%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rd-popup button {
+  font-size: 13px;
+  padding: 5px 10px;
+  line-height: 18px;
+}
+.rd-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 15px;
+  font-size: 13px;
+  padding: 7px 13px;
+  pointer-events: none;
+  max-width: 90%;
+  color: var(--body);
+  z-index: 2;
+}
+
+/* Mirror PDF.js text run metrics independently of the canvas output resolution. */
+.rd-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  transform-origin: 0 0;
+  line-height: 1;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  -webkit-user-select: text;
+  user-select: text;
+  text-align: initial;
+  letter-spacing: normal;
+}
+.rd-text[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.rd-text[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.rd-text[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.rd-text :is(span, br) {
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  color: transparent;
+  transform-origin: 0 0;
+  -webkit-user-select: text;
+  user-select: text;
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.rd-text span::selection {
+  color: transparent;
+  background: rgb(57 122 255 / 33%);
+}
+.rd-text br::selection {
+  background: transparent;
+}
+.rd-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rd-marks span {
+  position: absolute;
+  background: #ffcc22;
+  opacity: 0.36;
+  border-radius: 2px;
+}
+
+@container (max-width:560px) {
+  .rd-toolbar,
+  .rd-find {
+    padding: 0 7px;
+    gap: 2px;
+  }
+  .rd-toolbar > div {
+    gap: 0;
+  }
+  .rd-clip {
+    display: none;
+  }
+  .rd-pane {
+    padding: 15px;
+  }
+}
+@container (max-width:425px) {
+  .rd-toolbar .btn {
+    padding: 0 7px;
+    margin-left: 0;
+  }
+  .rd-toolbar .btn > span {
+    display: none;
+  }
+  .rd-toolbar .icon,
+  .rd-find .icon {
+    width: 26px;
+  }
+  .rd-count {
+    margin: 0 2px;
+  }
+  .rd-scale {
+    width: 44px;
+  }
+  .rd-pane {
+    padding: 8px;
+  }
+}
+@container (max-width:318px) {
+  .rd-toolbar {
+    overflow-x: auto;
+  }
+}
+
+.rd-outline {
+  max-height: 60vh;
+  overflow: auto;
+}
+.rd-outline .list-row {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  min-height: 34px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--body);
+}

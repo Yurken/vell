@@ -1,0 +1,194 @@
+//! Rust → bundled Node/DSH → loopback model. All inputs and credentials are synthetic.
+use super::{dev_node, execute, validate};
+use serde_json::{json, Value};
+use std::{cell::RefCell, path::PathBuf, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::{TcpListener, TcpStream},
+    time::timeout,
+};
+
+fn script() -> PathBuf {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../runtime/dist/vell.mjs");
+    assert!(
+        path.is_file(),
+        "Build the sidecar with npm --prefix runtime run build"
+    );
+    path
+}
+
+fn start(listener: &TcpListener) -> Value {
+    let request = json!({
+        "v": 1, "type": "start", "projectId": "paper", "sessionId": "a",
+        "taskId": "t", "attempt": 1, "model": "local-test", "offline": true,
+        "baseUrl": format!("http://{}/v1", listener.local_addr().unwrap()),
+        "apiKey": "fixture-only", "prompt": "为此页起草一段讨论。",
+        "page": { "number": 7, "title": "Test", "text": "Sample size: 32" }
+    });
+    validate(&request).unwrap();
+    request
+}
+
+async fn read_request(listener: &TcpListener) -> (TcpStream, Value) {
+    let (socket, _) = listener.accept().await.unwrap();
+    let mut reader = BufReader::new(socket);
+    let mut line = String::new();
+    reader.read_line(&mut line).await.unwrap();
+    assert!(line.starts_with("POST /v1/chat/completions "));
+    let mut length = None;
+    loop {
+        line.clear();
+        assert!(reader.read_line(&mut line).await.unwrap() > 0);
+        if line == "\r\n" {
+            break;
+        }
+        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = Some(value.trim().parse::<usize>().unwrap());
+        }
+    }
+    let mut body = vec![0; length.unwrap()];
+    reader.read_exact(&mut body).await.unwrap();
+    let request: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(request["model"], "local-test");
+    assert_eq!(request["stream"], true);
+    assert!(!request.to_string().contains("fixture-only"));
+    (reader.into_inner(), request)
+}
+
+fn tool(id: &str, name: &str, args: Value) -> Value {
+    json!({
+        "tool_calls": [{
+            "index": 0, "id": id, "type": "function",
+            "function": { "name": name, "arguments": args.to_string() }
+        }]
+    })
+}
+
+async fn reply(socket: &mut TcpStream, frames: &[(Value, Option<&str>)]) {
+    socket
+        .write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
+        )
+        .await
+        .unwrap();
+    for (delta, reason) in frames {
+        let event = json!({"choices":[{"delta":delta, "finish_reason":reason, "index":0}]});
+        socket
+            .write_all(format!("data: {event}\n\n").as_bytes())
+            .await
+            .unwrap();
+    }
+    if frames.last().unwrap().1.is_some() {
+        socket.write_all(b"data: [DONE]\n\n").await.unwrap();
+        socket.shutdown().await.unwrap();
+    }
+}
+
+async fn three_steps(listener: TcpListener) {
+    let (mut socket, first) = read_request(&listener).await;
+    assert!(!first.to_string().contains("Sample size: 32"));
+    assert_eq!(first["tools"].as_array().unwrap().len(), 2);
+    reply(
+        &mut socket,
+        &[(tool("read", "read_page", json!({})), Some("tool_calls"))],
+    )
+    .await;
+    let (mut socket, second) = read_request(&listener).await;
+    let result = second["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(result["tool_call_id"], "read");
+    let page: Value = serde_json::from_str(result["content"].as_str().unwrap()).unwrap();
+    assert_eq!(page["number"], 7);
+    assert_eq!(page["text"], "Sample size: 32");
+    reply(
+        &mut socket,
+        &[(
+            tool("draft", "propose_draft", json!({"text": "样本量为 32。"})),
+            Some("tool_calls"),
+        )],
+    )
+    .await;
+    let (mut socket, third) = read_request(&listener).await;
+    let result = third["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(result["tool_call_id"], "draft");
+    assert!(result["content"].as_str().unwrap().contains("尚未写入"));
+    reply(
+        &mut socket,
+        &[
+            (json!({"content":"请确认"}), None),
+            (json!({"content":"草案。"}), Some("stop")),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires built DSH runtime, Node and a loopback socket"]
+async fn page_read_and_draft_proposal() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let request = start(&listener);
+    let events = RefCell::new(Vec::new());
+    let host = execute(dev_node().unwrap(), script(), &request, |event| {
+        assert!(!event.to_string().contains("fixture-only"));
+        events.borrow_mut().push(event);
+        Ok(())
+    });
+    timeout(Duration::from_secs(10), async {
+        let (result, ()) = tokio::join!(host, three_steps(listener));
+        result.unwrap();
+    })
+    .await
+    .unwrap();
+    let events = events.into_inner();
+    let types: Vec<_> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
+    assert_eq!(
+        types,
+        ["started", "tool", "tool", "proposal", "delta", "delta", "done"]
+    );
+    assert_eq!(events[1]["name"], "read_page");
+    assert_eq!(events[2]["name"], "propose_draft");
+    assert_eq!(events[3]["text"], "样本量为 32。");
+    assert!(events[3]["proposalId"].is_string());
+    assert_eq!(events[4]["text"], "请确认");
+    assert_eq!(events[5]["text"], "草案。");
+}
+
+#[tokio::test]
+#[ignore = "requires built DSH runtime, Node and a loopback socket"]
+async fn cancelling_host_disconnects_inflight_provider() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let request = start(&listener);
+    let events = RefCell::new(Vec::new());
+    let signal = tokio::sync::Notify::new();
+    let stopped = signal.notified();
+    let host = execute(dev_node().unwrap(), script(), &request, |event| {
+        if event["type"] == "delta" {
+            signal.notify_one();
+        }
+        events
+            .borrow_mut()
+            .push(event["type"].as_str().unwrap().to_owned());
+        Ok(())
+    });
+    let cancel = async move {
+        // Same cancellation boundary as start_assistant: dropping execute owns teardown.
+        tokio::select! {
+            result = host => panic!("runtime finished before cancellation: {result:?}"),
+            _ = stopped => (),
+        }
+    };
+    let provider = async {
+        let (mut socket, _) = read_request(&listener).await;
+        reply(&mut socket, &[(json!({"content": "开始"}), None)]).await;
+        match socket.read(&mut [0_u8; 1]).await {
+            Ok(0) => (),
+            Err(err) if err.kind() == std::io::ErrorKind::ConnectionReset => (),
+            other => panic!("provider still connected: {other:?}"),
+        }
+    };
+    timeout(Duration::from_secs(10), async {
+        tokio::join!(provider, cancel)
+    })
+    .await
+    .unwrap();
+    assert_eq!(events.into_inner(), ["started", "delta"]);
+}

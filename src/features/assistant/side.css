@@ -1,0 +1,105 @@
+.panel-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--bar);
+  border-bottom: 1px solid var(--line);
+  padding: 0 20px;
+}
+.panel-tabs button[aria-pressed] {
+  height: 100%;
+  color: var(--muted);
+  border-radius: 0;
+  font-size: 13px;
+  border-bottom: 2px solid transparent;
+}
+.panel-tabs button[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--ink);
+  font-weight: 560;
+}
+.side-list {
+  padding: 20px var(--pad);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.exchange,
+.side-note {
+  margin-bottom: 32px;
+}
+.exchange p,
+.side-note p {
+  white-space: pre-wrap;
+}
+.side-note .link {
+  align-self: flex-start;
+}
+.exchange .question {
+  background: var(--side);
+  border-radius: 12px 12px 2px 12px;
+  margin: 2px 0 22px auto;
+  padding: 9px 14px;
+  max-width: 93%;
+  width: fit-content;
+}
+.answer-name {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.answer-name .vell {
+  width: 20px;
+  height: 20px;
+}
+.exchange details {
+  color: var(--muted);
+  font-size: 12px;
+}
+.exchange summary {
+  cursor: pointer;
+}
+.exchange .cite,
+.proposal,
+.exchange .wrap {
+  margin-top: 12px;
+}
+.composer {
+  padding: 11px;
+  margin: 0 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+}
+.composer:focus-within {
+  border-color: var(--blue);
+}
+.composer textarea {
+  resize: none;
+  color: var(--body);
+  margin: 8px 0;
+}
+.composer .scope,
+.model {
+  font-size: 12px;
+  color: var(--muted);
+}
+.scope svg.lucide {
+  width: 14px;
+}
+.model {
+  max-width: 75%;
+  display: block;
+  text-align: left;
+  padding: 4px;
+}
+.send {
+  background: var(--cta);
+  color: var(--on);
+  border-radius: 50%;
+}
+.selected-quote {
+  background: var(--side);
+  font-size: 12px;
+  padding-left: 8px;
+}

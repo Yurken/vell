@@ -1,0 +1,90 @@
+.sub-page {
+  container-type: inline-size;
+}
+.sub-entry {
+  margin-top: 20px;
+}
+.sub-deadline {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.sub-draft {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.sub-draft strong {
+  font-weight: 550;
+  min-width: min(150px, 100%);
+  overflow-wrap: anywhere;
+}
+.sub-reviews {
+  margin-top: 24px;
+}
+.sub-reviews .row h2 {
+  margin: 0;
+}
+.sub-filters {
+  margin: 15px 0;
+}
+.sub-filters select.field {
+  width: auto;
+}
+.sub-done {
+  color: var(--green);
+}
+.sub-text,
+.sub-copy p,
+.sub-results p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  line-height: 1.85;
+}
+.sub-text {
+  border-left: 2px solid var(--accent);
+  padding: 3px 0 3px 15px;
+  color: var(--body);
+}
+.sub-run {
+  margin-top: 6px;
+}
+.sub-results {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 0 8px 0;
+}
+.sub-results p {
+  flex: 1;
+  color: var(--body);
+  min-width: min(160px, 100%);
+}
+.sub-copy h3 {
+  font-size: 15px;
+  margin: 10px 0 4px;
+  overflow-wrap: anywhere;
+}
+.sub-copy {
+  overflow-wrap: anywhere;
+}
+.sub-copy details {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sub-copy summary {
+  cursor: pointer;
+}
+.sub-copy details p {
+  margin-top: 5px;
+}
+@container (max-width:400px) {
+  .sub-draft > .fill {
+    flex-basis: 100%;
+  }
+  .sub-run {
+    flex-wrap: wrap;
+  }
+}

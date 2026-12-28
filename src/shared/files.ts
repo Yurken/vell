@@ -1,0 +1,24 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+
+function reportExportError(reason: unknown) {
+  const toast = document.createElement('div')
+  toast.className = 'toast'
+  toast.setAttribute('role', 'alert')
+  toast.textContent = typeof reason === 'string' ? reason : '导出失败，请重试。'
+  document.body.appendChild(toast)
+  setTimeout(() => toast.remove(), 6000)
+}
+
+export function download(name: string, text: string, mime = 'text/plain') {
+  const filename = name.replace(/[\\/:*?"<>|]/g, '-').replace(/\p{Cc}/gu, '-')
+  if (isTauri()) {
+    void invoke('export_text', { name: filename, text }).catch(reportExportError)
+    return
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: mime + ';charset=utf-8' }))
+  const anchor = document.createElement('a')
+  anchor.download = filename
+  anchor.href = url
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
