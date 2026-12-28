@@ -1,4 +1,4 @@
-import type { Block, Paper, Project, Source } from '../../shared/model'
+import { blockSources, type Block, type Paper, type Project, type Source } from '../../shared/model'
 import { anchorKey, areaRect } from '../reader/annotations'
 import type { Column } from './shared'
 import type { CellVersion } from './types'
@@ -126,7 +126,7 @@ export function relatedBlocks(project: Project, paperId: string, field: Column, 
       shared: number[] = []
     for (const [i, b] of blocks.entries()) {
       if (b.matrixCell?.paperId === paperId && b.matrixCell.field === field) exact.push(i + 1)
-      else if (source && sameAnchor(source, b.source)) shared.push(i + 1)
+      else if (source && blockSources(b).some((s) => sameAnchor(source, s))) shared.push(i + 1)
     }
     if (exact.length) direct.push(label + ' · 第 ' + exact.join('、') + ' 段')
     if (shared.length) same.push(label + ' · 第 ' + shared.join('、') + ' 段')

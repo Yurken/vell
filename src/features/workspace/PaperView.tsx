@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Reader } from '../reader/Reader'
+import { ReaderLinks } from '../reader/ReaderLinks'
 import { type EditProject, type Project, type Paper, type Prepare, type Source } from '../../shared/model'
 import { usePaperBytes } from './usePapers'
-import { label } from './shared'
+import { label, type Hit } from './shared'
 
 export function PaperView({
   paper,
@@ -13,6 +15,7 @@ export function PaperView({
   onClip,
   onText,
   onBack,
+  pick,
   prepare,
   split = false,
 }: {
@@ -25,10 +28,12 @@ export function PaperView({
   onClip: (s: Source, text?: string) => void
   onText: (s: string) => void
   onBack?: () => void
+  pick?: (hit: Hit) => void
   prepare?: Prepare
   split?: boolean
 }) {
   const data = usePaperBytes(paper.id)
+  const [links, setLinks] = useState<{ page: number; count: number }>()
   const update = (fields: Partial<Paper>) =>
     edit((p) => {
       const preview = split ? p.split : p.peek
@@ -48,52 +53,64 @@ export function PaperView({
     })
   if (!data?.bytes) return <p className="empty">{data?.error || '正在打开文献…'}</p>
   return (
-    <Reader
-      paperId={paper.id}
-      title={paper.title}
-      prepare={prepare}
-      spread={paper.spread}
-      onSpread={(spread) => update({ spread })}
-      split={split}
-      remarkSide={paper.remarkSide}
-      onRemarkSide={(side) =>
-        edit((p) => {
-          const target = p.papers.find((x) => x.id === paper.id)
-          if (target) target.remarkSide = side
-        })
-      }
-      data={data.bytes}
-      {...{
-        annotations: paper.annotations,
-        onAnnotations: (next: Paper['annotations']) =>
+    <>
+      <Reader
+        onReferences={pick ? (page, count) => setLinks({ page, count }) : undefined}
+        paperId={paper.id}
+        title={paper.title}
+        prepare={prepare}
+        spread={paper.spread}
+        onSpread={(spread) => update({ spread })}
+        split={split}
+        remarkSide={paper.remarkSide}
+        onRemarkSide={(side) =>
           edit((p) => {
-            const f = p.papers.find((x) => x.id === paper.id)
-            if (f) f.annotations = next
-          }),
-        excerpts: project.notes.flatMap((n) => (n.source?.paperId === paper.id ? [n.source] : [])),
-      }}
-      page={paper.page}
-      zoom={paper.zoom}
-      scroll={paper.scroll}
-      focus={split ? project.split?.focus : project.focus}
-      onScrollChange={(scroll) => {
-        if (Math.abs(paper.scroll - scroll) > 0.001) update({ scroll })
-      }}
-      onPage={(page) => update({ page, scroll: 0 })}
-      onZoom={(zoom) => update({ zoom })}
-      onClip={onClip}
-      onAsk={onAsk}
-      onMore={onMore}
-      onInsert={onInsert}
-      onText={onText}
-      onBack={onBack}
-      backLabel={
-        split
-          ? '结束分屏'
-          : project.returnTo
-            ? '返回' + (project.returnTo === 'write' ? '文稿' : label(project, project.returnTo))
-            : undefined
-      }
-    />
+            const target = p.papers.find((x) => x.id === paper.id)
+            if (target) target.remarkSide = side
+          })
+        }
+        data={data.bytes}
+        {...{
+          annotations: paper.annotations,
+          onAnnotations: (next: Paper['annotations']) =>
+            edit((p) => {
+              const f = p.papers.find((x) => x.id === paper.id)
+              if (f) f.annotations = next
+            }),
+          excerpts: project.notes.flatMap((n) => (n.source?.paperId === paper.id ? [n.source] : [])),
+        }}
+        page={paper.page}
+        zoom={paper.zoom}
+        scroll={paper.scroll}
+        focus={split ? project.split?.focus : project.focus}
+        onScrollChange={(scroll) => {
+          if (Math.abs(paper.scroll - scroll) > 0.001) update({ scroll })
+        }}
+        onPage={(page) => update({ page, scroll: 0 })}
+        onZoom={(zoom) => update({ zoom })}
+        onClip={onClip}
+        onAsk={onAsk}
+        onMore={onMore}
+        onInsert={onInsert}
+        onText={onText}
+        onBack={onBack}
+        backLabel={
+          split
+            ? '结束分屏'
+            : project.returnTo
+              ? '返回' + (project.returnTo === 'write' ? '文稿' : label(project, project.returnTo))
+              : undefined
+        }
+      />
+      {links && pick && (
+        <ReaderLinks
+          {...links}
+          project={project}
+          paperId={paper.id}
+          pick={pick}
+          close={() => setLinks(undefined)}
+        />
+      )}
+    </>
   )
 }

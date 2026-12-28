@@ -39,6 +39,7 @@ const review = shape({ submissionId: str }, { commentId: str, query: str, filter
 const place = shape(
   { tab },
   {
+    runId: str,
     planId: str,
     evidenceFilter: str,
     evidenceQuery: str,
@@ -195,6 +196,7 @@ const block: Guard = (x) =>
   shape(
     { text: str, id: str },
     {
+      extraSources: list(anchor),
       matrixCell: shape({ paperId: str, field: (v) => v === 'method' || v === 'dataset' || v === 'result' }),
       web,
       noteId: str,

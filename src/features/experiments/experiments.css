@@ -213,3 +213,38 @@
   max-width: min(45%, 290px);
   color: var(--body);
 }
+
+.exp-uses {
+  flex: none;
+  font-size: 13px;
+}
+.exp-uses > .scroller {
+  max-height: min(260px, 34vh);
+}
+.exp-use {
+  border-bottom: 1px solid var(--line);
+}
+.exp-use .list-row {
+  border: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.exp-use .cut {
+  display: block;
+  margin-top: 3px;
+}
+.exp-use > .muted,
+.exp-prior {
+  display: block;
+  padding: 0 4px 10px;
+  font-size: 12px;
+}
+.exp-prior summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.exp-prior > div {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

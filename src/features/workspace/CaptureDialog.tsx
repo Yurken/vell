@@ -12,6 +12,7 @@ import { changeShortcut } from './useCapture'
 import { createPaper } from './shared'
 
 type Props = {
+  image?: File
   project: Project
   edit: EditProject
   prepare: Prepare
@@ -20,11 +21,11 @@ type Props = {
   onPage: (page: WebExcerpt) => void
   onNote: (text: string, source?: Source) => void
 }
-export function CaptureDialog({ project, edit, prepare, enabled, onClose, onNote, onPage }: Props) {
+export function CaptureDialog({ image, project, edit, prepare, enabled, onClose, onNote, onPage }: Props) {
   const [web, selectWeb] = useState(false)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
-  const [file, attach] = useState<File>()
+  const [file, attach] = useState<File | undefined>(image)
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

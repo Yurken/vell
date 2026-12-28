@@ -28,7 +28,7 @@ export function ResearchDialogs({
             记录复现实验
           </button>
           <button className="list-row" onClick={() => r.action(s, 'evidence')}>
-            查看这篇文献的引用位置
+            查看证据关系
           </button>
         </Dialog>
       )}

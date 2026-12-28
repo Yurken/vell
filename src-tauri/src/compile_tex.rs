@@ -1,7 +1,7 @@
 //! Generate one closed template. No string supplied by the renderer becomes TeX syntax,
 //! an executable name, a file name, a bibliography key or a command-line option.
 use serde::Deserialize;
-use std::fmt::Write;
+use std::{collections::HashSet, fmt::Write};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -17,9 +17,11 @@ struct Block {
     #[serde(default)]
     section: bool,
     cite: Option<Citation>,
+    #[serde(default, rename = "extraCites")]
+    extra_cites: Vec<Citation>,
     figure: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Citation {
     number: usize,
@@ -54,7 +56,7 @@ pub struct Source {
 }
 
 pub fn render(draft: &Manuscript) -> Result<Source, String> {
-    let size = draft.title.len()
+    let mut size = draft.title.len()
         + draft.blocks.iter().map(|b| b.text.len()).sum::<usize>()
         + draft.references.iter().map(String::len).sum::<usize>();
     if size > 1024 * 1024 || draft.blocks.len() > 3000 || draft.references.len() > 1000 {
@@ -93,14 +95,29 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
             text.push_str(&parts.join("\n\n"));
             line += 2 * (parts.len() - 1);
         }
-        if let Some(Citation { number, page, web }) = b.cite {
+        if b.extra_cites.iter().any(|c| c.web) {
+            return Err(format!("第 {} 段的附加引用需要 PDF 页码。", i + 1));
+        }
+        let mut seen = HashSet::new();
+        for &Citation { number, page, web } in b.cite.iter().chain(&b.extra_cites) {
             if number == 0 || number > draft.references.len() || (page == 0) != web {
                 return Err(format!("第 {} 段的引用缺少来源或页码。", i + 1));
+            }
+            if !seen.insert((number, page)) {
+                continue;
+            }
+            let start = text.len();
+            if seen.len() > 1 {
+                text.push(' ');
             }
             if web {
                 write!(text, "\\cite{{v{number}}}").unwrap();
             } else {
                 write!(text, "\\cite[p.~{page}]{{v{number}}}").unwrap();
+            }
+            size += text.len() - start;
+            if size > 1024 * 1024 {
+                return Err("正文与引用超过 1 MiB，请按章节排版。".into());
             }
         }
         text.push_str("\n\n");

@@ -210,6 +210,7 @@ function ProjectSubmission(props: SubmissionProps) {
           edit={edit}
           locked={locked}
           copy={entry.snapshot}
+          blockId={external ? props.submittedBlockId : undefined}
           openSource={(source) => {
             close()
             openSource(source)

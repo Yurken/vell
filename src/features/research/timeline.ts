@@ -1,4 +1,11 @@
-import { paperTab, type Block, type Project, type Source, type Snapshot } from '../../shared/model'
+import {
+  blockSources,
+  paperTab,
+  type Block,
+  type Project,
+  type Source,
+  type Snapshot,
+} from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 
 export type Moment = {
@@ -21,7 +28,16 @@ export function updateDraftTimes(previous: Project, next: Project) {
       was.memo !== d.memo ||
       was.blocks.some((b, i) => {
         const n = d.blocks[i]
-        return n.id !== b.id || n.text !== b.text || n.section !== b.section || n.figure !== b.figure
+        return (
+          n.id !== b.id ||
+          n.text !== b.text ||
+          n.section !== b.section ||
+          n.figure !== b.figure ||
+          n.extraSources?.length !== b.extraSources?.length ||
+          (n.extraSources?.length && JSON.stringify(n.extraSources) !== JSON.stringify(b.extraSources)) ||
+          JSON.stringify(n.source) !== JSON.stringify(b.source) ||
+          n.web?.id !== b.web?.id
+        )
       })
     )
       d.modified = Date.now()
@@ -29,7 +45,7 @@ export function updateDraftTimes(previous: Project, next: Project) {
 }
 
 export function blockOrigins(b: Block, runs: Map<string, Source | undefined>) {
-  const list: Source[] = b.source ? [b.source] : []
+  const list = blockSources(b)
   const seen = new Set(list.map((s) => JSON.stringify(s)))
   for (const id of b.runIds ?? (b.runId ? [b.runId] : [])) {
     const source = runs.get(id)

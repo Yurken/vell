@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
-import type { Note } from '../../shared/model'
+import type { Note, Project } from '../../shared/model'
 import { newNote } from '../workspace/shared'
 import type { NotesProps } from './shared'
 import { anchorAll } from './links'
 
 export function markdownNote(name: string, bytes: ArrayBuffer): Note {
-  if (!/\.(md|markdown|mdown)$/i.test(name)) throw new Error('请使用 Markdown 文件。')
+  if (!/\.(md|markdown|mdown|txt)$/i.test(name)) throw new Error('请使用 Markdown 或 TXT 文件。')
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -16,6 +16,25 @@ export function markdownNote(name: string, bytes: ArrayBuffer): Note {
   return { ...newNote(text), fileName: name }
 }
 
+export function importNotes(p: Project, notes: Note[]) {
+  let first = ''
+  const fresh: Note[] = []
+  for (const note of notes) {
+    const duplicate = (item: Note) => item.fileName === note.fileName && item.text === note.text
+    const match = p.notes.find(duplicate) ?? fresh.find(duplicate)
+    if (!match) fresh.push(note)
+    first ||= (match ?? note).id
+  }
+  if (fresh.length) {
+    anchorAll(p.notes)
+    p.notes.unshift(...fresh)
+    anchorAll(p.notes)
+  }
+  const count = fresh.length
+  p.noteFilter = ''
+
+  return { first, count }
+}
 export function useMarkdownFiles(
   { edit, notify }: Pick<NotesProps, 'edit' | 'notify'>,
   select: (id: string) => void,
@@ -42,20 +61,7 @@ export function useMarkdownFiles(
       first = ''
     if (notes.length)
       edit((p) => {
-        const fresh: Note[] = []
-        for (const note of notes) {
-          const duplicate = (item: Note) => item.fileName === note.fileName && item.text === note.text
-          const match = p.notes.find(duplicate) ?? fresh.find(duplicate)
-          if (!match) fresh.push(note)
-          first ||= (match ?? note).id
-        }
-        if (fresh.length) {
-          anchorAll(p.notes)
-          p.notes.unshift(...fresh)
-          anchorAll(p.notes)
-        }
-        count = fresh.length
-        p.noteFilter = ''
+        ;({ first, count } = importNotes(p, notes))
       })
     if (first) select(first)
     notify(

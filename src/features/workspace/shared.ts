@@ -120,7 +120,7 @@ export function travel(p: Project, direction: 'back' | 'forward') {
     const to = history[direction].pop()!
     if (navigate(p, to)) {
       history[other].push(from)
-      return
+      return to
     }
   }
 }
@@ -179,6 +179,8 @@ export type Hit = {
   draftId?: string
   noteId?: string
   runId?: string
+  fromRunId?: string
+  submittedBlockId?: string
   submitted?: boolean
   comparisonId?: string
   candidateId?: string

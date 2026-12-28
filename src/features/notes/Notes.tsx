@@ -120,7 +120,7 @@ export function Notes(props: NotesProps) {
               ref={files.input}
               type="file"
               aria-label="Markdown 文件"
-              accept=".md,.markdown,.mdown"
+              accept=".md,.markdown,.mdown,.txt"
               onChange={(e) => {
                 void files.read(Array.from(e.target.files ?? []))
                 e.target.value = ''

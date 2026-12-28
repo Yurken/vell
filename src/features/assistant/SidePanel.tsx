@@ -51,7 +51,7 @@ export function SidePanel({
   const paper = paperAt(p)
   const notes = p.notes.filter((n) => !paper || n.source?.paperId === paper.id)
   const blocks = currentDraft(p).blocks.filter(
-    (b) => b.web || b.source || b.noteId || b.runId || b.runIds?.length,
+    (b) => b.web || b.source || b.extraSources?.length || b.noteId || b.runId || b.runIds?.length,
   )
   const [history, setHistory] = useState(false)
   const session = a.archive ?? p.sessionId
@@ -138,8 +138,7 @@ export function SidePanel({
               >
                 定位段落
               </button>
-              {b.source?.quote && <blockquote className="quote">{b.source.quote}</blockquote>}
-              <BlockSources b={b} project={p} openSource={openSource} openRun={openRun} pick={pick} />
+              <BlockSources quotes b={b} project={p} openSource={openSource} openRun={openRun} pick={pick} />
             </div>
           ))}
         </div>

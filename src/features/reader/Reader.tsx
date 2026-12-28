@@ -160,6 +160,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         spread={props.spread}
         onSpread={props.onSpread}
         study={props.prepare ? () => setStudying(true) : undefined}
+        onReferences={props.onReferences}
         count={pdf.numPages}
         onBack={props.onBack}
         backLabel={props.backLabel}

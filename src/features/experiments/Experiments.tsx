@@ -9,6 +9,7 @@ import {
   type Source,
 } from '../../shared/model'
 import { IconButton, Title } from '../../shared/ui'
+import type { Hit } from '../workspace/shared'
 import { ExperimentDetails } from './ExperimentDetails'
 import { ComparisonInsert } from './ComparisonInsert'
 import { RunsTable } from './RunsTable'
@@ -25,6 +26,7 @@ import { DirectoryBar } from './DirectoryBar'
 import { useExperimentDirectory } from './useExperimentDirectory'
 
 type Props = {
+  pick?: (hit: Hit) => void
   prepare: Prepare
   project: Project
   edit: EditProject
@@ -38,7 +40,7 @@ export function Experiments(props: Props) {
   return <ProjectRuns key={props.project.id} {...props} />
 }
 
-function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, notify }: Props) {
+function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource, notify }: Props) {
   const ids = project.compareRuns ?? []
   const setIds = (next: string[]) =>
     edit((p) => {
@@ -163,6 +165,7 @@ function ProjectRuns({ project, edit, go, prepare, onInsertRun, openSource, noti
       )}
       {detail && (
         <ExperimentDetails
+          pick={pick}
           project={project}
           run={detail}
           edit={edit}

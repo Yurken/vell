@@ -3,6 +3,7 @@ mod backup;
 mod compile;
 mod desktop;
 mod discovery;
+mod drop_file;
 mod experiment;
 mod export;
 #[cfg(test)]
@@ -23,6 +24,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_fs::init())
+        .plugin(drop_file::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(assistant::AssistantState::default())
         .manage(compile::CompileState::default())
@@ -39,6 +41,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             desktop::set_capture_shortcut,
             desktop::set_tray_lock,
+            drop_file::read_drop_file,
             presence::presence_status,
             presence::verify_presence,
             web_clip::read_public_page,

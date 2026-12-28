@@ -1,4 +1,4 @@
-import type { Draft, Project, Reference } from '../../shared/model'
+import { citedPages, type Draft, type Project, type Reference } from '../../shared/model'
 import { publicAddress, referenceText } from '../web/address'
 import { references } from '../writing/shared'
 import { wordDocument, type Manuscript } from './document'
@@ -27,19 +27,19 @@ function manuscript(project: Project, draft: Draft): Manuscript {
   const refs = references(project, draft)
   const numbers = new Map(refs.map((entry, index) => [entry.id, index + 1]))
   const blocks = draft.blocks.map((block, index) => {
-    const page = block.source?.page
-    const id = block.source?.paperId ?? block.web?.id
-    const number = id && numbers.get(id)
-    if ((block.source || block.web) && !number) {
-      throw Error(`第 ${index + 1} 段的引用缺少来源，请先核对。`)
+    const numberFor = (id: string) => {
+      const number = id && numbers.get(id)
+      if (!number) throw Error(`第 ${index + 1} 段的引用缺少来源，请先核对。`)
+      return number
     }
-    if (block.source && (!page || !Number.isSafeInteger(page) || page < 1)) {
-      throw Error(`第 ${index + 1} 段的引用页码无效，请先核对。`)
-    }
+    const citations = citedPages(block).map(({ paperId, page }) => {
+      if (!Number.isSafeInteger(page) || page < 1) throw Error(`第 ${index + 1} 段的引用页码无效，请先核对。`)
+      return { number: numberFor(paperId), page }
+    })
     return {
       text: block.text,
       heading: !!block.section,
-      citation: number ? { number, page } : undefined,
+      citations: block.web ? [{ number: numberFor(block.web.id) }, ...citations] : citations,
     }
   })
   return { title: draft.title, blocks, bibliography: refs.map(bibliographicEntry) }

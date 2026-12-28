@@ -69,6 +69,45 @@ fn only_web_references_can_omit_a_page_number() {
     data["blocks"][1]["cite"]["page"] = json!(12);
     assert!(render(data).is_err());
 }
+
+fn multi_source_example() -> Value {
+    json!({"title":"交叉验证","blocks":[
+        {"text":"网页与论文","cite":{"number":1,"page":0,"web":true},
+         "extraCites":[{"number":2,"page":7},{"number":2,"page":7},{"number":3,"page":7}]},
+        {"text":"图示","cite":{"number":2,"page":7},
+         "extraCites":[{"number":2,"page":7},{"number":2,"page":10}]},
+        {"text":"补充","extraCites":[{"number":3,"page":2}]}
+    ],"references":["网页","论文甲","论文乙"]})
+}
+
+#[test]
+fn references_stay_in_source_order_and_deduplicate_each_page_per_paragraph() {
+    let source = render(multi_source_example()).unwrap().text;
+    assert!(source.contains(r"网页与论文\cite{v1} \cite[p.~7]{v2} \cite[p.~7]{v3}"));
+    assert!(source.contains(r"图示\cite[p.~7]{v2} \cite[p.~10]{v2}"));
+    assert!(source.contains(r"补充\cite[p.~2]{v3}"));
+    assert_eq!(source.matches(r"\cite").count(), 6);
+    assert_eq!(source.matches(r"\bibitem").count(), 3);
+}
+
+#[test]
+fn validates_every_extra_page_and_counts_generated_marks_toward_the_limit() {
+    for invalid in [
+        json!({"number":0,"page":3}),
+        json!({"number":4,"page":3}),
+        json!({"number":2,"page":0}),
+        json!({"number":1,"page":0,"web":true}),
+        json!({"number":2,"page":7,"quote":"private"}),
+    ] {
+        let mut data = multi_source_example();
+        data["blocks"][0]["extraCites"][1] = invalid;
+        assert!(render(data).is_err());
+    }
+    let mut data = multi_source_example();
+    data["title"] = json!("a".repeat(1024 * 1024 - 100));
+    assert!(render(data).err().unwrap().contains("1 MiB"));
+}
+
 #[test]
 fn renderer_cannot_provide_commands_paths_or_template_syntax() {
     let mut data = example();
@@ -123,7 +162,7 @@ async fn rejects_unknown_tokens_and_never_overwrites_files() {
 #[tokio::test]
 #[ignore = "requires a system installation of TeX Live"]
 async fn installed_xelatex_produces_a_chinese_pdf_with_citations() {
-    let mut draft = example();
+    let mut draft = multi_source_example();
     draft["blocks"][1]["figure"] = json!(sample_png(32));
     let (proof, pdf) = build(render(draft).unwrap(), installation().unwrap())
         .await

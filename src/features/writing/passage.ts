@@ -1,3 +1,4 @@
+import { citationIssue } from './citationEdit'
 import type { AssistantMaterial, Block, Draft, Message, PassageEdit, Project } from '../../shared/model'
 
 export type PassageRange = Pick<PassageEdit, 'blockId' | 'start' | 'end' | 'baseline'>
@@ -98,8 +99,15 @@ export function applyPassage(project: Project, { messageId, proposalId, mode, te
   const before = structuredClone(block)
   if (candidate !== undefined) {
     const anchor = message.materialSources?.[candidate]
-    if (block.source || !anchor || !project.papers.some((paper) => paper.id === anchor.paperId)) return
-    block.source = anchor
+    if (
+      block.source ||
+      !anchor ||
+      citationIssue(block, anchor) ||
+      !project.papers.some((paper) => paper.id === anchor.paperId)
+    )
+      return
+    if (block.web || block.extraSources?.length) (block.extraSources ??= []).push(structuredClone(anchor))
+    else block.source = structuredClone(anchor)
   }
   block.text = after
   if (draft.lastInsert?.id === block.id || draft.lastInsert?.batch?.some((item) => item.id === block.id))

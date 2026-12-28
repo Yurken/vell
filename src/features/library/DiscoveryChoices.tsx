@@ -11,7 +11,7 @@ import type { Candidate, DiscoveryScope } from './types'
 const importLabels = { paper: '已有全文', candidate: '已在书目', duplicate: '重复', incomplete: '缺少题名' }
 
 export function Choices(props: ChoicesProps) {
-  const { edit, notify, feed, previous } = props
+  const { edit, notify, feed, previous, onCancel } = props
   const {
     rows,
     unread,
@@ -87,7 +87,8 @@ export function Choices(props: ChoicesProps) {
               {unread.has(id) ? '未读' : '已读'}
             </button>
           )}
-          {existing &&
+          {!onCancel &&
+            existing &&
             !mergeBlocker(existing, { ...item, id: 'preview' }) &&
             [...fields, 'tags' as const].some((key) => item[key] && item[key] !== existing[key]) && (
               <button className="link" onClick={() => setReview({ a: existing, b: { ...item, id: uid() } })}>
@@ -154,10 +155,16 @@ export function Choices(props: ChoicesProps) {
           </>
         )}
         <div className="fill" />
-        {!!added.length && (
-          <button className="btn" onClick={() => add(true)}>
-            加入并对比
+        {onCancel ? (
+          <button className="btn" onClick={onCancel}>
+            取消
           </button>
+        ) : (
+          !!added.length && (
+            <button className="btn" onClick={() => add(true)}>
+              加入并对比
+            </button>
+          )
         )}
         <button className="btn primary" disabled={!added.length} onClick={() => add(false)}>
           加入项目 · {added.length}

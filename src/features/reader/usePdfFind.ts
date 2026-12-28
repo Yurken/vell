@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLatest } from './useLatest'
+import { useLatest } from '../../shared/useLatest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { type FindHit, searchablePage, findInPage, boundaryHit, indexPage } from './shared'
 

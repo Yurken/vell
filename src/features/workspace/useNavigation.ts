@@ -26,16 +26,17 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   const [focusCell, focus] = useState<NonNullable<Hit['matrixCell']> & { source?: Source }>()
   const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField'>>()
   const [removedSource, restore] = useState<Source>()
-  const [submitted, setSubmitted] = useState<string>()
+  const [submitted, setSubmitted] = useState<{ id: string; blockId?: string }>()
   const [writeKey, refreshEditor] = useState(0)
   const setNoteId = (id?: string) =>
     edit((p) => {
       p.noteId = id
     })
   const move = useCallback(
-    (to: Location, force = false) => {
+    (to: Location, force = false, fromRunId?: string) => {
       if (force || project.view !== to.tab || to.focus) {
         const from = currentLocation(project)
+        if (fromRunId) from.runId = fromRunId
         edit((p) => {
           if (navigate(p, to)) remember(p, from)
         })
@@ -49,7 +50,11 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     [move, project.view],
   )
   const visit = (direction: 'back' | 'forward') => {
-    edit((p) => travel(p, direction))
+    let runId: string | undefined
+    edit((p) => {
+      runId = travel(p, direction)?.runId
+    })
+    if (runId) setPreview({ id: runId, fromSearch: true })
     after()
   }
   const close = (tab: Tab) => {
@@ -107,7 +112,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     if (hit.matrixCell) focus({ ...hit.matrixCell, source: hit.source })
     if (hit.venue || hit.submissionField)
       openSubmission({ venue: hit.venue, submissionField: hit.submissionField })
-    if (hit.submitted) setSubmitted(hit.review?.submissionId)
+    if (hit.submitted && hit.review?.submissionId)
+      setSubmitted({ id: hit.review.submissionId, blockId: hit.submittedBlockId })
     if (hit.planId || hit.comparisonId)
       edit((p) => {
         if (hit.planId) p.planId = hit.planId
@@ -131,6 +137,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
         returnTo: !hit.matrixCell && hit.source && hit.tab !== project.view ? project.view : undefined,
       },
       true,
+      hit.fromRunId,
     )
     if (passage) {
       const { blockId, offset, length } = passage
@@ -196,7 +203,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     go,
     resume: (place: Location) => move(place, true),
     suspendSplit,
-    submitted,
+    submitted: submitted?.id,
+    submittedBlockId: submitted?.blockId,
     focusCell,
     onCellClosed: () => focus(undefined),
     submissionStart,

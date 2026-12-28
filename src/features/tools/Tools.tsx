@@ -23,6 +23,7 @@ import type { RunInput } from '../experiments/shared'
 import type { Hit } from '../workspace/shared'
 import { cleanMarkdown, diagnose, portal, sites } from './shared'
 import { outline } from './slides'
+import { ProjectPackage } from './ProjectPackage'
 import { useTools } from './useTools'
 import './tools.css'
 export type ToolProps = {
@@ -71,7 +72,6 @@ export function Tools({
   const [mode, setMode] = useState<string>()
   const t = useTools(p, notify)
   const [text, setText] = useState('')
-  const [attach, setAttach] = useState(false)
   const title = items.find((item) => item[0] === mode)?.[1]
   const open = (m: string) => {
     t.setError('')
@@ -348,20 +348,7 @@ export function Tools({
             </>
           )}
           {mode === 'package' && (
-            <>
-              <p>
-                {p.name} · {p.papers.length} 篇文献 · {p.notes.length} 条笔记 · {p.runs.length} 次实验 ·{' '}
-                {p.drafts.length} 篇文稿
-              </p>
-              <label className="row">
-                <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-                附带 PDF 原件
-              </label>
-              <p>包含研究问题、计划、书目、笔记、实验参数与结果、文稿和出处。对话、密钥和原始日志不导出。</p>
-              <button className="btn primary" disabled={t.busy} onClick={() => void t.save('zip', attach)}>
-                导出 ZIP
-              </button>
-            </>
+            <ProjectPackage project={p} busy={t.busy} save={(attach) => void t.save('zip', attach)} />
           )}
           {t.busy && <p role="status">正在处理…</p>}
           {t.error && (

@@ -11,7 +11,11 @@ function resolveReferences(p: Project, s: Submission, c: Comment) {
 }
 
 function paragraph(b?: Block) {
-  return b && JSON.stringify([b.text, b.section, b.figure, b.source, b.runId, b.runIds])
+  if (!b) return
+  // Empty extraSources and old blocks without the field are equivalent.
+  const signature: unknown[] = [b.text, b.section, b.figure, b.source, b.runId, b.runIds]
+  if (b.extraSources?.length) signature.push(b.extraSources)
+  return JSON.stringify(signature)
 }
 
 function observations(r?: Run) {
@@ -63,7 +67,9 @@ export function refreshReviews(previous: Project, next: Project) {
       if (!original?.resolved) continue
       const before = resolveReferences(previous, old, original)
       const after = resolveReferences(next, s, c)
-      const blockChanged = paragraph(before.block) !== paragraph(after.block)
+      const blockChanged =
+        paragraph(before.block) !== paragraph(after.block) ||
+        JSON.stringify(before.block?.web) !== JSON.stringify(after.block?.web)
       const runChanged = observations(before.run) !== observations(after.run)
       if (!blockChanged && !runChanged) continue
       c.resolved = false

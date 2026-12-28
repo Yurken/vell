@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLatest } from './useLatest'
+import { useLatest } from '../../shared/useLatest'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { clamp, indexPage } from './shared'

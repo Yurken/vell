@@ -73,34 +73,37 @@ export function links(p: Project): Link[] {
     }
   for (const run of p.runs)
     if (run.source) add('实验', run.name, { tab: 'experiments', runId: run.id }, run.source)
-  const runs = new Map(p.runs.map((r) => [r.id, r.source]))
-  for (const draft of p.drafts)
+  const live = new Map(p.runs.map((r) => [r.id, r.source]))
+  for (const draft of p.drafts) {
+    const runs = draft.frozenRuns?.length ? new Map(live) : live
+    for (const r of draft.frozenRuns ?? []) runs.set(r.id, r.source)
     for (const b of draft.blocks) {
       const sources = blockOrigins(b, runs)
       if (!b.web && !sources.length && !b.runId && !b.runIds?.length) continue
-      for (const source of sources.length ? sources : [undefined])
+      for (const source of b.web ? [undefined, ...sources] : sources.length ? sources : [undefined])
         add(
           '文稿 · ' + draft.title,
           b.text,
           { tab: 'write', draftId: draft.id, passage: { blockId: b.id, offset: 0, length: 0 } },
           source,
           false,
-          b.web,
+          source ? undefined : b.web,
         )
     }
+  }
   for (const s of p.submissions) {
     const frozen = new Map(s.snapshot?.runs?.map((r) => [r.id, r.source]))
     for (const b of s.snapshot?.blocks ?? []) {
       const sources = blockOrigins(b, frozen)
       if (!b.web && !sources.length && !b.runId && !b.runIds?.length) continue
-      for (const source of sources.length ? sources : [undefined])
+      for (const source of b.web ? [undefined, ...sources] : sources.length ? sources : [undefined])
         add(
           '送审稿 · ' + s.venue,
           b.text,
-          { tab: 'submission', review: { submissionId: s.id }, submitted: true },
+          { tab: 'submission', review: { submissionId: s.id }, submitted: true, submittedBlockId: b.id },
           source,
           true,
-          b.web,
+          source ? undefined : b.web,
         )
     }
     for (const c of s.comments) {

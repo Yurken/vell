@@ -6,6 +6,7 @@ import { useCompile } from '../writing/useCompile'
 import { database } from '../workspace/storage'
 import { importOne } from '../workspace/usePapers'
 import { downloadPackage } from '../tools/packages'
+import { hasFrozenPapers } from './citations'
 import { archived } from './revisions'
 
 type Props = { project: Project; entry: Submission; copy: Snapshot; edit: EditProject; locked: boolean }
@@ -67,7 +68,7 @@ function AttachPdf({ project, entry, copy, edit }: Omit<Props, 'locked'>) {
     frozenPapers: copy.papers,
     frozenRuns: copy.runs,
   }
-  const compiler = useCompile({ ...project, papers: [] }, draft)
+  const compiler = useCompile({ ...project, papers: [], removedPapers: [] }, draft)
   const [mode, choose] = useState<'file' | 'compiled'>()
   const [external, set] = useState<Uint8Array>()
   const [ready, accept] = useState(false)
@@ -76,9 +77,7 @@ function AttachPdf({ project, entry, copy, edit }: Omit<Props, 'locked'>) {
   const input = useRef<HTMLInputElement>(null)
   const data = mode === 'file' ? external : mode === 'compiled' ? compiler.proof?.bytes : undefined
   const busy = pending || !!compiler.busy
-  const canCompile =
-    compiler.desktop &&
-    copy.blocks.every((b) => !b.source || copy.papers?.some((p) => p.id === b.source?.paperId))
+  const canCompile = compiler.desktop && hasFrozenPapers(copy)
   function reset() {
     fail('')
     accept(false)

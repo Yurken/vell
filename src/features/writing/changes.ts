@@ -1,12 +1,18 @@
-import type { Snapshot, Block, Draft, Project } from '../../shared/model'
+import {
+  blockSources,
+  type Snapshot,
+  type Block,
+  type Draft,
+  type Project,
+  type Source,
+} from '../../shared/model'
 import { currentContent } from './shared'
 
 export type Change = { label: string; before?: string; after?: string; blockId?: string }
 type Ref = NonNullable<Snapshot['papers']>[number]
 const describe = (p: Ref) =>
   [p.title, p.authors, p.venue, p.year, p.doi, p.bibKey, p.url, p.accessed].filter(Boolean).join(' · ')
-function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, string>) {
-  const s = b.source
+function locationText(s: Source, refs: Map<string, string>) {
   const region = s?.rect
   const location = region
     ? ' · 框选区域 ' +
@@ -14,9 +20,12 @@ function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, strin
     : s?.quote
       ? ' · ' + s.quote
       : ''
+  return (refs.get(s.paperId) ?? '原文') + ' · 第 ' + s.page + ' 页' + location
+}
+function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, string>) {
   return [
     b.web && b.web.title + ' · ' + b.web.quote,
-    s && (refs.get(s.paperId) ?? '原文') + ' · 第 ' + s.page + ' 页' + location,
+    ...blockSources(b).map((s) => locationText(s, refs)),
     ...[...(b.runId ? [b.runId] : []), ...(b.runIds ?? [])].map(
       (id) => '实验 · ' + (runs.get(id) ?? '记录缺失'),
     ),
@@ -27,6 +36,7 @@ function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, strin
 const signature = (b: Block) =>
   JSON.stringify([
     b.web,
+    b.extraSources ?? [],
     b.source?.paperId,
     b.source?.page,
     b.source?.quote,

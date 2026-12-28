@@ -61,7 +61,10 @@ pub(crate) fn checked_digest(bytes: &[u8]) -> Result<String, String> {
 
 // Tauri stores both the path from the picker/drop and its canonical spelling.
 // Match the resolved file independently of any broad parent-directory grants.
-fn granted_path<R: tauri::Runtime>(window: &tauri::Window<R>, path: &Path) -> Option<PathBuf> {
+pub(crate) fn granted_path<R: tauri::Runtime>(
+    window: &tauri::Window<R>,
+    path: &Path,
+) -> Option<PathBuf> {
     if window.label() != "main" {
         return None;
     }
@@ -91,13 +94,13 @@ fn granted_path<R: tauri::Runtime>(window: &tauri::Window<R>, path: &Path) -> Op
 }
 
 #[cfg(target_os = "macos")]
-fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
+pub(crate) fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     rustix::fs::getpath(file).is_ok_and(|p| p.as_bytes() == expected.as_os_str().as_bytes())
 }
 
 #[cfg(windows)]
-fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
+pub(crate) fn matches_handle(file: &tokio::fs::File, expected: &Path) -> bool {
     use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::{
         GetFinalPathNameByHandleW, FILE_NAME_NORMALIZED, VOLUME_NAME_DOS,

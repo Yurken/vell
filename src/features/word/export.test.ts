@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createProject, currentDraft, newBlock, type WebExcerpt } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
 import { draftFigures } from '../writing/figures'
+import { compileManuscript } from '../writing/useCompile'
 import { exportWord } from './export'
 
 vi.mock('../writing/figures', () => ({ draftFigures: vi.fn() }))
@@ -134,6 +135,62 @@ describe('可编辑 Word 稿件', () => {
     ])
     expect(nodes(documents.get('word/footer1.xml')!, 'w:fldSimple')[0].getAttribute('w:instr')).toBe('PAGE')
     expect(xml).not.toMatch(/PRIVATE|TargetMode=|r:link=|w:instrText|w:altChunk|\.bin|file:\/\//)
+  })
+
+  it('Word 与本机排版共用冻结书目和页码，保留插图，按段落去重并支持仅有附加来源', async () => {
+    const { p, draft } = scenario()
+    const [, site, illustrated] = draft.blocks
+    const a = illustrated.source!
+    const b = { paperId: 'PRIVATE-other', page: 7, quote: 'PRIVATE-other-quote' }
+    draft.frozenPapers!.unshift({ id: b.paperId, title: '另一篇', authors: '', year: '', doi: '' })
+    p.papers = []
+    site.extraSources = [a, b, { ...a, quote: 'PRIVATE-same-page' }]
+    illustrated.figure = true
+    illustrated.source = { ...a, rect: { x: 0, y: 0, w: 0.5, h: 0.5 } }
+    illustrated.extraSources = [b, a, { ...a, page: 15 }]
+    draft.blocks = [site, illustrated, { ...newBlock('综合。'), extraSources: [b, a] }, draft.blocks[3]]
+    const before = structuredClone(p)
+    const figures = new Map([[1, crop]])
+    vi.mocked(draftFigures).mockResolvedValueOnce(figures).mockResolvedValueOnce(figures)
+    const { body, xml } = unpack(await exportWord(p, draft))
+    const lines = nodes(body, 'w:p').map(words)
+    expect(lines.slice(1, 7)).toEqual([
+      '保留网页引用。 [1] [2，第 7 页] [3，第 7 页]',
+      '',
+      '保留用户撰写的实验总结。 [2，第 7 页] [3，第 7 页] [2，第 15 页]',
+      '综合。 [3，第 7 页] [2，第 7 页]',
+      '再次引用。 [2，第 9 页]',
+      '参考文献',
+    ])
+    expect(nodes(body, 'w:hyperlink').map((n) => n.getAttribute('w:anchor'))).toEqual(
+      [1, 2, 3, 2, 3, 2, 3, 2, 2].map((n) => 'VellRef' + n),
+    )
+    expect(nodes(body, 'w:drawing')).toHaveLength(1)
+    const payload = await compileManuscript(p, draft)
+    const first = { number: 2, page: 7 }
+    const second = { number: 3, page: 7 }
+    expect(payload.blocks.map((b) => [b.cite, b.extraCites])).toEqual([
+      [{ number: 1, page: 0, web: true }, [first, second]],
+      [first, [second, { number: 2, page: 15 }]],
+      [second, [first]],
+      [{ number: 2, page: 9 }, undefined],
+    ])
+    expect(payload.blocks[3]).not.toHaveProperty('extraCites')
+    expect(payload.blocks.map((b) => b.figure)).toEqual([undefined, png, undefined, undefined])
+    expect(payload.references.map((ref, i) => '[' + (i + 1) + ']' + ref)).toEqual(lines.slice(7))
+    expect(payload.references[1]).toContain('冻结书目')
+    expect(payload.references[2]).toBe('另一篇')
+    expect(xml + JSON.stringify(payload)).not.toContain('PRIVATE')
+    expect(p).toEqual(before)
+  })
+
+  it('附加来源缺失或页码无效时拒绝导出，防止正文静默漏引', async () => {
+    const { p, draft } = scenario()
+    const source = draft.blocks[2].source!
+    draft.blocks[1].extraSources = [source, { ...source, paperId: 'missing' }]
+    await expect(exportWord(p, draft)).rejects.toThrow('第 2 段的引用缺少来源')
+    draft.blocks[1].extraSources = [source, { ...source, page: 1.5 }]
+    await expect(exportWord(p, draft)).rejects.toThrow('第 2 段的引用页码无效')
   })
 
   it('对 XML 标记和无效字符作文本处理，保留分行、制表位、空格与中文', async () => {

@@ -1,0 +1,32 @@
+.rd-reference-scope {
+  align-self: flex-start;
+}
+.rd-reference-list {
+  max-height: 58vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rd-reference-list h4 {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 10px 5px 5px;
+}
+.rd-reference-list [aria-current='page'] h4 {
+  color: var(--accent);
+}
+.rd-reference-list .list-row {
+  font-size: 13px;
+}
+.rd-reference-list .list-row .muted {
+  width: 4em;
+}
+.rd-reference-list .list-row .fill {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

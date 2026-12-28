@@ -3,6 +3,7 @@ import { useNavigation } from './useNavigation'
 import { useLayout } from './useLayout'
 import { useCapture } from './useCapture'
 import { isStarter } from '../preview/retain'
+import { useDrops } from '../imports/useDrops'
 import { usePapers } from './usePapers'
 import { workspaceStore as store } from './useWorkspace'
 import { newNote } from './shared'
@@ -38,18 +39,19 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   const { go, openSource } = nav
   const [dropped, drop] = useState<File | string>()
   const starter = isStarter(workspace)
-  const files = usePapers(
-    project,
-    edit,
-    go,
+  const files = usePapers(project, edit, go, notify)
+  const drops = useDrops({
+    disabled: files.busy || !!overlay,
     notify,
-    starter
-      ? (file) => {
-          drop(file)
-          setOverlay('temporary')
-        }
-      : undefined,
-  )
+    pdf: (items) => {
+      if (starter && items.length === 1) {
+        drop(items[0])
+        setOverlay('temporary')
+        return
+      }
+      return files.importFiles(items)
+    },
+  })
   const paper = paperAt(project)
   const [pageText, setText] = useState<{ key: string; text: string }>()
   const key = paper?.id + ':' + paper?.page
@@ -120,7 +122,11 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     setInsert(undefined)
     go('write')
     assistant.setMode('sources')
-    requestAnimationFrame(() => document.getElementById(block)?.scrollIntoView({ block: 'center' }))
+    requestAnimationFrame(() => {
+      const el = document.getElementById(block)
+      if (item.attachTo) el?.querySelector('textarea')?.focus({ preventScroll: true })
+      el?.scrollIntoView({ block: 'center' })
+    })
   }
   async function example() {
     try {
@@ -145,6 +151,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     record: research.record,
     discover: research.discover,
     submitted: nav.submitted,
+    submittedBlockId: nav.submittedBlockId,
     closeSubmitted: nav.closeSubmitted,
   }
   const onInsertRun = (run: Run) => setInsert({ text: run.result, run })
@@ -156,6 +163,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     common,
     onInsertRun,
     dropped,
+    drops,
     starter,
     close,
     project,

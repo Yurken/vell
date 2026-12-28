@@ -28,6 +28,7 @@ export interface ReaderProps {
   onInsert: (source: Source, text?: string) => void
   onText: (text: string) => void
   onBack?: () => void
+  onReferences?: (page: number, count: number) => void
   backLabel?: string
 }
 

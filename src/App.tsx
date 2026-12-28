@@ -140,6 +140,7 @@ function WorkArea({
         />
         {paper ? (
           <PaperView
+            pick={nav.pick}
             prepare={prepare}
             key={paper.id}
             project={project}
@@ -234,6 +235,7 @@ function WorkArea({
       {split && (
         <div className="split-paper">
           <PaperView
+            pick={nav.pick}
             prepare={prepare}
             key={'split' + split.id}
             project={project}

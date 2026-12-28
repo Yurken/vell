@@ -1,4 +1,5 @@
 import {
+  citedPages,
   currentDraft,
   newBlock,
   uid,
@@ -13,6 +14,7 @@ import {
   type Block,
 } from '../../shared/model'
 
+import { replaceCitations } from './citationEdit'
 import { referenceText, webDescription } from '../web/address'
 import { citationKeys, citeKey } from '../library/keys'
 
@@ -26,6 +28,7 @@ export type InsertItem = {
   label?: string
 }
 export type Insert = {
+  attachTo?: Block
   web?: WebExcerpt
   noteId?: string
   items?: InsertItem[]
@@ -56,6 +59,18 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
   const d = insert.draftId ? p.drafts.find((d) => d.id === insert.draftId) : currentDraft(p)
   if (!d) return false
   const at = d.blocks.findIndex((b) => b.id === after)
+  if (insert.attachTo) {
+    const anchor = insert.source
+    if (
+      !anchor ||
+      insert.items ||
+      insert.proposalId ||
+      insert.attachTo.id !== after ||
+      !p.papers.some((f) => f.id === anchor.paperId)
+    )
+      return false
+    return replaceCitations(p, d, insert.attachTo, [...(insert.attachTo.extraSources ?? []), anchor])
+  }
   const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]
   if (at < 0 || !readyForDraft(p, items) || (insert.proposalId && insert.items)) return false
   if (insert.proposalId) {
@@ -108,6 +123,7 @@ export function takePlaceholder(d: Draft) {
     !first.runId &&
     !first.runIds?.length &&
     !first.web &&
+    !first.extraSources?.length &&
     !first.source
   )
     return d.blocks.pop()
@@ -180,13 +196,13 @@ export function references(p: Pick<Project, 'papers' | 'removedPapers'>, draft: 
   for (const item of p.removedPapers ?? []) files.set(item.paper.id, item.paper)
   const refs = new Map<string, Reference>()
   for (const b of draft.blocks) {
-    if (b.source) {
-      const id = b.source.paperId
-      const f = frozen.get(id) ?? files.get(id)
-      if (f) refs.set(id, f)
-    } else if (b.web && !refs.has(b.web.id)) {
+    if (b.web && !refs.has(b.web.id)) {
       const { id, title, authors, year, doi, url, accessed } = b.web
       refs.set(id, frozen.get(id) ?? { id, title, authors, year, doi, url, accessed })
+    }
+    for (const { paperId: id } of citedPages(b)) {
+      const f = frozen.get(id) ?? files.get(id)
+      if (f) refs.set(id, f)
     }
   }
   return Array.from(refs.values())
@@ -230,10 +246,9 @@ export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
         '}\\end{center}\n' +
         text
     if (b.section) text = '\\section{' + text + '}'
-    if (b.source)
-      text +=
-        '\\cite[p.~' + b.source.page + ']{' + (keys.get(b.source.paperId) ?? citeKey(b.source.paperId)) + '}'
-    else if (b.web) text += '\\cite{' + keys.get(b.web.id) + '}'
+    if (b.web) text += '\\cite{' + keys.get(b.web.id) + '}'
+    for (const source of citedPages(b))
+      text += '\\cite[p.~' + source.page + ']{' + (keys.get(source.paperId) ?? citeKey(source.paperId)) + '}'
     return text
   })
   if (refs.length) {
@@ -259,16 +274,15 @@ export function asTex(p: Project, draft: Draft, figures?: Map<number, string>) {
 export function asMarkdown(p: Project, draft: Draft, figures?: Map<number, string>) {
   const bibliography = new Map(references(p, draft).map((f) => [f.id, f.title]))
   const lines = draft.blocks.map((b, i) => {
-    const title = b.source && bibliography.get(b.source.paperId)
+    const cites = citedPages(b)
+      .map((s) => ' [' + (bibliography.get(s.paperId) || '缺少来源') + '，第 ' + s.page + ' 页]')
+      .join('')
     return (
       (figures?.has(i) ? '![插图](' + figures.get(i) + ')\n\n' : '') +
       (b.section ? '## ' : '') +
       b.text +
-      (b.source
-        ? ' [' + (title || '缺少来源') + '，第 ' + b.source.page + ' 页]'
-        : b.web
-          ? ' [' + webDescription(b.web) + ']'
-          : '')
+      (b.web ? ' [' + webDescription(b.web) + ']' : '') +
+      cites
     )
   })
   return ['# ' + draft.title, ...lines].join('\n\n')

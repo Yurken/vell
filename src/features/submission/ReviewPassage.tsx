@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
-import type { Project, Submission } from '../../shared/model'
+import { references } from '../writing/shared'
+import { passageSources } from './citations'
+import { PassageSources } from './PassageSources'
+import type { Project, Submission, Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import type { Comment } from './shared'
 import { reviewCopy } from './revisions'
@@ -12,17 +15,28 @@ type Props = {
   locked: boolean
   onChange: (blockId?: string) => void
   pick: (hit: Hit) => void
+  openSource: (source: Source) => void
 }
 
-export function ReviewPassage({ project, entry, comment, locked, onChange, pick }: Props) {
+export function ReviewPassage({ project, entry, comment, locked, onChange, pick, openSource }: Props) {
   const draft = project.drafts.find((d) => d.id === entry.draftId)
   const live = draft?.blocks.find((b) => b.id === comment.blockId)
-  const original = reviewCopy(project, entry)?.blocks.find((b) => b.id === comment.blockId)
+  const copy = reviewCopy(project, entry)
+  const original = copy?.blocks.find((b) => b.id === comment.blockId)
+  const frozen = original && (
+    <PassageSources
+      block={original}
+      project={project}
+      sources={passageSources(original, new Map(copy?.papers?.map((p) => [p.id, p])))}
+      openSource={openSource}
+    />
+  )
   const blocks = draft?.blocks ?? []
   if (locked)
     return (
       <>
         {original && <blockquote className="quote">{original.text}</blockquote>}
+        {frozen}
         {comment.reviewed?.paragraph && comment.reviewed.paragraph !== original?.text && (
           <details>
             <summary>归档时的段落</summary>
@@ -77,10 +91,22 @@ export function ReviewPassage({ project, entry, comment, locked, onChange, pick 
             <>
               <h3>送审原文</h3>
               <p className="quote">{original.text}</p>
+              {frozen}
             </>
           )}
           <h3>当前文稿</h3>
           <p className="quote">{live ? live.text || '空白段落' : '关联段落已删除，请重新选择。'}</p>
+          {draft && live && (
+            <PassageSources
+              block={live}
+              project={project}
+              sources={passageSources(
+                live,
+                new Map(references(project, { ...draft, blocks: [live] }).map((p) => [p.id, p])),
+              )}
+              openSource={openSource}
+            />
+          )}
         </details>
       )}
     </>

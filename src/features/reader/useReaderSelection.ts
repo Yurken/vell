@@ -4,7 +4,7 @@ import type { Match, ReaderProps, Rect, Span, TextMap } from './shared'
 import type { Source } from '../../shared/model'
 import { marksForRange } from './selection'
 import { selectionSources } from './spread'
-import { useLatest } from './useLatest'
+import { useLatest } from '../../shared/useLatest'
 import { areaRect } from './annotations'
 
 type Popup = { source: Source; sources: Source[]; x: number; y: number; map: TextMap; right?: TextMap }

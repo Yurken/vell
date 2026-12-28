@@ -1,7 +1,6 @@
 import { restorePaper } from '../library/removal'
 import { useEffect, useState, useRef } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open } from '@tauri-apps/plugin-dialog'
 import { database } from './storage'
 import { createPaper } from './shared'
@@ -22,14 +21,7 @@ export async function importOne(file: File | string): Promise<Import> {
   return { id, name: file.name, size: bytes.length }
 }
 
-export function usePapers(
-  project: Project,
-  edit: EditProject,
-  go: Go,
-  notify: (text: string) => void,
-  preview?: (file: File | string) => void,
-) {
-  const [dropping, setDropping] = useState(false)
+export function usePapers(project: Project, edit: EditProject, go: Go, notify: (text: string) => void) {
   const [busy, setBusy] = useState(false)
   const loading = useRef(false)
   const input = useRef<HTMLInputElement>(null)
@@ -86,35 +78,10 @@ export function usePapers(
     ].filter(Boolean)
     notify(text.join(' · '))
   }
-  const importRef = useRef(importFiles)
-  useEffect(() => {
-    importRef.current = async (files) => {
-      if (preview && files.length === 1) return preview(files[0])
-      await importFiles(files)
-    }
-  })
   useEffect(() => {
     mounted.current = true
-    const subscription = isTauri()
-      ? getCurrentWebview().onDragDropEvent((event) => {
-          if (!mounted.current || document.querySelector('dialog[open]')) return
-          const e = event.payload
-          setDropping(e.type === 'enter' || e.type === 'over')
-          if (e.type === 'drop') void importRef.current(e.paths)
-        })
-      : undefined
-    const drag = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes('Files')) return
-      event.preventDefault()
-      if (isTauri() || document.querySelector('dialog[open]')) return
-      setDropping(event.type === 'dragover')
-      if (event.type === 'drop') void importRef.current(Array.from(event.dataTransfer.files))
-    }
-    for (const type of ['dragover', 'dragleave', 'drop'] as const) window.addEventListener(type, drag)
     return () => {
       mounted.current = false
-      void subscription?.then((remove) => remove())
-      for (const type of ['dragover', 'dragleave', 'drop'] as const) window.removeEventListener(type, drag)
     }
   }, [])
   const choose = async () => {
@@ -129,7 +96,7 @@ export function usePapers(
       notify('未能打开文件选择器，请拖入 PDF')
     }
   }
-  return { busy, dropping, choose, input, importFiles }
+  return { busy, choose, input, importFiles }
 }
 
 export function usePaperBytes(id: string | undefined) {

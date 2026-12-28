@@ -8,6 +8,7 @@ import { ResearchDialogs } from '../research/ResearchDialogs'
 import { InsertDialog } from '../writing/InsertDialog'
 import { RunPreview } from '../experiments/RunPreview'
 
+const DropDialog = lazy(() => import('../imports/DropDialog').then((m) => ({ default: m.DropDialog })))
 const Preferences = lazy(() => import('../preferences/Preferences').then((m) => ({ default: m.Preferences })))
 const SearchDialog = lazy(() => import('../search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
 const ProjectDialog = lazy(() =>
@@ -57,6 +58,15 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
   return (
     <>
       <Suspense fallback={null}>
+        {workflow.drops.pending && (
+          <DropDialog
+            drop={workflow.drops.pending}
+            close={workflow.drops.close}
+            enabled={!!workspace.desktopShortcut}
+            note={note}
+            {...common}
+          />
+        )}
         {overlay === 'preferences' && (
           <Preferences
             workspace={workspace}
@@ -118,6 +128,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
           <RunPreview
             project={project}
             run={nav.run}
+            pick={nav.pick}
             openSource={openSource}
             onClose={nav.closeRun}
             onInsert={nav.fromSearch ? onInsertRun : undefined}
@@ -161,9 +172,9 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
           e.target.value = ''
         }}
       />
-      {files.dropping && (
+      {workflow.drops.dropping && (
         <div className="drop">
-          {workflow.starter ? '单份 PDF 临时打开，多份导入当前项目' : '将 PDF 导入「' + project.name + '」'}
+          {workflow.starter ? '松开以打开文件' : '在「' + project.name + '」中打开文件'}
         </div>
       )}
       {toast && (

@@ -26,6 +26,7 @@ export type SubmissionProps = {
   start?: Pick<Hit, 'venue' | 'submissionField'>
   clearStart: () => void
   submitted?: string
+  submittedBlockId?: string
   closeSubmitted: () => void
 }
 

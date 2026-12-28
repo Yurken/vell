@@ -76,3 +76,33 @@
 .draft-import h3 {
   margin: 0.55em 0;
 }
+
+.citation-list {
+  max-height: 22vh;
+}
+.citation-results {
+  max-height: 34vh;
+}
+.citation-list .row {
+  padding: 3px 0;
+}
+.citation-results .list-row {
+  text-align: left;
+}
+
+.block-citations {
+  position: absolute;
+  left: -32px;
+  top: 0;
+  opacity: 0;
+}
+.paragraph:hover .block-citations,
+.paragraph:focus-within .block-citations {
+  opacity: 1;
+}
+@media (hover: none) {
+  .block-citations,
+  .delete-block {
+    opacity: 1;
+  }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { pageLayout } from './spread'
-import { useLatest } from './useLatest'
+import { useLatest } from '../../shared/useLatest'
 import { usePageWidth, useSheet, useReadingProgress } from './usePdfPage'
 import type { ReaderProps } from './shared'
 

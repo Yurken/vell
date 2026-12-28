@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { currentDraft, type Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
+import { citationIssue } from './citationEdit'
 import { BatchPreview, previewRows } from './BatchPreview'
 import { readyForDraft, references, type Insert } from './shared'
 import { MetadataDialog } from '../library/LibraryDialogs'
@@ -15,6 +16,7 @@ type Props = {
   onClose: () => void
 }
 export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
+  const [attach, attachOnly] = useState(false)
   const [items, change] = useState(() => previewRows(insert.items))
   const [figure, setFigure] = useState(!!insert.source?.rect)
   const [text, setText] = useState(insert.text)
@@ -22,6 +24,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
   const draft = project.drafts.find((d) => d.id === draftId) ?? currentDraft(project)
   const [after, setAfter] = useState(insert.target || draft.cursor?.blockId || draft.blocks.at(-1)!.id)
   const target = draft.blocks.find((b) => b.id === after)
+  const issue = attach && insert.source ? citationIssue(target, insert.source) : ''
   const stale =
     insert.baseline !== undefined &&
     (draft.id !== insert.draftId || !target || insert.baseline !== target.text || insert.target !== after)
@@ -79,7 +82,17 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           )}
         </div>
       )}
-      {insert.source?.rect && (
+      {insert.source && !insert.proposalId && !items && (
+        <div className="segments">
+          <button aria-pressed={!attach} onClick={() => attachOnly(false)}>
+            插入新段落
+          </button>
+          <button aria-pressed={attach} onClick={() => attachOnly(true)}>
+            引用到已有段落
+          </button>
+        </div>
+      )}
+      {!attach && insert.source?.rect && (
         <label className="row">
           <input type="checkbox" checked={figure} onChange={(e) => setFigure(e.target.checked)} />
           附上框选图片
@@ -94,7 +107,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           onChange={(e) => {
             const next = project.drafts.find((d) => d.id === e.target.value)!
             setDraft(next.id)
-            setAfter(next.blocks.at(-1)!.id)
+            setAfter(next.cursor?.blockId ?? next.blocks.at(-1)!.id)
             setReviewedText(undefined)
           }}
         >
@@ -106,7 +119,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
         </select>
       </label>
       <label>
-        插入位置
+        {attach ? '目标段落' : '插入位置'}
         <select
           className="field"
           value={target ? after : ''}
@@ -122,7 +135,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           )}
           {draft.blocks.map((b, i) => (
             <option key={b.id} value={b.id}>
-              第 {i + 1} 段后 · {b.text.slice(0, 36) || '空白段落'}
+              第 {i + 1} 段{!attach && '后'} · {b.text.slice(0, 36) || '空白段落'}
             </option>
           ))}
         </select>
@@ -141,7 +154,12 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           </label>
         </div>
       )}
-      {items ? (
+      {attach ? (
+        <>
+          {target?.text && <p className="quote">{target.text}</p>}
+          {issue && <span className="muted">{issue}</span>}
+        </>
+      ) : items ? (
         <BatchPreview project={project} items={items} change={change} />
       ) : (
         <label>
@@ -162,14 +180,33 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
         <button
           className="btn primary"
           disabled={
-            (items ? !readyForDraft(project, items) : !text.trim()) ||
+            (attach ? !!issue : items ? !readyForDraft(project, items) : !text.trim()) ||
             !target ||
             (!!insert.source && !paper) ||
             (stale && !reviewed)
           }
-          onClick={() => apply({ ...insert, items, figure, text, draftId: draft.id, reviewedText }, after)}
+          onClick={() =>
+            apply(
+              {
+                ...insert,
+                attachTo: attach ? target : undefined,
+                items,
+                figure,
+                text,
+                draftId: draft.id,
+                reviewedText,
+              },
+              after,
+            )
+          }
         >
-          {items ? '插入 ' + items.length + ' 个段落' : paper || web ? '插入段落与引用' : '插入段落'}
+          {attach
+            ? '添加引用'
+            : items
+              ? '插入 ' + items.length + ' 个段落'
+              : paper || web
+                ? '插入段落与引用'
+                : '插入段落'}
         </button>
       </div>
     </Dialog>

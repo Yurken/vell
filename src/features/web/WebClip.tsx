@@ -1,13 +1,14 @@
+import { useInitialFile } from '../imports/useInitialFile'
 import { useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { Dialog } from '../../shared/ui'
 import { uid, type WebExcerpt } from '../../shared/model'
 import { publicAddress } from './address'
 
-type Props = { initial: string; onBack: () => void; save: (source: WebExcerpt) => void }
+type Props = { file?: File; initial: string; onBack: () => void; save: (source: WebExcerpt) => void }
 const empty = { title: '', authors: '', doi: '', year: '' }
 
-export function WebClip({ initial, onBack, save }: Props) {
+export function WebClip({ file: dropped, initial, onBack, save }: Props) {
   const initialURL = publicAddress(initial)
   const [url, setURL] = useState(initialURL ? initial.trim() : '')
   const [meta, update] = useState(empty)
@@ -70,6 +71,7 @@ export function WebClip({ initial, onBack, save }: Props) {
       wait(false)
     }
   }
+  useInitialFile(dropped, read)
   function selected() {
     const el = area.current
     if (!el || el.selectionStart === el.selectionEnd) {

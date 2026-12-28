@@ -114,7 +114,21 @@ export interface Note {
   source?: Source
   modified: number
 }
+export function blockSources(b: Pick<Block, 'source' | 'extraSources'>): Source[] {
+  return b.source ? [b.source, ...(b.extraSources ?? [])] : [...(b.extraSources ?? [])]
+}
+// Keep every selection for navigation. Render one citation for each paper/page pair.
+export function citedPages(b: Pick<Block, 'source' | 'extraSources'>): Source[] {
+  const seen = new Set<string>()
+  return blockSources(b).filter((s) => {
+    const key = s.paperId + ':' + s.page
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
 export interface Block {
+  extraSources?: Source[]
   matrixCell?: { paperId: string; field: 'method' | 'dataset' | 'result' }
   web?: WebExcerpt
   noteId?: string
@@ -257,6 +271,7 @@ export type Viewport = {
 }
 export type Place = {
   tab: Tab
+  runId?: string
   planId?: string
   evidenceFilter?: string
   evidenceView?: 'list' | 'map' | 'time'

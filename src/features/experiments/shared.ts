@@ -1,6 +1,7 @@
 import { fieldKey, isMetadata, metadata, validStatus, type MetadataKey } from './runMetadata'
+import { refersToRun } from './runReferences'
 import { hasResult } from './comparisonData'
-import type { Project, Run } from '../../shared/model'
+import type { Block, Project, Run } from '../../shared/model'
 
 export type RunInput = Omit<Run, 'id' | 'created'>
 export type RunSheet = {
@@ -122,7 +123,7 @@ export function runInputs(sheet: RunSheet, nameIndex: number, resultIndices: num
 }
 
 export function linkedRun(project: Project, runId: string) {
-  const refers = (b: { runId?: string; runIds?: string[] }) => b.runId === runId || b.runIds?.includes(runId)
+  const refers = (b: Block) => refersToRun(b, runId)
   return (
     project.runs.some((r) => r.previousId === runId) ||
     project.drafts.some((d) => d.blocks.some(refers) || d.versions.some((v) => v.blocks.some(refers))) ||

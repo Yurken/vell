@@ -1,3 +1,4 @@
+import { citationIssue } from './citationEdit'
 import { useState } from 'react'
 import type { EditProject, Message, PassageEdit, Project, Source } from '../../shared/model'
 import { Dialog, Cite } from '../../shared/ui'
@@ -131,7 +132,7 @@ export function PassageReview({ project, edit, pick, message: m, passage: p, ope
               {m.materialSources.map((item, i) => {
                 const paper = project.papers.find((paper) => paper.id === item.paperId)
                 return (
-                  <option key={i} value={i} disabled={!paper}>
+                  <option key={i} value={i} disabled={!paper || !!citationIssue(block, item)}>
                     {paper?.title ?? '缺少文献'} · 第 {item.page} 页
                   </option>
                 )
@@ -139,6 +140,17 @@ export function PassageReview({ project, edit, pick, message: m, passage: p, ope
             </select>
           </label>
         )}
+        {block?.extraSources?.map((source, i) => (
+          <Cite
+            key={i}
+            project={project}
+            source={source}
+            onOpen={(s) => {
+              onClose()
+              openSource(s)
+            }}
+          />
+        ))}
         {attached && (
           <div>
             <span className="muted">{block?.source ? '保留段落出处' : '新增出处'}</span>

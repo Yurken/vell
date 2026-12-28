@@ -2,6 +2,8 @@ import { Copy, Pencil, RotateCcw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import type { EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
 import { activeReviewTarget, appendResult, attachResult } from '../submission/shared'
+import type { Hit } from '../workspace/shared'
+import { RunUses } from './RunUses'
 import { retryPlan } from './recordChanges'
 import { RunDetails } from './RunDialogs'
 import { analysisRequest, hasResult } from './comparisonData'
@@ -12,6 +14,7 @@ type Props = {
   run: Run
   edit: EditProject
   go: Go
+  pick?: (hit: Hit) => void
   prepare: Prepare
   onInsertRun: (run: Run) => void
   openSource: (s: Source) => void
@@ -25,6 +28,7 @@ export function ExperimentDetails({
   run,
   edit,
   go,
+  pick,
   prepare,
   onInsertRun,
   openSource,
@@ -50,6 +54,7 @@ export function ExperimentDetails({
   return (
     <Dialog title="运行记录" onClose={close}>
       <RunDetails project={project} run={run} openSource={openSource} openRelated={openRelated} />
+      {pick && <RunUses key={run.id} project={project} run={run} pick={pick} close={close} />}
       {review &&
         hasResult(run) &&
         (!review.comment.runId || review.comment.runId === run.id) &&

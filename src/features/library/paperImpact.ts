@@ -1,4 +1,4 @@
-import type { Block, Project, Snapshot } from '../../shared/model'
+import { blockSources, type Block, type Project, type Snapshot } from '../../shared/model'
 import { noteTitle } from '../notes/markdown'
 
 const summary = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 90)
@@ -30,7 +30,7 @@ export function paperImpact(project: Project, id: string) {
     const hits: number[] = []
     for (const [i, b] of blocks.entries()) {
       if (
-        b.source?.paperId === id ||
+        blockSources(b).some((s) => s.paperId === id) ||
         b.matrixCell?.paperId === id ||
         (live && !b.source && b.noteId && noteIds.has(b.noteId)) ||
         (b.runId && runs.get(b.runId) === id) ||

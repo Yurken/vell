@@ -1,23 +1,11 @@
-import { Figure } from './Figure'
+import { Manuscript } from './Manuscript'
 import { WritingActions } from './WritingActions'
 import { CompileDialog } from './CompileDialog'
 import { DraftManager } from './DraftManager'
-import { BlockSources } from './BlockSources'
 import { useState } from 'react'
-import { Paragraph } from './Paragraph'
 import { PassageControls } from './PassageControls'
 import { canUndoChange, undoChange, validSelection, type PassageRange } from './passage'
-import {
-  BookOpen,
-  ChevronDown,
-  Download,
-  History,
-  Plus,
-  Printer,
-  ListTree,
-  Trash2,
-  Undo2,
-} from 'lucide-react'
+import { BookOpen, ChevronDown, Download, History, Printer, ListTree, Undo2 } from 'lucide-react'
 import {
   currentDraft,
   newBlock,
@@ -121,70 +109,14 @@ export function Editor({ project, edit, openSource, notify, showSources, openRun
       {code ? (
         <pre className="tex">{asTex(project, d)}</pre>
       ) : (
-        <article key={d.id} className="manuscript">
-          <input
-            aria-label="文稿标题"
-            value={d.title}
-            onChange={(e) =>
-              update((x) => {
-                x.title = e.target.value
-              })
-            }
-            onBlur={(e) => {
-              if (!e.target.value.trim())
-                update((x) => {
-                  x.title = '未命名文稿'
-                })
-            }}
-          />
-          {d.blocks.map((b, i) => (
-            <div id={b.id} key={b.id} className={'paragraph' + (b.section ? ' section' : '')}>
-              {b.figure && b.source?.rect && <Figure source={b.source} />}
-              <Paragraph
-                b={b}
-                restore={d.cursor?.blockId === b.id ? d.cursor.offset : undefined}
-                onEdit={(text) =>
-                  update((x) => {
-                    x.blocks[i].text = text
-                    if (x.lastRewrite?.after.id === b.id) delete x.lastRewrite
-                    if (x.lastInsert?.id === b.id || x.lastInsert?.batch?.some((item) => item.id === b.id))
-                      delete x.lastInsert
-                  })
-                }
-                onCaret={(offset, end) => {
-                  setRange(end > offset ? { blockId: b.id, baseline: b.text, start: offset, end } : undefined)
-                  if (d.cursor?.blockId !== b.id || d.cursor.offset !== offset)
-                    update((x) => {
-                      x.cursor = { blockId: b.id, offset }
-                    })
-                }}
-              />
-              <BlockSources b={b} project={project} openSource={openSource} openRun={openRun} pick={pick} />
-              {d.blocks.length > 1 && (
-                <IconButton
-                  label="删除段落"
-                  className="delete-block"
-                  onClick={() => {
-                    setTarget(b.id)
-                    setDialog('delete')
-                  }}
-                >
-                  <Trash2 />
-                </IconButton>
-              )}
-            </div>
-          ))}
-          <div className="row">
-            <button className="ghost" onClick={() => add(false)}>
-              <Plus />
-              段落
-            </button>
-            <button className="ghost" onClick={() => add(true)}>
-              <Plus />
-              章节
-            </button>
-          </div>
-        </article>
+        <Manuscript
+          key={d.id}
+          {...{ project, edit, update, openSource, openRun, pick, setRange, add }}
+          remove={(id) => {
+            setTarget(id)
+            setDialog('delete')
+          }}
+        />
       )}
       {dialog === 'delete' && (
         <Dialog title="删除这段内容？" onClose={() => setDialog(undefined)}>

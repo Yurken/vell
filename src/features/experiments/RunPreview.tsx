@@ -3,6 +3,8 @@ import { hasResult } from './comparisonData'
 import { FlaskConical } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import type { Project, Run, Source } from '../../shared/model'
+import type { Hit } from '../workspace/shared'
+import { RunUses } from './RunUses'
 import { RunDetails } from './RunDialogs'
 
 type Props = { project: Project; runId: string; openRun: (id: string) => void }
@@ -36,11 +38,13 @@ export function RunPreview({
   run: initial,
   openSource,
   onInsert,
+  pick,
   onClose,
 }: {
   project: Project
   run: Run
   openSource: (s: Source) => void
+  pick?: (hit: Hit) => void
   onInsert?: (run: Run) => void
   onClose: () => void
 }) {
@@ -57,6 +61,7 @@ export function RunPreview({
           openSource(s)
         }}
       />
+      {pick && <RunUses key={run.id} project={project} run={run} pick={pick} close={onClose} />}
       {hasResult(run) && onInsert && (
         <div className="actions">
           <button

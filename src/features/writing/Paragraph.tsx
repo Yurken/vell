@@ -28,8 +28,8 @@ export function Paragraph({
   useLayoutEffect(() => {
     const t = ref.current!
     if (initial.current !== undefined) {
-      t.focus({ preventScroll: true })
       t.setSelectionRange(initial.current, initial.current)
+      t.focus({ preventScroll: true })
     }
   }, [])
   return (

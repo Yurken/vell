@@ -1,53 +1,8 @@
-import { webDescription } from '../web/address'
 import { figureFor } from '../writing/figures'
-import type { Draft, Project, Source } from '../../shared/model'
-export function outline(p: Project, d: Draft) {
-  const pages: { heading: string; lines: string[]; refs: string[]; figure?: Source }[] = []
-  let heading = d.title
-  for (const b of d.blocks) {
-    if (!b.text.trim()) continue
-    if (b.section) {
-      heading = b.text
-      continue
-    }
-    const chars = Array.from(b.text)
-    for (let i = 0; i < chars.length; i += 160) {
-      const line = chars.slice(i, i + 160).join('')
-      let last = pages.at(-1)
-      if (
-        !last ||
-        last.figure ||
-        b.figure ||
-        last.heading !== heading ||
-        last.lines.length >= 3 ||
-        last.lines.join('').length + line.length > 205
-      ) {
-        last = { heading, lines: [], refs: [], figure: b.figure && i === 0 ? b.source : undefined }
-        pages.push(last)
-      }
-      last.lines.push(line)
-      const ref =
-        b.source &&
-        (d.frozenPapers?.find((f) => f.id === b.source?.paperId) ??
-          p.papers.find((f) => f.id === b.source?.paperId))
-      const run =
-        b.runId && (d.frozenRuns?.find((r) => r.id === b.runId) ?? p.runs.find((r) => r.id === b.runId))
-      const name = b.web
-        ? webDescription(b.web)
-        : ref
-          ? ref.title + ' · 第 ' + b.source!.page + ' 页'
-          : run
-            ? '实验 · ' + run.name
-            : ''
-      if (name && !last.refs.includes(name)) last.refs.push(name)
-      for (const id of b.runIds ?? []) {
-        const r = d.frozenRuns?.find((item) => item.id === id) ?? p.runs.find((item) => item.id === id)
-        if (r && !last.refs.includes('实验 · ' + r.name)) last.refs.push('实验 · ' + r.name)
-      }
-    }
-  }
-  return pages
-}
+import type { Draft, Project } from '../../shared/model'
+import { outline } from './outline'
+export { outline } from './outline'
+
 export async function slides(p: Project, d: Draft) {
   const { default: Pptx } = await import('pptxgenjs')
   const ppt = new Pptx()

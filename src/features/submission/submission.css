@@ -147,3 +147,8 @@
 .sub-column .list-row {
   gap: 14px;
 }
+
+.sub-copy > [aria-current='location'] {
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: 12px;
+}

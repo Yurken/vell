@@ -161,6 +161,7 @@ export function ReviewPanel({
             </p>
           )}
           <ReviewPassage
+            openSource={openSource}
             project={project}
             entry={sub}
             comment={comment}

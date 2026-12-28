@@ -1,31 +1,46 @@
-import { currentDraft, type Draft, type Project } from '../../shared/model'
+import {
+  blockSources,
+  citedPages,
+  currentDraft,
+  type Draft,
+  type Project,
+  type Source,
+} from '../../shared/model'
+import { references } from '../writing/shared'
 import type { Hit } from '../workspace/shared'
 export function diagnose(p: Project, draft: Draft = currentDraft(p)) {
   const issues: Hit[] = []
+  const papers = new Map(references(p, draft).map((f) => [f.id, f]))
+  const available = new Set(p.papers.map((f) => f.id))
+  const removed = new Set(p.removedPapers?.map((item) => item.paper.id))
   for (const [i, b] of draft.blocks.entries()) {
-    const report = (category: string) =>
+    const pages = citedPages(b)
+    const report = (category: string, source?: Source) => {
+      const label =
+        source && b.extraSources?.length
+          ? (papers.get(source.paperId)?.title || '原文') + ' · 第 ' + source.page + ' 页 · '
+          : ''
       issues.push({
-        title: '第 ' + (i + 1) + ' 段 · ' + (b.text.slice(0, 64) || '空白段落'),
+        title: '第 ' + (i + 1) + ' 段 · ' + label + (b.text.slice(0, 64) || '空白段落'),
         category,
         tab: 'write',
         draftId: draft.id,
         passage: { blockId: b.id, offset: 0, length: 0 },
       })
-    if (!b.text.trim()) {
-      report('空白段落')
-      continue
     }
+    if (!b.text.trim()) report('空白段落')
     if (/\b(?:TODO|FIXME|TBD)\b|待补|待核对/u.test(b.text)) report('待补内容')
-    if (!b.web && !b.source && !b.runId && !b.runIds?.length && !b.section && /\d/.test(b.text))
+    if (!b.web && !pages.length && !b.runId && !b.runIds?.length && !b.section && /\d/.test(b.text))
       report('数字未关联来源')
-    if (b.source) {
-      const paper =
-        draft.frozenPapers?.find((f) => f.id === b.source?.paperId) ??
-        p.papers.find((f) => f.id === b.source?.paperId)
-      if (p.removedPapers?.some((x) => x.paper.id === b.source?.paperId)) report('原文已移除')
-      else if (!paper) report('原文缺失')
-      else if (!paper.authors || !paper.year) report('书目信息不全')
-      if (!b.source.quote && !b.source.rect) report('仅有页码')
+    const anchors = blockSources(b)
+    for (const source of pages) {
+      const { paperId, page } = source
+      const paper = papers.get(paperId)
+      if (removed.has(paperId)) report('原文已移除', source)
+      else if (!available.has(paperId) || !paper) report('原文缺失', source)
+      else if (!paper.authors || !paper.year) report('书目信息不全', source)
+      if (!anchors.some((a) => a.paperId === paperId && a.page === page && (a.quote.trim() || a.rect)))
+        report('仅有页码', source)
     }
     if (
       [...(b.runIds ?? []), ...(b.runId ? [b.runId] : [])].some(

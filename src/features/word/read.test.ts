@@ -27,8 +27,15 @@ describe('可编辑 DOCX 正文', () => {
       {
         title: '甲 & 乙',
         blocks: [
-          { text: '方法', heading: true },
-          { text: '  样本 < 7\t项\n复核。', heading: false, citation: { number: 1, page: 12 } },
+          { text: '方法', heading: true, citations: [] },
+          {
+            text: '  样本 < 7\t项\n复核。',
+            heading: false,
+            citations: [
+              { number: 1, page: 12 },
+              { number: 1, page: 15 },
+            ],
+          },
         ],
         bibliography: ['林. 研究记录. 2026.'],
       },
@@ -38,7 +45,7 @@ describe('可编辑 DOCX 正文', () => {
     expect(read.title).toBe('甲 & 乙')
     expect(read.blocks).toEqual([
       { text: '方法', section: true },
-      { text: '  样本 < 7\t项\n复核。 [1，第 12 页]' },
+      { text: '  样本 < 7\t项\n复核。 [1，第 12 页] [1，第 15 页]' },
       { text: '参考文献', section: true },
       { text: '[1]\t林. 研究记录. 2026.' },
     ])

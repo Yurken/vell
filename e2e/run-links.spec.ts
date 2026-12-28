@@ -1,0 +1,112 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const go = (page: Page, name: string) =>
+  page
+    .locator('#left')
+    .getByRole('button', { name: new RegExp('^' + name + '( |$)') })
+    .click()
+const uses = (page: Page) => page.getByRole('region', { name: '使用位置' })
+const record = (page: Page) => page.getByRole('dialog', { name: '运行记录' })
+const submitted = (page: Page) => page.getByRole('dialog', { name: '送审稿' })
+async function setup(page: Page, extra = '') {
+  await page.goto('/')
+  await go(page, '实验')
+  await page.getByLabel('选择日志文件').setInputFiles({
+    name: 'values.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'name,group,seed,accuracy,status\n基线,复核,1,70%,completed\n复现,复核,2,80%,completed\n' + extra,
+    ),
+  })
+  await button(page, extra ? '导入 3 条' : '导入 2 条').click()
+}
+
+async function freeze(page: Page) {
+  await go(page, '投稿')
+  await button(page, '新建投稿').click()
+  await page.getByLabel('期刊或会议').fill('研究季刊')
+  await button(page, '保存投稿').click()
+  await button(page, '保存送审稿').click()
+  await submitted(page).getByRole('button', { name: '关闭' }).click()
+}
+
+test('对比结果直达当前段落、指定送审段落与归档意见，后退重开原实验', async ({ page }) => {
+  await setup(page)
+  await button(page, '对比写入文稿').click()
+  await button(page, '插入 2 段').click()
+  await page.getByLabel('文稿标题').fill('对照记录')
+  await freeze(page)
+  for (const comment of ['请说明样本来源。', '请报告复现结果。']) {
+    await button(page, '添加意见').click()
+    await page.getByLabel('审稿意见原文').fill(comment)
+    await button(page, '保存意见').click()
+  }
+  await page.getByLabel('关联实验').selectOption({ label: '复现' })
+  await page.getByLabel('回复草稿').fill('详见结果表。')
+  await button(page, '新建返修轮次').click()
+  await button(page, '开始下一轮').click()
+  await button(page, '打开文稿').click()
+  const second = page.getByLabel('段落正文').nth(1)
+  await second.fill('已修订为另一种表述。')
+  await button(page, '文稿').click()
+  await button(page, '新建文稿').click()
+  await expect(page.getByLabel('段落正文')).toHaveValue('')
+  await go(page, '实验')
+  await button(page, '复现').click()
+  const list = uses(page)
+  await expect(list.getByRole('button')).toHaveCount(3)
+  await expect(list).not.toContainText('70%')
+  await expect(list).not.toContainText('样本来源')
+  await list.getByRole('button', { name: /文稿 · 对照记录 · 第 2 段/ }).click()
+  await expect(second).toBeFocused()
+  await expect(second).toHaveValue('已修订为另一种表述。')
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await button(page, '后退').click()
+  await expect(record(page)).toContainText('复现')
+  await list.getByRole('button', { name: /送审稿 · 研究季刊 · 第 1 轮 · 第 2 段/ }).click()
+  await expect(submitted(page).locator('[aria-current="location"]')).toContainText('80%')
+  await expect(submitted(page)).not.toContainText('已修订为另一种表述')
+  await page.keyboard.press('Escape')
+  await button(page, '后退').click()
+  await list.getByRole('button', { name: /审稿意见 · 研究季刊 · 第 1 轮 · 意见 2 · 已归档/ }).click()
+  await expect(page.getByLabel('选择投稿').locator('option:checked')).toHaveText(/第 1 轮/)
+  await expect(page.getByLabel('回复草稿')).toHaveValue('详见结果表。')
+  await expect(page.getByLabel('回复草稿')).not.toBeEditable()
+  await button(page, '后退').click()
+  await expect(uses(page)).toContainText('请报告复现结果。')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('checkbox', { name: '对比 复现' })).toBeChecked()
+})
+
+test('汇总保留排除及失败来源，从段落实验预览可回查送审稿', async ({ page }) => {
+  await setup(page, '中断,复核,3,999%,failed\n')
+  await button(page, '指标汇总').click()
+  await button(page, '排除 基线').click()
+  await button(page, '汇总写入文稿').click()
+  await button(page, '插入 1 段').click()
+  await freeze(page)
+  await button(page, '打开文稿').click()
+  await page.locator('.manuscript').getByText('汇总来源 · 3 条实验').click()
+  await page.locator('.manuscript').getByText('实验 · 中断').click()
+  await expect(record(page)).toContainText('失败')
+  await expect(uses(page).getByRole('button')).toHaveCount(2)
+  await expect(uses(page)).not.toContainText('999%')
+  await expect(uses(page)).toContainText('汇总来源 · 3 条')
+  await uses(page)
+    .getByRole('button', { name: /送审稿/ })
+    .click()
+  await expect(submitted(page).locator('[aria-current="location"]')).toContainText('另排除 1 次')
+  await page.keyboard.press('Escape')
+  await button(page, '后退').click()
+  await expect(record(page)).toContainText('中断')
+  await page.keyboard.press('Escape')
+  await go(page, '实验')
+  await button(page, '基线').click()
+  await expect(uses(page).getByRole('button')).toHaveCount(2)
+  await uses(page)
+    .getByRole('button', { name: /文稿 ·/ })
+    .click()
+  await expect(page.getByLabel('段落正文')).toBeFocused()
+})

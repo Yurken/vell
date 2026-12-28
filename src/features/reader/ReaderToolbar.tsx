@@ -7,6 +7,7 @@ import {
   CornerUpLeft,
   List,
   LayoutGrid,
+  Link2,
   Highlighter,
   MessagesSquare,
   Minus,
@@ -51,7 +52,7 @@ function Tool({
 
 type Props = Pick<
   ReaderProps,
-  'page' | 'zoom' | 'onPage' | 'onZoom' | 'onBack' | 'backLabel' | 'spread' | 'onSpread'
+  'page' | 'zoom' | 'onPage' | 'onZoom' | 'onBack' | 'backLabel' | 'spread' | 'onSpread' | 'onReferences'
 > & {
   layout: ReturnType<typeof pageLayout>
   study?: () => void
@@ -82,6 +83,7 @@ export function ReaderToolbar({
   spread,
   onSpread,
   study,
+  onReferences,
 }: Props) {
   const { previous, next, available } = layout
   return (
@@ -149,6 +151,7 @@ export function ReaderToolbar({
           {outline && <Tool icon={List} label="文献目录" action={outline} />}
           <Tool icon={Search} label="查找文内文字" action={find.open ? find.close : find.show} />
           {study && <Tool icon={BookText} label="研读文献" action={study} />}
+          {onReferences && <Tool icon={Link2} label="引用位置" action={() => onReferences(page, count)} />}
           {canAnnotate && (
             <IconButton
               label="阅读备注"

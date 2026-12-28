@@ -1,31 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
-import type { Project, Draft } from '../../shared/model'
+import { citedPages, type Project, type Draft } from '../../shared/model'
 import { download } from '../../shared/files'
 import { draftFigures } from './figures'
-import { referenceText } from '../web/address'
+import { publicAddress, referenceText } from '../web/address'
 import { asTex, references } from './shared'
 
 type Proof = { token: string; warnings: string[]; bytes: Uint8Array }
 
-async function manuscript(project: Project, draft: Draft) {
+export async function compileManuscript(project: Project, draft: Draft) {
   const images = await draftFigures(draft)
   const papers = references(project, draft)
   const numbers = new Map(papers.map((paper, i) => [paper.id, i + 1]))
   return {
     title: draft.title,
-    blocks: draft.blocks.map(({ text, section, source, web }, i) => ({
-      figure: images.get(i)?.data.split(',')[1],
-      text,
-      section: !!section,
-      cite: source
-        ? { number: numbers.get(source.paperId) ?? 0, page: source.page }
-        : web
-          ? { number: numbers.get(web.id) ?? 0, page: 0, web: true }
-          : undefined,
-    })),
-    references: papers.map(referenceText),
+    blocks: draft.blocks.map((block, i) => {
+      const pages = citedPages(block).map(({ paperId, page }) => ({
+        number: numbers.get(paperId) ?? 0,
+        page,
+      }))
+      // Keep the original single-citation payload for manuscripts without extra pages.
+      const cite = block.web ? { number: numbers.get(block.web.id) ?? 0, page: 0, web: true } : pages.shift()
+      return {
+        figure: images.get(i)?.data.split(',')[1],
+        text: block.text,
+        section: !!block.section,
+        cite,
+        ...(pages.length ? { extraCites: pages } : {}),
+      }
+    }),
+    references: papers.map((ref) => referenceText(ref.url ? { ...ref, url: publicAddress(ref.url) } : ref)),
   }
 }
 
@@ -60,7 +65,7 @@ export function useCompile(project: Project, draft: Draft) {
     perform('正在本机排版…', async () => {
       setProof(undefined)
       const result = await invoke<Omit<Proof, 'bytes'>>('compile_draft', {
-        draft: await manuscript(project, draft),
+        draft: await compileManuscript(project, draft),
       })
       const buffer = await invoke<ArrayBuffer>('read_compiled_pdf', { token: result.token })
       setProof({ ...result, bytes: new Uint8Array(buffer) })

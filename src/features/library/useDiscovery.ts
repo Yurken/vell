@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { isTauri, invoke } from '@tauri-apps/api/core'
 import { parseBibliography, parseCrossref } from './bibliography'
+import { readBibliographyFile } from './useBibliographyFile'
 import type { Citation } from './types'
 import type { LibraryProps } from './shared'
 import { failedSearch, savedTerm, stashResults } from './savedSearches'
@@ -64,12 +65,7 @@ export function useDiscovery({
     }
   }
   function readFile(file: File) {
-    return load(async () => {
-      if (file.size > 8 * 1024 * 1024) throw new Error('单次最多导入 8 MiB 书目。')
-      const text = await file.text()
-      if (text.includes('\ufffd')) throw new Error('书目包含无法识别的字符，请另存为 UTF-8。')
-      return parseBibliography(text)
-    })
+    return load(() => readBibliographyFile(file))
   }
   async function search(input: string | string[]) {
     if (progress || !allowOnline) return

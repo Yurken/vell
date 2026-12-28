@@ -5,14 +5,17 @@ import { feedOf } from './savedSearches'
 import type { LibraryProps } from './shared'
 import type { Citation, DiscoveryFeed, DiscoveryScope } from './types'
 
-export type ChoicesProps = Pick<LibraryProps, 'project' | 'edit' | 'notify' | 'go'> & {
+export type ChoicesProps = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & {
   onClose: () => void
   records: Citation[]
   local: boolean
   previous?: Set<string>
   onSelection?: (ids: string[]) => void
   feed?: DiscoveryFeed
-}
+} & (
+    | { go: LibraryProps['go']; onCancel?: never }
+    | { go?: never; onCancel: () => void; local: true; feed?: never }
+  )
 
 export function useChoices({
   records,
@@ -89,7 +92,7 @@ export function useChoices({
     }
     notify('已加入 ' + count + ' 条书目')
     onClose()
-    if (compare) go('matrix')
+    if (compare) go?.('matrix')
   }
   return {
     rows,

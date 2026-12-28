@@ -1,11 +1,12 @@
+import { useInitialFile } from '../imports/useInitialFile'
 import { useRef, useState } from 'react'
 import { Plus, FileUp } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import { newDraft, type EditProject, type Project } from '../../shared/model'
 import { readText, addManuscript, type ImportPreview } from './importText'
 
-type Props = { project: Project; edit: EditProject; close: (changed?: boolean) => void }
-export function DraftManager({ project, edit, close }: Props) {
+type Props = { initial?: File; project: Project; edit: EditProject; close: (changed?: boolean) => void }
+export function DraftManager({ initial, project, edit, close }: Props) {
   const [busy, wait] = useState(false)
   const [preview, show] = useState<ImportPreview>()
   const [error, fail] = useState('')
@@ -16,7 +17,7 @@ export function DraftManager({ project, edit, close }: Props) {
     fail('')
     try {
       const word = /\.docx$/i.test(file.name)
-      if (!word && !/\.(md|markdown|txt)$/i.test(file.name))
+      if (!word && !/\.(md|markdown|mdown|txt)$/i.test(file.name))
         throw Error('请选择 DOCX、Markdown 或 TXT 文件。')
       if (file.size > (word ? 32 : 2) * 1024 ** 2) throw Error('Word 文稿最多 32 MiB，文本文件最多 2 MiB。')
       const bytes = new Uint8Array(await file.arrayBuffer())
@@ -33,7 +34,9 @@ export function DraftManager({ project, edit, close }: Props) {
       wait(false)
     }
   }
+  useInitialFile(initial, load)
   const cancel = () => {
+    if (initial) return close()
     show(undefined)
     fail('')
   }
@@ -77,6 +80,17 @@ export function DraftManager({ project, edit, close }: Props) {
         </div>
       </Dialog>
     )
+  if (initial)
+    return (
+      <Dialog title="导入文稿" onClose={cancel}>
+        {error ? <p role="alert">{error}</p> : <span className="muted">正在读取…</span>}
+        <div className="actions">
+          <button className="btn" onClick={cancel}>
+            取消
+          </button>
+        </div>
+      </Dialog>
+    )
   return (
     <Dialog title="项目文稿" onClose={() => close()}>
       <div className="scroller results">
@@ -107,7 +121,7 @@ export function DraftManager({ project, edit, close }: Props) {
         hidden
         type="file"
         aria-label="选择要导入的文稿"
-        accept=".docx,.md,.markdown,.txt"
+        accept=".docx,.md,.markdown,.mdown,.txt"
         onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''
