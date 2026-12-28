@@ -1,6 +1,5 @@
 import { DraftSources } from './DraftSources'
 import { Manuscript } from './Manuscript'
-import { CompileDialog } from './CompileDialog'
 import type { DraftHistory } from './history'
 import { useDraftEditing } from './useDraftEditing'
 import { lazy, Suspense, useState } from 'react'
@@ -22,6 +21,7 @@ import type { Hit } from '../workspace/shared'
 import { asTex, snapshot } from './shared'
 import './editor.css'
 
+const CompileDialog = lazy(() => import('./CompileDialog').then((m) => ({ default: m.CompileDialog })))
 const WritingActions = lazy(() => import('./WritingActions').then((m) => ({ default: m.WritingActions })))
 const DraftManager = lazy(() => import('./DraftManager').then((m) => ({ default: m.DraftManager })))
 const ExportDraft = lazy(() => import('./ExportDraft').then((m) => ({ default: m.ExportDraft })))

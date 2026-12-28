@@ -14,6 +14,7 @@ import {
   ScrollText,
   Link2,
   FolderDown,
+  ListChecks,
 } from 'lucide-react'
 import { Title } from '../../shared/ui'
 import { type Project, type EditProject, type Prepare, type Go } from '../../shared/model'
@@ -47,6 +48,7 @@ const items = [
   ['check', '文稿校验', FileCheck2],
   ['slides', '生成 PPT', Presentation],
   ['package', '导出研究资料', FolderDown],
+  ['verify', '核对资料包', ListChecks],
 ] as const
 
 export function Tools(props: ToolProps) {
@@ -84,7 +86,7 @@ export function Tools(props: ToolProps) {
           <BookOpen />
           全部文献
         </button>
-        {actions[8]}
+        {actions.slice(8)}
         <button className="list-row" disabled={blocked} onClick={openBackup}>
           <Archive />
           备份与恢复

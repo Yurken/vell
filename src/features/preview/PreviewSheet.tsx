@@ -1,30 +1,42 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Minus, Plus, Search, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { IconButton } from '../../shared/ui'
+import { PreviewToolbar } from './PreviewToolbar'
+import type { Source } from '../../shared/model'
 import { clamp } from '../reader/shared'
 import { usePdfPage, useReadingProgress } from '../reader/usePdfPage'
-import { useReaderMark } from '../reader/useReaderSelection'
+import { useReaderMark, useTextSelection } from '../reader/useReaderSelection'
 import { usePdfFind } from '../reader/usePdfFind'
-import type { RetainPDF } from './useTemporaryFile'
+import type { TemporaryReading } from './useTemporaryReading'
+import { ExcerptReview } from './ExcerptReview'
+import { excerptKey, type Excerpt } from './excerpts'
 import '../reader/reader.css'
 
 export function PreviewSheet({
   pdf,
-  retain,
-  saving,
+  reading,
+  destination,
+  blocked,
 }: {
   pdf: PDFDocumentProxy
-  retain: RetainPDF
-  saving: boolean
+  reading: TemporaryReading
+  destination: string
+  blocked: boolean
 }) {
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(100)
+  const { items, add, translate, saving, retain } = reading
+  const paperId = reading.opened!.id
+  const [review, show] = useState(false)
+  const [checked, select] = useState(new Set<Excerpt>())
+  const [focus, locate] = useState<Source>()
   const { pane, sheet, current, issue, retry } = usePdfPage({ pdf, page, zoom, onText: () => {} })
   const find = usePdfFind(pdf, page, setPage)
   useReadingProgress(pane, current)
-  const mark = useReaderMark(pane, current?.map, { paperId: 'temporary', page }, find.match)
+  const mark = useReaderMark(pane, current?.map, { paperId, page, focus }, find.match)
+  const { popup, clearSelection } = useTextSelection(paperId, page, setPage, current?.map)
   function move(page: number) {
+    locate(undefined)
     if (Number.isInteger(page)) setPage(clamp(page, 1, pdf.numPages))
   }
   return (
@@ -45,75 +57,7 @@ export function PreviewSheet({
           }
         }}
       >
-        <div className="rd-toolbar">
-          <div>
-            <IconButton label="上一页" disabled={page === 1} onClick={() => move(page - 1)}>
-              <ChevronUp />
-            </IconButton>
-            <input
-              className="rd-pagenum"
-              inputMode="numeric"
-              aria-label="页码"
-              key={page}
-              defaultValue={page}
-              style={{ width: Math.max(32, String(pdf.numPages).length * 8 + 13) }}
-              onFocus={(e) => e.target.select()}
-              onKeyDown={(e) => {
-                if (!e.nativeEvent.isComposing && e.key === 'Enter') e.currentTarget.blur()
-              }}
-              onBlur={(e) => {
-                const value = Number(e.currentTarget.value)
-                e.currentTarget.value = String(page)
-                if (value > 0) move(value)
-              }}
-            />
-            <span className="rd-count">/ {pdf.numPages}</span>
-            <IconButton label="下一页" disabled={page === pdf.numPages} onClick={() => move(page + 1)}>
-              <ChevronDown />
-            </IconButton>
-          </div>
-          <div>
-            <IconButton label="缩小" disabled={zoom <= 50} onClick={() => setZoom(zoom - 10)}>
-              <Minus />
-            </IconButton>
-            <button className="rd-scale" title="适合窗口宽度" onClick={() => setZoom(100)}>
-              {zoom}%
-            </button>
-            <IconButton label="放大" disabled={zoom >= 300} onClick={() => setZoom(zoom + 10)}>
-              <Plus />
-            </IconButton>
-          </div>
-          <div>
-            <IconButton label="查找文内文字" onClick={find.open ? find.close : find.show}>
-              <Search />
-            </IconButton>
-          </div>
-        </div>
-        {find.open && (
-          <div className="rd-find">
-            <input
-              ref={find.input}
-              type="search"
-              aria-label="查找原文"
-              placeholder="查找原文"
-              value={find.query}
-              onChange={(e) => find.change(e.target.value)}
-              onKeyDown={(e) => {
-                if (!e.nativeEvent.isComposing && e.key === 'Enter') find.step(e.shiftKey ? -1 : 1)
-              }}
-            />
-            <span role="status">{find.status}</span>
-            <IconButton label="上一处" disabled={!find.match} onClick={() => find.step(-1)}>
-              <ChevronUp />
-            </IconButton>
-            <IconButton label="下一处" disabled={!find.match} onClick={() => find.step(1)}>
-              <ChevronDown />
-            </IconButton>
-            <IconButton label="关闭查找" onClick={find.close}>
-              <X />
-            </IconButton>
-          </div>
-        )}
+        <PreviewToolbar {...{ page, zoom, move, setZoom, find }} total={pdf.numPages} />
         <div className="rd-viewport">
           <div ref={pane} className="rd-pane" tabIndex={0} aria-label={'第 ' + page + ' 页'}>
             <div className="rd-sheet" style={{ visibility: current ? 'visible' : 'hidden' }}>
@@ -142,13 +86,84 @@ export function PreviewSheet({
             )
           )}
         </div>
+        {popup && !issue && !saving && (
+          <div
+            className="rd-popup"
+            role="group"
+            aria-label="选区操作"
+            onMouseDown={(e) => e.preventDefault()}
+            style={{ left: popup.x, top: popup.y }}
+          >
+            {items.some((item) => excerptKey(item) === excerptKey({ source: popup.source })) ? (
+              <button
+                onClick={() => {
+                  clearSelection()
+                  show(true)
+                }}
+              >
+                已摘录
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  add({ source: popup.source })
+                  clearSelection()
+                }}
+              >
+                摘录
+              </button>
+            )}
+            <button
+              onClick={() => {
+                translate(popup.source)
+                clearSelection()
+              }}
+            >
+              翻译
+            </button>
+          </div>
+        )}
       </section>
       <div className="actions">
-        <button className="btn primary" disabled={saving} onClick={() => void retain({ page, zoom })}>
+        {current?.problem && (
+          <span role="status" className="fill muted">
+            {current.problem}
+          </span>
+        )}
+        {!!items.length && (
+          <button className="btn" onClick={() => show(true)} disabled={saving}>
+            临时摘录 · {items.length}
+          </button>
+        )}
+        <button
+          className="btn primary"
+          disabled={saving || blocked}
+          onClick={() => (items.length ? show(true) : void retain({ page, zoom }))}
+        >
           <Plus />
           {saving ? '正在导入…' : '保留到项目'}
         </button>
       </div>
+      {review && (
+        <ExcerptReview
+          items={items}
+          selected={checked}
+          set={select}
+          blocked={blocked}
+          destination={destination}
+          back={() => show(false)}
+          locate={(source) => {
+            show(false)
+            find.close()
+            setPage(source.page)
+            locate(source)
+          }}
+          retain={(chosen) => {
+            show(false)
+            void retain({ page, zoom }, { id: paperId, pdf, items: chosen })
+          }}
+        />
+      )}
     </>
   )
 }

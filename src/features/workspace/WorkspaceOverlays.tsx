@@ -5,8 +5,8 @@ import type { ApplySettings } from './useModelSession'
 import type { useWorkflow } from './useWorkflow'
 import { workspaceStore as store } from './useWorkspace'
 import { ResearchDialogs } from '../research/ResearchDialogs'
-import { InsertDialog } from '../writing/InsertDialog'
-import { RunPreview } from '../experiments/RunPreview'
+const InsertDialog = lazy(() => import('../writing/InsertDialog').then((m) => ({ default: m.InsertDialog })))
+const RunPreview = lazy(() => import('../experiments/RunPreview').then((m) => ({ default: m.RunPreview })))
 
 const DropDialog = lazy(() => import('../imports/DropDialog').then((m) => ({ default: m.DropDialog })))
 const Preferences = lazy(() => import('../preferences/Preferences').then((m) => ({ default: m.Preferences })))
@@ -79,6 +79,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         )}
         {overlay === 'temporary' && (
           <TemporaryReader
+            apiKey={apiKey}
             workspace={workspace}
             initial={workflow.dropped}
             onClose={close}

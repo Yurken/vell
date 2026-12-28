@@ -22,6 +22,7 @@ export function useWorkspace() {
     const unsubscribe = isTauri()
       ? getCurrentWindow().onCloseRequested(async (event) => {
           event.preventDefault()
+          if (!window.dispatchEvent(new Event('vell-request-close', { cancelable: true }))) return
           if (
             (await workspaceStore.flush()) ||
             !workspaceStore.dirty() ||

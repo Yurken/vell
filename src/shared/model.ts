@@ -24,6 +24,7 @@ export type StudyTarget = {
 }
 export type StudyRecord = StudyTarget & { id: string; created: number; model?: string; text: string }
 export type AssistantMaterial = {
+  matrix?: boolean
   study?: StudyTarget
   web?: WebExcerpt
   submissionTarget?: SubmissionTarget
@@ -247,6 +248,7 @@ export type ModelProfile = {
   favorite?: boolean
 }
 export type Message = {
+  matrix?: boolean
   study?: StudyTarget
   web?: WebExcerpt
   webChoices?: WebExcerpt[]

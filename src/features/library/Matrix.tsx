@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ChevronsLeft, Download, FilePenLine, History, Pencil, Quote } from 'lucide-react'
 import { paperTab } from '../../shared/model'
 import { download } from '../../shared/files'
@@ -11,6 +11,7 @@ import { findings, reviewed, reviewProgress, updateReview } from './survey'
 import { SurveyDialog } from './SurveyDialog'
 import type { Candidate } from './types'
 
+const MatrixCapture = lazy(() => import('./MatrixCapture'))
 export function Matrix({
   items,
   excerpts,
@@ -24,6 +25,7 @@ export function Matrix({
 }) {
   const { go, edit, openSource, onInsert, project } = controls
   const { session, paper: active, start: setCell, close, open, save } = useComparison(controls)
+  const [extract, openExtract] = useState(false)
   const [preview, setPreview] = useState(false)
   const papers = items.filter(hasPdf)
   const rows = findings(project)
@@ -44,6 +46,11 @@ export function Matrix({
               >
                 <Download />
               </IconButton>
+            )}
+            {!!papers.length && (
+              <button className="btn" onClick={() => openExtract(true)}>
+                从原文提取
+              </button>
             )}
             {!!papers.length && (
               <button className="btn primary" disabled={!rows.length} onClick={() => setPreview(true)}>
@@ -200,6 +207,15 @@ export function Matrix({
           open={open}
           save={save}
         />
+      )}
+      {extract && (
+        <Suspense fallback={null}>
+          <MatrixCapture
+            {...{ papers, excerpts, controls }}
+            close={() => openExtract(false)}
+            missing={items.length - papers.length}
+          />
+        </Suspense>
       )}
       {preview && <SurveyDialog controls={controls} rows={rows} onClose={() => setPreview(false)} />}
     </>

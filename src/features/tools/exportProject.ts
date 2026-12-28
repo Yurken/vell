@@ -1,4 +1,3 @@
-import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Project, Draft } from '../../shared/model'
 import { draftFigures } from '../writing/figures'
 import { asBib, asMarkdown, asTex, figurePath } from '../writing/shared'
@@ -6,37 +5,38 @@ import { download } from '../../shared/files'
 import { downloadPackage } from './packages'
 import { noteMarkdown, noteTitle } from '../notes/shared'
 import { database } from '../workspace/storage'
-import { safeName } from './shared'
+import { packageWriter, type PutFile } from './packageWriter'
+import { packageIndex, stem } from './packageIndex'
 
 async function addDraft(
-  content: Zippable,
+  put: PutFile,
   project: Project,
   d: Draft,
   i: number,
   folder: string,
   texOnly = false,
 ) {
-  const prefix = folder + (i + 1) + '-' + safeName(d.title)
+  const prefix = folder + stem(i, d.title)
   const paths = new Map<number, string>()
   for (const [index, figure] of await draftFigures(d, texOnly ? 'tex' : 'original')) {
     const path = figurePath(index, i)
     paths.set(index, path)
-    content[folder + path] = [
+    put(
+      folder + path,
       Uint8Array.from(atob(figure.data.split(',')[1]), (ch) => ch.charCodeAt(0)),
-      { level: 0 },
-    ]
+    )
   }
-  content[prefix + '.tex'] = strToU8(asTex(project, d, paths))
+  put(prefix + '.tex', asTex(project, d, paths))
   if (!texOnly) {
-    content[prefix + '.md'] = strToU8(asMarkdown(project, d, paths))
-    content[prefix + '.bib'] = strToU8(asBib(project, d))
+    put(prefix + '.md', asMarkdown(project, d, paths))
+    put(prefix + '.bib', asBib(project, d))
   }
   return paths
 }
 export async function exportDraft(project: Project, d: Draft, texOnly = false) {
-  const content: Zippable = {}
-  await addDraft(content, project, d, 0, '', texOnly)
-  return zipSync(content, { level: 1 })
+  const { put, finish } = packageWriter()
+  await addDraft(put, project, d, 0, '', texOnly)
+  return finish()
 }
 
 export async function exportTexSource(project: Project, draft: Draft) {
@@ -49,10 +49,7 @@ export async function exportTexSource(project: Project, draft: Draft) {
 }
 
 export async function exportProject(project: Project, files: boolean) {
-  const content: Zippable = {}
-  const put = (name: string, value: string) => {
-    content[name] = strToU8(value)
-  }
+  const { put, finish } = packageWriter()
   if (files && project.papers.reduce((n, f) => n + f.size, 0) > 160 * 1024 ** 2)
     throw Error('原文超过 160 MiB。请改用备份与恢复，或取消附带 PDF。')
   put(
@@ -65,8 +62,12 @@ export async function exportProject(project: Project, files: boolean) {
   )
   const docs = []
   for (const [i, f] of project.papers.entries()) {
-    const path = '原文/' + (i + 1) + '-' + safeName(f.title) + '.pdf'
-    if (files) content[path] = [await database.readPdf(f.id), { level: 0 }]
+    const path = '原文/' + stem(i, f.title) + '.pdf'
+    if (files) {
+      const bytes = await database.readPdf(f.id)
+      if (bytes.length !== f.size) throw Error('PDF 与导入时的大小不符，请重新导入。')
+      put(path, bytes, f.id)
+    }
     docs.push({
       id: f.id,
       title: f.title,
@@ -133,10 +134,12 @@ export async function exportProject(project: Project, files: boolean) {
     ),
   )
   for (const [i, n] of project.notes.entries())
-    put('笔记/' + (i + 1) + '-' + safeName(noteTitle(n)) + '.md', noteMarkdown(n, project.papers))
+    put('笔记/' + stem(i, noteTitle(n)) + '.md', noteMarkdown(n, project.papers))
+  const images: Map<number, string>[] = []
   for (const [i, d] of project.drafts.entries()) {
-    const prefix = '文稿/' + (i + 1) + '-' + safeName(d.title)
-    const paths = await addDraft(content, project, d, i, '文稿/')
+    const prefix = '文稿/' + stem(i, d.title)
+    const paths = await addDraft(put, project, d, i, '文稿/')
+    images.push(paths)
     put(
       prefix + '-出处.json',
       JSON.stringify(
@@ -155,5 +158,5 @@ export async function exportProject(project: Project, files: boolean) {
       ),
     )
   }
-  return zipSync(content, { level: 1 })
+  return finish(packageIndex(project, files, images))
 }

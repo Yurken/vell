@@ -16,3 +16,19 @@
 .tool-list .list-row svg {
   color: var(--muted);
 }
+.package-results .row {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.package-results .fill,
+.package-fingerprint code {
+  overflow-wrap: anywhere;
+}
+.package-fingerprint summary {
+  cursor: pointer;
+}
+.package-fingerprint code {
+  display: block;
+  margin-top: 8px;
+  user-select: all;
+}

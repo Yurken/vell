@@ -3,6 +3,7 @@ import type { Block, EditProject, Go, Paper, Project, Source, Note } from '../..
 export { updateCell } from './reviewHistory'
 
 export interface LibraryProps {
+  prepare?: import('../../shared/model').Prepare
   pick?: (hit: import('../workspace/shared').Hit) => void
   focusCell?: NonNullable<Block['matrixCell']> & { source?: Source }
   onCellClosed?: () => void

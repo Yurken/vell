@@ -1,24 +1,26 @@
 import { ResponseDialog } from './ResponseDialog'
 import { canResolve } from './reviewState'
-import { hasResult } from '../experiments/comparisonData'
-import { useState } from 'react'
+import { lazy, Suspense } from 'react'
+import { ReviewRun } from './ReviewRun'
+import type { ReviewState } from './shared'
+import { useReviewComment } from './useReviewComment'
 import { Check, Pencil, Plus, RotateCcw } from 'lucide-react'
 import {
-  uid,
   type EditProject,
   type Prepare,
   type Project,
   type Source,
   type Submission,
 } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
-import { RunDetails } from '../experiments/RunDialogs'
-import { appendResult, reviewRows, updateComment, type Comment, type ReviewState } from './shared'
+import { IconButton } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { ReviewPassage, ReplyPreview } from './ReviewPassage'
-import { archived, replyRequest } from './revisions'
+import { replyRequest } from './revisions'
 import { CommentDialog } from './SubmissionDialogs'
 
+const ReviewEvidenceDialog = lazy(() =>
+  import('./ReviewEvidenceDialog').then((m) => ({ default: m.ReviewEvidenceDialog })),
+)
 type Props = {
   submission: Submission
   project: Project
@@ -40,44 +42,20 @@ export function ReviewPanel({
   pick,
   locked,
 }: Props) {
-  const [dialog, setDialog] = useState<'new' | 'edit' | 'run' | 'reply' | 'letter'>()
-  const review: ReviewState =
-    project.review?.submissionId === sub.id ? project.review : { submissionId: sub.id }
-  const rows = reviewRows(sub, review)
-  const current = rows.find((r) => r.comment.id === review.commentId) ?? rows[0]
-  const comment = current?.comment
-  const run = locked ? undefined : project.runs.find((r) => r.id === comment?.runId)
-  const pending = sub.comments.filter((c) => !c.resolved).length
-  const close = () => setDialog(undefined)
-
-  function choose(fields: Partial<ReviewState>) {
-    edit((p) => {
-      p.review = { ...review, ...fields }
-    })
-  }
-  function change(fields: Partial<Omit<Comment, 'id'>>) {
-    edit((p) => {
-      const c = p.submissions.find((s) => s.id === sub.id)?.comments.find((r) => r.id === comment.id)
-      if (!c || archived(p, sub.id)) return
-      if (fields.resolved && !canResolve(p, sub, c)) return
-      updateComment(c, fields)
-      p.review = { ...review, commentId: c.id }
-      if (review.filter === 'resolved' && !c.resolved) p.review.filter = 'all'
-      if (fields.text !== undefined) p.review.query = ''
-    })
-  }
-  function saveComment(text: string) {
-    if (dialog === 'new') {
-      const id = uid()
-      edit((p) => {
-        if (archived(p, sub.id)) return
-        p.submissions.find((s) => s.id === sub.id)?.comments.push({ id, text, reply: '', resolved: false })
-        p.review = { submissionId: sub.id, commentId: id }
-      })
-    } else change({ text })
-    close()
-  }
-
+  const {
+    dialog,
+    setDialog,
+    close,
+    review,
+    rows,
+    current,
+    comment,
+    pending,
+    choose,
+    change,
+    saveComment,
+    supplement,
+  } = useReviewComment(project, sub, edit, experiments)
   return (
     <section className="sub-reviews">
       <div className="row">
@@ -138,6 +116,17 @@ export function ReviewPanel({
               {comment.resolved ? '已处理' : '待回复'}
             </span>
             {!locked && (
+              <button
+                className="ghost"
+                onClick={() => {
+                  choose({ commentId: comment.id })
+                  setDialog('evidence')
+                }}
+              >
+                核对材料
+              </button>
+            )}
+            {!locked && (
               <IconButton label="编辑意见" onClick={() => setDialog('edit')}>
                 <Pencil />
               </IconButton>
@@ -169,63 +158,15 @@ export function ReviewPanel({
             onChange={(blockId) => change({ blockId })}
             pick={pick}
           />
-          {(!locked || run) && (
-            <div className="row sub-run">
-              <label htmlFor="sub-run">关联实验</label>
-              {project.runs.length || comment.runId ? (
-                <select
-                  className="field fill"
-                  id="sub-run"
-                  disabled={locked}
-                  value={comment.runId ?? ''}
-                  onChange={(e) => change({ runId: e.target.value || undefined })}
-                >
-                  <option value="">无</option>
-                  {comment.runId && (!run || (run.status && run.status !== '已记录')) && (
-                    <option value={comment.runId} disabled>
-                      原实验已移除或未完成
-                    </option>
-                  )}
-                  {project.runs
-                    .filter((r) => !r.status || r.status === '已记录')
-                    .map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                </select>
-              ) : null}
-              {!locked && !comment.resolved && !run && (
-                <button
-                  className="btn"
-                  onClick={() => {
-                    choose({ commentId: comment.id })
-                    experiments()
-                  }}
-                >
-                  {project.runs.length ? '补充实验' : '记录实验'}
-                </button>
-              )}
-              {run && (
-                <button className="btn" onClick={() => setDialog('run')}>
-                  查看记录
-                </button>
-              )}
-            </div>
-          )}
-          {run && (
-            <div className="sub-results">
-              <p>{run.result || '尚未记录结果'}</p>
-              {!locked && hasResult(run) && (
-                <button
-                  className="btn"
-                  disabled={appendResult(comment.reply, run) === comment.reply}
-                  onClick={() => change({ reply: appendResult(comment.reply, run) })}
-                >
-                  引用到回复
-                </button>
-              )}
-            </div>
+          {!locked && (
+            <ReviewRun
+              key={comment.id}
+              project={project}
+              comment={comment}
+              change={change}
+              supplement={supplement}
+              openSource={openSource}
+            />
           )}
           <label>
             回复草稿
@@ -288,10 +229,21 @@ export function ReviewPanel({
           }
         />
       )}
-      {dialog === 'run' && run && (
-        <Dialog title="运行记录" onClose={close}>
-          <RunDetails project={project} run={run} openSource={openSource} />
-        </Dialog>
+      {dialog === 'evidence' && comment && !locked && (
+        <Suspense fallback={null}>
+          <ReviewEvidenceDialog
+            key={comment.id}
+            project={project}
+            entry={sub}
+            comment={comment}
+            edit={edit}
+            pick={pick}
+            openSource={openSource}
+            prepare={prepare}
+            supplement={supplement}
+            close={close}
+          />
+        </Suspense>
       )}
     </section>
   )

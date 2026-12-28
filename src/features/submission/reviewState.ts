@@ -1,3 +1,4 @@
+import { hasResult } from '../experiments/comparisonData'
 import type { Project, Submission, Block, Run } from '../../shared/model'
 
 type Comment = Submission['comments'][number]
@@ -48,11 +49,7 @@ export function captureEvidence(p: Project, s: Submission, c: Comment) {
 
 export function canResolve(p: Project, s: Submission, c: Comment) {
   const { block, run } = resolveReferences(p, s, c)
-  return (
-    !!c.reply.trim() &&
-    (!c.blockId || !!block?.text.trim()) &&
-    (!c.runId || (!!run && (!run.status || run.status === '已记录') && !!run.result.trim()))
-  )
+  return !!c.reply.trim() && (!c.blockId || !!block?.text.trim()) && (!c.runId || (!!run && hasResult(run)))
 }
 
 // Detect changes in the same transaction as the edit. A later revision must never reopen an archived round.

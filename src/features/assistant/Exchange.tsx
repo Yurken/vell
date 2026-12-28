@@ -1,5 +1,5 @@
 import { MaterialReview } from '../submission/MaterialReview'
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { PlanAction } from './PlanAction'
 import { MemoryEditor } from './Memory'
 import { usageLabel } from './shared'
@@ -13,6 +13,7 @@ import type { Hit } from '../workspace/shared'
 import { PassageReview } from '../writing/PassageReview'
 import type { Assistant } from './useAssistant'
 
+const MatrixAnswer = lazy(() => import('../library/MatrixReview'))
 type Props = {
   message: Message
   project: Project
@@ -97,6 +98,11 @@ export function Exchange({
       )}
       {!m.error && !m.busy && m.answer.trim() && m.submissionTarget && (
         <MaterialReview project={p} edit={edit} pick={pick} answer={m.answer} target={m.submissionTarget} />
+      )}
+      {m.matrix && !m.busy && !m.error && (
+        <Suspense fallback={null}>
+          <MatrixAnswer message={m} edit={edit} project={p} pick={pick} />
+        </Suspense>
       )}
       {m.study && <StudyAction message={m} project={p} edit={edit} pick={pick} openSource={openSource} />}
       {m.error && (

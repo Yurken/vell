@@ -1,0 +1,100 @@
+import { useState } from 'react'
+import type { Project, Run, Source } from '../../shared/model'
+import { Dialog } from '../../shared/ui'
+import { RunDetails } from '../experiments/RunDialogs'
+import { hasResult } from '../experiments/comparisonData'
+import { appendResult, type Comment } from './shared'
+
+type RecordProps = { project: Project; openSource: (s: Source) => void }
+export function ReviewRunDetails({
+  project,
+  run,
+  openSource,
+  close,
+}: RecordProps & { run: Run; close: () => void }) {
+  return (
+    <Dialog title="运行记录" onClose={close}>
+      <RunDetails project={project} run={run} openSource={openSource} />
+    </Dialog>
+  )
+}
+
+type Props = RecordProps & {
+  comment: Comment
+  change: (fields: Partial<Omit<Comment, 'id'>>) => void
+  supplement: () => void
+}
+export function ReviewRun({ project, openSource, comment, change, supplement }: Props) {
+  const [view, show] = useState(false)
+  const run = project.runs.find((r) => r.id === comment.runId)
+  return (
+    <>
+      <div className="row sub-run">
+        <label htmlFor="sub-run">关联实验</label>
+        {!!(project.runs.length || comment.runId) && (
+          <select
+            className="field fill"
+            id="sub-run"
+            value={comment.runId ?? ''}
+            onChange={(e) => change({ runId: e.target.value || undefined })}
+          >
+            <option value="">无</option>
+            {comment.runId && (!run || !hasResult(run)) && (
+              <option value={comment.runId} disabled>
+                原实验已移除或未完成
+              </option>
+            )}
+            {project.runs.filter(hasResult).map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {!comment.resolved && !run && (
+          <button className="btn" onClick={supplement}>
+            {project.runs.length ? '补充实验' : '记录实验'}
+          </button>
+        )}
+        {run && (
+          <button className="btn" onClick={() => show(true)}>
+            查看记录
+          </button>
+        )}
+      </div>
+      {run && (
+        <div className="sub-results">
+          <p>
+            {hasResult(run)
+              ? run.result
+              : run.status === '失败'
+                ? '实验失败，暂无可引用结果'
+                : run.status === '计划中'
+                  ? '计划中，尚未运行'
+                  : '尚未记录结果'}
+          </p>
+          {hasResult(run) && (
+            <button
+              className="btn"
+              disabled={appendResult(comment.reply, run) === comment.reply}
+              onClick={() => change({ reply: appendResult(comment.reply, run) })}
+            >
+              引用到回复
+            </button>
+          )}
+        </div>
+      )}
+      {view && run && (
+        <ReviewRunDetails
+          project={project}
+          run={run}
+          openSource={(s) => {
+            show(false)
+            openSource(s)
+          }}
+          close={() => show(false)}
+        />
+      )}
+    </>
+  )
+}

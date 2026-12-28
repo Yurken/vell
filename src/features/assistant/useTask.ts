@@ -37,6 +37,8 @@ type Submission = {
   passage?: PassageEdit
   study?: Message['study']
   hasStudyPages: boolean
+  matrix?: boolean
+  hasComparison?: boolean
 }
 
 export function useTask(
@@ -73,6 +75,8 @@ export function useTask(
     passage,
     study,
     hasStudyPages,
+    matrix,
+    hasComparison,
   }: Submission) {
     if (pending.current || running) return
     const id = uid()
@@ -91,6 +95,7 @@ export function useTask(
         provider: settings.provider,
         question,
         submissionTarget,
+        matrix: matrix || undefined,
         passage,
         study,
         materialLabels: materialLabels.length ? materialLabels : undefined,
@@ -150,7 +155,7 @@ export function useTask(
           provider: settings.provider,
           model: settings.model,
           offline: settings.offline,
-          tools: settings.tools,
+          tools: matrix ? false : settings.tools,
           apiKey,
           prompt,
           projectId: project.id,
@@ -158,7 +163,7 @@ export function useTask(
           taskId: id,
           attempt: 1,
           page: settings.tools === false ? undefined : page,
-          history: hasStudyPages ? [] : historyFor(project),
+          history: hasStudyPages || hasComparison ? [] : historyFor(project),
         },
         onEvent: channel,
       })

@@ -1,7 +1,7 @@
-dialog:has(.temporary-reader .rd-root) {
+dialog:has(> .modal > .temporary-reader .rd-root) {
   width: min(1040px, 94vw);
 }
-dialog:has(.temporary-reader .rd-root) .modal {
+dialog:has(> .modal > .temporary-reader .rd-root) > .modal {
   height: min(1060px, 94vh);
   max-height: 94vh;
   gap: 10px;
@@ -28,4 +28,46 @@ dialog:has(.temporary-reader .rd-root) .modal {
 }
 .temporary-reader .rd-toolbar {
   flex-wrap: wrap;
+}
+.temp-readable {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.temp-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.temp-entry summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.temp-entry .quote {
+  margin: 6px 0;
+}
+.temp-scope {
+  font-size: 13px;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.temp-result {
+  max-height: 34vh;
+  min-height: 60px;
+}
+.temporary-reader > .actions .muted {
+  font-size: 12px;
+}
+@media (max-width: 580px) {
+  dialog:has(> .modal > .temporary-reader .rd-root) > .modal {
+    padding: 12px;
+  }
+  .temporary-reader .rd-toolbar {
+    padding: 0 5px;
+  }
 }

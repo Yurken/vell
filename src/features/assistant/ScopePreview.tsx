@@ -98,7 +98,7 @@ export function SendPreview({ project, assistant: a, settings, onClose }: Scope 
         settings={settings}
         question={a.prompt.trim()}
         page={a.include}
-        history={!a.hasStudyPages && project.assistantHistory !== false}
+        history={!a.isolated && project.assistantHistory !== false}
         items={a.materials}
       />
       {attached && <p className="muted">资料仅用于本次请求。本轮问答不会随历史对话再次发送。</p>}

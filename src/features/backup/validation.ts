@@ -104,6 +104,7 @@ const message = shape(
   {
     source: anchor,
     sessionId: str,
+    matrix: bool,
     study,
     model: str,
     provider: (x) => x === 'openai' || x === 'anthropic' || x === 'responses',

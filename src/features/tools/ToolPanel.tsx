@@ -7,6 +7,7 @@ import type { ToolProps } from './Tools'
 import { cleanMarkdown, diagnose, portal, sites } from './shared'
 import { outline } from './slides'
 import { ProjectPackage } from './ProjectPackage'
+import { PackageCheck } from './PackageCheck'
 import { useTools } from './useTools'
 
 type Props = Pick<ToolProps, 'project' | 'edit' | 'notify' | 'record' | 'pick' | 'prepare' | 'newNote'> & {
@@ -266,6 +267,7 @@ export default function ToolPanel({
           {mode === 'package' && (
             <ProjectPackage project={p} busy={t.busy} save={(attach) => void t.save('zip', attach)} />
           )}
+          {mode === 'verify' && <PackageCheck />}
           {t.busy && <p role="status">正在处理…</p>}
           {t.error && (
             <p role="alert" className="red">

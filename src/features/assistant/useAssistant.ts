@@ -1,3 +1,4 @@
+import { availableForComparison, matrixScope } from '../library/matrixRequest'
 import { editQuestion } from '../workspace/edits'
 import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useReducer, useState } from 'react'
@@ -65,6 +66,8 @@ export function useAssistant(
   const active = scoped?.source.quote ? scoped.source : undefined
   const include = !!scoped?.enabled
   const hasStudyPages = materials.some((item) => !!item.study)
+  const hasComparison = materials.some((item) => item.matrix)
+  const matrix = hasComparison && matrixScope(prompt, materials, include)
   const study = studyForRequest(project, selection?.preview, prompt, materials, include)
   const context = include && paper ? (active?.quote ?? (settings.tools === false ? '' : pageText)) : ''
   const pageLabel =
@@ -147,6 +150,12 @@ export function useAssistant(
     if (!question || running || archive || incoming) return
     if (!isTauri()) return notify('请在 Vell 桌面端连接模型')
     if (!ready) return config()
+    if (
+      materials.some(
+        (item) => item.matrix && (!item.source || !availableForComparison(project, item.source.paperId)),
+      )
+    )
+      return notify('文献已移除或退出对比，请重新选择资料')
     if (materials.some((item) => item.study && !project.papers.some((p) => p.id === item.study?.paperId)))
       return notify('研读文献已移除，请恢复文献或移除对应资料')
     if (include && !context.trim()) return notify('当前页没有可用的文字，请选择原文或取消附页')
@@ -162,6 +171,8 @@ export function useAssistant(
       question,
       study,
       hasStudyPages,
+      matrix,
+      hasComparison,
       prompt: fullPrompt,
       page,
       source: page ? scoped?.source : undefined,
@@ -194,6 +205,9 @@ export function useAssistant(
     setInclude,
     study,
     hasStudyPages,
+    matrix,
+    hasComparison,
+    isolated: hasStudyPages || hasComparison,
     active,
     mode,
     setMode,

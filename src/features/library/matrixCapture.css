@@ -1,0 +1,53 @@
+.matrix-capture,
+.capture-rows {
+  min-width: 0;
+}
+.matrix-capture .field {
+  min-width: 0;
+  max-width: 100%;
+}
+.matrix-capture input[type='number'] {
+  width: 6em;
+}
+.capture-excerpts {
+  max-height: min(30vh, 260px);
+}
+.capture-chosen {
+  max-height: min(22vh, 190px);
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.capture-excerpts .row,
+.capture-chosen .row {
+  align-items: flex-start;
+  padding: 6px 2px;
+  overflow-wrap: anywhere;
+}
+.capture-excerpts .row + .row,
+.capture-rows section + section {
+  border-top: 1px solid var(--line);
+}
+.capture-excerpts input {
+  margin-top: 3px;
+}
+.capture-chosen summary {
+  cursor: pointer;
+}
+.capture-rows section {
+  padding: 10px 1px;
+}
+.capture-rows .quote,
+.matrix-capture .quote {
+  max-height: 156px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.capture-rows select.field {
+  width: 7em;
+}
+.capture-rows label,
+.capture-rows .cut {
+  min-width: 0;
+}
