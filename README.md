@@ -4,6 +4,8 @@
 
 **当前阶段为产品设计与交互验证。** 下载原型即可在本地体验阅读、写作和返修流程。
 
+[阅读产品调研](docs/research-plan.md) · [查看 PDF（9 页）](docs/vell-research-plan.pdf) · [查看交互原型](prototype/vell.html)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="prototype/dark.png">
   <img src="prototype/light.png" alt="Vell 阅读工作区，左侧为项目文献，中间为带标注的论文和图表，右侧为 Vell 对话与引用来源">
