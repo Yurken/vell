@@ -1,18 +1,17 @@
 import { selectNote, changeLocation, followHistory } from './edits'
 import { useSplit } from './useSplit'
 import { parkedSplit } from './splitState'
-import { restorePaper } from '../library/removal'
+import { useSourceNavigation } from './useSourceNavigation'
 import { useState, useCallback } from 'react'
 import { currentLocation, type Hit, type Location } from './shared'
 import type { Project, EditProject, Tab, Go } from '../../shared/model'
 import { paperTab, type Source } from '../../shared/model'
 
 export function useNavigation(project: Project, edit: EditProject, after: () => void) {
-  const [study, openStudy] = useState<{ id: string; paperId: string }>()
+  const [study, openStudy] = useState<{ id: string; paperId: string; page?: number }>()
   const [preview, setPreview] = useState<{ id: string; fromSearch: boolean }>()
   const [focusCell, focus] = useState<NonNullable<Hit['matrixCell']> & { source?: Source }>()
   const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField'>>()
-  const [removedSource, restore] = useState<Source>()
   const [submitted, setSubmitted] = useState<{ id: string; blockId?: string }>()
   const [historyKey, restoreHistory] = useState(0)
   const [writeKey, refreshEditor] = useState(0)
@@ -94,9 +93,13 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     if (hit.studyId) {
       const paper = project.papers.find((f) => paperTab(f.id) === hit.tab)
       if (paper?.studies?.some((s) => s.id === hit.studyId && s.paperId === paper.id)) {
-        openStudy({ id: hit.studyId, paperId: paper.id })
+        openStudy({
+          id: hit.studyId,
+          paperId: paper.id,
+          page: hit.source?.paperId === paper.id ? hit.source.page : undefined,
+        })
         if (project.split?.paperId === paper.id || project.view === hit.tab) after()
-        else move({ tab: hit.tab }, true)
+        else move({ tab: hit.tab }, true, hit.fromRunId)
       }
       return
     }
@@ -147,26 +150,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       })
     }
   }
-  const openSource = (source: Source) => {
-    if (project.removedPapers?.some((item) => item.paper.id === source.paperId)) {
-      restore(source)
-      return
-    }
-    locate(source)
-  }
-  function confirmRestore() {
-    if (!removedSource) return
-    let ok = false
-    edit((p) => {
-      ok = !!restorePaper(p, removedSource.paperId)
-    })
-    restore(undefined)
-    if (ok) locate(removedSource)
-  }
-  function locate(source: Source) {
-    if (project.view === 'write' && project.split) split.showInSplit(source)
-    else go(paperTab(source.paperId), source)
-  }
+  const sources = useSourceNavigation(project, edit, move, openRun, after)
   const returnTo = project.returnTo
   const returnFromSource = returnTo
     ? () => {
@@ -187,9 +171,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     onCellClosed: () => focus(undefined),
     submissionStart,
     clearStart: () => openSubmission(undefined),
-    removedSource,
-    confirmRestore,
-    cancelRestore: () => restore(undefined),
+    ...sources,
     closeSubmitted: () => setSubmitted(undefined),
     goBack: () => visit('back'),
     goForward: () => visit('forward'),
@@ -197,7 +179,6 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     pin,
     reorder,
     reopen,
-    openSource,
     returnFromSource,
     noteId: project.noteId,
     pick,

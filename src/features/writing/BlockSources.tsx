@@ -3,7 +3,8 @@ import { blockSources, currentDraft, type Block, type Project, type Source } fro
 import { VersionRun } from './VersionSources'
 import { WebCitation } from '../web/WebCitation'
 import { Cite } from '../../shared/ui'
-import { RunLink, RunLinks } from '../experiments/RunPreview'
+import { RunLink, RunLinks } from '../experiments/RunLinks'
+import { MetricSource } from '../experiments/MetricSource'
 import type { Hit } from '../workspace/shared'
 import { noteTitle } from '../notes/markdown'
 
@@ -73,7 +74,16 @@ export function BlockSources({ quotes, b, project, openSource, openRun, pick }: 
           />
         </Fragment>
       ))}
-      {!!b.runIds?.length &&
+      {b.metricSummary ? (
+        <MetricSource
+          project={project}
+          report={b.metricSummary}
+          text={b.text}
+          openRun={openRun}
+          openSource={openSource}
+        />
+      ) : (
+        !!b.runIds?.length &&
         (savedRuns?.some((r) => b.runIds!.includes(r.id)) ? (
           <details className="v-run">
             <summary>汇总来源 · {b.runIds.length} 条实验</summary>
@@ -81,7 +91,8 @@ export function BlockSources({ quotes, b, project, openSource, openRun, pick }: 
           </details>
         ) : (
           <RunLinks project={project} runIds={b.runIds} openRun={openRun} />
-        ))}
+        ))
+      )}
       {b.runId && experiment(b.runId)}
       {note ? (
         <button

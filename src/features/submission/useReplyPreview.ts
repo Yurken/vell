@@ -27,19 +27,27 @@ export function useReplyPreview(state: string, baseline: string | undefined) {
   }
 }
 
+export function focusReplyField(destination: NonNullable<Project['review']>) {
+  if (document.querySelector('dialog[open]')) return
+  const field = document.querySelector<HTMLTextAreaElement>('.sub-reviews [data-reply-comment]')
+  if (
+    !field ||
+    field.dataset.replyEntry !== destination.submissionId ||
+    field.dataset.replyComment !== destination.commentId
+  )
+    return
+  field.focus({ preventScroll: true })
+  field.setSelectionRange(field.value.length, field.value.length)
+  field.scrollIntoView({ block: 'nearest' })
+}
+
 export function useReplyJump(project: Project, pick: (hit: Hit) => void) {
   const pending = useRef<Project['review']>(undefined)
   useEffect(() => {
     const destination = pending.current
     if (!destination) return
     pending.current = undefined
-    if (project.view !== 'submission' || document.querySelector('dialog[open]')) return
-    const field = document.querySelector<HTMLTextAreaElement>('.sub-reviews [data-reply-comment]')
-    if (!field || field.dataset.replyEntry !== destination.submissionId ||
-      field.dataset.replyComment !== destination.commentId) return
-    field.focus({ preventScroll: true })
-    field.setSelectionRange(field.value.length, field.value.length)
-    field.scrollIntoView({ block: 'nearest' })
+    if (project.view === 'submission') focusReplyField(destination)
   }, [project.review, project.view])
   return (hit: Hit) => {
     pending.current = hit.review

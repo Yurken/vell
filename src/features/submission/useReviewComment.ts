@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { uid, type EditProject, type Project, type Submission } from '../../shared/model'
 import { canResolve } from './reviewState'
 import { archived } from './revisions'
+import { replyAddress } from './replyOrigin'
+import { beginSupplement } from './supplement'
 import { reviewRows, updateComment, type Comment, type ReviewState } from './shared'
 
 export function useReviewComment(
@@ -10,7 +12,7 @@ export function useReviewComment(
   edit: EditProject,
   experiments: () => void,
 ) {
-  const [dialog, setDialog] = useState<'new' | 'edit' | 'evidence' | 'reply' | 'letter'>()
+  const [dialog, setDialog] = useState<'new' | 'edit' | 'evidence' | 'reply' | 'letter' | 'switch'>()
   const review: ReviewState =
     project.review?.submissionId === sub.id ? project.review : { submissionId: sub.id }
   const rows = reviewRows(sub, review)
@@ -37,8 +39,17 @@ export function useReviewComment(
     })
   }
   function supplement() {
-    choose({ commentId: comment.id })
-    experiments()
+    const address = replyAddress(sub, comment)
+    const replaceId = dialog === 'switch' ? project.supplement?.id : undefined
+    let outcome: string = ''
+    edit((p) => {
+      outcome = beginSupplement(p, address, replaceId)
+    })
+    if (outcome === 'switch') setDialog('switch')
+    if (outcome === 'ready') {
+      close()
+      experiments()
+    }
   }
   function saveComment(text: string) {
     if (dialog === 'new') {

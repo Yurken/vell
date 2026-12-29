@@ -2,7 +2,7 @@ import { Copy, Pencil, RotateCcw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
 import type { Attachment, EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
-import { activeReviewTarget, appendResult, attachResult } from '../submission/shared'
+import { canSupplement, supplementStatus } from '../submission/supplement'
 import type { Hit } from '../workspace/shared'
 import { RunUses } from './RunUses'
 import { retryPlan } from './recordChanges'
@@ -18,9 +18,10 @@ type Props = {
   pick?: (hit: Hit) => void
   prepare: Prepare
   onInsertRun: (run: Run, image?: Attachment) => void
-  openSource: (s: Source) => void
+  openSource: (s: Source, fromRunId?: string) => void
   change: (r: RunInput) => void
   openRelated: (id: string) => void
+  previewReply: (id: string) => void
   close: () => void
 }
 
@@ -35,9 +36,10 @@ export function ExperimentDetails({
   openSource,
   change,
   openRelated,
+  previewReply,
   close,
 }: Props) {
-  const review = activeReviewTarget(project)
+  const review = supplementStatus(project)
   const locked = linkedRun(project, run.id)
   const previous = project.runs.find((r) => r.id === run.previousId)
   const plan = project.plans?.find((p) => p.id === run.planId)
@@ -58,12 +60,36 @@ export function ExperimentDetails({
       <RunDetails
         project={project}
         run={run}
-        openSource={openSource}
+        openSource={(source) => {
+          close()
+          openSource(source, run.id)
+        }}
         openRelated={openRelated}
+        onStudy={
+          pick &&
+          ((studyId, source) => {
+            close()
+            pick({
+              studyId,
+              source,
+              tab: paperTab(source.paperId),
+              fromRunId: run.id,
+              category: '研读',
+              title: '复现提纲',
+            })
+          })
+        }
         edit={edit}
         openPaper={(id) => {
           close()
-          go(paperTab(id))
+          if (pick)
+            pick({
+              tab: paperTab(id),
+              fromRunId: run.id,
+              category: '文献',
+              title: project.papers.find((paper) => paper.id === id)?.title ?? '文献',
+            })
+          else go(paperTab(id))
         }}
         insertImage={(file) => {
           close()
@@ -71,34 +97,39 @@ export function ExperimentDetails({
         }}
       />
       {pick && <RunUses key={run.id} project={project} run={run} pick={pick} close={close} />}
-      {review &&
-        hasResult(run) &&
-        (!review.comment.runId || review.comment.runId === run.id) &&
-        appendResult(review.comment.reply, run) !== review.comment.reply && (
-          <div className="row exp-review">
-            <span className="fill cut">
-              {review.venue} · 意见 {review.number}
-            </span>
-            <button
-              className="btn"
-              onClick={() => {
-                edit((p) => {
-                  attachResult(p, review.comment.id, run.id)
-                })
-                close()
-                go('submission')
-              }}
-            >
-              引用到审稿回复
-            </button>
-          </div>
-        )}
+      {review?.target && !review.blocked && canSupplement(review.target.comment, run) && (
+        <div className="row exp-review">
+          <span className="fill cut">
+            {review.target.entry.venue} · 第 {review.task.round} 轮 · 意见 {review.target.number}
+          </span>
+          <button
+            className="btn"
+            onClick={() => {
+              close()
+              previewReply(run.id)
+            }}
+          >
+            引用到审稿回复
+          </button>
+        </div>
+      )}
       {locked && <p className="muted">本次实验已有引用或后续版本，复制后可修改实验内容。</p>}
       <div className="actions">
         {plan && (
           <button
             className="ghost"
             onClick={() => {
+              if (pick) {
+                close()
+                pick({
+                  tab: 'plan',
+                  planId: plan.id,
+                  fromRunId: run.id,
+                  category: plan.kind,
+                  title: plan.versions[0]?.text ?? '研究计划',
+                })
+                return
+              }
               edit((p) => {
                 p.planId = plan.id
               })

@@ -10,10 +10,11 @@ import { useComparison } from './useComparison'
 import { type Entry, hasPdf } from './records'
 import { columns, keys, exportMatrix, type Extract, type LibraryProps } from './shared'
 import { findings, reviewProgress } from './survey'
-import { SurveyDialog } from './SurveyDialog'
+import { returnSurvey } from './surveySession'
 import type { Candidate } from './types'
 
 const MatrixCapture = lazy(() => import('./MatrixCapture'))
+const SurveyDialog = lazy(() => import('./SurveyDialog').then((m) => ({ default: m.SurveyDialog })))
 export function Matrix({
   items,
   excerpts,
@@ -30,7 +31,7 @@ export function Matrix({
   const { papers: all, candidates, comparisonIds } = project
   const { session, paper: active, start: setCell, close, open, save } = useComparison(controls)
   const [extract, openExtract] = useState(false)
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState(() => !controls.focusCell && !!returnSurvey(project))
   const papers = useMemo(() => items.filter(hasPdf), [items])
   const rows = useMemo(
     () => findings({ papers: all, candidates, comparisonIds }),
@@ -130,7 +131,11 @@ export function Matrix({
           />
         </Suspense>
       )}
-      {preview && <SurveyDialog controls={controls} rows={rows} onClose={() => setPreview(false)} />}
+      {preview && (
+        <Suspense fallback={null}>
+          <SurveyDialog controls={controls} rows={rows} onClose={() => setPreview(false)} />
+        </Suspense>
+      )}
     </>
   )
 }

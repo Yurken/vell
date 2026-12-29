@@ -14,9 +14,14 @@ export function refersToRun(block: Pick<Block, 'runId' | 'runIds'>, id: string) 
   return block.runId === id || !!block.runIds?.includes(id)
 }
 
-// Summaries retain all input rows, including failures and explicitly excluded
-// runs. An id indicates provenance, never that the observation was counted.
+// Keep exclusions discoverable without treating them as evidence or locking the run.
 function context(block: Block, id: string) {
+  const summary = block.metricSummary
+  const row = summary?.rows.find((item) => item.id === id)
+  if (summary && row)
+    return row.reason
+      ? '汇总排除 · ' + row.reason
+      : '汇总纳入 · ' + block.runIds!.length + '/' + summary.rows.length + ' 次'
   if (block.runIds?.includes(id)) return '汇总来源 · ' + new Set(block.runIds).size + ' 条'
 }
 
@@ -30,7 +35,8 @@ export function runUses(project: Project, id: string): RunUse[] {
   for (const draft of project.drafts) {
     const prior = draft.frozenRuns?.find((run) => run.id === id)
     draft.blocks.forEach((block, i) => {
-      if (!refersToRun(block, id)) return
+      const usage = context(block, id)
+      if (!usage && !refersToRun(block, id)) return
       rows.push({
         key: 'draft:' + draft.id + ':' + block.id,
         hit: {
@@ -41,8 +47,8 @@ export function runUses(project: Project, id: string): RunUse[] {
           passage: { blockId: block.id, offset: 0, length: 0 },
           fromRunId: id,
         },
-        context: context(block, id),
-        saved: prior && saved('版本中', prior),
+        context: usage,
+        saved: prior && refersToRun(block, id) ? saved('版本中', prior) : undefined,
       })
     })
   }
@@ -54,7 +60,8 @@ export function runUses(project: Project, id: string): RunUse[] {
     const copy = entry.snapshot
     const stored = copy?.runs?.find((run) => run.id === id)
     copy?.blocks.forEach((block, i) => {
-      if (!refersToRun(block, id)) return
+      const usage = context(block, id)
+      if (!usage && !refersToRun(block, id)) return
       rows.push({
         key: 'submitted:' + submissionId + ':' + block.id,
         hit: {
@@ -66,8 +73,8 @@ export function runUses(project: Project, id: string): RunUse[] {
           submittedBlockId: block.id,
           fromRunId: id,
         },
-        context: context(block, id),
-        saved: saved('送审时', stored),
+        context: usage,
+        saved: refersToRun(block, id) ? saved('送审时', stored) : undefined,
       })
     })
     const locked = archived.has(submissionId)

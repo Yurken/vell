@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Download, Paperclip } from 'lucide-react'
 import type { Draft, EditProject, Project, Snapshot, Submission } from '../../shared/model'
-import { ProofPreview } from '../writing/CompileDialog'
+import { ProofPreview } from '../writing/ProofPreview'
 import { useCompile } from '../writing/useCompile'
 import { database } from '../workspace/storage'
 import { importOne } from '../workspace/usePapers'

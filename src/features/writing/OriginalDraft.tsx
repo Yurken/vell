@@ -4,6 +4,7 @@ import { WebCitation } from '../web/WebCitation'
 import { Figure } from './Figure'
 import { VersionCitation, VersionRun } from './VersionSources'
 import { lookup, runIds } from './versionEvidence'
+import { MetricSource } from '../experiments/MetricSource'
 
 type Props = {
   project: Project
@@ -58,18 +59,28 @@ export function OriginalDraft({ project, copy, openSource, openRun, restoreAvail
                 restoreAvailable={restoreAvailable}
               />
             ))}
-            {runIds(b).map((id) => (
-              <VersionRun
-                key={id}
+            {b.metricSummary ? (
+              <MetricSource
                 project={project}
-                saved={runs.get(id)}
-                current={library.runs.get(id)}
-                papers={copy.papers}
+                report={b.metricSummary}
+                text={b.text}
                 openRun={openRun}
                 openSource={openSource}
-                restoreAvailable={restoreAvailable}
               />
-            ))}
+            ) : (
+              runIds(b).map((id) => (
+                <VersionRun
+                  key={id}
+                  project={project}
+                  saved={runs.get(id)}
+                  current={library.runs.get(id)}
+                  papers={copy.papers}
+                  openRun={openRun}
+                  openSource={openSource}
+                  restoreAvailable={restoreAvailable}
+                />
+              ))
+            )}
           </div>
         ))}
     </details>

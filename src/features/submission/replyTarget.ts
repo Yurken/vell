@@ -64,7 +64,12 @@ export function duplicateReply(reply: string, text: string) {
 
 // Always re-read the target at commit, including its evidence, instead of appending
 // to the comment selected in the UI when the model eventually finishes.
-export function appendReply(p: Project, preview: ReturnType<typeof replyPreview>, text: string, stay = false) {
+export function appendReply(
+  p: Project,
+  preview: ReturnType<typeof replyPreview>,
+  text: string,
+  stay = false,
+) {
   if (p.id !== preview.projectId || !text.trim()) return false
   const target = locateReply(p, preview.address)
   if (!target || target.locked) return false
@@ -79,7 +84,8 @@ export function appendReply(p: Project, preview: ReturnType<typeof replyPreview>
     duplicateReply(comment.reply, text)
   )
     return false
-  const separator = !comment.reply || comment.reply.endsWith('\n\n') ? '' : comment.reply.endsWith('\n') ? '\n' : '\n\n'
+  const separator =
+    !comment.reply || comment.reply.endsWith('\n\n') ? '' : comment.reply.endsWith('\n') ? '\n' : '\n\n'
   updateComment(comment, { reply: comment.reply + separator + text.trim() })
   if (message.replyTarget) message.replyTarget = { ...message.replyTarget, applied: true }
   if (stay) p.review = replyHit(p, entry, comment).review

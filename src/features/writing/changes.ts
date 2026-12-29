@@ -7,6 +7,7 @@ import {
   type Source,
 } from '../../shared/model'
 import { currentContent } from './shared'
+import { displayValue } from '../experiments/metricMath'
 import { description, referenceKey, runKey, locationKey, runIds } from './versionEvidence'
 
 export type Change = { label: string; before?: string; after?: string; blockId?: string }
@@ -24,6 +25,13 @@ function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, strin
   return [
     b.image && '实验插图 · ' + b.image.name + ' · ' + b.image.id.slice(0, 12),
     b.web && b.web.title + ' · ' + b.web.quote,
+    b.metricSummary &&
+      [
+        b.metricSummary.group,
+        b.metricSummary.metric,
+        b.metricSummary.rule,
+        displayValue(b.metricSummary, b.metricSummary.unit),
+      ].join(' · '),
     ...blockSources(b).map((s) => locationText(s, refs)),
     ...runIds(b).map((id) => '实验 · ' + (runs.get(id) ?? '记录缺失')),
   ]
@@ -38,6 +46,7 @@ const signature = (b: Block) =>
     b.extraSources?.map(locationKey) ?? [],
     b.runId,
     b.runIds ?? [],
+    b.metricSummary,
   ])
 function compareEntries<T extends { id: string }>(
   before: T[] | undefined,

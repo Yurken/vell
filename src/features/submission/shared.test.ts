@@ -4,10 +4,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createProject, type Snapshot } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
 import { SubmittedCopy } from './SubmissionDialogs'
+import { replyAddress } from './replyOrigin'
 import {
-  activeReviewTarget,
+  beginSupplement,
+  confirmSupplement,
+  previewSupplement,
+  selectSupplement,
+  supplementStatus,
+} from './supplement'
+import {
   appendResult,
-  attachResult,
   reviewRows,
   saveSubmittedCopy,
   submittedContent,
@@ -129,14 +135,19 @@ describe('送审版本与审稿意见', () => {
   it('关联后保留手写回复，不重复插入，不写入其他意见或已确认回复', () => {
     const p = setup(),
       c = p.submissions[0].comments[1]
-    expect(activeReviewTarget(p)?.number).toBe(2)
-    expect(attachResult(p, 'a', 'r')).toBe(false)
-    expect(attachResult(p, 'b', 'missing')).toBe(false)
-    expect(attachResult(p, 'b', 'r')).toBe(true)
+    expect(beginSupplement(p, replyAddress(p.submissions[0], c))).toBe('ready')
+    expect(supplementStatus(p)?.target?.number).toBe(2)
+    const task = p.supplement!
+    expect(selectSupplement(p, 'other', 'r')).toBe(false)
+    expect(selectSupplement(p, task.id, 'missing')).toBe(false)
+    expect(selectSupplement(p, task.id, 'r')).toBe(true)
+    const preview = previewSupplement(p)!
+    expect(confirmSupplement(p, preview.key)).toBe(true)
     expect(c.runId).toBe('r')
     expect(c.reply).toBe('已完成。\n\n「A」\nacc=82%')
     expect(appendResult(c.reply, p.runs[0])).toBe(c.reply)
     updateComment(c, { resolved: true })
-    expect(attachResult(p, 'b', 'r')).toBe(false)
+    expect(beginSupplement(p, replyAddress(p.submissions[0], c))).toBe('unavailable')
+    expect(confirmSupplement(p, preview.key)).toBe(false)
   })
 })

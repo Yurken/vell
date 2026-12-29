@@ -1,7 +1,15 @@
 import { it, expect } from 'vitest'
 import { createProject, type Submission } from '../../shared/model'
 import { advance, archived, replyRequest } from './revisions'
-import { activeReviewTarget, attachResult, saveSubmittedCopy } from './shared'
+import { saveSubmittedCopy } from './shared'
+import { replyAddress } from './replyOrigin'
+import {
+  beginSupplement,
+  confirmSupplement,
+  previewSupplement,
+  selectSupplement,
+  supplementStatus,
+} from './supplement'
 
 it('已归档的回复不能从实验模块补写，重复开始下一轮不会建立分叉', () => {
   const p = createProject('Vell')
@@ -18,14 +26,17 @@ it('已归档的回复不能从实验模块补写，重复开始下一轮不会�
   p.drafts[0].blocks[0].text = '第一轮'
   saveSubmittedCopy(entry, p.drafts[0], p)
   const prior = structuredClone(entry)
+  expect(beginSupplement(p, replyAddress(entry, entry.comments[0]))).toBe('ready')
+  expect(selectSupplement(p, p.supplement!.id, 'r')).toBe(true)
+  const preview = previewSupplement(p)!
   const options = { venue: '初刊', deadline: '', transfer: false, carry: true }
   expect(advance(p, 'first', options)).toBe(true)
   expect(advance(p, 'first', options)).toBe(false)
   expect(archived(p, 'first')).toBe(true)
   expect(p.submissions[0].comments[0].id).not.toBe('c')
   p.review = { submissionId: 'first', commentId: 'c' }
-  expect(activeReviewTarget(p)).toBeUndefined()
-  expect(attachResult(p, 'c', 'r')).toBe(false)
+  expect(supplementStatus(p)?.blocked).toBe('该轮已归档')
+  expect(confirmSupplement(p, preview.key)).toBe(false)
   expect(entry).toEqual(prior)
 })
 

@@ -8,11 +8,13 @@ import type { RunInput } from './shared'
 
 export function RecordDialog({
   project,
+  planning,
   record,
   onClose,
   onSave,
 }: {
   project: Project
+  planning?: boolean
   record: RunInput
   onClose: () => void
   onSave: (row: RunInput) => string | void
@@ -32,7 +34,7 @@ export function RecordDialog({
     setRun({ ...run, source: id === 'initial' ? record.source : notes.find((n) => n.id === id)?.source })
   }
   return (
-    <Dialog title={'id' in record ? '编辑实验' : '记录实验'} onClose={onClose}>
+    <Dialog title={planning ? '筹备实验' : 'id' in record ? '编辑实验' : '记录实验'} onClose={onClose}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -66,6 +68,7 @@ export function RecordDialog({
           实验状态
           <select
             className="field"
+            disabled={planning}
             value={run.status ?? '已记录'}
             onChange={(e) => status(e.target.value as NonNullable<Run['status']>)}
           >
@@ -106,7 +109,7 @@ export function RecordDialog({
           参数
           <textarea
             className="field"
-            rows={2}
+            rows={planning ? 5 : 2}
             value={run.config}
             placeholder="模型、数据集、参数、随机种子"
             onChange={(e) => setRun({ ...run, config: e.target.value })}
@@ -122,7 +125,8 @@ export function RecordDialog({
             onChange={(e) => setRun({ ...run, result: e.target.value })}
           />
         </label>
-        {(notes.length > 0 || record.source) && (
+        {planning && record.source && <div className="muted">复现提纲 · 第 {record.source.page} 页</div>}
+        {!planning && (notes.length > 0 || record.source) && (
           <label>
             关联摘录
             <select className="field" value={noteId} onChange={(e) => choose(e.target.value)}>
@@ -136,7 +140,7 @@ export function RecordDialog({
             </select>
           </label>
         )}
-        {run.source && <blockquote className="quote">{run.source.quote}</blockquote>}
+        {run.source?.quote && <blockquote className="quote">{run.source.quote}</blockquote>}
         {!!project.codeSnapshots?.length && (
           <label>
             关联代码快照

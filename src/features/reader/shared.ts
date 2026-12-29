@@ -1,10 +1,13 @@
-import type { Paper, Prepare, Source } from '../../shared/model'
+import type { ReactNode } from 'react'
+import type { Paper, Prepare, Source, StudyRecord } from '../../shared/model'
 
 export type PdfAnnotation = NonNullable<Paper['annotations']>[number]
 
 export interface ReaderProps {
   studies?: Paper['studies']
   studyId?: string
+  studyPage?: number
+  studyAction?: (record: StudyRecord, page: number | undefined, close: () => void) => ReactNode
   consumedStudy?: () => void
   deleteStudy?: (id: string) => void
   paperId: string

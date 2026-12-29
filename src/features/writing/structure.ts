@@ -55,6 +55,15 @@ function merge(project: Project, draft: Draft, i: number): Change | string {
     return '请先处理 Vell 对本段的修改建议。'
   if (left.noteId && right.noteId && left.noteId !== right.noteId) return '两段关联了不同笔记，无法合并。'
   if (left.runId && right.runId && left.runId !== right.runId) return '两段关联了不同实验，无法合并。'
+  if (left.metricSummary || right.metricSummary) {
+    if (left.metricSummary && right.metricSummary) {
+      if (JSON.stringify(left.metricSummary) !== JSON.stringify(right.metricSummary))
+        return '两段的指标汇总不同，请保留为独立段落。'
+    } else {
+      const other = left.metricSummary ? right : left
+      if (other.runId || other.runIds?.length) return '指标汇总与其他实验记录不能合并。'
+    }
+  }
   const a = left.matrixCell,
     b = right.matrixCell
   if (a && b && (a.paperId !== b.paperId || a.field !== b.field))
@@ -73,6 +82,7 @@ function merge(project: Project, draft: Draft, i: number): Change | string {
   }
   if (right.noteId && left.noteId && left.noteAt !== right.noteAt) delete joined.noteAt
   if (right.runId) joined.runId = right.runId
+  if (right.metricSummary) joined.metricSummary = right.metricSummary
   if (right.runIds?.length) joined.runIds = [...new Set([...(left.runIds ?? []), ...right.runIds])]
 
   // Keep separate selections on a single page. When a web excerpt occupies

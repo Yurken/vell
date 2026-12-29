@@ -148,6 +148,7 @@ export interface Block {
   image?: Attachment
   extraSources?: Source[]
   matrixCell?: { paperId: string; field: 'method' | 'dataset' | 'result' }
+  surveyText?: string
   web?: WebExcerpt
   noteId?: string
   figure?: boolean
@@ -156,6 +157,7 @@ export interface Block {
   source?: Source
   runId?: string
   runIds?: string[]
+  metricSummary?: import('../features/experiments/metricMath').MetricRecord
   section?: boolean
 }
 export type Snapshot = {
@@ -190,6 +192,7 @@ export interface Draft {
 export type CodeFile = { path: string; text: string; sha256: string }
 export type CodeSnapshot = { id: string; name: string; created: number; files: CodeFile[] }
 export type Run = {
+  fromStudy?: { id: string; paperId: string; page: number }
   attachments?: Attachment[]
   retry?: boolean
   group?: string
@@ -396,6 +399,22 @@ export interface Project {
   runs: Run[]
   codeSnapshots?: CodeSnapshot[]
   submissions: Submission[]
+  supplement?: ReplyAddress & {
+    id: string
+    filter?: 'all' | 'pending'
+    query?: string
+    candidateId?: string
+    initial: {
+      venue: string
+      text: string
+      reply: string
+      blockId?: string
+      paragraph?: string
+      runId?: string
+      name?: string
+      result?: string
+    }
+  }
   review?: {
     submissionId: string
     commentId?: string

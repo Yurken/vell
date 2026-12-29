@@ -1,3 +1,4 @@
+import { studyOfRun } from './studyRun'
 import { RunAttachments } from './RunAttachments'
 import type { Project, Run, Source, Attachment, EditProject } from '../../shared/model'
 import { Cite } from '../../shared/ui'
@@ -7,6 +8,7 @@ export function RunDetails({
   project,
   run,
   openRelated,
+  onStudy,
   openSource,
   edit,
   insertImage,
@@ -18,8 +20,10 @@ export function RunDetails({
   project: Project
   run: Run
   openRelated?: (id: string) => void
+  onStudy?: (studyId: string, source: Source) => void
   openSource: (s: Source) => void
 }) {
+  const study = studyOfRun(project, run)
   const plan = project.plans?.find((item) => item.id === run.planId)
   const before = project.runs.find((item) => item.id === run.previousId)
   const next = openRelated ? project.runs.filter((r) => r.previousId === run.id) : []
@@ -77,6 +81,15 @@ export function RunDetails({
         <dt>{run.status === '失败' ? '中断前记录' : run.status === '计划中' ? '预期结果' : '结果'}</dt>
         <dd>{run.result || '未记录'}</dd>
       </dl>
+      {run.fromStudy &&
+        onStudy &&
+        (study ? (
+          <button className="link" onClick={() => onStudy(study.record.id, study.source)}>
+            查看复现提纲 · 第 {study.source.page} 页
+          </button>
+        ) : (
+          <span className="muted">复现提纲已移除</span>
+        ))}
       {run.source && <Cite project={project} source={run.source} onOpen={openSource} />}
       {snapshot && (
         <details className="exp-code-inline">

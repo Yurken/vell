@@ -123,7 +123,7 @@ export function ReviewEvidenceDialog({
         </span>
       )}
       <div className="actions sub-evidence-actions">
-        {!comment.resolved && !comment.runId && (
+        {!comment.resolved && (
           <button
             className="ghost"
             onClick={() => {

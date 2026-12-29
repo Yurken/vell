@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { currentDraft, type Project, type EditProject } from '../../shared/model'
 import { destination, InsertionFields } from './InsertionFields'
-import { insertReport, paragraph } from './metricReport'
+import { insertReport, reportEntry } from './metricReport'
+import { metricEdited } from './metricEvidence'
 import type { Group, SummaryOptions } from './metricSummary'
 
 type Props = {
@@ -18,8 +19,8 @@ export function MetricInsert({ project, edit, groups, options, back, done }: Pro
   const [error, setError] = useState(false)
   const [entries, setEntries] = useState(() =>
     groups.flatMap((group) => {
-      const text = paragraph(group, options)
-      return text ? [{ text, rows: group.rows.map((row) => row.run), name: group.name }] : []
+      const entry = reportEntry(group, options)
+      return entry ? [entry] : []
     }),
   )
   function insert() {
@@ -39,8 +40,9 @@ export function MetricInsert({ project, edit, groups, options, back, done }: Pro
         <div className="muted">{groups.length - entries.length} 组没有有效观测，未生成段落。</div>
       )}
       {entries.map((entry, index) => (
-        <label key={entry.name}>
-          {entry.name} · {entry.rows.length} 条来源
+        <label key={entry.report.group}>
+          {entry.report.group} · 纳入 {entry.report.rows.filter((row) => !row.reason).length}/
+          {entry.report.rows.length} 次
           <textarea
             className="field"
             rows={4}
@@ -50,6 +52,9 @@ export function MetricInsert({ project, edit, groups, options, back, done }: Pro
               setEntries(entries.map((item, i) => (i === index ? { ...item, text: e.target.value } : item)))
             }
           />
+          {metricEdited(entry.report, entry.text) && (
+            <span className="red">汇总数值或单位已修改，请核对。</span>
+          )}
         </label>
       ))}
       {error && (

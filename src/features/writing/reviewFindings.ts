@@ -8,6 +8,7 @@ import {
 } from '../../shared/model'
 import { diagnose } from '../tools/shared'
 import { hasResult } from '../experiments/comparisonData'
+import { metricEdited, metricMaterial, metricText, observationChanged } from '../experiments/metricEvidence'
 import { anchorKey } from '../reader/annotations'
 import { hasCaption } from '../reader/captions'
 import { references } from './shared'
@@ -17,6 +18,7 @@ import { numberTerms, unmatchedNumbers } from './citationNumbers'
 export type Evidence = {
   label: string
   info?: string
+  numericBasis?: string
   open?: Source
   material?: AssistantMaterial
 }
@@ -88,7 +90,19 @@ export function reviewRows(p: Project) {
       if (numberTerms(block.text).size) issues.add('数字未关联来源')
       else issues.delete('数字未关联来源')
     }
-    for (const id of ids) {
+    const report = block.metricSummary
+    if (report) {
+      const material = metricMaterial(report)
+      evidence.push({ label: material.label, material, numericBasis: metricText(report) })
+      if (metricEdited(report, block.text)) issues.add('汇总数值或单位待核对')
+      for (const row of report.rows) {
+        if (row.reason) continue
+        const current = runs.get(row.id)
+        if (!current) issues.add('实验记录缺失')
+        else if (observationChanged(report, row, current)) issues.add('纳入的实验记录已变化')
+      }
+    }
+    for (const id of report ? [] : ids) {
       const run = runs.get(id)
       const saved = frozen.get(id)
       if (!run || !hasResult(run)) {
@@ -110,7 +124,7 @@ export function reviewRows(p: Project) {
     }
     const missing = unmatchedNumbers(
       block.text,
-      evidence.flatMap((v) => (v.material ? [v.material.text] : [])),
+      evidence.flatMap((v) => (v.material ? [v.numericBasis ?? v.material.text] : [])),
     )
     if (missing.length) issues.add('数值待核对')
     rows.push({ number: i + 1, block, issues: [...issues], missing, evidence })

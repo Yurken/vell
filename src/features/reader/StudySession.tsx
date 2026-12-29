@@ -9,8 +9,11 @@ import { StudyComparison } from './StudyComparison'
 import { endPage, paperStudies, rangeLabel, taskLabel } from './studyRecords'
 import './study.css'
 
-type Panel = { mode: 'prepare'; initial?: StudyTarget } | { mode: 'shelf' } | { mode: 'view'; id: string }
-type Stored = Pick<ReaderProps, 'paperId' | 'page' | 'studies' | 'studyId' | 'consumedStudy'>
+type Panel =
+  | { mode: 'prepare'; initial?: StudyTarget }
+  | { mode: 'shelf' }
+  | { mode: 'view'; id: string; page?: number }
+type Stored = Pick<ReaderProps, 'paperId' | 'page' | 'studies' | 'studyId' | 'studyPage' | 'consumedStudy'>
 
 export function useStudySession(reader: ReaderProps, pdf: PDFDocumentProxy, page: number) {
   return useStudyPanels(reader, page, { pdf, reader })
@@ -31,7 +34,7 @@ export function StoredStudies(props: Stored) {
 }
 
 function useStudyPanels(
-  { paperId, studies, studyId, consumedStudy }: Stored,
+  { paperId, studies, studyId, studyPage, consumedStudy }: Stored,
   page: number,
   source?: { reader: ReaderProps; pdf: PDFDocumentProxy },
 ) {
@@ -47,10 +50,10 @@ function useStudyPanels(
     }
     if (opened.current === studyId) return
     opened.current = studyId
-    if (shelf.some((item) => item.id === studyId)) set({ mode: 'view', id: studyId })
+    if (shelf.some((item) => item.id === studyId)) set({ mode: 'view', id: studyId, page: studyPage })
     else set({ mode: 'shelf' })
     consumedStudy?.()
-  }, [studyId, shelf, consumedStudy])
+  }, [studyId, studyPage, shelf, consumedStudy])
   const start = () => set({ mode: 'prepare' })
   const close = () => set(undefined)
   const browse = () => set({ mode: 'shelf' })
@@ -93,6 +96,8 @@ function useStudyPanels(
         <StudyComparison
           key={record.id}
           record={record}
+          studyPage={panel.mode === 'view' ? panel.page : undefined}
+          studyAction={source.reader.studyAction}
           pdf={source.pdf}
           close={close}
           browse={browse}

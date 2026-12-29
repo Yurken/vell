@@ -80,7 +80,7 @@ test('对比结果直达当前段落、指定送审段落与归档意见，后�
   await expect(page.getByRole('checkbox', { name: '对比 复现' })).toBeChecked()
 })
 
-test('汇总保留排除及失败来源，从段落实验预览可回查送审稿', async ({ page }) => {
+test('汇总区分排除及失败原因，从段落实验预览可回查送审稿', async ({ page }) => {
   await setup(page, '中断,复核,3,999%,failed\n')
   await button(page, '指标汇总').click()
   await button(page, '排除 基线').click()
@@ -88,12 +88,13 @@ test('汇总保留排除及失败来源，从段落实验预览可回查送审�
   await button(page, '插入 1 段').click()
   await freeze(page)
   await button(page, '打开文稿').click()
-  await page.locator('.manuscript').getByText('汇总来源 · 3 条实验').click()
-  await page.locator('.manuscript').getByText('实验 · 中断').click()
+  await page.locator('.manuscript').getByText('汇总明细 · 纳入 1/3 次').click()
+  await button(page, '实验 · 中断').click()
   await expect(record(page)).toContainText('失败')
   await expect(uses(page).getByRole('button')).toHaveCount(2)
   await expect(uses(page)).not.toContainText('999%')
-  await expect(uses(page)).toContainText('汇总来源 · 3 条')
+  await expect(uses(page)).toContainText('汇总排除 · 失败')
+  await expect(uses(page)).not.toContainText('汇总纳入')
   await uses(page)
     .getByRole('button', { name: /送审稿/ })
     .click()
@@ -105,6 +106,7 @@ test('汇总保留排除及失败来源，从段落实验预览可回查送审�
   await go(page, '实验')
   await button(page, '基线').click()
   await expect(uses(page).getByRole('button')).toHaveCount(2)
+  await expect(uses(page)).toContainText('汇总排除 · 手动排除')
   await uses(page)
     .getByRole('button', { name: /文稿 ·/ })
     .click()

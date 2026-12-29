@@ -2,7 +2,7 @@ import { hasResult } from '../experiments/comparisonData'
 import type { Project, Submission, Block, Run } from '../../shared/model'
 
 type Comment = Submission['comments'][number]
-function resolveReferences(p: Project, s: Submission, c: Comment) {
+export function resolveReferences(p: Project, s: Submission, c: Comment) {
   return {
     block: c.blockId
       ? p.drafts.find((d) => d.id === s.draftId)?.blocks.find((b) => b.id === c.blockId)

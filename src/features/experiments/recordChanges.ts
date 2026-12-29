@@ -13,6 +13,7 @@ export function retryPlan(run: Run): RunInput {
     unit: run.unit,
     reported: run.reported,
     source: run.source,
+    fromStudy: run.fromStudy,
     revision: run.revision,
     repository: run.repository,
     planId: run.planId,

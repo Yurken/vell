@@ -12,7 +12,7 @@ import {
   type Source,
   type Submission,
 } from '../../shared/model'
-import { IconButton } from '../../shared/ui'
+import { Dialog, IconButton } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { ReviewPassage } from './ReviewPassage'
 import { eligibleReply } from './replyTarget'
@@ -219,6 +219,20 @@ export function ReviewPanel({
         <div className="empty">{sub.comments.length ? '没有符合条件的意见。' : '暂无审稿意见。'}</div>
       )}
       {dialog === 'letter' && <ResponseDialog project={project} entry={sub} onClose={close} />}
+      {dialog === 'switch' && comment && !locked && project.supplement && (
+        <Dialog title="切换补充实验" onClose={close}>
+          <p>将结束以下意见的补充实验，已有记录和回复保持不变。</p>
+          <blockquote className="quote">{project.supplement.initial.text}</blockquote>
+          <div className="actions">
+            <button className="btn" onClick={close}>
+              取消
+            </button>
+            <button className="btn primary" onClick={supplement}>
+              切换到意见 {current.number}
+            </button>
+          </div>
+        </Dialog>
+      )}
       {(dialog === 'new' || dialog === 'edit') && (
         <CommentDialog text={dialog === 'edit' ? comment?.text : ''} onSave={saveComment} onClose={close} />
       )}

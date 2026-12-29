@@ -7,7 +7,7 @@ import { StudyOriginal } from './StudyOriginal'
 import { endPage, nextStudy, rangeLabel, studySections, studySource, taskLabel } from './studyRecords'
 import type { ReaderProps } from './shared'
 
-type Props = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onMore'> & {
+type Props = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onMore' | 'studyPage' | 'studyAction'> & {
   pdf: PDFDocumentProxy
   record: StudyRecord
   close: () => void
@@ -41,6 +41,8 @@ function useCopy() {
 export function StudyComparison({
   pdf,
   record,
+  studyPage,
+  studyAction,
   onClip,
   onInsert,
   onMore,
@@ -49,8 +51,9 @@ export function StudyComparison({
   remove,
   resume,
 }: Props) {
-  const [page, setPage] = useState(record.start)
-  const [manual, assign] = useState<number>()
+  const initial = studySource(record, studyPage)?.page
+  const [page, setPage] = useState(initial ?? record.start)
+  const [manual, assign] = useState<number | undefined>(initial)
   const [original, show] = useState(false)
   const [deleting, confirm] = useState(false)
   const clipboard = useCopy()
@@ -170,6 +173,7 @@ export function StudyComparison({
               ))}
             </select>
           )}
+          {record.task === '复现提纲' && studyAction?.(record, source?.page, close)}
           <button className="btn" disabled={!source} onClick={() => transfer(onClip)}>
             存为笔记
           </button>

@@ -12,6 +12,9 @@ import {
 import { IconButton, Title } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { ExperimentDetails } from './ExperimentDetails'
+import { SupplementPanel } from './SupplementPanel'
+import { useSupplement } from './useSupplement'
+import { selectSupplement } from '../submission/supplement'
 import { ComparisonInsert } from './ComparisonInsert'
 import { RunsTable } from './RunsTable'
 import { LogDialogs } from './LogDialogs'
@@ -33,7 +36,7 @@ type Props = {
   edit: EditProject
   go: Go
   onInsertRun: (run: Run, image?: Attachment) => void
-  openSource: (source: Source) => void
+  openSource: (source: Source, fromRunId?: string) => void
   notify: (text: string) => void
 }
 
@@ -48,6 +51,7 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
       p.compareRuns = next
     })
   const [detailId, setDetailId] = useState('')
+  const supplement = useSupplement(project, edit, go)
   const [snapshots, setSnapshots] = useState(false)
   const [metrics, setMetrics] = useState(false)
   const local = useExperimentDirectory(project.id)
@@ -61,6 +65,9 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
     let issue = '当前项目不可用。'
     edit((p) => {
       issue = saveRecords(p, records, record)
+      const task = p.supplement
+      if (!issue && records.length === 1 && task && !task.candidateId && !(record && 'id' in record))
+        selectSupplement(p, task.id, p.runs[0].id)
     })
     if (issue) return issue
     notify(sheet ? '已导入 ' + records.length + ' 条实验记录' : '已保存实验记录')
@@ -116,6 +123,7 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
       >
         实验
       </Title>
+      {project.supplement && <SupplementPanel project={project} flow={supplement} />}
       <DirectoryBar local={local} importLog={(file) => void openLog(file)} />
       {selected.length >= 2 && (
         <Comparison
@@ -176,6 +184,7 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
             openSource={openSource}
             onInsertRun={onInsertRun}
             openRelated={setDetailId}
+            previewReply={supplement.open}
             change={(item) => {
               setDetailId('')
               setRecord(item)

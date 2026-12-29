@@ -34,11 +34,15 @@ async function mock(page: Page, status: 'done' | 'error' | 'wait' = 'done') {
           function emit(event: object) {
             callback({ index: index++, message: { ...request, ...event } })
           }
+          const outline = request.prompt.includes('实验复现提纲')
           emit({ type: 'started' })
           emit({
             type: 'delta',
-            text:
-              sent.length === 1 && request.prompt === '上轮私密问题' ? '私人备注' : '【第 7 页】\n译文七\n',
+            text: outline
+              ? '第 7 页记录数据划分，第 8 页核对评价指标。随机种子待确认。'
+              : sent.length === 1 && request.prompt === '上轮私密问题'
+                ? '私人备注'
+                : '【第 7 页】\n译文七\n',
           })
           if (status === 'wait')
             return new Promise<void>((done) => {
@@ -47,7 +51,7 @@ async function mock(page: Page, status: 'done' | 'error' | 'wait' = 'done') {
                 done()
               }
             })
-          if (status === 'done' && request.prompt !== '上轮私密问题')
+          if (status === 'done' && !outline && request.prompt !== '上轮私密问题')
             emit({ type: 'delta', text: '【第 8 页】\n译文八' })
           emit({ type: status, message: status === 'error' ? '合成中断' : '' })
           callback({ index, end: true })
@@ -200,4 +204,56 @@ test('移除原文后拒绝发送暂存页，恢复同一文献才允许保留�
   await library.click()
   await button(page, '打开研读').click()
   await expect(dialog(page, '研读对照').locator('.rd-study-body')).toHaveText('译文七')
+})
+
+test('复现提纲指定页后筹备实验，取消无副作用，往返恢复对应页，计划中不作为结果', async ({ page }) => {
+  await mock(page)
+  await button(page, '研读文献').click()
+  const preview = dialog(page, '研读文献')
+  await preview.getByLabel('起始页').fill('7')
+  await preview.getByLabel('页数').selectOption('2')
+  await preview.getByRole('button', { name: '复现提纲' }).click()
+  await expect(preview.getByRole('button', { name: '复现提纲' })).toHaveAttribute('aria-pressed', 'true')
+  await button(page, '交给 Vell').click()
+  await button(page, '发送').click()
+  await button(page, '保留研读').click()
+  await button(page, '打开研读').click()
+  const comparison = dialog(page, '研读对照')
+  await expect(button(page, '筹备实验')).toBeDisabled()
+  await comparison.getByLabel('对应页', { exact: true }).selectOption('8')
+  await button(page, '筹备实验').click()
+  const form = dialog(page, '筹备实验')
+  await expect(form.getByLabel('实验状态')).toHaveValue('计划中')
+  await expect(form.getByLabel('实验状态')).toBeDisabled()
+  await expect(form.getByRole('textbox', { name: '参数', exact: true })).toHaveValue(/随机种子待确认/)
+  await expect(form.getByLabel('预期结果')).toHaveValue('')
+  await form.locator('summary').click()
+  await expect(form.getByLabel('论文报告值')).toHaveValue('')
+  await form.getByRole('button', { name: '取消' }).click()
+  await expect(button(page, '查看实验')).toHaveCount(0)
+  await button(page, '筹备实验').click()
+  await form.getByLabel('实验名称').fill('重做对照')
+  await form.getByRole('textbox', { name: '参数', exact: true }).fill('研究者核对后的条件')
+  await button(page, '保存记录').click()
+  await button(page, '查看实验').click()
+  const run = dialog(page, '运行记录')
+  await expect(run).toContainText('重做对照')
+  await expect(run).toContainText('研究者核对后的条件')
+  await expect(run.getByRole('button', { name: '用于文稿' })).toHaveCount(0)
+  await run.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.locator('#left .nav').filter({ hasText: '实验' }).first().click()
+  await expect(page.locator('.exp-link').filter({ hasText: '重做对照' })).toHaveCount(1)
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await page.locator('.exp-link').filter({ hasText: '重做对照' }).click()
+  await button(page, '查看复现提纲 · 第 8 页').click()
+  await expect(comparison.getByLabel('对应页', { exact: true })).toHaveValue('8')
+  await expect(comparison.getByLabel('查看来源页')).toHaveValue('8')
+  await comparison.getByRole('button', { name: '关闭', exact: true }).click()
+  await button(page, '后退').click()
+  await expect(run).toContainText('重做对照')
+  await run.locator('.cite').first().click()
+  await expect(page.getByLabel('页码', { exact: true })).toHaveValue('8')
+  await button(page, '后退').click()
+  await expect(run).toContainText('重做对照')
 })

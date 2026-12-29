@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyWorkspace, type Run } from '../../shared/model'
 import { decodeManifest, manifest } from '../backup/shared'
 import { makeSnapshot, undo } from '../writing/shared'
-import { insertReport, paragraph, reportCSV } from './metricReport'
+import { insertReport, reportEntry, reportCSV } from './metricReport'
 import { metricOptions, summarize, type SummaryOptions } from './metricSummary'
 import { defaultSheetColumns, linkedRun, parseRunSheet, runInputs } from './shared'
 
@@ -83,7 +83,7 @@ describe('运行指标汇总', () => {
     const options = { ...defaults, rule: '按样本数加权平均' as const }
     const groups = summarize(runs, options)
     expect(groups[0]).toMatchObject({ value: 20, failures: 0, excluded: 1 })
-    const preview = paragraph(groups[0], options)
+    const preview = reportEntry(groups[0], options)!.text
     expect(preview).toContain('每次样本数 3、1')
     expect(preview).toContain('随机种子 1、2')
     expect(preview).toContain('15%')
@@ -111,10 +111,10 @@ describe('运行指标汇总', () => {
     expect(text).toContain('失败')
     expect(text).toContain("'=formula")
     expect(text).not.toMatch(/private|原始日志|101/)
-    expect(paragraph(groups[1], options)).toBe('')
+    expect(reportEntry(groups[1], options)).toBeUndefined()
   })
 
-  it('每组一段保留所有运行来源，防止过期写入，可整批撤销并回查已冻结版本', () => {
+  it('每组一段区分纳入与排除，防止过期写入，可整批撤销并回查已冻结版本', () => {
     const w = emptyWorkspace()
     const p = w.projects[0]
     p.runs = [
@@ -124,24 +124,28 @@ describe('运行指标汇总', () => {
     ]
     const d = p.drafts[0]
     const target = { id: d.id, after: d.blocks[0].id, baseline: '' }
-    const entries = summarize(structuredClone(p.runs), defaults).map((group) => ({
-      text: paragraph(group, defaults),
-      rows: group.rows.map((r) => r.run),
-    }))
+    const entries = summarize(structuredClone(p.runs), defaults).map((group) => reportEntry(group, defaults)!)
     p.runs[0].group = 'C'
     expect(insertReport(p, target, entries)).toBe(false)
     p.runs[0].group = 'A'
     expect(insertReport(p, { ...target, baseline: 'changed' }, entries)).toBe(false)
     expect(insertReport(p, target, entries)).toBe(true)
-    expect(d.blocks.map((b) => b.runIds)).toEqual([['1', '2'], ['3']])
-    expect(linkedRun(p, '2')).toBe(true)
+    expect(d.blocks.map((b) => b.runIds)).toEqual([['1'], ['3']])
+    expect(linkedRun(p, '2')).toBe(false)
+    expect(d.blocks[0].metricSummary?.rows.map((row) => [row.id, row.reason])).toEqual([
+      ['1', ''],
+      ['2', '失败'],
+    ])
     const copy = makeSnapshot(d, p)
-    expect(copy.runs?.map((r) => r.id)).toEqual(['1', '2', '3'])
+    expect(copy.runs?.map((r) => r.id)).toEqual(['1', '3'])
     d.versions.push(copy)
     undo(d)
     expect(d.blocks).toHaveLength(1)
     expect(d.blocks[0].id).toBe(target.after)
-    expect(linkedRun(p, '2')).toBe(true)
-    expect(decodeManifest(manifest(w)).projects[0].drafts[0].versions[0].blocks[0].runIds).toEqual(['1', '2'])
+    expect(linkedRun(p, '1')).toBe(true)
+    expect(linkedRun(p, '2')).toBe(false)
+    const saved = decodeManifest(manifest(w)).projects[0].drafts[0].versions[0].blocks[0]
+    expect(saved.runIds).toEqual(['1'])
+    expect(saved.metricSummary?.rows.map((row) => row.id)).toEqual(['1', '2'])
   })
 })

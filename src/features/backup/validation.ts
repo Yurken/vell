@@ -16,6 +16,7 @@ import {
 import { screening, study, paper } from './paperGuards'
 import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
+import { validMetricBlock } from '../experiments/metricValidation'
 
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
 const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
@@ -88,6 +89,7 @@ const run = shape(
   { created: number },
   {
     attachments: list(validAttachment),
+    fromStudy: shape({ id: str, paperId: str, page }),
     source: anchor,
     status: str,
     failure: str,
@@ -158,6 +160,7 @@ const block: Guard = (x) =>
       noteAt: number,
       extraSources: list(anchor),
       matrixCell: shape({ paperId: str, field: (v) => v === 'method' || v === 'dataset' || v === 'result' }),
+      surveyText: str,
       web,
       noteId: str,
       source: anchor,
@@ -168,6 +171,7 @@ const block: Guard = (x) =>
     },
   )(x) &&
   object(x) &&
+  (!('metricSummary' in x) || validMetricBlock(x)) &&
   (x.image
     ? object(x.image) &&
       x.image.kind === 'png' &&
@@ -313,6 +317,20 @@ export const validExtensions = shape(
     savedSearches: list(shape({ query: str, seen: strList }, { checked: number })),
     promptTemplates: list(shape({ id: str, name: str, text: str }, { locked: bool, disabled: bool })),
     comparisonIds: strList,
+    supplement: shape(
+      {
+        id: str,
+        submissionId: str,
+        draftId: str,
+        round: page,
+        commentId: str,
+        initial: shape(
+          { venue: str, text: str, reply: str },
+          { blockId: str, paragraph: str, runId: str, name: str, result: str },
+        ),
+      },
+      { candidateId: str, query: str, filter: (value) => value === 'all' || value === 'pending' },
+    ),
     review,
     focus: anchor,
     returnTo: tab,

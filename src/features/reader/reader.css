@@ -459,8 +459,9 @@
 }
 .rd-preview {
   display: grid;
+  align-content: start;
+  height: min(300px, 36vh);
   min-height: 68px;
-  max-height: 40vh;
   overflow: auto;
   font-size: 13px;
   line-height: 1.65;

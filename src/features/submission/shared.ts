@@ -1,6 +1,5 @@
 export { submittedContent, submittedMarkdown } from './citations'
 import { hasResult } from '../experiments/comparisonData'
-import { archived } from './revisions'
 import { makeSnapshot } from '../writing/shared'
 import { type Draft, type Project, type Run, type Submission } from '../../shared/model'
 
@@ -22,8 +21,9 @@ export function reviewRows(submission: Submission, review: ReviewState) {
 export function appendResult(reply: string, run: Run) {
   if (!hasResult(run)) return reply
   const text = '「' + run.name + '」\n' + run.result.trim()
-  if (reply.includes(text)) return reply
-  return (reply.trim() ? reply.trimEnd() + '\n\n' : '') + text
+  if (('\n\n' + reply.trim() + '\n\n').includes('\n\n' + text + '\n\n')) return reply
+  const gap = !reply || reply.endsWith('\n\n') ? '' : reply.endsWith('\n') ? '\n' : '\n\n'
+  return reply + gap + text
 }
 
 export function saveSubmittedCopy(
@@ -50,22 +50,4 @@ export function updateComment(comment: Comment, fields: Partial<Omit<Comment, 'i
     delete comment.recheck
     delete comment.reviewed
   }
-}
-
-export function activeReviewTarget(project: Project) {
-  const { review } = project
-  if (!review?.commentId || archived(project, review.submissionId)) return
-  const submission = project.submissions.find((s) => s.id === review.submissionId)
-  const row = submission && reviewRows(submission, review).find((r) => r.comment.id === review.commentId)
-  if (!submission || !row || row.comment.resolved) return
-  return { venue: submission.venue, ...row }
-}
-
-export function attachResult(project: Project, commentId: string, runId: string) {
-  const target = activeReviewTarget(project)
-  const run = project.runs.find((r) => r.id === runId)
-  if (!target || target.comment.id !== commentId || !run || !hasResult(run)) return false
-  if (target.comment.runId && target.comment.runId !== runId) return false
-  updateComment(target.comment, { runId, reply: appendResult(target.comment.reply, run) })
-  return true
 }

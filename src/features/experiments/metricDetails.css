@@ -1,0 +1,34 @@
+.metric-details {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.metric-details .metric-basis {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  color: var(--body);
+  margin-top: 8px;
+}
+.metric-details .exp-table-wrap {
+  max-height: 248px;
+  margin-top: 6px;
+}
+.metric-details .exp-table {
+  min-width: 408px;
+  margin: 0;
+}
+.metric-details .exp-table th,
+.metric-details .exp-table td {
+  vertical-align: top;
+  padding: 6px 8px;
+}
+.metric-details .exp-table th {
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+}
+.metric-details td .muted {
+  display: block;
+  font-size: 12px;
+}

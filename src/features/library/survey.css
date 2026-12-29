@@ -1,0 +1,52 @@
+dialog:has(.survey-preview) {
+  width: min(690px, 94vw);
+}
+.modal:has(.survey-preview) {
+  max-height: 92vh;
+  gap: 12px;
+}
+.modal:has(.survey-preview) > :not(.survey-preview) {
+  flex-shrink: 0;
+}
+.survey-destination label {
+  display: grid;
+  min-width: 0;
+}
+.survey-destination select {
+  min-width: 0;
+}
+.survey-scope.field {
+  width: auto;
+}
+.lib-options.survey-preview {
+  min-height: 112px;
+  max-height: 51vh;
+  flex-shrink: 1;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.survey-item {
+  flex-shrink: 0;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.survey-check {
+  padding-top: 12px;
+}
+.survey-check strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.survey-item .muted,
+.survey-item .link {
+  font-size: 13px;
+}
+@media (max-height: 670px) {
+  .modal:has(.survey-preview) {
+    gap: 8px;
+    padding-block: 14px;
+  }
+  .survey-item.stack {
+    gap: 8px;
+  }
+}

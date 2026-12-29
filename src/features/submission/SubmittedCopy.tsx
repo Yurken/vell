@@ -8,6 +8,7 @@ import { inlineFigures } from '../writing/figures'
 import { VersionChanges } from '../writing/VersionChanges'
 import { SubmittedPdf } from './SubmittedPdf'
 import { FrozenMaterials } from './FrozenMaterials'
+import { MetricSource } from '../experiments/MetricSource'
 import { PassageSources } from './PassageSources'
 import { submittedContent, submittedMarkdown } from './citations'
 
@@ -90,12 +91,21 @@ export function SubmittedCopy({
               {(b.figure || b.image) && <Figure block={b} />}
               {b.section ? <h3>{b.text}</h3> : <p>{b.text}</p>}
               <PassageSources block={b} project={project} sources={item} openSource={openSource} />
-              {(single ? [single, ...related] : related).map((run) => (
-                <details key={run.id}>
-                  <summary>实验 · {run.name}</summary>
-                  <p>{run.result || '送审时未记录结果'}</p>
-                </details>
-              ))}
+              {b.metricSummary ? (
+                <MetricSource
+                  project={project}
+                  report={b.metricSummary}
+                  text={b.text}
+                  openSource={openSource}
+                />
+              ) : (
+                (single ? [single, ...related] : related).map((run) => (
+                  <details key={run.id}>
+                    <summary>实验 · {run.name}</summary>
+                    <p>{run.result || '送审时未记录结果'}</p>
+                  </details>
+                ))
+              )}
             </div>
           )
         })}

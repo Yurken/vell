@@ -90,6 +90,7 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
       <PaperView
         pick={nav.pick}
         studyId={nav.study?.paperId === paper.id ? nav.study.id : undefined}
+        studyPage={nav.study?.paperId === paper.id ? nav.study.page : undefined}
         consumedStudy={nav.consumedStudy}
         prepare={prepare}
         key={paper.id}

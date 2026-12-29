@@ -1,5 +1,6 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { Source, Draft, Block, Attachment } from '../../shared/model'
+import { imageFigure } from '../attachments/files'
 import { database } from '../workspace/storage'
 import { areaRect, anchorKey } from '../reader/annotations'
 import {
@@ -20,10 +21,7 @@ function experimentFigure(file: Attachment) {
   const existing = decoding.get(key)
   if (existing) return existing
   const task = rendering
-    .then(async () => {
-      const { imageFigure } = await import('../attachments/files')
-      return imageFigure(file)
-    })
+    .then(() => imageFigure(file))
     .catch(() => {
       throw Error('实验插图不可用，请检查原始附件或从备份恢复。')
     })

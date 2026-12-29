@@ -51,7 +51,7 @@ export function ReviewRun({ project, openSource, comment, change, supplement }: 
             ))}
           </select>
         )}
-        {!comment.resolved && !run && (
+        {!comment.resolved && (
           <button className="btn" onClick={supplement}>
             {project.runs.length ? '补充实验' : '记录实验'}
           </button>
