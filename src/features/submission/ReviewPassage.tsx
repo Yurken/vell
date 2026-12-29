@@ -1,12 +1,15 @@
 import { references } from '../writing/shared'
 import { passageSources } from './citations'
 import { PassageSources } from './PassageSources'
-import type { Project, Submission, Source } from '../../shared/model'
+import { ArchivedMetric, MetricReplyAccess } from './MetricReplyAccess'
+import type { EditProject, Project, Submission, Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import type { Comment } from './shared'
 import { reviewCopy } from './replyOrigin'
 
 type Props = {
+  edit: EditProject
+  activate: () => void
   project: Project
   entry: Submission
   comment: Comment
@@ -16,7 +19,17 @@ type Props = {
   openSource: (source: Source) => void
 }
 
-export function ReviewPassage({ project, entry, comment, locked, onChange, pick, openSource }: Props) {
+export function ReviewPassage({
+  project,
+  edit,
+  activate,
+  entry,
+  comment,
+  locked,
+  onChange,
+  pick,
+  openSource,
+}: Props) {
   const draft = project.drafts.find((d) => d.id === entry.draftId)
   const live = draft?.blocks.find((b) => b.id === comment.blockId)
   const copy = reviewCopy(project, entry, comment)
@@ -35,6 +48,7 @@ export function ReviewPassage({ project, entry, comment, locked, onChange, pick,
       <>
         {original && <blockquote className="quote">{original.text}</blockquote>}
         {frozen}
+        <ArchivedMetric comment={comment} />
         {comment.reviewed?.paragraph && comment.reviewed.paragraph !== original?.text && (
           <details>
             <summary>归档时的段落</summary>
@@ -76,6 +90,17 @@ export function ReviewPassage({ project, entry, comment, locked, onChange, pick,
             </option>
           ))}
         </select>
+        {live?.text.trim() && (live.metricSummary || original?.metricSummary) && (
+          <MetricReplyAccess
+            project={project}
+            entry={entry}
+            comment={comment}
+            blockId={live.id}
+            edit={edit}
+            openSource={openSource}
+            activate={activate}
+          />
+        )}
         {live && (
           <button className="btn" onClick={locate}>
             定位段落

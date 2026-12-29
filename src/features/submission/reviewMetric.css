@@ -1,0 +1,58 @@
+dialog:has(> .modal > .sub-metric-body) {
+  width: min(620px, 94vw);
+}
+.sub-metric-body,
+.sub-metric-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.sub-metric-body > * {
+  flex: none;
+}
+.sub-metric-body .sub-text,
+.sub-metric-body .quote {
+  max-height: 14vh;
+  overflow: auto;
+}
+.sub-metric-comparison {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sub-metric-comparison strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  color: var(--ink);
+}
+.sub-metric-body .metric-details {
+  margin: 0;
+}
+.sub-metric-addition {
+  flex: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.8;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  max-height: 20vh;
+  user-select: text;
+}
+.sub-metric-issues {
+  gap: 6px;
+  font-size: 13px;
+}
+@media (max-height: 675px) {
+  dialog:has(> .modal > .sub-metric-body) > .modal {
+    max-height: 94vh;
+    gap: 12px;
+    padding: 16px 18px;
+  }
+  .sub-metric-body {
+    gap: 10px;
+  }
+}

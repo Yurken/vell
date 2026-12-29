@@ -41,6 +41,7 @@ export function ReviewConsent({ materials, prepare, cancel }: Props) {
               prompt:
                 '只根据所选材料整理可核实的事实和待补信息。若附有审稿意见，请逐项对照，区分已记录的结果、正文表述和仍需补做的实验。材料不足时明确说明，不推断已完成修改。',
               materials: selected,
+              isolated: true,
             })
           }
         >

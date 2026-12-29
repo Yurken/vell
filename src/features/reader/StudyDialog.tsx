@@ -142,8 +142,7 @@ export function StudyDialog({ pdf, paperId, title, page, close, prepare, initial
           disabled={!materials || tooLong}
           onClick={() => {
             if (!materials || tooLong) return
-            close()
-            prepare({ prompt, materials })
+            prepare({ prompt, materials, isolated: true, onAccepted: close })
           }}
         >
           交给 Vell

@@ -6,13 +6,20 @@ import type { Comment } from './shared'
 
 // Local check only. Do not persist a second copy of the reply or share it with the model.
 export function reviewTarget(p: Project, s: Submission, c: Comment) {
-  const { state, result } = replyContext(p, s, c)
+  const { state, result, live, original } = replyContext(p, s, c)
   return {
     projectId: p.id,
     submissionId: s.id,
     draftId: s.draftId,
     commentId: c.id,
-    baseline: JSON.stringify([c, s.round, state, result && conditionsFor(result, c.text)]),
+    baseline: JSON.stringify([
+      c,
+      s.round,
+      state,
+      result && conditionsFor(result, c.text),
+      live?.metricSummary,
+      original?.metricSummary,
+    ]),
   }
 }
 export type ReviewTarget = ReturnType<typeof reviewTarget>

@@ -138,6 +138,8 @@ export function ReviewPanel(props: ReviewPanelProps) {
             </p>
           )}
           <ReviewPassage
+            edit={edit}
+            activate={() => choose({ commentId: comment.id })}
             openSource={openSource}
             project={project}
             entry={sub}

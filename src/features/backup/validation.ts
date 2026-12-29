@@ -16,7 +16,7 @@ import {
 import { screening, study, paper } from './paperGuards'
 import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
-import { validMetricBlock } from '../experiments/metricValidation'
+import { validMetricBlock, validMetricSummary } from '../experiments/metricValidation'
 import { validImageBlock } from '../writing/figureRules'
 
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
@@ -245,7 +245,10 @@ const submission = shape(
           runId: str,
           blockId: str,
           recheck: str,
-          reviewed: shape({}, { paragraph: str, run: shape({ name: str, result: str }) }),
+          reviewed: shape(
+            {},
+            { paragraph: str, run: shape({ name: str, result: str }), metricSummary: validMetricSummary },
+          ),
         },
       ),
     ),

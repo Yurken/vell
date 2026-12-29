@@ -1,5 +1,6 @@
 import { hasResult } from '../experiments/comparisonData'
 import type { Project, Submission, Block, Run } from '../../shared/model'
+import { freezeMetric, metricChanges } from './reviewMetrics'
 
 type Comment = Submission['comments'][number]
 export function resolveReferences(p: Project, s: Submission, c: Comment) {
@@ -45,7 +46,12 @@ function observations(r?: Run) {
 
 export function captureEvidence(p: Project, s: Submission, c: Comment) {
   const { block, run } = resolveReferences(p, s, c)
-  return { paragraph: block?.text, run: run ? { name: run.name, result: run.result } : undefined }
+  const metricSummary = freezeMetric(block)
+  return {
+    paragraph: block?.text,
+    run: run ? { name: run.name, result: run.result } : undefined,
+    ...(metricSummary && { metricSummary }),
+  }
 }
 
 export function canResolve(p: Project, s: Submission, c: Comment) {
@@ -57,6 +63,7 @@ export function canResolve(p: Project, s: Submission, c: Comment) {
 export function refreshReviews(previous: Project, next: Project) {
   if (!next.submissions.length) return
   const locked = new Set(next.submissions.map((s) => s.previousId))
+  const checkMetric = metricChanges(previous.runs, next.runs)
   for (const s of next.submissions) {
     if (locked.has(s.id)) continue
     const old = previous.submissions.find((before) => before.id === s.id)
@@ -67,19 +74,19 @@ export function refreshReviews(previous: Project, next: Project) {
       if (!original?.resolved) continue
       const before = resolveReferences(previous, old, original)
       const after = resolveReferences(next, s, c)
-      if (before.block === after.block && before.run === after.run) continue
+      const metric = checkMetric(before.block, after.block)
+      if (!metric && before.block === after.block && before.run === after.run) continue
       const blockChanged =
         paragraph(before.block) !== paragraph(after.block) ||
         JSON.stringify(before.block?.web) !== JSON.stringify(after.block?.web)
       const runChanged = observations(before.run) !== observations(after.run)
-      if (!blockChanged && !runChanged) continue
+      if (!metric && !blockChanged && !runChanged) continue
       c.resolved = false
-      c.recheck =
-        blockChanged && runChanged
-          ? '关联段落与实验均有变化'
-          : blockChanged
-            ? '关联段落已变更'
-            : '关联实验已变更'
+      if ((blockChanged || metric === 'summary') && (runChanged || metric === 'measurement'))
+        c.recheck = '关联段落与实验均有变化'
+      else if (metric === 'summary') c.recheck = '关联段落的指标汇总已变更'
+      else if (metric === 'measurement') c.recheck = '汇总纳入的实验已变更'
+      else c.recheck = blockChanged ? '关联段落已变更' : '关联实验已变更'
       c.reviewed = captureEvidence(previous, old, original)
       if (
         next.review?.submissionId === s.id &&

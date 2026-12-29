@@ -3,6 +3,7 @@ import { hasResult } from '../experiments/comparisonData'
 import { duplicateRunNames } from '../experiments/runNames'
 import { terms } from '../search/ranking'
 import { absentFields, conditionsFor, requestedFields } from './reviewConditions'
+import { reviewCopy } from './replyOrigin'
 import { currentReview, type ReviewTarget } from './reviewSelection'
 export { reviewTarget, type ReviewTarget } from './reviewSelection'
 import { type Comment, updateComment } from './shared'
@@ -16,6 +17,7 @@ export type RecordItem = {
   text: string
   linked: boolean
   state: string
+  metric?: string
   track?: '计划中' | '失败'
   available: boolean
   missing: string[]
@@ -63,9 +65,12 @@ export function recordsFor(p: Project, s: Submission, c: Comment) {
   const draft = p.drafts.find((d) => d.id === s.draftId)
   const runs = p.runs.map((r) => recordForRun(p, r, c))
   const paragraphs: RecordItem[] = []
+  const sent = new Map(reviewCopy(p, s, c)?.blocks.map((b) => [b.id, b.metricSummary]))
   for (const [i, b] of (draft?.blocks ?? []).entries()) {
     if (b.section || !b.text.trim()) continue
+    const summary = b.metricSummary ?? sent.get(b.id)
     paragraphs.push({
+      ...(summary && { metric: summary.metric + ' · ' + summary.rule }),
       kind: '段落',
       id: b.id,
       title: '第 ' + (i + 1) + ' 段',
@@ -118,7 +123,10 @@ export function matchRecords(rows: RecordItem[], query: string, all: boolean) {
         !row.conditions?.some((c) => c.key === filter.key && normalize(c.value) === filter.value)
       )
         return []
-      const value = row.kind === '实验' ? (row.displayTitle ?? row.title) + ' ' + row.text : row.text
+      const value =
+        row.kind === '实验'
+          ? (row.displayTitle ?? row.title) + ' ' + row.text
+          : row.text + (row.metric ? ' 指标汇总 ' + row.metric : '')
       const matches = [...new Set(words(value).filter((word) => keys.has(word)))]
       if (exact && normalize(value).includes(exact) && !matches.includes(exact)) matches.unshift(exact)
       if (

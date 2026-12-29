@@ -6,6 +6,7 @@ import type { Comment } from './shared'
 import { ReviewRunDetails } from './ReviewRun'
 import { useReviewTracking } from './useReviewTracking'
 import { TrackingConfirmation } from './TrackingConfirmation'
+import { MetricReplyAccess } from './MetricReplyAccess'
 import { ConditionDialog } from './ConditionDialog'
 import { ReviewConsent } from './ReviewConsent'
 import { ReviewMatches } from './ReviewMatches'
@@ -38,6 +39,7 @@ export function ReviewEvidenceDialog({
   experiments,
   close,
 }: Props) {
+  const [initial] = useState(project)
   const [target] = useState(() => reviewTarget(project, entry, comment))
   const tracking = useReviewTracking(project, target, edit, () => {
     close()
@@ -146,6 +148,19 @@ export function ReviewEvidenceDialog({
           </button>
         )}
         <div className="fill" />
+        {paragraph?.metric && (
+          <MetricReplyAccess
+            key={paragraph.id}
+            project={initial}
+            entry={entry}
+            comment={comment}
+            target={target}
+            blockId={paragraph.id}
+            edit={edit}
+            openSource={openSource}
+            done={close}
+          />
+        )}
         {!!run?.conditions?.length && (
           <button className="btn" onClick={() => cite(true)}>
             引用条件
@@ -185,10 +200,7 @@ export function ReviewEvidenceDialog({
         <ReviewConsent
           materials={consent}
           cancel={() => request(undefined)}
-          prepare={(data) => {
-            close()
-            prepare(data)
-          }}
+          prepare={(data) => prepare({ ...data, onAccepted: close })}
         />
       )}
     </Dialog>

@@ -33,7 +33,7 @@ export function ReviewMatches({ rows, kind, query, all, selected, choose, open, 
       {visible.map(({ row, matches }) => {
         const title = row.displayTitle ?? row.title
         const fields = row.conditions?.filter((c) => c.requested || matches.includes(c.label)) ?? []
-        const state = row.available ? '' : row.state
+        const state = row.metric ? '指标汇总 · ' + row.metric : row.available ? '' : row.state
         const keywords = matches.filter((word) => !fields.some((c) => c.label === word))
         return (
           <div key={row.id} className="stack sub-record">

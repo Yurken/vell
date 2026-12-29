@@ -1,0 +1,136 @@
+import { expect, test, type Page, type Locator } from '@playwright/test'
+import { calls, project, question, send, setup } from './assistantFixture'
+
+const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
+const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
+const go = (page: Page, section: string) => button(page.locator('#left'), section).click()
+const draft = '上次未发出的问题'
+const history = '未授权给下一轮的普通对话'
+
+async function originalQuestion(page: Page) {
+  await send(page, history)
+  await expect(page.getByText('合成回复 1', { exact: true })).toBeVisible()
+  await expect(button(page, '附带历史对话')).toHaveAttribute('aria-pressed', 'true')
+  await question(page).fill(draft)
+}
+
+async function submitOnly(page: Page, materials: { label: string; text: string }[]) {
+  await expect(button(page, '附带历史对话')).toBeDisabled()
+  await button(page, '发送').click()
+  const preview = dialog(page, '发送预览')
+  await expect(preview).toContainText('不附带历史对话')
+  await expect(preview).not.toContainText(history)
+  await expect(preview).not.toContainText(draft)
+  for (const { label } of materials) await expect(preview).toContainText(label)
+  expect(await calls(page)).toHaveLength(1)
+  await button(preview, '确认发送').click()
+  await expect(page.getByText('合成回复 2', { exact: true })).toBeVisible()
+  const sent = await calls(page)
+  expect(sent).toHaveLength(2)
+  expect(sent[1].history).toEqual([])
+  expect(sent[1].page).toBeUndefined()
+  expect(sent[1].prompt).not.toContain(history)
+  expect(sent[1].prompt).not.toContain(draft)
+  expect(sent[1].prompt.endsWith(JSON.stringify(materials))).toBe(true)
+  await expect(button(page, '附带历史对话')).toHaveAttribute('aria-pressed', 'true')
+  return sent[1]
+}
+
+test('保留原稿不丢研读任务、语言和页码，暂存切换后仅提交预览的两页', async ({ page }) => {
+  await setup(page, true)
+  await page.getByText(/打开示例文献/).click()
+  await expect(page.locator('.rd-sheet canvas').first()).toBeVisible()
+  await originalQuestion(page)
+  await button(page, '研读文献').click()
+  const view = dialog(page, '研读文献')
+  await button(view, '翻译').click()
+  await view.getByLabel('目标语言').selectOption('日语')
+  await view.getByLabel('起始页').fill('7')
+  await view.getByLabel('页数', { exact: true }).selectOption('2')
+  await expect(view.locator('details')).toHaveCount(2)
+  const labels = await view.locator('details > summary').allTextContents()
+  const texts = await view.locator('details > div').allTextContents()
+  await button(view, '交给 Vell').click()
+  await button(dialog(page, '替换当前草稿？'), '保留原稿').click()
+  await expect(page.locator('#question')).toHaveValue(draft)
+  await expect(button(view, '翻译')).toHaveAttribute('aria-pressed', 'true')
+  await expect(view.getByLabel('目标语言')).toHaveValue('日语')
+  await expect(view.getByLabel('起始页')).toHaveValue('7')
+  await expect(view.getByLabel('页数', { exact: true })).toHaveValue('2')
+  await expect(view.locator('details > summary')).toHaveText(labels)
+  await button(view, '交给 Vell').click()
+  await button(dialog(page, '替换当前草稿？'), '暂存并切换').click()
+  await expect(view).toHaveCount(0)
+  await expect(question(page)).toHaveValue(/翻译为日语/)
+  await submitOnly(
+    page,
+    labels.map((label, i) => ({ label, text: texts[i] })),
+  )
+  const saved = await project(page)
+  expect(saved.assistantPaused).toBe(draft)
+  expect(saved.messages.at(-1)?.study).toMatchObject({ start: 7, count: 2, task: '翻译', language: '日语' })
+})
+
+test('保留原稿后仍可核对勾选和筛选，替换后仅提交意见与获准的实测', async ({ page }) => {
+  await setup(page, true)
+  await originalQuestion(page)
+  await go(page, '实验')
+  await button(page, '记录实验').click()
+  const record = dialog(page, '记录实验')
+  const result = '准确率 = 82%'
+  await record.getByLabel('实验名称').fill('对照组')
+  await record.getByLabel('参数').fill('私有参数')
+  await record.getByLabel('结果', { exact: true }).fill(result)
+  await record.getByLabel('运行日志').fill('私有日志')
+  await button(record, '保存记录').click()
+  await go(page, '写作')
+  await page.getByLabel('段落正文').fill('对照组未勾选段落。')
+  await go(page, '投稿')
+  await button(page, '新建投稿').click()
+  await page.getByLabel('期刊或会议').fill('研究季刊')
+  await button(page, '保存投稿').click()
+  await button(page, '保存送审稿').click()
+  await button(dialog(page, '送审稿'), '关闭').click()
+  const opinion = '请说明对照组的准确率。'
+  await button(page, '添加意见').click()
+  await page.getByLabel('审稿意见原文').fill(opinion)
+  await button(page, '保存意见').click()
+  await page.getByLabel('回复草稿').fill('未授权的回复')
+  await button(page, '核对材料').click()
+  const view = dialog(page, '核对材料')
+  const filter = view.getByLabel('筛选核对材料')
+  const run = view.getByLabel('选择实验 · 对照组', { exact: true })
+  const passage = view.getByLabel('选择段落 · 第 1 段')
+  await filter.fill('对照组')
+  await run.check()
+  await passage.check()
+  const consent = dialog(page, '选择核对资料')
+  const grant = async () => {
+    await button(view, '交给 Vell').click()
+    await consent.getByLabel('审稿意见', { exact: true }).check()
+    await consent.getByLabel('实验结果 · 对照组').check()
+    await button(consent, '带入 Vell').click()
+  }
+  await grant()
+  await button(dialog(page, '替换当前草稿？'), '保留原稿').click()
+  await expect(page.locator('#question')).toHaveValue(draft)
+  await expect(consent.getByLabel('审稿意见', { exact: true })).toBeChecked()
+  await expect(consent.getByLabel('实验结果 · 对照组')).toBeChecked()
+  await expect(consent.getByLabel('当前正文 · 第 1 段')).not.toBeChecked()
+  await button(consent, '返回').click()
+  await expect(filter).toHaveValue('对照组')
+  await expect(run).toBeChecked()
+  await expect(passage).toBeChecked()
+  await grant()
+  await button(dialog(page, '替换当前草稿？'), '替换草稿').click()
+  await expect(consent).toHaveCount(0)
+  await expect(view).toHaveCount(0)
+  const sent = await submitOnly(page, [
+    { label: '审稿意见', text: opinion },
+    { label: '实验结果 · 对照组', text: result },
+  ])
+  expect(JSON.stringify(sent)).not.toMatch(/未勾选段落|未授权的回复|私有参数|私有日志/)
+  await expect(page.getByLabel('回复草稿')).toHaveValue('未授权的回复')
+  await expect(page.getByLabel('关联实验', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('关联段落', { exact: true })).toHaveValue('')
+})

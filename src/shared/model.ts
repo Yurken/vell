@@ -268,7 +268,11 @@ export type Submission = {
     originSubmissionId?: string
     historicalCommentId?: string
     recheck?: string
-    reviewed?: { paragraph?: string; run?: { name: string; result: string } }
+    reviewed?: {
+      paragraph?: string
+      run?: { name: string; result: string }
+      metricSummary?: Block['metricSummary']
+    }
     id: string
     text: string
     reply: string
