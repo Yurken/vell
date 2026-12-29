@@ -13,6 +13,8 @@ use tauri::{
 
 #[path = "drop_backup.rs"]
 pub(crate) mod archive;
+#[path = "drop_open.rs"]
+mod opened;
 #[path = "drop_source.rs"]
 mod source;
 #[cfg(test)]
@@ -103,9 +105,20 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .setup(|app, _| {
             app.manage(Drops::default());
             app.manage(archive::Previews::default());
+            let requests = opened::Opens::default();
+            #[cfg(all(windows, not(test)))]
+            if let Some(request) = opened::from_args(&app.env().args_os) {
+                requests.record(request);
+            }
+            app.manage(requests);
             Ok(())
         })
         .on_event(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Opened { urls } = event {
+                opened::opened(app, urls);
+                return;
+            }
             let RunEvent::WindowEvent {
                 label,
                 event: WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }),
@@ -121,6 +134,14 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             }
         })
         .build()
+}
+
+#[tauri::command]
+pub fn take_pending_backup<R: Runtime>(window: Window<R>) -> Result<Option<String>, String> {
+    if window.label() != "main" {
+        return Err("请从 Vell 主窗口打开备份。".into());
+    }
+    window.state::<opened::Opens>().take()
 }
 
 #[tauri::command]

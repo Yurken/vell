@@ -18,7 +18,11 @@ async function save(scope: CopyScope, selection: CopySelection) {
     figures.set(index, { id, size: bytes.length, kind: 'png', name: 'figure-' + (index + 1) + '.png' })
   }
   const project = manuscriptCopy(scope, selection, figures)
-  return saveManifest(manifest({ active: project.id, projects: [project] }), images)
+  return saveManifest(
+    manifest({ active: project.id, projects: [project] }, 'manuscript'),
+    images,
+    scope.draft.title,
+  )
 }
 
 function useSelection(scope: CopyScope) {

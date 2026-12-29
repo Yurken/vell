@@ -123,6 +123,7 @@ it('列表、图谱和时间线展示冻结引用，可恢复已移除项，只�
     ])
     p.evidenceMap = true
     await show()
+    await act(async () => vi.dynamicImportSettled())
     expect(host.querySelectorAll('.ev-group')).toHaveLength(2)
     const groups = host.querySelectorAll('.ev-root')
     expect(groups[0].textContent).toContain('稿件题名')

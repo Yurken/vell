@@ -258,6 +258,34 @@ describe('WorkspaceStore', () => {
     expect(restored.projects[0]).toEqual(base.projects[0])
   })
 
+  it('keeps the received manuscript on disk and the latest local edits if the destination changed during commit', async () => {
+    const { open, save, holdNextSave } = localDatabase()
+    const store = await open()
+    const base = store.get().data!
+    const release = holdNextSave()
+    const saving = store.commitAddition(
+      base,
+      (w) => {
+        if (w.active !== base.active) throw new Error('目标项目已切换')
+        return { ...w, projects: w.projects.map((p) => ({ ...p, name: '已导入文稿' })) }
+      },
+      save,
+    )
+    store.edit((w) => {
+      const other = createProject('另一个项目')
+      w.projects = [other]
+      w.active = other.id
+    })
+    release()
+    await expect(saving).rejects.toThrow('新内容已保存')
+    expect(await store.flush()).toBe(false)
+    expect(save).toHaveBeenCalledTimes(1)
+    const { local, saved, record } = await store.conflictSnapshot()
+    expect(saved).toEqual(base)
+    expect(currentProject(local).name).toBe('另一个项目')
+    expect(JSON.parse(record.data!).projects[0].name).toBe('已导入文稿')
+  })
+
   it('rejects stale previews, competing writers and failed PDF restores without publishing copies', async () => {
     const { open, save } = localDatabase()
     const store = await open()

@@ -39,7 +39,10 @@ export async function setupShortcut(page: Page) {
             events.delete(args.eventId)
             return
           }
-          if (cmd === 'load_workspace') return { revision: 0, data: null }
+          if (cmd === 'load_workspace') {
+            window.dispatchEvent(new Event('test-workspace-start'))
+            return { revision: 0, data: null }
+          }
           if (cmd === 'save_workspace') {
             sessionStorage.setItem('saved', args.data)
             return args.revision + 1

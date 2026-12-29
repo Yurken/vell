@@ -88,3 +88,19 @@ pub(super) async fn write_archive(
     }
     result
 }
+
+// A suggested title never selects a directory or changes the extension.
+pub(super) fn archive_name(manuscript: bool, label: Option<&str>) -> String {
+    if !manuscript {
+        return "Vell.vell".into();
+    }
+    let label = label.map(str::trim).filter(|text| {
+        !text.is_empty()
+            && text.chars().count() <= 50
+            && !text.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+            && !text.chars().any(|c| {
+                c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            })
+    });
+    format!("Vell-{}.vell", label.unwrap_or("文稿"))
+}

@@ -1,3 +1,4 @@
+import { ManuscriptDestination } from './ManuscriptDestination'
 import { inventory } from './shared'
 import { LegacyReview } from './LegacyReview'
 import type { useBackup } from './useBackup'
@@ -29,6 +30,18 @@ export function BackupPreview({ backup: b }: { backup: ReturnType<typeof useBack
   const p = b.preview
   const selection = b.restoreSelection
   if (!p) return null
+  if (p.manuscript && selection)
+    return (
+      <ManuscriptDestination
+        base={p.base}
+        manuscript={p.manuscript}
+        projectName={p.projects[0].name}
+        busy={!!b.busy}
+        disabled={!!selection.error || !selection.selected.size}
+        back={b.back}
+        apply={b.apply}
+      />
+    )
   const files = selection?.files ?? inventory(p.projects)
   const cannotRestore = selection && (!selection.selected.size || !!selection.error)
   const counts = p?.legacy
@@ -90,7 +103,7 @@ export function BackupPreview({ backup: b }: { backup: ReturnType<typeof useBack
         <button
           className="btn primary"
           disabled={!!b.busy || cannotRestore || p.legacy?.mapped === 0}
-          onClick={b.apply}
+          onClick={() => b.apply()}
         >
           {p.legacy ? '确认导入副本' : '确认恢复为副本'}
         </button>

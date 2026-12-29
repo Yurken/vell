@@ -5,28 +5,14 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { workspaceStore as store } from '../workspace/useWorkspace'
 import { database, type Database } from '../workspace/storage'
-import type { Project, Workspace } from '../../shared/model'
-import { copies, decodeManifest, manifest } from './shared'
-import { restoreBrowser, token, unpack } from './archive'
+import { copies, manifest } from './shared'
+import { nativePreview, filePreview, savePreview, type Preview } from './archivePreview'
 import { saveManifest } from './saveManifest'
-import { backupSubset, selectedProjects, type BackupSubset } from './selection'
+import { selectedProjects } from './selection'
 import { useBackupSelection } from './useBackupSelection'
 import { convertLegacy, type Legacy } from './legacy'
-import type { MigrationReport } from './LegacyReview'
 import type { Account } from './WebDavPanel'
 export type { BackupSelection } from './useBackupSelection'
-
-type Preview = {
-  base: Workspace
-  projects: Project[]
-  active: string
-  draft?: boolean
-  created?: number
-  legacy?: MigrationReport
-} & (
-  | { commit: Database['save']; archive?: never }
-  | { archive: (subset: BackupSubset) => Database['save']; commit?: never }
-)
 
 async function synced() {
   if (!(await store.flush())) throw new Error('请先处理当前工作区的保存问题。')
@@ -38,29 +24,6 @@ async function synced() {
 async function selectedManifest(ids: Set<string>) {
   const selected = new Set(ids)
   return manifest(selectedProjects(await synced(), selected))
-}
-
-type NativeSource = { path: string; dropId?: string } | { account: Account; name: string }
-async function nativePreview(base: Workspace, source: NativeSource): Promise<Preview> {
-  const remote = 'account' in source
-  const raw = await invoke<string>(remote ? 'preview_webdav' : 'preview_backup', source)
-  const archive = decodeManifest(raw)
-  const fingerprint = await token(raw)
-  return {
-    base,
-    ...copies(base, archive),
-    created: archive.created,
-    archive:
-      ({ indices }) =>
-      (revision, data) =>
-        invoke(remote ? 'restore_webdav' : 'restore_backup', {
-          ...source,
-          token: fingerprint,
-          revision,
-          data,
-          projectIndices: indices,
-        }),
-  }
 }
 
 function explain(error: unknown) {
@@ -127,13 +90,7 @@ export function useBackup(onClose: () => void) {
         return
       }
       if (file) {
-        const { archive, pdfs } = await unpack(file)
-        setPreview({
-          base,
-          ...copies(base, archive),
-          created: archive.created,
-          archive: ({ files }) => restoreBrowser(pdfs, files),
-        })
+        setPreview(await filePreview(base, file))
         return
       }
       const path = await open({ multiple: false, filters: [{ name: 'Vell', extensions: ['vell'] }] })
@@ -168,15 +125,10 @@ export function useBackup(onClose: () => void) {
       })
     })
 
-  const apply = () =>
-    run('正在保存副本…', async () => {
+  const apply = (targetId?: string) =>
+    run(targetId ? '正在加入文稿…' : '正在保存副本…', async () => {
       if (!preview) return
-      if (preview.archive) {
-        const subset = backupSubset(preview, restoreSelection.selected)
-        await store.appendCopies(preview.base, subset.projects, subset.active, preview.archive(subset))
-      } else {
-        await store.appendCopies(preview.base, preview.projects, preview.active, preview.commit)
-      }
+      await savePreview(preview, restoreSelection.selected, targetId)
       onClose()
     })
   const upload = (account: Account) =>

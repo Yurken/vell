@@ -20,7 +20,12 @@ struct Identity {
 pub(super) struct Source {
     target: PathBuf,
     identity: Identity,
-    limit: u64,
+    authorization: Authorization,
+}
+
+enum Authorization {
+    Drop { limit: u64 },
+    OpenArchive,
 }
 
 #[cfg(unix)]
@@ -134,11 +139,7 @@ fn check_parent(path: &Path) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(super) fn capture<R: Runtime>(
-    window: &Window<R>,
-    path: &Path,
-    limit: u64,
-) -> Result<Source, &'static str> {
+fn inspect(path: &Path, limit: u64) -> Result<Identity, &'static str> {
     if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
         return Err(REGULAR);
     }
@@ -163,11 +164,43 @@ pub(super) fn capture<R: Runtime>(
             _ => "Word 文件不能超过 32 MiB。",
         });
     }
-    let target = granted_path(window, path).ok_or(REDROP)?;
+    Ok(identity)
+}
+
+pub(super) fn capture<R: Runtime>(
+    window: &Window<R>,
+    path: &Path,
+    limit: u64,
+) -> Result<Source, &'static str> {
+    let identity = inspect(path, limit)?;
     Ok(Source {
-        target,
+        target: granted_path(window, path).ok_or(REDROP)?,
         identity,
-        limit,
+        authorization: Authorization::Drop { limit },
+    })
+}
+
+fn archive_target(path: &Path) -> Result<PathBuf, &'static str> {
+    #[cfg(target_os = "macos")]
+    if rustix::fs::statfs(path).map_err(|_| CHANGED)?.f_flags & 0x1000 == 0
+        || rustix::fs::stat(path).map_err(|_| CHANGED)?.st_flags & 0x40000000 != 0
+    {
+        return Err(REGULAR); // Require MNT_LOCAL and reject SF_DATALESS cloud placeholders.
+    }
+    path.canonicalize().map_err(|_| CHANGED)
+}
+
+// Only the native file association queue may issue this kind of source.
+// It never changes the picker/drag scope and cannot be used by the raw file IPC.
+pub(super) fn capture_open(path: &Path) -> Result<Source, &'static str> {
+    if !super::archive::matches(path) {
+        return Err(REGULAR);
+    }
+    let identity = inspect(path, u64::MAX)?;
+    Ok(Source {
+        target: archive_target(path)?,
+        identity,
+        authorization: Authorization::OpenArchive,
     })
 }
 
@@ -194,9 +227,19 @@ impl Source {
         original: &Path,
     ) -> Result<File, &'static str> {
         check_parent(original)?;
-        if !fs::symlink_metadata(original).is_ok_and(|meta| meta.is_file())
-            || granted_path(window, original).as_ref() != Some(&self.target)
-        {
+        let meta = fs::symlink_metadata(original).map_err(|_| CHANGED)?;
+        #[cfg(windows)]
+        if windows::is_link(&meta) {
+            return Err(REGULAR);
+        }
+        if !meta.is_file() {
+            return Err(REDROP);
+        }
+        let permitted = match self.authorization {
+            Authorization::Drop { .. } => granted_path(window, original).ok_or(REDROP)?,
+            Authorization::OpenArchive => archive_target(original)?,
+        };
+        if permitted != self.target {
             return Err(REDROP);
         }
         let mut options = tokio::fs::OpenOptions::new();
@@ -220,10 +263,16 @@ impl Source {
         window: &Window<R>,
         original: &Path,
     ) -> Result<Vec<u8>, &'static str> {
+        let Authorization::Drop { limit } = self.authorization else {
+            return Err(REDROP);
+        };
+        if super::archive::matches(original) {
+            return Err(REDROP);
+        }
         let mut file = self.open(window, original).await?;
         let mut bytes = Vec::with_capacity(self.identity.len as usize + 1);
         (&mut file)
-            .take(self.limit + 1)
+            .take(limit + 1)
             .read_to_end(&mut bytes)
             .await
             .map_err(|_| CHANGED)?;

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Vell",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "identifier": "io.github.yurken.vell",
   "build": {
     "frontendDist": "../dist",
@@ -17,6 +17,19 @@
       "nsis"
     ],
     "category": "Productivity",
+    "fileAssociations": [
+      {
+        "ext": ["vell"],
+        "name": "Vell Archive",
+        "description": "Vell 文稿与项目备份",
+        "role": "Viewer",
+        "mimeType": "application/vnd.vell.archive",
+        "exportedType": {
+          "identifier": "io.github.yurken.vell.archive",
+          "conformsTo": ["public.data"]
+        }
+      }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

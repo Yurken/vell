@@ -14,7 +14,10 @@ fn mock() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
     let app = mock_builder()
         .plugin(tauri_plugin_fs::init())
         .plugin(init())
-        .invoke_handler(tauri::generate_handler![read_drop_file])
+        .invoke_handler(tauri::generate_handler![
+            read_drop_file,
+            take_pending_backup
+        ])
         .build(mock_context(noop_assets()))
         .unwrap();
     let window = WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -53,6 +56,8 @@ fn drop_one(window: &WebviewWindow<MockRuntime>, path: &Path) {
 
 #[path = "drop_backup_tests.rs"]
 mod backups;
+#[path = "drop_open_tests.rs"]
+mod opening;
 
 #[test]
 fn enforces_limits_per_extension_and_keeps_pdf_on_its_existing_path() {

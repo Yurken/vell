@@ -121,6 +121,7 @@ pub async fn export_backup<R: tauri::Runtime>(
     storage: State<'_, Storage>,
     manifest: String,
     figures: Option<writer::Figures>,
+    label: Option<String>,
 ) -> Result<bool, String> {
     let manuscript = figures.is_some();
     let selected = tauri::async_runtime::spawn_blocking(move || {
@@ -133,11 +134,7 @@ pub async fn export_backup<R: tauri::Runtime>(
             } else {
                 "备份所选项目"
             })
-            .set_file_name(if manuscript {
-                "Vell-文稿.vell"
-            } else {
-                "Vell.vell"
-            })
+            .set_file_name(writer::archive_name(manuscript, label.as_deref()))
             .add_filter("Vell", &["vell"])
             .blocking_save_file()
     })

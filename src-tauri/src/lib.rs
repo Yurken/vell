@@ -45,6 +45,7 @@ pub fn run() {
             desktop::set_capture_shortcut,
             desktop::set_tray_lock,
             drop_file::read_drop_file,
+            drop_file::take_pending_backup,
             presence::presence_status,
             presence::verify_presence,
             web_clip::read_public_page,

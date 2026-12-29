@@ -170,3 +170,22 @@ async fn removed_only_pdf_survives_local_backup_restore() {
         assert!(entries(&manifest.to_string()).is_err());
     }
 }
+
+#[test]
+fn manuscript_title_cannot_choose_a_path_or_change_the_archive_extension() {
+    assert_eq!(writer::archive_name(false, Some("标题")), "Vell.vell");
+    assert_eq!(
+        writer::archive_name(true, Some("交流稿")),
+        "Vell-交流稿.vell"
+    );
+    for bad in [
+        r"..\foo",
+        "/tmp/test",
+        "C:foo",
+        "  ",
+        "x\u{202e}exe",
+        &"字".repeat(51),
+    ] {
+        assert_eq!(writer::archive_name(true, Some(bad)), "Vell-文稿.vell");
+    }
+}

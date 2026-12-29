@@ -129,11 +129,11 @@ it('保存失败后不会建立空项目、文献或笔记，重试仅提交一�
   const { base, store, save, read } = await fixture()
   const apply = captureChange(base, base.active, create, false, text, image)
   save.mockRejectedValueOnce(Error('disk full'))
-  await expect(store.commitCapture(base, apply)).rejects.toThrow('disk full')
+  await expect(store.commitAddition(base, apply)).rejects.toThrow('disk full')
   expect(store.get().data).toBe(base)
   expect(store.dirty()).toBe(false)
   expect(read().projects).toHaveLength(2)
-  await store.commitCapture(base, apply)
+  await store.commitAddition(base, apply)
   expect(save).toHaveBeenCalledTimes(2)
   const w = read()
   expect(w.projects).toHaveLength(3)
@@ -148,8 +148,8 @@ it('提交前不切换，写入期间原项目与目标项目的同步变更均�
   const dest = choice(base, base.projects[1].id)
   const release = hold()
   const apply = captureChange(base, base.active, dest, false, text, image)
-  const saving = store.commitCapture(base, apply)
-  await expect(store.commitCapture(base, apply)).rejects.toThrow(/变化/)
+  const saving = store.commitAddition(base, apply)
+  await expect(store.commitAddition(base, apply)).rejects.toThrow(/变化/)
   store.editProject(base.active, (p) => {
     p.question = '更新了问题'
   })
@@ -174,7 +174,7 @@ it('提交前不切换，写入期间原项目与目标项目的同步变更均�
 it('多窗口写入冲突保留现有工作与本机更改，不发布新项目或覆盖其他窗口', async () => {
   const { store, base, hold, read, save } = await fixture()
   const release = hold()
-  const saving = store.commitCapture(base, captureChange(base, base.active, create, false, text, image))
+  const saving = store.commitAddition(base, captureChange(base, base.active, create, false, text, image))
   await Promise.resolve()
   store.editProject(base.active, (p) => {
     p.question = '本地变更'

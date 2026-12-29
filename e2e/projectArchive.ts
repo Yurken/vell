@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import type { Project } from '../src/shared/model'
 
-export function projectArchive(source: Project) {
+export function projectArchive(source: Project, kind?: 'manuscript') {
   const raw = JSON.stringify({
     version: 1,
+    kind,
     active: source.id,
     projects: [source],
     files: [],

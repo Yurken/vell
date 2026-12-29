@@ -9,6 +9,7 @@ export const INVALID = '备份数据不完整或校验失败，请选择其他�
 export const MAX_MANIFEST = 64 * 1024 * 1024
 export const MAX_PDF = 128 * 1024 * 1024
 export type Archive = {
+  kind?: 'manuscript'
   version: 1 | 2
   created: number
   active: string
@@ -139,10 +140,14 @@ export function decodeManifest(raw: string): Archive {
   }
 }
 
-export function manifest({ active, projects }: Pick<Workspace, 'active' | 'projects'>) {
+export function manifest(
+  { active, projects }: Pick<Workspace, 'active' | 'projects'>,
+  kind?: Archive['kind'],
+) {
   // Model settings, service addresses, local credentials and unrelated PDF blobs stay on this device.
   const raw = JSON.stringify({
     ...collectFiles(projects),
+    kind,
     created: Date.now(),
     active,
     projects,

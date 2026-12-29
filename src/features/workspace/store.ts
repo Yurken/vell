@@ -145,42 +145,45 @@ export class WorkspaceStore {
     active: string,
     commit: Database['save'],
   ) {
-    if (this.state.status !== 'ready' || this.dirty() || this.state.data !== base)
-      throw new Error('预览后工作区已变化，请重新选择文件。')
     const ids = new Set([...base.projects, ...copies].map((p) => p.id))
     if (ids.size !== base.projects.length + copies.length || !copies.some((p) => p.id === active))
       throw new Error('项目副本标识冲突，请重新选择文件。')
     const append = (w: Workspace) => ({ ...w, active, projects: [...w.projects, ...copies] })
-    return this.commitPrepared(base, append, commit)
-  }
-  async commitCapture(base: Workspace, apply: (w: Workspace) => Workspace) {
-    if (this.state.status !== 'ready' || this.dirty() || this.state.data !== base)
-      throw Error('工作区已变化，请重新选择项目。')
-    return this.commitPrepared(base, apply, this.db.save)
+    return this.commitAddition(base, append, commit)
   }
   // Only publish prepared additions after a durable write. Reapply the same
   // additions, with the same IDs, to edits made during the write.
-  private async commitPrepared(
+  async commitAddition(
     base: Workspace,
     apply: (w: Workspace) => Workspace,
-    commit: Database['save'],
+    commit: Database['save'] = this.db.save,
   ) {
+    if (this.state.status !== 'ready' || this.dirty() || this.state.data !== base)
+      throw new Error('工作区已变化，请重新核对。')
     let failure: unknown
     this.writing = Promise.resolve()
       .then(async () => {
+        let persisted = false
         try {
           const saved = apply(base)
           this.version = await commit(this.version, JSON.stringify(saved))
-          this.lastSaved = saved
+          persisted = true
           const live = this.state.data!
           this.state = { data: live === base ? saved : apply(live), status: 'saving' }
+          this.lastSaved = saved
         } catch (e) {
-          failure = e || new Error('保存失败。')
-          if (String(e).includes('workspace_conflict')) {
+          // A destination removed during the write cannot be rebased safely.
+          // Keep both copies and the previous common ancestor for conflict review.
+          failure = persisted
+            ? new Error('新内容已保存，本窗口另有修改，请关闭预览后处理冲突。')
+            : e || new Error('保存失败。')
+          if (persisted || String(e).includes('workspace_conflict')) {
             this.publish({
               data: this.state.data,
               status: 'conflict',
-              error: '另一窗口已修改工作区。本窗口的更改尚未保存。',
+              error: persisted
+                ? '保存期间目标项目已变化，请核对两个版本。'
+                : '另一窗口已修改工作区。本窗口的更改尚未保存。',
             })
             return false
           }

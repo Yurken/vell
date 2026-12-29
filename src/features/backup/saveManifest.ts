@@ -12,11 +12,21 @@ export function imageBytes(encoded: string) {
   return bytes
 }
 
-export async function saveManifest(manifest: string, images?: CopyImages) {
+export function fileLabel(title: string) {
+  const text = title
+    .normalize('NFC')
+    .replace(/\.vell$/i, '')
+    .replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]+/gu, '-')
+  const label = Array.from(text.replace(/\s+/gu, ' ').trim()).slice(0, 50).join('')
+  return label.replace(/^[.\s-]+|[.\s-]+$/gu, '') || '文稿'
+}
+
+export async function saveManifest(manifest: string, images?: CopyImages, title = '') {
+  const label = images ? fileLabel(title) : undefined
   if (isTauri())
     return invoke<boolean>('export_backup', {
       manifest,
-      ...(images && { figures: Object.fromEntries(images) }),
+      ...(images && { figures: Object.fromEntries(images), label }),
     })
   const blob = await pack(manifest, async (id) => {
     const png = images?.get(id)
@@ -26,7 +36,7 @@ export async function saveManifest(manifest: string, images?: CopyImages) {
   try {
     const a = document.createElement('a')
     a.href = url
-    a.download = (images ? 'Vell-文稿-' : 'Vell-') + new Date().toISOString().slice(0, 10) + '.vell'
+    a.download = 'Vell-' + (label || new Date().toISOString().slice(0, 10)) + '.vell'
     a.click()
     return true
   } finally {

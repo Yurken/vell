@@ -6,7 +6,7 @@ use crate::{
 use sha2::{Digest, Sha256};
 const PREVIEW: &str = "00000000-0000-4000-8000-000000000001";
 
-fn backup() -> Vec<u8> {
+pub(super) fn backup() -> Vec<u8> {
     let raw = br#"{"version":1,"projects":[{"papers":[]}],"files":[]}"#;
     let mut bytes = b"VELL01\n".to_vec();
     bytes.extend((raw.len() as u32).to_le_bytes());

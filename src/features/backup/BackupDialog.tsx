@@ -11,13 +11,19 @@ export function BackupDialog({ onClose, initial }: { onClose: () => void; initia
   const b = useBackup(onClose)
   useInitialFile(initial, b.read)
   const p = b.preview
+  const title = b.drafts.draft
+    ? '恢复工作区草稿'
+    : p?.legacy
+      ? '试迁移预览'
+      : p?.manuscript
+        ? '导入文稿'
+        : p
+          ? '恢复预览'
+          : '备份与恢复'
   const selection = b.exportSelection
   const disabled = !selection.selected.size || !!selection.error
   return (
-    <Dialog
-      title={b.drafts.draft ? '恢复工作区草稿' : p?.legacy ? '试迁移预览' : p ? '恢复预览' : '备份与恢复'}
-      onClose={b.close}
-    >
+    <Dialog title={title} onClose={b.close}>
       {b.drafts.draft ? (
         <DraftPicker
           draft={b.drafts.draft}

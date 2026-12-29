@@ -1,5 +1,5 @@
 import { WebCitation } from '../web/WebCitation'
-import { EvidenceMap } from './EvidenceMap'
+import { lazy, Suspense } from 'react'
 import { Timeline } from './ActivityTimeline'
 import { timeline, filterTimeline } from './timeline'
 import { evidenceIndex, filterLinks } from './evidenceReferences'
@@ -7,6 +7,8 @@ import { Cite, Title } from '../../shared/ui'
 import type { Project, EditProject, Source, Prepare } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { links } from './shared'
+
+const EvidenceMap = lazy(() => import('./EvidenceMap').then((m) => ({ default: m.EvidenceMap })))
 
 export function Evidence({
   project: p,
@@ -98,7 +100,15 @@ export function Evidence({
               openSource={openSource}
             />
           ) : p.evidenceMap ? (
-            <EvidenceMap rows={shown} project={p} prepare={prepare} pick={pick} openSource={openSource} />
+            <Suspense
+              fallback={
+                <span className="muted" role="status">
+                  正在打开关系图…
+                </span>
+              }
+            >
+              <EvidenceMap rows={shown} project={p} prepare={prepare} pick={pick} openSource={openSource} />
+            </Suspense>
           ) : (
             shown.map((link, i) => (
               <div className="rel-item" key={i}>

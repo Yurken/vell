@@ -66,7 +66,7 @@ export function useCaptureTarget(workspace: Workspace, blocked: boolean, onClose
       if (!base) throw Error('工作区不可用。')
       const apply = captureChange(base, origin, choice, lock.current, items, image)
       try {
-        await store.commitCapture(base, apply)
+        await store.commitAddition(base, apply)
       } catch (e) {
         fail(
           String(e).includes('workspace_conflict')

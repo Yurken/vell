@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { inspect, download, options } from './manuscriptFile'
 import { strFromU8, unzipSync } from 'fflate'
 import { button, project } from './assistantFixture'
 import { drop } from './dropFile'
@@ -7,25 +7,10 @@ import type { Archive } from '../src/features/backup/shared'
 
 const click = (p: Page, label: string) => button(p, label).click()
 const nav = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText: name }).first().click()
-const inspect = (bytes: Buffer) =>
-  JSON.parse(bytes.subarray(43, 43 + bytes.readUInt32LE(7)).toString()) as Archive
-async function download(p: Page, label: string) {
-  const ready = p.waitForEvent('download')
-  await click(p, label)
-  const file = await ready
-  return readFile(await file.path())
-}
-async function options(p: Page) {
-  await click(p, '导出文稿')
-  await click(p, '可编辑文稿（.vell）')
-  const dialog = p.getByRole('dialog', { name: '可编辑文稿' })
-  await expect(dialog).toBeVisible()
-  return dialog
-}
 async function restore(target: Page, file: Buffer) {
   await drop(target, '文稿.vell', file)
-  await expect(target.getByRole('dialog', { name: '恢复预览' })).toBeVisible()
-  await click(target, '确认恢复为副本')
+  await expect(target.getByRole('dialog', { name: '导入文稿' })).toBeVisible()
+  await click(target, '新建项目并导入')
   await expect(target.getByRole('dialog')).toHaveCount(0)
 }
 

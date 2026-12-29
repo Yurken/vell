@@ -1,6 +1,6 @@
 //! The initial native event is consumed by the preview. Keep only a bounded
 //! confirmation grant, not a file handle, bytes, or a reusable raw-file ticket.
-use super::{source, Drops, REDROP};
+use super::{opened::Opens, source, Drops, REDROP};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, Weak},
@@ -63,7 +63,11 @@ impl Reader {
                 // still runs. Order by ticket claim, never by scan completion.
                 let state = window.state::<Previews>();
                 let mut grants = state.0.lock().map_err(|_| EXPIRED)?;
-                let source = Arc::new(window.state::<Drops>().claim(path)?);
+                let ticket = match window.state::<Opens>().claim(path) {
+                    Some(source) => source,
+                    None => window.state::<Drops>().claim(path)?,
+                };
+                let source = Arc::new(ticket);
                 grants.pending = Arc::downgrade(&source);
                 source
             }

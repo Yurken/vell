@@ -6,8 +6,7 @@ import { useNavigation } from './useNavigation'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { useLayout } from './useLayout'
 import { useCapture } from './useCapture'
-import { isStarter } from '../preview/retain'
-import { useDrops } from '../imports/useDrops'
+import { useFileIntake } from '../imports/useFileIntake'
 import { usePapers } from './usePapers'
 import { workspaceStore as store } from './useWorkspace'
 import { useWritingHandoff } from './useWritingHandoff'
@@ -38,27 +37,8 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   const nav = useNavigation(project, edit, layout.after)
   const { go, openSource } = nav
   const checks = useCheckTrail(project, nav.pick)
-  const [dropped, drop] = useState<File | string>()
-  const [archive, setArchive] = useState<File | string>()
-  const starter = isStarter(workspace)
   const files = usePapers(project, edit, go, notify)
-  const drops = useDrops({
-    disabled: files.busy || !!overlay,
-    notify,
-    backup: (file) => {
-      if (project.messages.some((m) => m.busy)) return notify('请先停止当前任务，再恢复副本。')
-      setArchive(file)
-      setOverlay('backup')
-    },
-    pdf: (items) => {
-      if (starter && items.length === 1) {
-        drop(items[0])
-        setOverlay('temporary')
-        return
-      }
-      return files.importFiles(items)
-    },
-  })
+  const { dropped, archive, starter, drops, clearFiles } = useFileIntake(workspace, layout, files, notify)
   const paper = paperAt(project)
   const [pageText, setText] = useState<{ key: string; text: string }>()
   const key = paper?.id + ':' + paper?.page
@@ -158,8 +138,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     closeSubmitted: nav.closeSubmitted,
   }
   const close = () => {
-    drop(undefined)
-    setArchive(undefined)
+    clearFiles()
     setOverlay(undefined)
   }
   return {

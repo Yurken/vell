@@ -87,7 +87,9 @@ export function ManuscriptCopyDialog({ project, draft, back, done }: Props) {
         <Options label="附上实验结果" rows={scope.runs} picker={runs} busy={busy} />
         {!!scope.missingRuns && <p className="muted">{scope.missingRuns} 条关联实验没有可用结果。</p>}
       </div>
-      <p className="muted backup-privacy">不含便签、历史版本、对话和日志。拖入 Vell 后可在新项目中编辑。</p>
+      <p className="muted backup-privacy">
+        不含便签、历史版本、对话和日志。在 Vell 中打开后，可新建项目或加入已有项目。
+      </p>
       {error && (
         <div role="alert" className="red">
           {error}
