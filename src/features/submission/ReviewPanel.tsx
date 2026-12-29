@@ -1,7 +1,7 @@
 import { ResponseDialog } from './ResponseDialog'
 import { useResponseLetter } from './useResponseLetter'
 import { canResolve } from './reviewState'
-import { lazy, Suspense } from 'react'
+import { ReviewDialogs } from './ReviewDialogs'
 import { ReviewRun } from './ReviewRun'
 import { ReviewHistoryAccess } from './ReviewHistoryAccess'
 import type { ReviewState } from './shared'
@@ -14,18 +14,13 @@ import {
   type Source,
   type Submission,
 } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { IconButton } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { ReviewPassage } from './ReviewPassage'
 import { eligibleReply } from './replyTarget'
 import { replyRequest } from './revisions'
-import { CommentDialog } from './CommentDialog'
 
-const ReviewEvidenceDialog = lazy(() =>
-  import('./ReviewEvidenceDialog').then((m) => ({ default: m.ReviewEvidenceDialog })),
-)
-const ReplyPreview = lazy(() => import('./ReplyPreview').then((m) => ({ default: m.ReplyPreview })))
-type Props = {
+export type ReviewPanelProps = {
   submission: Submission
   project: Project
   edit: EditProject
@@ -36,30 +31,10 @@ type Props = {
   experiments: () => void
 }
 
-export function ReviewPanel({
-  submission: sub,
-  project,
-  edit,
-  openSource,
-  experiments,
-  prepare,
-  pick,
-  locked,
-}: Props) {
-  const {
-    dialog,
-    setDialog,
-    close,
-    review,
-    rows,
-    current,
-    comment,
-    pending,
-    choose,
-    change,
-    saveComment,
-    supplement,
-  } = useReviewComment(project, sub, edit, experiments)
+export function ReviewPanel(props: ReviewPanelProps) {
+  const { submission: sub, project, edit, openSource, experiments, prepare, pick, locked } = props
+  const state = useReviewComment(project, sub, edit, experiments)
+  const { dialog, setDialog, review, rows, current, comment, pending, choose, change, supplement } = state
   const letter = useResponseLetter(sub, review, edit)
   const returning = !!comment && letter.back?.target === comment.id
   return (
@@ -246,51 +221,7 @@ export function ReviewPanel({
           onClose={letter.close}
         />
       )}
-      {dialog === 'switch' && comment && !locked && project.supplement && (
-        <Dialog title="切换补充实验" onClose={close}>
-          <p>将结束以下意见的补充实验，已有记录和回复保持不变。</p>
-          <blockquote className="quote">{project.supplement.initial.text}</blockquote>
-          <div className="actions">
-            <button className="btn" onClick={close}>
-              取消
-            </button>
-            <button className="btn primary" onClick={supplement}>
-              切换到意见 {current.number}
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {(dialog === 'new' || dialog === 'edit') && (
-        <CommentDialog text={dialog === 'edit' ? comment?.text : ''} onSave={saveComment} onClose={close} />
-      )}
-      {dialog === 'reply' && comment && !locked && (
-        <Suspense fallback={null}>
-          <ReplyPreview
-            key={comment.id}
-            project={project}
-            entry={sub}
-            comment={comment}
-            edit={edit}
-            close={close}
-          />
-        </Suspense>
-      )}
-      {dialog === 'evidence' && comment && !locked && (
-        <Suspense fallback={null}>
-          <ReviewEvidenceDialog
-            key={comment.id}
-            project={project}
-            entry={sub}
-            comment={comment}
-            edit={edit}
-            pick={pick}
-            openSource={openSource}
-            prepare={prepare}
-            supplement={supplement}
-            close={close}
-          />
-        </Suspense>
-      )}
+      {dialog && <ReviewDialogs panel={props} state={state} />}
     </section>
   )
 }

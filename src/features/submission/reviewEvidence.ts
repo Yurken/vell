@@ -16,6 +16,7 @@ export type RecordItem = {
   text: string
   linked: boolean
   state: string
+  track?: '计划中' | '失败'
   available: boolean
   missing: string[]
 }
@@ -52,6 +53,7 @@ export function recordForRun(p: Project, r: Run, c: Comment): RecordItem {
     text: ready ? r.result : '',
     linked: c.runId === r.id,
     state,
+    track: r.status === '计划中' || r.status === '失败' ? r.status : undefined,
     available: ready,
     missing: absentFields(requestedFields(c.text), r),
   }

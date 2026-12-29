@@ -1,90 +1,59 @@
-import { uid, type Project, type ReplyAddress, type Run } from '../../shared/model'
+import type { Project, Run } from '../../shared/model'
 import { hasResult } from '../experiments/comparisonData'
 import { replyContext } from './replyOrigin'
 import { locateReply } from './replyTarget'
-import { resolveReferences } from './reviewState'
 import { appendConditions, conditionsFor, type ConditionKey } from './reviewConditions'
 import { appendResult, updateComment, type Comment } from './shared'
-
-type Task = NonNullable<Project['supplement']>
-type Target = NonNullable<ReturnType<typeof locateReply>>
-
-function evidence(p: Project, { entry, comment: c, locked }: Target): Task['initial'] {
-  const { block, run } = resolveReferences(p, entry, c)
-  return {
-    venue: entry.venue,
-    text: c.text,
-    reply: c.reply,
-    blockId: c.blockId,
-    paragraph: locked ? c.reviewed?.paragraph : block?.text,
-    runId: c.runId,
-    name: locked ? c.reviewed?.run?.name : run?.name,
-    result: locked ? c.reviewed?.run?.result : run && hasResult(run) ? run.result : undefined,
-  }
-}
-
-function restoreReview(p: Project, task: Task, comment: Comment) {
-  const term = task.query?.trim().toLowerCase()
-  p.review = {
-    submissionId: task.submissionId,
-    commentId: task.commentId,
-    filter: comment.resolved ? 'all' : task.filter,
-    query: term && comment.text.toLowerCase().includes(term) ? task.query : undefined,
-  }
-}
-
-// Ordinary review navigation never starts a handoff. Only an explicit action may replace one.
-export function beginSupplement(p: Project, address: ReplyAddress, replaceId?: string) {
-  const target = locateReply(p, address)
-  if (!target || target.locked || target.comment.resolved) return 'unavailable'
-  const { supplement: previous, review } = p
-  if (!previous || locateReply(p, previous)?.comment !== target.comment) {
-    if (previous && previous.id !== replaceId) return 'switch'
-    const active = review?.submissionId === address.submissionId ? review : undefined
-    p.supplement = {
-      ...address,
-      id: uid(),
-      filter: active?.filter === 'pending' ? 'pending' : 'all',
-      query: active?.query,
-      initial: evidence(p, target),
-    }
-  }
-  p.review = {
-    ...(review?.submissionId === address.submissionId ? review : {}),
-    submissionId: address.submissionId,
-    commentId: address.commentId,
-  }
-  p.scrolls.experiments = 0
-  return 'ready'
-}
-
-export function supplementStatus(p: Project) {
-  const task = p.supplement
-  if (!task) return
-  const target = locateReply(p, task)
-  const current = target && evidence(p, target)
-  const blocked = !target
-    ? '原意见已移除'
-    : target.locked
-      ? '该轮已归档'
-      : target.comment.resolved
-        ? '该意见已处理'
-        : ''
-  const changed =
-    current &&
-    (Object.keys(current) as (keyof typeof current)[]).some((key) => current[key] !== task.initial[key])
-  return { task, target, current, blocked, changed }
-}
+import { restoreReview, supplementStatus } from './supplementTask'
+import { trackKey, trackRuns, trackedRuns } from './supplementTrack'
+export { beginSupplement, returnToReview, supplementStatus } from './supplementTask'
 
 export function canSupplement(comment: Comment, run: Run) {
   return hasResult(run) && (comment.runId !== run.id || appendResult(comment.reply, run) !== comment.reply)
+}
+
+export function supplementResults(p: Project): Run[] {
+  const status = supplementStatus(p)
+  if (!status?.target || status.blocked) return []
+  const { comment } = status.target
+  return (trackedRuns(p) ?? p.runs).filter((run) => canSupplement(comment, run))
+}
+
+// Replacing the tracked plan invalidates a previous result choice. Verify the selection
+// the user saw before clearing it. Reopening the same plan preserves its selection.
+export function setSupplementTrack(
+  p: Project,
+  taskId: string,
+  planRunId: string,
+  previousPlanRunId: string | undefined,
+  previousCandidateId: string | undefined,
+) {
+  const status = supplementStatus(p)
+  if (!status?.target || status.blocked) return false
+  const { task } = status
+  if (task.id !== taskId || task.planRunId !== previousPlanRunId || task.candidateId !== previousCandidateId)
+    return false
+  if (planRunId && !trackRuns(p, planRunId).length) return false
+  const next = planRunId || undefined
+  if (task.planRunId === next) return true
+  if (next) task.planRunId = next
+  else delete task.planRunId
+  delete task.candidateId
+  return true
+}
+
+export function suggestSupplement(p: Project, taskId: string | undefined, runId: string) {
+  const task = p.supplement
+  if (!taskId || task?.id !== taskId || task.candidateId || !runId) return false
+  return selectSupplement(p, taskId, runId)
 }
 
 export function selectSupplement(p: Project, taskId: string, runId: string) {
   const status = supplementStatus(p)
   if (!status?.target || status.task.id !== taskId || status.blocked) return false
   const run = p.runs.find((r) => r.id === runId)
-  if (runId && (!run || !canSupplement(status.target.comment, run))) return false
+  if (runId && (!run || !canSupplement(status.target.comment, run) || trackKey(p, runId) === undefined))
+    return false
   status.task.candidateId = runId || undefined
   return true
 }
@@ -96,6 +65,8 @@ export function previewSupplement(p: Project, selection: ConditionKey[] = []) {
   const { entry, comment, number } = target
   const run = p.runs.find((r) => r.id === task.candidateId)
   if (!run || !canSupplement(comment, run)) return
+  const ancestry = trackKey(p, run.id)
+  if (ancestry === undefined) return
   const rows = conditionsFor(run, comment.text).filter((row) => appendConditions('', run.name, [row]))
   const chosen = rows.filter((row) => selection.includes(row.key))
   if (chosen.length !== selection.length) return
@@ -116,6 +87,7 @@ export function previewSupplement(p: Project, selection: ConditionKey[] = []) {
     key: JSON.stringify([
       p.id,
       task,
+      ancestry,
       state,
       number,
       run.created,
@@ -155,14 +127,5 @@ export function confirmSupplement(
   updateComment(target.comment, { runId: preview.runId, reply: preview.reply })
   restoreReview(p, task, target.comment)
   delete p.supplement
-  return true
-}
-
-export function returnToReview(p: Project, taskId: string) {
-  const task = p.supplement
-  if (!task || task.id !== taskId) return false
-  const target = locateReply(p, task)
-  if (!target) return false
-  restoreReview(p, task, target.comment)
   return true
 }

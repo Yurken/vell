@@ -1,6 +1,7 @@
 import { fieldKey, isMetadata, metadata, validStatus, type MetadataKey } from './runMetadata'
 import { refersToRun } from './runReferences'
 import { hasResult } from './comparisonData'
+import { pendingSupplementRun } from '../submission/supplementTrack'
 import type { Block, Project, Run } from '../../shared/model'
 
 export type RunInput = Omit<Run, 'id' | 'created'>
@@ -129,7 +130,8 @@ export function linkedRun(project: Project, runId: string) {
     project.drafts.some((d) => d.blocks.some(refers) || d.versions.some((v) => v.blocks.some(refers))) ||
     project.submissions.some(
       (s) => s.comments.some((c) => c.runId === runId) || s.snapshot?.blocks.some(refers),
-    )
+    ) ||
+    pendingSupplementRun(project, runId)
   )
 }
 

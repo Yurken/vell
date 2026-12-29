@@ -11,24 +11,18 @@ import {
 } from '../../shared/model'
 import { IconButton, Title } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
-import { rememberRun } from '../workspace/recentRuns'
 import { visitRun } from '../workspace/edits'
 import { ExperimentDetails } from './ExperimentDetails'
 import { SupplementPanel } from './SupplementPanel'
 import { useSupplement } from './useSupplement'
-import { selectSupplement } from '../submission/supplement'
+import { ExperimentEntry } from './ExperimentEntry'
 import { ComparisonInsert } from './ComparisonInsert'
 import { RunsTable } from './RunsTable'
-import { LogDialogs } from './LogDialogs'
-import { saveRecords } from './recordChanges'
 import { Comparison } from './Comparison'
-import { RecordDialog } from './RunDialogs'
-import { type RunInput } from './shared'
 import { useLogImport } from './useLogImport'
 import { DirectoryBar } from './DirectoryBar'
 import { useExperimentDirectory } from './useExperimentDirectory'
 
-const ImportDialog = lazy(() => import('./ImportDialog').then((m) => ({ default: m.ImportDialog })))
 const SnapshotDialog = lazy(() => import('./SnapshotDialog').then((m) => ({ default: m.SnapshotDialog })))
 const MetricDialog = lazy(() => import('./MetricDialog').then((m) => ({ default: m.MetricDialog })))
 type Props = {
@@ -62,29 +56,10 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
   const [metrics, setMetrics] = useState(false)
   const local = useExperimentDirectory(project.id)
   const logs = useLogImport()
-  const { fileInput, reading, record, sheet, setRecord, setSheet, openLog } = logs
+  const { fileInput, reading, setRecord, openLog } = logs
   const [inserting, setInserting] = useState(false)
   const selected = ids.flatMap((id) => project.runs.find((r) => r.id === id) ?? [])
   const detail = project.runs.find((r) => r.id === detailId)
-
-  function save(records: RunInput[], keepOpen = false) {
-    let issue = '当前项目不可用。'
-    edit((p) => {
-      issue = saveRecords(p, records, record)
-      if (!issue && records.length === 1) {
-        const id = record && 'id' in record && typeof record.id === 'string' ? record.id : p.runs[0]?.id
-        if (id) rememberRun(p, id)
-      }
-      const task = p.supplement
-      if (!issue && records.length === 1 && task && !task.candidateId && !(record && 'id' in record))
-        selectSupplement(p, task.id, p.runs[0].id)
-    })
-    if (issue) return issue
-    notify(sheet ? '已导入 ' + records.length + ' 条实验记录' : '已保存实验记录')
-    setRecord(undefined)
-    if (!keepOpen) setSheet(undefined)
-    return ''
-  }
 
   function choose(id: string) {
     if (ids.includes(id)) setIds(ids.filter((v) => v !== id))
@@ -133,7 +108,9 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
       >
         实验
       </Title>
-      {project.supplement && <SupplementPanel project={project} flow={supplement} />}
+      {project.supplement && (
+        <SupplementPanel project={project} flow={supplement} openRelated={setDetailId} />
+      )}
       <DirectoryBar local={local} importLog={(file) => void openLog(file)} />
       {selected.length >= 2 && (
         <Comparison
@@ -202,17 +179,8 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
             close={() => setDetailId('')}
           />
         )}
-        {record && (
-          <RecordDialog
-            project={project}
-            record={record}
-            onSave={(v) => save([v])}
-            onClose={() => setRecord(undefined)}
-          />
-        )}
-        <LogDialogs logs={logs} />
-        {sheet && (
-          <ImportDialog runs={project.runs} sheet={sheet} onSave={save} onClose={() => setSheet(undefined)} />
+        {(reading || logs.paste || logs.problem || logs.record || logs.sheet) && (
+          <ExperimentEntry project={project} logs={logs} edit={edit} notify={notify} />
         )}
         {snapshots && (
           <SnapshotDialog

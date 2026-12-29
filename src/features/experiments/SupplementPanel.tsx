@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { ConditionPicker } from '../submission/ConditionPicker'
-import { canSupplement } from '../submission/supplement'
+import { supplementResults } from '../submission/supplement'
+import { SupplementTrack } from './SupplementTrack'
 import { duplicateRunNames } from './runNames'
 import type { useSupplement } from './useSupplement'
 
@@ -104,10 +105,12 @@ function Preview({ flow, names }: { flow: Flow; names: Map<string, string> }) {
   )
 }
 
-export function SupplementPanel({ project, flow }: { project: Project; flow: Flow }) {
+type Props = { project: Project; flow: Flow; openRelated: (runId: string) => void }
+
+export function SupplementPanel({ project, flow, openRelated }: Props) {
   if (!flow.status) return null
   const { task, target, current, changed, blocked } = flow.status
-  const runs = !target || blocked ? [] : project.runs.filter((run) => canSupplement(target.comment, run))
+  const runs = supplementResults(project)
   const selected = runs.find((run) => run.id === task.candidateId)
   const names = duplicateRunNames(project.runs)
   return (
@@ -138,6 +141,15 @@ export function SupplementPanel({ project, flow }: { project: Project; flow: Flo
           {blocked}
         </span>
       ) : (
+        <SupplementTrack
+          project={project}
+          flow={flow}
+          names={names}
+          results={runs}
+          openRelated={openRelated}
+        />
+      )}
+      {!blocked && (!task.planRunId || runs.length > 0) && (
         <div className="row wrap">
           <select
             aria-label="补充实验结果"

@@ -442,6 +442,7 @@ export interface Project {
     filter?: 'all' | 'pending'
     query?: string
     candidateId?: string
+    planRunId?: string
     initial: {
       venue: string
       text: string

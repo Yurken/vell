@@ -4,6 +4,8 @@ import { Dialog } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { Comment } from './shared'
 import { ReviewRunDetails } from './ReviewRun'
+import { useReviewTracking } from './useReviewTracking'
+import { TrackingConfirmation } from './TrackingConfirmation'
 import { ConditionDialog } from './ConditionDialog'
 import { ReviewConsent } from './ReviewConsent'
 import { ReviewMatches } from './ReviewMatches'
@@ -20,6 +22,7 @@ type Props = {
   openSource: (s: Source) => void
   prepare: Prepare
   supplement: () => void
+  experiments: () => void
   close: () => void
 }
 
@@ -32,9 +35,14 @@ export function ReviewEvidenceDialog({
   openSource,
   prepare,
   supplement,
+  experiments,
   close,
 }: Props) {
   const [target] = useState(() => reviewTarget(project, entry, comment))
+  const tracking = useReviewTracking(project, target, edit, () => {
+    close()
+    experiments()
+  })
   const [records] = useState(() => recordsFor(project, entry, comment))
   const [query, filter] = useState('')
   const [all, showAll] = useState(false)
@@ -100,6 +108,7 @@ export function ReviewEvidenceDialog({
           all={all}
           selected={run}
           choose={selectRun}
+          track={comment.resolved || tracking.stale ? undefined : tracking.start}
           open={(item) => view(item.id)}
         />
         <ReviewMatches
@@ -119,7 +128,7 @@ export function ReviewEvidenceDialog({
           {comment.resolved ? '意见将重新标为待回复。' : ''}
         </span>
       )}
-      {error && (
+      {(error || tracking.stale) && (
         <span role="alert" className="red">
           意见或材料已变更，请重新核对。
         </span>
@@ -149,6 +158,9 @@ export function ReviewEvidenceDialog({
           确认关联
         </button>
       </div>
+      {tracking.offer && (
+        <TrackingConfirmation offer={tracking.offer} close={tracking.close} confirm={tracking.confirm} />
+      )}
       {conditions && run && (
         <ConditionDialog
           selection={{ target, run, paragraph }}

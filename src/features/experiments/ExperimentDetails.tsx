@@ -2,7 +2,8 @@ import { Copy, Pencil, RotateCcw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
 import type { Attachment, EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
-import { canSupplement, supplementStatus } from '../submission/supplement'
+import { supplementResults, supplementStatus } from '../submission/supplement'
+import { pendingSupplementRun } from '../submission/supplementTrack'
 import type { Hit } from '../workspace/shared'
 import { OutcomeAction } from './OutcomeAction'
 import { RunUses } from './RunUses'
@@ -100,7 +101,7 @@ export function ExperimentDetails({
         }}
       />
       {pick && <RunUses key={run.id} project={project} run={run} pick={pick} close={close} />}
-      {review?.target && !review.blocked && canSupplement(review.target.comment, run) && (
+      {review?.target && !review.blocked && supplementResults(project).some((r) => r.id === run.id) && (
         <div className="row exp-review">
           <span className="fill cut">
             {review.target.entry.venue} · 第 {review.task.round} 轮 · 意见 {review.target.number}
@@ -116,7 +117,13 @@ export function ExperimentDetails({
           </button>
         </div>
       )}
-      {locked && <p className="muted">本次实验已有引用或后续版本，复制后可修改实验内容。</p>}
+      {locked && (
+        <p className="muted">
+          {pendingSupplementRun(project, run.id)
+            ? '补充实验正在跟踪这条记录，副本不参与跟踪。'
+            : '本次实验已有引用或后续版本，复制后可修改实验内容。'}
+        </p>
+      )}
       <div className="actions">
         {plan && (
           <button

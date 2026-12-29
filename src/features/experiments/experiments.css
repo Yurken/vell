@@ -175,6 +175,9 @@
 .exp-review .modal > .exp-summary {
   margin: 0;
 }
+.exp-tracking > .fill {
+  flex-basis: min(100%, 220px);
+}
 
 .exp-actions {
   padding-bottom: 10px;

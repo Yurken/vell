@@ -7,22 +7,57 @@ import {
   previewSupplement,
   returnToReview,
   selectSupplement,
+  setSupplementTrack,
   supplementStatus,
   type SupplementPreview,
 } from '../submission/supplement'
+
+type TrackingChange = {
+  taskId: string
+  planRunId: string
+  previousPlanRunId?: string
+  previousCandidateId?: string
+  label: string
+}
 
 export function useSupplement(project: Project, edit: EditProject, go: Go) {
   const status = supplementStatus(project)
   const task = status?.task
   const [preview, show] = useState<SupplementPreview>()
   const [failed, fail] = useState(false)
+  const [pending, confirm] = useState<TrackingChange>()
   const error = failed || (!!preview && previewSupplement(project, preview.selected)?.key !== preview.key)
 
   function choose(id: string) {
     if (!task) return
+    let done = false
     edit((p) => {
-      selectSupplement(p, task.id, id)
+      done = selectSupplement(p, task.id, id)
     })
+    fail(!done)
+  }
+
+  function track(change: TrackingChange) {
+    let done = false
+    const { taskId, planRunId, previousPlanRunId, previousCandidateId } = change
+    edit((p) => {
+      done = setSupplementTrack(p, taskId, planRunId, previousPlanRunId, previousCandidateId)
+    })
+    confirm(undefined)
+    fail(!done)
+  }
+
+  function requestTrack(planRunId: string, label: string) {
+    if (!task || planRunId === task.planRunId) return
+    const change = {
+      taskId: task.id,
+      planRunId,
+      previousPlanRunId: task.planRunId,
+      previousCandidateId: task.candidateId,
+      label,
+    }
+    if (task.planRunId || task.candidateId) confirm(change)
+    else track(change)
   }
 
   function open(id: string) {
@@ -65,6 +100,10 @@ export function useSupplement(project: Project, edit: EditProject, go: Go) {
   return {
     status,
     choose,
+    requestTrack,
+    pending: pending?.taskId === task?.id ? pending : undefined,
+    cancelTrack: () => confirm(undefined),
+    confirmTrack: () => pending && track(pending),
     open,
     change,
     back,

@@ -7,9 +7,10 @@ type Props = {
   all: boolean
   selected?: RecordItem
   choose: (row?: RecordItem) => void
+  track?: (row: RecordItem) => void
   open: (row: RecordItem) => void
 }
-export function ReviewMatches({ rows, kind, query, all, selected, choose, open }: Props) {
+export function ReviewMatches({ rows, kind, query, all, selected, choose, open, track }: Props) {
   const [limit, more] = useState(5)
   const ranked = useMemo(() => matchRecords(rows, query, all), [rows, query, all])
   const visible = ranked.slice(0, limit)
@@ -52,6 +53,11 @@ export function ReviewMatches({ rows, kind, query, all, selected, choose, open }
                 <span className="sub-done">已关联</span>
               ) : (
                 row.available && <span className="muted">可关联</span>
+              )}
+              {row.track && track && (
+                <button className="link" onClick={() => track(row)}>
+                  {row.track === '计划中' ? '跟踪计划' : '跟踪复跑'}
+                </button>
               )}
               <button className="link" onClick={() => open(row)}>
                 {run ? '查看记录' : '定位段落'}

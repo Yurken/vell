@@ -1,5 +1,5 @@
 import type { Project, Run } from '../../shared/model'
-import { selectSupplement } from '../submission/supplement'
+import { suggestSupplement } from '../submission/supplement'
 import { hasResult } from './comparisonData'
 import { saveRecords } from './recordChanges'
 import type { RunInput } from './shared'
@@ -66,7 +66,7 @@ export function saveOutcome(p: Project, base: Run, draft: RunInput, taskId?: str
   const error = saveRecords(p, [row])
   if (error) return { error }
   const id = p.runs[0].id
-  if (taskId && p.supplement?.id === taskId && !p.supplement.candidateId) selectSupplement(p, taskId, id)
+  suggestSupplement(p, taskId, id)
   return { id }
 }
 

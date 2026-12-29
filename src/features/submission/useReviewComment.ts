@@ -13,13 +13,26 @@ export function useReviewComment(
   experiments: () => void,
 ) {
   const [dialog, setDialog] = useState<'new' | 'edit' | 'evidence' | 'reply' | 'switch'>()
+  const [switchFrom, setSwitchFrom] = useState<{
+    task: NonNullable<Project['supplement']>
+    destination: string
+  }>()
   const review: ReviewState =
     project.review?.submissionId === sub.id ? project.review : { submissionId: sub.id }
   const rows = reviewRows(sub, review)
   const current = rows.find((r) => r.comment.id === review.commentId) ?? rows[0]
   const comment = current?.comment
   const pending = sub.comments.filter((c) => !c.resolved).length
-  const close = () => setDialog(undefined)
+  const close = () => {
+    setDialog(undefined)
+    setSwitchFrom(undefined)
+  }
+  const destination = comment && JSON.stringify([project.id, replyAddress(sub, comment), comment])
+  const switchStale =
+    dialog === 'switch' &&
+    (!switchFrom ||
+      switchFrom.destination !== destination ||
+      JSON.stringify(switchFrom.task) !== JSON.stringify(project.supplement))
 
   function choose(fields: Partial<ReviewState>) {
     edit((p) => {
@@ -40,12 +53,17 @@ export function useReviewComment(
   }
   function supplement() {
     const address = replyAddress(sub, comment)
-    const replaceId = dialog === 'switch' ? project.supplement?.id : undefined
+    if (switchStale) return
+    const replaceId = dialog === 'switch' ? switchFrom?.task.id : undefined
     let outcome: string = ''
     edit((p) => {
+      if (replaceId && JSON.stringify(p.supplement) !== JSON.stringify(switchFrom?.task)) return
       outcome = beginSupplement(p, address, replaceId)
     })
-    if (outcome === 'switch') setDialog('switch')
+    if (outcome === 'switch' && project.supplement) {
+      setSwitchFrom({ task: project.supplement, destination })
+      setDialog('switch')
+    }
     if (outcome === 'ready') {
       close()
       experiments()
@@ -64,6 +82,8 @@ export function useReviewComment(
   }
   return {
     dialog,
+    switchTask: switchFrom?.task,
+    switchStale,
     setDialog,
     close,
     review,

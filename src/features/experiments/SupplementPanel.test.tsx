@@ -45,7 +45,7 @@ function setup(text: string) {
   const go = vi.fn()
   function Host() {
     const flow = useSupplement(project, (edit) => edit(project), go)
-    return <SupplementPanel project={project} flow={flow} />
+    return <SupplementPanel project={project} flow={flow} openRelated={vi.fn()} />
   }
   const host = document.createElement('div')
   const root = createRoot(host)

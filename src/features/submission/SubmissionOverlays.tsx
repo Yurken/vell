@@ -26,7 +26,6 @@ export default function SubmissionOverlays({ props, state }: Props) {
   } = state
   return (
     <>
-      {' '}
       {dialog === 'board' && (
         <SubmissionBoard
           project={project}

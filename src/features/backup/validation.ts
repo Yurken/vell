@@ -361,7 +361,12 @@ export const validExtensions = shape(
           { blockId: str, paragraph: str, runId: str, name: str, result: str },
         ),
       },
-      { candidateId: str, query: str, filter: (value) => value === 'all' || value === 'pending' },
+      {
+        candidateId: str,
+        planRunId: (value) => typeof value === 'string' && !!value.trim(),
+        query: str,
+        filter: (value) => value === 'all' || value === 'pending',
+      },
     ),
     review,
     focus: anchor,

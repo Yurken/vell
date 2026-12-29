@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Project, EditProject, Run } from '../../shared/model'
+import { pendingSupplementRun } from '../submission/supplementTrack'
 import { RecordDialog } from './RunDialogs'
 import { outcomeDraft, saveOutcome } from './outcome'
 import type { RunInput } from './shared'
@@ -15,7 +16,9 @@ export function OutcomeAction({ project, edit, run, open, supplement }: Props) {
   const [pending, start] = useState<{ base: Run; record: RunInput; taskId?: string }>()
   function begin() {
     const record = outcomeDraft(project, run)
-    if (record) start({ base: run, record, taskId: supplement ? project.supplement?.id : undefined })
+    if (!record) return
+    const taskId = supplement || pendingSupplementRun(project, run.id) ? project.supplement?.id : undefined
+    start({ base: run, record, taskId })
   }
   function save(draft: RunInput) {
     if (!pending) return
