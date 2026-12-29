@@ -1,4 +1,4 @@
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { openPdfDocument } from '../reader/pdfDocument'
 import type { Source, Draft, Attachment } from '../../shared/model'
 import { imageFile, type FigureInput } from './figureRules'
 export type { FigureInput } from './figureRules'
@@ -34,14 +34,7 @@ function storedFigure(file: Attachment) {
 async function render(source: Source): Promise<Figure> {
   const { rect, page, paperId } = source
   if (!rect) throw Error('图像缺少位置')
-  const assets = new URL(import.meta.env.BASE_URL + 'pdfjs/', document.baseURI).href
-  const task = getDocument({
-    data: new Uint8Array(await database.readPdf(paperId)),
-    isEvalSupported: false,
-    cMapUrl: assets + 'cmaps/',
-    cMapPacked: true,
-    standardFontDataUrl: assets + 'standard_fonts/',
-  })
+  const task = openPdfDocument(await database.readPdf(paperId))
   try {
     const doc = await task.promise
     const item = await doc.getPage(page)

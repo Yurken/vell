@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { openPdfDocument } from '../reader/pdfDocument'
 import { indexPage } from '../reader/shared'
 import { database } from '../workspace/storage'
 import type { Project } from '../../shared/model'
@@ -26,14 +26,7 @@ async function readOriginal(id: string, signal: AbortSignal) {
   if (signal.aborted) return
   const bytes = await database.readPdf(id)
   if (signal.aborted) return
-  const assets = new URL(import.meta.env.BASE_URL + 'pdfjs/', document.baseURI).href
-  const task = getDocument({
-    data: new Uint8Array(bytes),
-    isEvalSupported: false,
-    cMapUrl: assets + 'cmaps/',
-    cMapPacked: true,
-    standardFontDataUrl: assets + 'standard_fonts/',
-  })
+  const task = openPdfDocument(bytes)
   const stop = () => void task.destroy().catch(() => {})
   signal.addEventListener('abort', stop, { once: true })
   try {

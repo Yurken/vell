@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import { getDocument, GlobalWorkerOptions, PasswordResponses } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { PasswordResponses } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-
-GlobalWorkerOptions.workerSrc = worker
+import { openPdfDocument } from './pdfDocument'
 
 type LoadResult = {
   pdf?: PDFDocumentProxy
@@ -17,17 +15,7 @@ export function usePdfDocument(data: Uint8Array) {
 
   useEffect(() => {
     let active = true
-    const assets = new URL(import.meta.env.BASE_URL + 'pdfjs/', document.baseURI).href
-    const task = getDocument({
-      // The worker transfers the input buffer. The project still owns its copy.
-      data: new Uint8Array(data),
-      isEvalSupported: false,
-      cMapUrl: assets + 'cmaps/',
-      cMapPacked: true,
-      standardFontDataUrl: assets + 'standard_fonts/',
-      wasmUrl: assets + 'wasm/',
-      iccUrl: assets + 'iccs/',
-    })
+    const task = openPdfDocument(data)
     task.onPassword = (accept: (password: string) => void, reason: number) => {
       if (!active) return
       setLoaded({
