@@ -115,7 +115,7 @@ export function SidePanel({
         </div>
       )}
       {a.mode === 'sources' && (
-        <DraftSources project={p} openRun={openRun} openSource={openSource} pick={pick} />
+        <DraftSources project={p} edit={edit} openRun={openRun} openSource={openSource} pick={pick} />
       )}
       {a.mode === 'assist' && (
         <>

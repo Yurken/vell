@@ -1,7 +1,7 @@
 import { readerPosition } from './edits'
 import { lazy, Suspense, useState } from 'react'
 import { SourceCellAction } from '../library/SourceCellAction'
-import { Reader } from '../reader/Reader'
+import { Reader, type ReaderProps } from '../reader/Reader'
 import { ReaderLinks } from '../reader/ReaderLinks'
 import { StoredStudies } from '../reader/StudySession'
 import { type EditProject, type Project, type Paper, type Prepare, type Source } from '../../shared/model'
@@ -19,6 +19,7 @@ export function PaperContent({
   onMore,
   onInsert,
   onClip,
+  onUses,
   onText,
   onBack,
   pick,
@@ -33,8 +34,9 @@ export function PaperContent({
   edit: EditProject
   onAsk: (s: Source) => void
   onMore?: (s: Source) => void
-  onInsert: (s: Source, text?: string) => void
-  onClip: (s: Source, text?: string) => void
+  onInsert: ReaderProps['onInsert']
+  onClip: ReaderProps['onClip']
+  onUses?: ReaderProps['onUses']
   onText: (s: string) => void
   onBack?: () => void
   pick?: (hit: Hit) => void
@@ -145,6 +147,7 @@ export function PaperContent({
         onAsk={onAsk}
         onMore={onMore}
         onInsert={onInsert}
+        onUses={onUses}
         onText={onText}
         onBack={onBack}
         backLabel={

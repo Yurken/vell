@@ -5,6 +5,7 @@ import { noteTitle } from './markdown'
 export function sameContent(note: Note, version: NoteVersion) {
   return (
     note.text === version.text &&
+    JSON.stringify(note.annotation) === JSON.stringify(version.annotation) &&
     JSON.stringify(note.wikiTargets ?? []) === JSON.stringify(version.wikiTargets ?? []) &&
     JSON.stringify(note.ambiguousLinks ?? []) === JSON.stringify(version.ambiguousLinks ?? [])
   )
@@ -17,6 +18,7 @@ export function saveVersion(note: Note, label = '', automatic = false) {
     id: uid(),
     created: Date.now(),
     text: note.text,
+    ...(note.annotation && { annotation: structuredClone(note.annotation) }),
     label: label.trim() || undefined,
     automatic,
     wikiTargets: note.wikiTargets?.map((item) => ({ ...item })),
@@ -62,6 +64,8 @@ export function restoreVersion(p: Project, id: string, versionId: string) {
   anchorAll(p.notes)
   saveVersion(note, '恢复前的草稿', true)
   note.text = version.text
+  if (version.annotation) note.annotation = structuredClone(version.annotation)
+  else delete note.annotation
   note.wikiTargets = version.wikiTargets?.map((t) => ({ ...t }))
   note.ambiguousLinks = version.ambiguousLinks?.slice()
   note.modified = Date.now()

@@ -64,6 +64,20 @@ function merge(project: Project, draft: Draft, i: number): Change | string {
       if (other.runId || other.runIds?.length) return '指标汇总与其他实验记录不能合并。'
     }
   }
+  if (left.annotation || right.annotation) {
+    if (
+      left.annotation &&
+      right.annotation &&
+      JSON.stringify(left.annotation) !== JSON.stringify(right.annotation)
+    )
+      return '两段采用的标注不同，请保留为独立段落。'
+    if (
+      left.web ||
+      right.web ||
+      (right.annotation && left.source && right.source && anchorKey(left.source) !== anchorKey(right.source))
+    )
+      return '合并会改变标注出处，请保留为独立段落。'
+  }
   const a = left.matrixCell,
     b = right.matrixCell
   if (a && b && (a.paperId !== b.paperId || a.field !== b.field))
@@ -75,6 +89,7 @@ function merge(project: Project, draft: Draft, i: number): Change | string {
 
   const joined = { ...left, text: left.text + right.text }
   if (y) joined.web = y
+  if (right.annotation) joined.annotation = right.annotation
   if (b) joined.matrixCell = b
   if (right.noteId && !left.noteId) {
     joined.noteId = right.noteId
@@ -137,6 +152,7 @@ function plan(
         block.web ||
         block.matrixCell ||
         block.noteId ||
+        block.annotation ||
         block.runId ||
         block.runIds?.length)
     )

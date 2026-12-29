@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import {
   currentDraft,
+  type AnnotationLink,
   type EditProject,
   type WebExcerpt,
   type Source,
@@ -26,6 +27,8 @@ type Options = {
 }
 export function useWritingHandoff({ project, edit, nav, layout, assistant, notify }: Options) {
   const { go } = nav
+  const [uses, showUses] = useState<{ projectId: string; paperId: string; id: string }>()
+  const openUses = (paperId: string, id: string) => showUses({ projectId: project.id, paperId, id })
   const [pending, stage] = useState<{ item: Insert; onAccepted?: () => void; external?: boolean }>()
   function setInsert(item?: Insert, onAccepted?: () => void, external = false) {
     stage(item && { item, onAccepted, external })
@@ -37,9 +40,10 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
   const onInsertRun = (run: Run, image?: Attachment) =>
     setInsert({ text: image ? image.name.replace(/\.png$/i, '') : run.result, run, image })
 
-  function note(text = '', source?: Source, stay = false, web?: WebExcerpt) {
+  function note(text = '', source?: Source, stay = false, web?: WebExcerpt, annotation?: AnnotationLink) {
     const added = newNote(text, source)
     if (web) added.web = web
+    if (annotation && source) added.annotation = structuredClone(annotation)
     edit((p) => {
       p.notes.unshift(added)
       p.noteId = added.id
@@ -51,7 +55,10 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
       notify('已存为笔记')
     } else go('notes')
   }
-  const onQuote = (source: Source, text?: string) => setInsert({ source, text: text ?? source.quote })
+  const onClip = (source: Source, text?: string, annotation?: AnnotationLink) =>
+    note(text ?? source.quote, source, true, undefined, annotation)
+  const onQuote = (source: Source, text?: string, annotation?: AnnotationLink) =>
+    setInsert({ source, text: text ?? source.quote, annotation })
   const apply = (item: Insert, after: string) => {
     let accepted = false
     let block: string | undefined
@@ -86,5 +93,16 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
     })
   }
 
-  return { note, onQuote, apply, insert: pending?.item, setInsert, onInsertRun }
+  return {
+    annotationUses: uses?.projectId === project.id ? uses : undefined,
+    openUses,
+    closeUses: () => showUses(undefined),
+    note,
+    onClip,
+    onQuote,
+    apply,
+    insert: pending?.item,
+    setInsert,
+    onInsertRun,
+  }
 }

@@ -1,6 +1,14 @@
+import { AnnotationNotice } from '../annotations/AnnotationNotice'
 import type { useCitations } from './useCitations'
 import { Fragment, useLayoutEffect, useRef } from 'react'
-import { blockSources, currentDraft, type Block, type Project, type Source } from '../../shared/model'
+import {
+  blockSources,
+  currentDraft,
+  type Block,
+  type EditProject,
+  type Project,
+  type Source,
+} from '../../shared/model'
 import { RestoreQuote } from './RestoreQuote'
 import { VersionRun } from './VersionSources'
 import { WebCitation } from '../web/WebCitation'
@@ -13,13 +21,14 @@ import { noteTitle } from '../notes/markdown'
 type Props = {
   citations: ReturnType<typeof useCitations>
   quotes?: boolean
+  edit: EditProject
   b: Block
   project: Project
   openSource: (s: Source) => void
   openRun: (id: string) => void
   pick: (h: Hit) => void
 }
-export function BlockSources({ citations, quotes, b, project, openSource, openRun, pick }: Props) {
+export function BlockSources({ citations, quotes, b, edit, project, openSource, openRun, pick }: Props) {
   const draft = currentDraft(project)
   const frozen = draft?.frozenPapers
   const savedRuns = draft?.frozenRuns
@@ -104,6 +113,7 @@ export function BlockSources({ citations, quotes, b, project, openSource, openRu
         ) : (
           <span className="muted">原对比项已移除</span>
         ))}
+      {b.annotation && <AnnotationNotice record={b} project={project} edit={edit} />}
       {b.web && <WebCitation source={b.web} />}
       {blockSources(b).map((source, i) => (
         <Fragment key={i}>

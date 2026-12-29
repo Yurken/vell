@@ -140,6 +140,7 @@ export function Editor({
         {dialog === 'sources' && (
           <Dialog title="文稿来源" onClose={() => setDialog(undefined)}>
             <DraftSources
+              edit={edit}
               project={project}
               openSource={(s) => {
                 setDialog(undefined)

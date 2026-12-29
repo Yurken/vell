@@ -138,7 +138,8 @@ function WorkArea({
             paper={paper}
             onMore={research.setSelected}
             onText={(text) => setText({ key, text })}
-            onClip={(s, text) => note(text ?? s.quote, s, true)}
+            onClip={workflow.onClip}
+            onUses={workflow.openUses}
             onAsk={(s) => {
               assistant.ask(s)
               layout.showRight()

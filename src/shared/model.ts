@@ -111,7 +111,17 @@ export interface Paper {
   result: string
   added: number
 }
+// A local adoption record. The source holds the frozen PDF anchor, including
+// a crop or verbatim text. Never put personal corrections in Source.quote.
+export type AnnotationLink = {
+  id: string
+  paperId: string
+  field: 'note' | 'quote' | 'excerpt'
+  text: string
+  start?: number
+}
 export type NoteVersion = {
+  annotation?: AnnotationLink
   id: string
   created: number
   text: string
@@ -135,6 +145,7 @@ export type Reference = Pick<Paper, 'id' | 'title' | 'authors' | 'year' | 'doi' 
   accessed?: string
 }
 export interface Note {
+  annotation?: AnnotationLink
   web?: WebExcerpt
   versions?: NoteVersion[]
   ambiguousLinks?: string[]
@@ -160,6 +171,7 @@ export function citedPages(b: Pick<Block, 'source' | 'extraSources'>): Source[] 
 }
 export type Attachment = { id: string; size: number; name: string; kind: 'png' | 'pdf' }
 export interface Block {
+  annotation?: AnnotationLink
   noteAt?: number
   image?: Attachment
   embedded?: true

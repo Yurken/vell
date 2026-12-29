@@ -1,14 +1,15 @@
 import { BlockSources } from './BlockSources'
 import { useCitations } from './useCitations'
-import { currentDraft, type Project, type Source } from '../../shared/model'
+import { currentDraft, type Project, type EditProject, type Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 type Props = {
   project: Project
+  edit: EditProject
   openSource: (s: Source) => void
   openRun: (id: string) => void
   pick: (hit: Hit) => void
 }
-export function DraftSources({ project: p, openSource, pick, openRun }: Props) {
+export function DraftSources({ project: p, edit, openSource, pick, openRun }: Props) {
   const citations = useCitations(p, currentDraft(p))
   const blocks = currentDraft(p).blocks.filter(
     (b) => b.web || b.source || b.extraSources?.length || b.noteId || b.runId || b.runIds?.length,
@@ -36,6 +37,7 @@ export function DraftSources({ project: p, openSource, pick, openRun }: Props) {
           </button>
           <BlockSources
             citations={citations}
+            edit={edit}
             quotes
             b={b}
             project={p}

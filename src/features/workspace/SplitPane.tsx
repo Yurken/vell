@@ -72,7 +72,7 @@ function SwitchPaper({ project, paper, choose, close }: Props) {
 }
 
 export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof useWorkflow>; paper: Paper }) {
-  const { nav, prepare, project, edit, research, note, onQuote, layout } = workflow
+  const { nav, prepare, project, edit, research, onClip, onQuote, layout } = workflow
   const [choosing, show] = useState(false)
   return (
     <section className="split-paper" aria-label="分屏文献">
@@ -106,7 +106,8 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
             materials: [{ label: paper.title + ' · 第 ' + s.page + ' 页', text: s.quote, source: s }],
           })
         }
-        onClip={(s, text) => note(text ?? s.quote, s, true)}
+        onClip={onClip}
+        onUses={workflow.openUses}
         onInsert={onQuote}
         onBack={nav.toggleSplit}
       />

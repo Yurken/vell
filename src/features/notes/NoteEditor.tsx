@@ -1,3 +1,4 @@
+import { AnnotationNotice } from '../annotations/AnnotationNotice'
 import { SourceCellAction } from '../library/SourceCellAction'
 import { useNotePosition } from './useNotePosition'
 import { positionOf, type ViewFields } from './noteView'
@@ -173,6 +174,7 @@ export function NoteEditor({
       {source && (
         <div className="nt-source">
           <Cite source={source} project={project} onOpen={openSource} />
+          {note.annotation && <AnnotationNotice record={note} project={project} edit={edit} />}
           {source.rect && !source.textRegion && hasSource && (
             <>
               <button className="ghost" aria-expanded={figure} onClick={() => showFigure(!figure)}>

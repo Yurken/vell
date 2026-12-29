@@ -199,6 +199,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
           focus={focus}
           onClip={onClip}
           onInsert={onInsert}
+          onUses={props.onUses}
         />
       </div>
       {study.dialog}
@@ -214,6 +215,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         map={current?.map}
         onClip={onClip}
         onInsert={onInsert}
+        onUses={props.onUses}
       />
       {outline.open && (
         <Dialog title="文献目录" onClose={outline.close}>

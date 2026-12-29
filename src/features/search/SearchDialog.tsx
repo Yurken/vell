@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Prepare, Project, Source, WebExcerpt } from '../../shared/model'
+import type { AnnotationLink, Prepare, Project, Source, WebExcerpt } from '../../shared/model'
 import type { useWorkspaceSearch } from '../workspace/useWorkspaceSearch'
 import type { WorkspaceQuery } from './workspaceSearch'
 import { WorkspaceResults } from './WorkspaceResults'
@@ -25,7 +25,7 @@ type Props = {
   onClose: () => void
   prepare: Prepare
   onInsert: (item: Insert, onAccepted: () => void) => void
-  onNote: (text: string, s?: Source, stay?: boolean, web?: WebExcerpt) => void
+  onNote: (text: string, s?: Source, stay?: boolean, web?: WebExcerpt, annotation?: AnnotationLink) => void
 }
 
 export function SearchDialog(props: Props) {

@@ -24,7 +24,7 @@ function normalized(text: string, positions: boolean) {
 
 // Compare spellings, not scientific equivalence. Keep reference markers the same
 // width so a citation preceding a measurement cannot shift the selection.
-function* terms(text: string, positions = true) {
+export function* numericOccurrences(text: string, positions = true) {
   const { value, original } = normalized(text, positions)
   const cleaned = value
     .replaceAll('−', '-')
@@ -51,18 +51,18 @@ function* terms(text: string, positions = true) {
 }
 
 export function firstNumber(text: string): NumericSpan | undefined {
-  return terms(text).next().value ?? undefined
+  return numericOccurrences(text).next().value ?? undefined
 }
 
 export function numericSpans(text: string) {
   const found = new Map<string, NumericSpan>()
-  for (const { key, ...span } of terms(text)) if (!found.has(key)) found.set(key, span)
+  for (const { key, ...span } of numericOccurrences(text)) if (!found.has(key)) found.set(key, span)
   return found
 }
 
 export function numberTerms(text: string) {
   const found = new Map<string, string>()
-  for (const { key, value } of terms(text, false)) if (!found.has(key)) found.set(key, value)
+  for (const { key, value } of numericOccurrences(text, false)) if (!found.has(key)) found.set(key, value)
   return found
 }
 

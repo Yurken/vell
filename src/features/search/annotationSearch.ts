@@ -8,7 +8,7 @@ export type AnnotationRecord = {
   hit: Omit<Hit, 'title'> & { annotationId: string; annotationField: Field; source: Source }
 }
 
-function key(paperId: string, id: string, field: Field) {
+export function annotationKey(paperId: string, id: string, field: Field) {
   return 'annotation:' + JSON.stringify([paperId, id, field])
 }
 
@@ -79,14 +79,14 @@ export function* annotationRecords(paper: Paper): Generator<AnnotationRecord> {
     if (typeof note === 'string' && note.trim() && note.trim() !== quote) {
       const label = source.rect && !quote ? '框选标注' : '标注备注'
       yield {
-        id: key(paper.id, id, 'note'),
+        id: annotationKey(paper.id, id, 'note'),
         title: note,
         hit: { ...dest, annotationField: 'note', category: label + position },
       }
     }
     if (quote)
       yield {
-        id: key(paper.id, id, 'quote'),
+        id: annotationKey(paper.id, id, 'quote'),
         title: source.quote,
         hit: { ...dest, annotationField: 'quote', category: '标注原文' + position },
       }
@@ -129,7 +129,7 @@ export function annotationLookup(papers: Paper[]) {
       for (const row of annotationRecords(paper)) entries.set(row.id, row)
       cache.set(paper.id, entries)
     }
-    const row = entries.get(key(paper.id, id, field))
+    const row = entries.get(annotationKey(paper.id, id, field))
     if (!row || JSON.stringify(row.hit.source) !== JSON.stringify(source)) return
     return row
   }

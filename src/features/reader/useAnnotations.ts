@@ -112,7 +112,7 @@ export function useAnnotations(props: ReaderProps, closeFind: () => void) {
     setPending(source)
     setMode('caption')
   }
-  const saved = !!editing && annotations.some((item) => item.id === editing.id)
+  const saved = editing && annotations.find((item) => item.id === editing.id)
   return {
     mode,
     caption,

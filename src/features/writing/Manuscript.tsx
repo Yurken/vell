@@ -93,6 +93,7 @@ export function Manuscript({
             />
             <BlockSources
               citations={citations}
+              edit={edit}
               b={b}
               project={project}
               openSource={openSource}

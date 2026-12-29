@@ -1,0 +1,48 @@
+.annotation-compare {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.annotation-compare section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-content: start;
+}
+.annotation-compare summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 4px 0;
+}
+.annotation-compare .quote {
+  max-height: min(24vh, 184px);
+}
+.annotation-compare textarea {
+  min-height: 118px;
+  line-height: 1.7;
+}
+.annotation-uses {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.annotation-uses li {
+  min-height: 48px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.annotation-uses .muted {
+  font-size: 12px;
+}
+@media (max-width: 540px) {
+  .annotation-uses li {
+    flex-wrap: wrap;
+  }
+  .annotation-uses li > .fill {
+    flex-basis: 100%;
+  }
+  .annotation-uses li > .muted {
+    margin-right: auto;
+  }
+}

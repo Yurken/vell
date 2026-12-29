@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Paper, Prepare, Source, StudyRecord } from '../../shared/model'
+import type { AnnotationLink, Paper, Prepare, Source, StudyRecord } from '../../shared/model'
 
 export type PdfAnnotation = NonNullable<Paper['annotations']>[number]
 
@@ -25,7 +25,7 @@ export interface ReaderProps {
   onPage: (page: number) => void
   onZoom: (zoom: number) => void
   onScrollChange?: (fraction: number) => void
-  onClip: (source: Source, text?: string) => void
+  onClip: (source: Source, text?: string, link?: AnnotationLink) => void
   annotations?: PdfAnnotation[]
   remarkSide?: Paper['remarkSide']
   onRemarkSide?: (side: Paper['remarkSide']) => void
@@ -34,7 +34,8 @@ export interface ReaderProps {
   onAnnotations?: (next: PdfAnnotation[]) => void
   onMore?: (source: Source) => void
   onAsk: (source: Source) => void
-  onInsert: (source: Source, text?: string) => void
+  onInsert: ReaderProps['onClip']
+  onUses?: (paperId: string, id: string) => void
   onText: (text: string) => void
   onBack?: () => void
   onReferences?: (page: number, count: number) => void

@@ -1,4 +1,5 @@
 import { blockSources, type Block, type Project, type Source } from '../../shared/model'
+import { traceAnnotation } from '../annotations/trace'
 import { anchorKey } from '../reader/annotations'
 import type { Insert, InsertItem } from './insert'
 
@@ -27,6 +28,12 @@ export function insertLinks(project: Project, item: InsertItem): Partial<Block> 
   if (web) links.web = structuredClone(web)
   else if (item.source) links.source = structuredClone(sources.shift()!)
   if (sources.length) links.extraSources = structuredClone(sources)
+  if (links.source && item.annotation) links.annotation = structuredClone(item.annotation)
+  if (links.source && item.noteId && !links.annotation) {
+    const note = project.notes.find((n) => n.id === item.noteId)
+    if (note?.annotation && note.source && anchorKey(note.source) === anchorKey(links.source))
+      links.annotation = structuredClone(note.annotation)
+  }
   return links
 }
 
@@ -40,7 +47,8 @@ export function previewFigure(item: InsertItem) {
 export function batchIssue(insert: Insert) {
   if (
     insert.items &&
-    (insert.source ||
+    (insert.annotation ||
+      insert.source ||
       insert.extraSources?.length ||
       insert.web ||
       insert.image ||
@@ -73,6 +81,11 @@ export function insertIssue(p: Project, item: InsertItem) {
     (item.runId && !p.runs.some((r) => r.id === item.runId))
   )
     return '关联资料已移除，请重新选择。'
+  if (
+    item.annotation &&
+    (item.web || item.noteId || item.image || traceAnnotation(p, item)?.status !== 'same')
+  )
+    return '标注已变化，请重新选择。'
   const image = item.image
   if (
     image &&

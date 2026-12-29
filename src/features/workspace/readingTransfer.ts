@@ -175,14 +175,18 @@ export function bringReading(
   const paper = addPaper(target, f)
   if (added) paper.tags = ''
   const notes: TransferredNote[] = []
+  const selectedMarks = new Map<string, string>()
   for (const item of items) {
     switch (item.kind) {
       case 'progress':
         Object.assign(paper, item.value)
         break
-      case 'annotations':
-        ;(paper.annotations ??= []).push({ id: uid(), ...item.value })
+      case 'annotations': {
+        const id = uid()
+        selectedMarks.set(item.key.slice(2), id)
+        ;(paper.annotations ??= []).push({ id, ...item.value })
         break
+      }
       case 'studies':
         ;(paper.studies ??= []).push({ id: uid(), ...item.value })
         break
@@ -190,6 +194,6 @@ export function bringReading(
         notes.push(item.value)
     }
   }
-  bringNotes(target, origin, notes)
+  bringNotes(target, origin, notes, selectedMarks)
   return { count: items.length, added, restored }
 }

@@ -1,6 +1,7 @@
 import type { Note, Project, Source } from '../../shared/model'
 import { digest } from '../attachments/files'
 import { bindLink, boundId, indexNotes, keyOf, needsChoice } from '../notes/links'
+import { indexTraces } from '../annotations/traceIndex'
 import { noteTitle } from '../notes/markdown'
 
 export type TransferredNote = { id: string; text: string; source: Source; originalId: string }
@@ -36,13 +37,33 @@ function preserveLocalLinks(notes: Note[], incoming: Note[]) {
   }
 }
 
-export function bringNotes(target: Project, origin: Project, items: TransferredNote[]) {
+export function bringNotes(
+  target: Project,
+  origin: Project,
+  items: TransferredNote[],
+  selectedMarks: Map<string, string>,
+) {
+  const trace = selectedMarks.size ? indexTraces(origin.papers) : undefined
   if (!items.length) return
   const old = indexNotes(origin.notes)
   const ids = new Map(items.map((n) => [n.originalId, n.id]))
   const incoming = items.map(({ id, originalId, text, source }) => {
     const note: Note = { id, text, source: structuredClone(source), modified: Date.now() }
     const original = old.byId.get(originalId)!
+    const link = original.annotation
+    const mark = link && selectedMarks.get(link.id)
+    // Only copy an explicit pair. A prior correction is private history, so it
+    // must not follow a note after the selected mark has changed.
+    if (link && mark && link.paperId === source.paperId && trace?.(original)?.status === 'same') {
+      const { field, text, start } = link
+      note.annotation = {
+        id: mark,
+        paperId: source.paperId,
+        field,
+        text,
+        ...(start !== undefined && { start }),
+      }
+    }
     for (const title of old.parsed.get(originalId)?.links ?? []) {
       const matches = old.resolve(original, title)
       const newId = matches.length === 1 && ids.get(matches[0].id)

@@ -13,6 +13,7 @@ import {
   anchor,
   cursor,
 } from './guards'
+import { annotationLink } from './annotationGuard'
 import { screening, study, paper } from './paperGuards'
 import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
@@ -80,11 +81,19 @@ const web = shape({
 const wikiTargets = list(shape({ title: str, noteId: str }))
 const noteVersion = shape(
   { id: str, created: number, text: str },
-  { label: str, automatic: bool, wikiTargets, ambiguousLinks: strList },
+  { annotation: annotationLink, label: str, automatic: bool, wikiTargets, ambiguousLinks: strList },
 )
 const note = shape(
   { modified: number, id: str, text: str },
-  { web, source: anchor, fileName: str, wikiTargets, versions: list(noteVersion), ambiguousLinks: strList },
+  {
+    annotation: annotationLink,
+    web,
+    source: anchor,
+    fileName: str,
+    wikiTargets,
+    versions: list(noteVersion),
+    ambiguousLinks: strList,
+  },
 )
 const run = shape(
   { created: number },
@@ -168,6 +177,7 @@ const block: Guard = (x) =>
     {
       image: validAttachment,
       embedded: (v) => v === true,
+      annotation: annotationLink,
       noteAt: number,
       extraSources: list(anchor),
       matrixCell: shape({ paperId: str, field: (v) => v === 'method' || v === 'dataset' || v === 'result' }),

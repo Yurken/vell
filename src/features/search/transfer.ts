@@ -1,3 +1,4 @@
+import { linkForHit } from '../annotations/trace'
 import { hasResult } from '../experiments/comparisonData'
 import type { AssistantMaterial, Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -16,13 +17,13 @@ export function materialForQuestion(project: Project, item: Passage): AssistantM
   }
 }
 
-export function insertItem({ material, hit, web, extraSources }: Passage): InsertItem {
+export function insertItem({ material, hit, web, extraSources, id }: Passage): InsertItem {
   return {
     web,
     text: material.text,
     label: material.label,
     source: material.source,
-    ...(hit.annotationId ? { figure: false } : {}),
+    ...(hit.annotationId ? { figure: false, annotation: linkForHit(hit, material.text, id) } : {}),
     extraSources,
     noteId: hit.noteId,
     runId: hit.runId,

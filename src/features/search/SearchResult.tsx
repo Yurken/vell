@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
-import type { Project, Source, WebExcerpt } from '../../shared/model'
+import type { AnnotationLink, Project, Source, WebExcerpt } from '../../shared/model'
 import { IconButton } from '../../shared/ui'
 import { duplicateRunNames } from '../experiments/runNames'
 import { hasResult } from '../experiments/comparisonData'
@@ -28,7 +28,7 @@ type Props = {
   target: number
   choose: (index: number) => void
   onInsert: (item: Insert) => void
-  onNote: (text: string, s?: Source, stay?: boolean, web?: WebExcerpt) => void
+  onNote: (text: string, s?: Source, stay?: boolean, web?: WebExcerpt, annotation?: AnnotationLink) => void
 }
 
 export function SearchResult({
@@ -135,6 +135,7 @@ export function SearchResult({
                   item.extraSources?.length ? chosen?.source : item.material.source,
                   false,
                   item.web,
+                  insertItem(item).annotation,
                 )
               }
             >

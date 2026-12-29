@@ -22,6 +22,7 @@ import { runChoice } from './runCitations'
 import { answerLinks, checkAnswerEvidence, type AnswerEvidence } from './answerEvidence'
 import { markProposal } from './history'
 export type InsertItem = {
+  annotation?: Block['annotation']
   image?: Attachment
   text: string
   web?: WebExcerpt
@@ -33,6 +34,7 @@ export type InsertItem = {
   label?: string
 }
 export type Insert = {
+  annotation?: Block['annotation']
   projectId?: string
   fromAnswer?: boolean
   answerEvidence?: AnswerEvidence
@@ -134,6 +136,7 @@ export function takePlaceholder(d: Draft) {
     !first.section &&
     !first.image &&
     !first.noteId &&
+    !first.annotation &&
     !first.runId &&
     !first.runIds?.length &&
     !first.web &&

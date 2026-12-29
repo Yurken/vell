@@ -74,6 +74,12 @@ export function revise(p: Project, n: Note, row: Use, value: string) {
   const before = structuredClone(b)
   b.text = value
   b.noteAt = n.modified
+  if (
+    b.annotation &&
+    current.annotation?.id === b.annotation.id &&
+    current.annotation.paperId === b.annotation.paperId
+  )
+    b.annotation = structuredClone(current.annotation)
   d.lastRewrite = { before, after: structuredClone(b) }
   if (d.lastInsert?.id === b.id || d.lastInsert?.batch?.some((entry) => entry.id === b.id))
     delete d.lastInsert

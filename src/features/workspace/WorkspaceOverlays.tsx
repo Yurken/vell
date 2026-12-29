@@ -7,6 +7,7 @@ import { workspaceStore as store } from './useWorkspace'
 import { ResearchDialogs } from '../research/ResearchDialogs'
 import { TransferDialog } from '../assistant/QuestionHandoff'
 import { ReturnAction } from './ReturnAction'
+const AnnotationUses = lazy(() => import('../annotations/AnnotationUses'))
 const ToolPanel = lazy(() => import('../tools/ToolPanel'))
 const InsertDialog = lazy(() => import('../writing/InsertDialog').then((m) => ({ default: m.InsertDialog })))
 const RunPreview = lazy(() => import('../experiments/RunPreview').then((m) => ({ default: m.RunPreview })))
@@ -62,6 +63,17 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
   const temporaryKey = workflow.starter ? apiKey : undefined
   return (
     <>
+      {workflow.annotationUses && (
+        <Suspense fallback={null}>
+          <AnnotationUses
+            {...workflow.annotationUses}
+            project={project}
+            edit={edit}
+            close={workflow.closeUses}
+            pick={nav.pick}
+          />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
         {workflow.drops.pending && (
           <DropDialog

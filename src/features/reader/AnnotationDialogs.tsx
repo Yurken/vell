@@ -1,7 +1,7 @@
 import { OcrPanel } from './OcrPanel'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useState } from 'react'
-import { FilePenLine, NotebookPen, Trash2 } from 'lucide-react'
+import { FilePenLine, Link2, NotebookPen, Trash2 } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
 import { AreaPreview } from './AreaPreview'
 import type { AnnotationTools } from './useAnnotations'
@@ -9,10 +9,13 @@ import type { PdfAnnotation, ReaderProps, TextMap } from './shared'
 import { InkChoices, StyleChoices } from './AnnotationControls'
 import { colorOf, styleFields, styleOf } from './markup'
 import { CaptionPicker } from './CaptionPicker'
-import { annotationText } from './captions'
+import { annotationExcerpt } from './annotationExcerpt'
+import { anchorKey } from './annotations'
 
-type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'prepare' | 'matrixAction'> & {
+type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onUses' | 'prepare' | 'matrixAction'> & {
   pdf: PDFDocumentProxy
+  tools: AnnotationTools
+  map?: TextMap
 }
 function AnnotationEditor({
   tools,
@@ -23,11 +26,8 @@ function AnnotationEditor({
   map,
   onClip,
   onInsert,
-}: Context & {
-  tools: AnnotationTools
-  entry: PdfAnnotation
-  map?: TextMap
-}) {
+  onUses,
+}: Context & { entry: PdfAnnotation }) {
   const [note, setNote] = useState(entry.note)
   const [recognized, setRecognized] = useState<string>()
   const [pending, setPending] = useState(false)
@@ -39,6 +39,10 @@ function AnnotationEditor({
   const shape = source.rect && !source.textRegion
   const empty = pending || (isPage && !note.trim())
   const changed = style !== styleOf(entry) || color !== colorOf(entry)
+  const { saved } = tools
+  const dirty = changed || note !== entry.note || (saved && anchorKey(source) !== anchorKey(saved.source))
+  const needsSave = dirty || !!recognized?.trim()
+  const link = annotationExcerpt({ ...entry, source, note: combined })
   function save(value = combined) {
     if (empty) return
     const next = { ...entry, source, note: value.trim(), ...(changed ? styleFields(style, color) : {}) }
@@ -46,9 +50,8 @@ function AnnotationEditor({
   }
   function transfer(action: ReaderProps['onClip']) {
     if (empty) return
-    const text = annotationText({ ...entry, source, note: combined })
     save()
-    action(source, text)
+    action(source, link.text, link)
   }
   return (
     <Dialog
@@ -65,6 +68,24 @@ function AnnotationEditor({
       <div className="row wrap">
         <StyleChoices value={style} onChange={setStyle} />
         <InkChoices value={color} onChange={setColor} />
+        {saved && onUses && (
+          <>
+            <div className="fill" />
+            <button
+              className="ghost"
+              type="button"
+              disabled={empty}
+              onClick={() => {
+                if (needsSave) save()
+                else tools.close()
+                onUses(source.paperId, entry.id)
+              }}
+            >
+              <Link2 />
+              {needsSave ? '保存并查看引用' : '查看引用'}
+            </button>
+          </>
+        )}
       </div>
       {shape && <CaptionPicker source={source} text={map?.text ?? ''} change={setSource} />}
       {shape && (
@@ -93,7 +114,7 @@ function AnnotationEditor({
         />
       </label>
       <div className="row wrap">
-        {tools.saved && (
+        {saved && (
           <IconButton label="删除标注" disabled={pending || !!recognized?.trim()} onClick={tools.remove}>
             <Trash2 />
           </IconButton>
@@ -102,7 +123,7 @@ function AnnotationEditor({
           <NotebookPen />
           存为笔记
         </button>
-        {!isPage && !pending && matrixAction?.(source, annotationText({ ...entry, source, note: combined }))}
+        {!isPage && !pending && matrixAction?.(source, link.text)}
         <button className="btn" disabled={empty} onClick={() => transfer(onInsert)}>
           <FilePenLine />
           用于文稿
@@ -116,31 +137,7 @@ function AnnotationEditor({
   )
 }
 
-export function AnnotationDialogs({
-  tools,
-  pdf,
-  prepare,
-  matrixAction,
-  map,
-  onClip,
-  onInsert,
-}: Context & {
-  tools: AnnotationTools
-  map?: TextMap
-}) {
-  if (tools.editing)
-    return (
-      <AnnotationEditor
-        key={tools.editing.id}
-        pdf={pdf}
-        prepare={prepare}
-        matrixAction={matrixAction}
-        tools={tools}
-        entry={tools.editing}
-        map={map}
-        onClip={onClip}
-        onInsert={onInsert}
-      />
-    )
-  return null
+export function AnnotationDialogs(props: Context) {
+  const entry = props.tools.editing
+  return entry ? <AnnotationEditor key={entry.id} {...props} entry={entry} /> : null
 }

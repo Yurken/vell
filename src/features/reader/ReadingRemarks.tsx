@@ -1,17 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { FilePenLine, NotebookPen, PanelLeft, PanelRight, Pencil, Plus, X } from 'lucide-react'
+import { FilePenLine, Link2, NotebookPen, PanelLeft, PanelRight, Pencil, Plus, X } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
 import { anchorKey } from './annotations'
-import { annotationText } from './captions'
+import { annotationExcerpt } from './annotationExcerpt'
 import { colorOf, groupAnnotations, labels, styleOf } from './markup'
 import type { AnnotationTools } from './useAnnotations'
 import type { ReaderProps, PdfAnnotation } from './shared'
 
-type Props = Pick<ReaderProps, 'paperId' | 'page' | 'onInsert' | 'onClip' | 'focus'> & {
+type Props = Pick<ReaderProps, 'paperId' | 'page' | 'onInsert' | 'onClip' | 'onUses' | 'focus'> & {
   tools: AnnotationTools
 }
 
-function RemarkList({ tools, paperId, page, onInsert, onClip, focus }: Props) {
+function RemarkList({ tools, paperId, page, onInsert, onClip, onUses, focus }: Props) {
   const [currentOnly, setCurrentOnly] = useState(false)
   const pages = groupAnnotations(tools.annotations, page, currentOnly)
   const selected = focus ?? tools.jump
@@ -34,8 +34,9 @@ function RemarkList({ tools, paperId, page, onInsert, onClip, focus }: Props) {
   }, [currentOnly, page, key, tools.annotations.length])
 
   function transfer(mark: PdfAnnotation, action: ReaderProps['onClip']) {
+    const link = annotationExcerpt(mark)
     tools.close()
-    action(mark.source, annotationText(mark))
+    action(mark.source, link.text, link)
   }
   return (
     <>
@@ -91,6 +92,17 @@ function RemarkList({ tools, paperId, page, onInsert, onClip, focus }: Props) {
                     <IconButton label="用于文稿" onClick={() => transfer(entry, onInsert)}>
                       <FilePenLine />
                     </IconButton>
+                    {onUses && (
+                      <IconButton
+                        label="查看引用"
+                        onClick={() => {
+                          tools.close()
+                          onUses(source.paperId, id)
+                        }}
+                      >
+                        <Link2 />
+                      </IconButton>
+                    )}
                   </div>
                 </div>
               )

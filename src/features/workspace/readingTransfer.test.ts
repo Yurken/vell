@@ -183,3 +183,38 @@ describe('explicit reading transfer', () => {
     }
   })
 })
+
+it('跨项目只关联同时选中的笔记与当前标注，换用新编号且不传历史或隐藏字段', async () => {
+  for (const mode of ['both', 'note', 'stale', 'local']) {
+    const { origin, target, paper, note } = setup()
+    const mark = paper.annotations![0]
+    note.annotation = {
+      id: mark.id,
+      paperId: pdf,
+      field: 'note',
+      text: mode === 'stale' ? 'PRIVATE 过期文字' : mark.note,
+    }
+    Object.assign(note.annotation, { hidden: 'PRIVATE 隐藏字段' })
+    if (mode === 'local') {
+      const local = addPaper(target, paper)
+      local.annotations = [{ ...mark, id: '已有标注' }]
+    }
+    const preview = await previewReading(target, origin, pdf)
+    const selected = new Set(
+      preview.items
+        .filter((i) => !i.skip && (i.kind === 'notes' || (mode !== 'note' && i.kind === 'annotations')))
+        .map((i) => i.key),
+    )
+    expect(bringReading(target, origin, preview, selected)).toMatchObject({ count: selected.size })
+    const copy = target.notes[0]
+    if (mode === 'both') {
+      expect(copy.annotation).toEqual({
+        ...note.annotation,
+        hidden: undefined,
+        id: target.papers[0].annotations![0].id,
+      })
+      expect(copy.annotation!.id).not.toBe(mark.id)
+    } else expect(copy.annotation).toBeUndefined()
+    expect(JSON.stringify(copy)).not.toContain('PRIVATE')
+  }
+})
