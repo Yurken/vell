@@ -92,7 +92,7 @@ test('项目书目不必重新检索，同名 PDF 由用户选取，重复文件
   await begin(page, true)
   const d = discovery(page)
   await paste(page, 'TY  - JOUR\nTI  - 同名研究\nER  -')
-  await button(d, '打开全文').click()
+  await button(d, '核对书目').click()
   const chooser = dialog(page, '选择匹配的项目文献')
   await expect(chooser.locator('.list-row')).toHaveCount(2)
   await button(chooser, '关闭').click()

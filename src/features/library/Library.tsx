@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { FolderInput, Files, LibraryBig, Plus, SearchCheck } from 'lucide-react'
 import { IconButton, Title } from '../../shared/ui'
 import { MetadataDialog } from './LibraryDialogs'
-import { PairDialog, ScreeningDialog } from './RecordDialogs'
 import { EntryRow } from './EntryRow'
 import { Matrix } from './Matrix'
 import { effectiveSelection, groupExcerpts, type LibraryProps } from './shared'
@@ -12,12 +11,14 @@ import { LibraryControls } from './LibraryControls'
 import { topicIndex } from './topics'
 import { filterEntries } from './organization'
 import { versionIndex } from './merge'
-import { Duplicates } from './Duplicates'
 import { Pager } from './Pager'
 import { useLibraryPage } from './useLibraryPage'
 import { firstPage } from './pagination'
 import './library.css'
 
+const PairDialog = lazy(() => import('./RecordDialogs').then((m) => ({ default: m.PairDialog })))
+const ScreeningDialog = lazy(() => import('./RecordDialogs').then((m) => ({ default: m.ScreeningDialog })))
+const Duplicates = lazy(() => import('./Duplicates').then((m) => ({ default: m.Duplicates })))
 const Discovery = lazy(() => import('./Discovery').then((m) => ({ default: m.Discovery })))
 const FolderDialog = lazy(() => import('../imports/FolderDialog'))
 const VersionReviewDialog = lazy(() => import('./VersionReviewDialog'))
@@ -166,33 +167,28 @@ export function Library(props: LibraryProps) {
           ))}
         </>
       )}
-      {dialog?.type === 'review' && (
-        <Suspense fallback={null}>
-          <VersionReviewDialog {...props} pair={dialog.pair} close={close} />
-        </Suspense>
-      )}
-      {dialog?.type === 'folder' && (
-        <Suspense fallback={null}>
+      <Suspense fallback={null}>
+        {dialog?.type === 'review' && <VersionReviewDialog {...props} pair={dialog.pair} close={close} />}
+        {dialog?.type === 'folder' && (
           <FolderDialog key={project.id} project={project} edit={edit} go={go} close={close} />
-        </Suspense>
-      )}
-      {dialog?.type === 'duplicates' && <Duplicates {...props} items={items} close={close} />}
-      {dialog?.type === 'discover' && (
-        <Suspense fallback={null}>
+        )}
+        {dialog?.type === 'duplicates' && <Duplicates {...props} items={items} close={close} />}
+        {dialog?.type === 'discover' && (
           <Discovery
             {...props}
             key={dialog.request?.id ?? project.id}
             initial={dialog.request?.query}
+            resume={dialog.request?.resume}
             target={dialog.request?.target}
             onOpenResult={dialog.request?.onOpenResult}
             onClose={close}
           />
-        </Suspense>
-      )}
-      {dialog?.type === 'pair' && (
-        <PairDialog {...props} projectId={project.id} entry={dialog.item} onClose={close} />
-      )}
-      {dialog?.type === 'screen' && <ScreeningDialog {...props} entry={dialog.item} onClose={close} />}
+        )}
+        {dialog?.type === 'pair' && (
+          <PairDialog {...props} projectId={project.id} entry={dialog.item} onClose={close} />
+        )}
+        {dialog?.type === 'screen' && <ScreeningDialog {...props} entry={dialog.item} onClose={close} />}
+      </Suspense>
       {dialog?.type === 'metadata' && (
         <MetadataDialog
           paper={dialog.item}

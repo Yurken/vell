@@ -1,29 +1,27 @@
 import { useState } from 'react'
-import { uid } from '../../shared/model'
+import { DiscoveryRecord } from './DiscoveryRecord'
+import type { ResultsPosition } from './discoveryResume'
 import { Dialog } from '../../shared/ui'
 import { Decisions } from './MergeFields'
-import { mergeBlocker, fields } from './merge'
-import { citationKey, statusLabels, type ImportRow, type Entry } from './records'
-import { inScope, resultAccess, scopeLabels } from './feedScope'
+import { citationKey, type ImportRow, type Entry } from './records'
+import { inScope, scopeLabels } from './feedScope'
 import { type ChoicesProps, useChoices } from './useChoices'
 import type { Candidate, DiscoveryScope } from './types'
 
-const importLabels = { paper: '已有全文', candidate: '已在书目', duplicate: '重复', incomplete: '缺少题名' }
-
 export function Choices(
   props: ChoicesProps & {
-    openPaper?: (paperId: string) => void
-    resolve?: (row: ImportRow, query?: string) => void
+    resolve?: (row: ImportRow, position: ResultsPosition, query?: string) => void
   },
 ) {
   const { edit, notify, feed, previous, onCancel } = props
+  const state = useChoices(props)
   const {
     rows,
+    list,
     unread,
     visible,
     eligible,
     unreadHere,
-    selected,
     added,
     all,
     arrivals,
@@ -35,7 +33,7 @@ export function Choices(
     setScope,
     setPage,
     read,
-  } = useChoices(props)
+  } = state
   const [review, setReview] = useState<{ a: Entry; b: Candidate }>()
   const start = page * 25
   if (!rows.length)
@@ -45,78 +43,6 @@ export function Choices(
       </div>
     )
 
-  function recordRow(row: ImportRow, index: number) {
-    const { item, status, screening, existing } = row
-    const id = citationKey(item)
-    const checked = status === 'new' && selected.has(id)
-    const access = scopeLabels[resultAccess(row)]
-    const abstract = item.abstract || existing?.abstract
-    return (
-      <div className="list-row lib-choice" key={id + '-' + index}>
-        <input
-          type="checkbox"
-          className="lib-select"
-          disabled={status !== 'new'}
-          aria-label={item.title || '无标题'}
-          checked={checked}
-          onChange={() => changeSelection([row], !checked)}
-        />
-        <div className="fill">
-          {arrivals.has(id) && <span className="lib-new good">新出现</span>}
-          <strong>{item.title || '无标题'}</strong>
-          <div className="lib-meta">
-            {[item.authors, item.venue, item.year, item.doi].filter(Boolean).join(' · ')}
-          </div>
-          {screening && (
-            <div className="lib-meta">
-              {statusLabels[screening.status]}
-              {screening.reason && ' · ' + screening.reason}
-            </div>
-          )}
-          {abstract && (
-            <details className="lib-excerpts">
-              <summary>{item.abstract ? '摘要' : '项目摘要'}</summary>
-              <p>{abstract}</p>
-            </details>
-          )}
-        </div>
-        <div className="lib-state">
-          <span className="lib-meta">{status === 'new' ? access : importLabels[status]}</span>
-          {status === 'candidate' && <span className="lib-meta">{access}</span>}
-          {props.resolve && (status === 'candidate' || status === 'new' || status === 'paper') ? (
-            <button className="link" onClick={() => props.resolve?.(row, feed?.query)}>
-              {status === 'paper' ? '打开全文' : '补充全文'}
-            </button>
-          ) : (
-            status === 'paper' &&
-            existing &&
-            props.openPaper && (
-              <button className="link" onClick={() => props.openPaper?.(existing.id)}>
-                打开全文
-              </button>
-            )
-          )}
-          {feed && (
-            <button
-              className={'link' + (unread.has(id) ? '' : ' muted')}
-              aria-label={(unread.has(id) ? '标为已读' : '标为未读') + ' · ' + item.title}
-              onClick={() => read([id], unread.has(id))}
-            >
-              {unread.has(id) ? '未读' : '已读'}
-            </button>
-          )}
-          {!onCancel &&
-            existing &&
-            !mergeBlocker(existing, { ...item, id: 'preview' }) &&
-            [...fields, 'tags' as const].some((key) => item[key] && item[key] !== existing[key]) && (
-              <button className="link" onClick={() => setReview({ a: existing, b: { ...item, id: uid() } })}>
-                核对字段
-              </button>
-            )}
-        </div>
-      </div>
-    )
-  }
   return (
     <>
       {review && (
@@ -154,9 +80,19 @@ export function Choices(
           </button>
         )}
       </div>
-      <div className="lib-options" key={scope + page}>
+      <div ref={list} className="lib-options" key={scope + page}>
         {!visible.length && <span className="muted">当前范围内没有文献。</span>}
-        {visible.slice(start, start + 25).map(recordRow)}
+        {visible.slice(start, start + 25).map((row, i) => (
+          <DiscoveryRecord
+            key={citationKey(row.item) + '-' + i}
+            row={row}
+            state={state}
+            localOnly={!!onCancel}
+            feed={feed}
+            resolve={props.resolve}
+            review={setReview}
+          />
+        ))}
       </div>
       <div className="row wrap">
         {pages > 1 && (

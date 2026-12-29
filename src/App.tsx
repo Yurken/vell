@@ -180,8 +180,11 @@ function WorkArea({
                 onCellClosed={nav.onCellClosed}
                 allowOnline={!!workspace.settings.allowSearch}
                 onSettings={configure}
-                discover={research.discovery}
-                onDiscoverClosed={research.consumed}
+                discover={workflow.discoveryTrail.request ?? research.discovery}
+                onDiscoverClosed={
+                  workflow.discoveryTrail.request ? workflow.discoveryTrail.consumed : research.consumed
+                }
+                retainDiscovery={workflow.discoveryTrail.retain}
               />
             )}
             {view === 'notes' && (

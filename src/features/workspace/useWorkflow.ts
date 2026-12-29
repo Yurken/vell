@@ -10,6 +10,7 @@ import { useFileIntake } from '../imports/useFileIntake'
 import { usePapers } from './usePapers'
 import { workspaceStore as store } from './useWorkspace'
 import { useWritingHandoff } from './useWritingHandoff'
+import { useDiscoveryTrail } from './useDiscoveryTrail'
 import { useResearch } from '../research/useResearch'
 import { useAssistant } from '../assistant/useAssistant'
 import report from '../../../docs/vell-research-plan.pdf?url'
@@ -96,6 +97,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
       showRight()
     }
   }
+  const discoveryTrail = useDiscoveryTrail(project, go)
   const research = useResearch(edit, go, notify, prepare)
   const toolLauncher = useToolLauncher(files.busy || !!assistant.running, layout, checks.controls, () =>
     research.discover(project.question),
@@ -156,7 +158,8 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     layout,
     overlay,
     setOverlay,
-    nav: { ...nav, searchReturn: workspaceSearch.back, checkReturn: checks.back },
+    discoveryTrail,
+    nav: { ...nav, searchReturn: discoveryTrail.back ?? workspaceSearch.back, checkReturn: checks.back },
     workspaceSearch,
     projectSwitch,
     go,

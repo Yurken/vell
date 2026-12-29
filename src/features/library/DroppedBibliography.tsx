@@ -1,4 +1,6 @@
 import { Dialog } from '../../shared/ui'
+import { DiscoveryResolution } from './DiscoveryResolution'
+import { usePlanDiscovery } from './usePlanDiscovery'
 import { Choices } from './DiscoveryChoices'
 import type { LibraryProps } from './shared'
 import { useBibliographyFile } from './useBibliographyFile'
@@ -12,17 +14,20 @@ type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & {
 export function DroppedBibliography({ file, close, ...props }: Props) {
   const preview = useBibliographyFile(file)
   const cancel = () => close()
+  const plan = usePlanDiscovery({ ...props, onClose: cancel }, () => {})
   return (
     <Dialog title="导入书目" onClose={cancel}>
       <div className="cut" title={file.name}>
         {file.name}
       </div>
+      <DiscoveryResolution plan={plan} {...props} />
       {preview?.records ? (
         <Choices
           {...props}
           key={props.project.id}
           local
           records={preview.records}
+          resolve={plan.resolve}
           onCancel={cancel}
           onClose={() => close(true)}
         />

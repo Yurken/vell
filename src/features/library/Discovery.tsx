@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { EvidenceTarget } from '../research/planEvidence'
-import { PairDialog } from './RecordDialogs'
+import { DiscoveryResolution } from './DiscoveryResolution'
+import { discoveryResume, type DiscoveryResume } from './discoveryResume'
 import { entries } from './records'
 import { DiscoveryTabs, type DiscoveryTab } from './DiscoveryTabs'
 import { usePlanDiscovery } from './usePlanDiscovery'
@@ -14,27 +15,37 @@ import { feedOf, followSearch, savedTerm, unfollowSearch } from './savedSearches
 import type { LibraryProps } from './shared'
 import { useDiscovery } from './useDiscovery'
 
-type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify' | 'allowOnline' | 'onSettings' | 'go'> & {
+type Props = Pick<
+  LibraryProps,
+  'project' | 'edit' | 'notify' | 'allowOnline' | 'onSettings' | 'go' | 'retainDiscovery'
+> & {
   onClose: () => void
   initial?: string
+  resume?: DiscoveryResume
   target?: EvidenceTarget
   onOpenResult?: (paperId: string) => void
 }
 
 export function Discovery(props: Props) {
-  const { initial, onClose, allowOnline, onSettings, project, edit } = props
+  const { initial, resume, onClose, allowOnline, onSettings, project, edit } = props
   const searches = project.savedSearches ?? []
   const [tab, setTab] = useState<DiscoveryTab>(
-    initial !== undefined || allowOnline || searches.length ? 'online' : 'file',
+    resume?.tab ?? (initial !== undefined || allowOnline || searches.length ? 'online' : 'file'),
   )
   const [query, setQuery] = useState(initial ?? savedTerm(project, project.activeSearch ?? '')?.query ?? '')
-  const task = useDiscovery(props)
+  const task = useDiscovery(props, resume)
   const { previous, error, progress, search, reset, stop } = task
   const loading = !!progress
   const saved = (tab === 'online' && savedTerm(project, query)) || undefined
   const feed = saved && feedOf(project, saved.query)
   const records = saved ? (saved.checked !== undefined ? feed?.records : undefined) : task.records
-  const plan = usePlanDiscovery(props, stop)
+  const plan = usePlanDiscovery(props, stop, (paperId, position) => {
+    if (records)
+      props.retainDiscovery?.(
+        paperId,
+        discoveryResume(query, tab === 'file', records, position, !!saved, previous),
+      )
+  })
   function change(value: string, remember = true) {
     setQuery(value)
     reset()
@@ -69,12 +80,7 @@ export function Discovery(props: Props) {
           目标计划已变更，请从计划重新查找依据。
         </span>
       )}
-      {plan.pair && <PairDialog {...props} {...plan.pair} onClose={plan.close} onPaired={plan.paired} />}
-      {plan.choice && (
-        <Dialog title="选择匹配的项目文献" onClose={plan.close}>
-          <PlanPapers papers={plan.choice.items} open={(entry) => plan.select(entry, plan.choice?.feed)} />
-        </Dialog>
-      )}
+      <DiscoveryResolution plan={plan} project={project} edit={edit} notify={props.notify} />
       {tab === 'project' ? (
         <PlanPapers papers={entries(project)} open={plan.select} />
       ) : tab === 'online' ? (
@@ -195,7 +201,11 @@ export function Discovery(props: Props) {
           {...props}
           key={saved?.query ?? tab}
           records={records}
-          openPaper={plan.openPaper}
+          resume={
+            resume && resume.tab === tab && (resume.records === records || (saved && resume.query === query))
+              ? resume
+              : undefined
+          }
           resolve={plan.resolve}
           continuePair={!!props.target}
           initialSelection={tab === 'online' ? task.picked : undefined}

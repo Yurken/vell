@@ -1,6 +1,15 @@
 import type { Project } from '../../shared/model'
 import type { Citation, DiscoveryFeed } from './types'
-import { citationKey, previewRecords } from './records'
+import {
+  batchRows,
+  citationKey,
+  copyCitation,
+  datedTitle,
+  doiKey,
+  indexedMatches,
+  sameCitation,
+  titleKey,
+} from './citationIdentity'
 
 export type SavedSearch = NonNullable<Project['savedSearches']>[number]
 const key = (query: string) => query.trim().replace(/\s+/gu, ' ').normalize('NFKC').toLowerCase()
@@ -55,6 +64,37 @@ export function failedSearch(project: Project, query: string) {
   if (saved) ensureFeed(project, saved).failed = true
 }
 
+function uniqueBy(items: Citation[], identify: (item: Citation) => string | undefined) {
+  const map = new Map<string, Citation | undefined>()
+  for (const item of items) {
+    const id = identify(item)
+    if (id) map.set(id, map.has(id) ? undefined : item)
+  }
+  return map
+}
+
+// Reserve direct matches before attempting a one-to-one title/year migration.
+// A renamed DOI that returns in the same window already owns its old choices.
+function previousResult(previous: Citation[], latest: Citation[]) {
+  const oldKeys = uniqueBy(previous, citationKey)
+  const newKeys = uniqueBy(latest, citationKey)
+  const oldTitles = uniqueBy(previous, datedTitle)
+  const newTitles = uniqueBy(latest, datedTitle)
+  const undated = new Set([...previous, ...latest].filter((r) => !datedTitle(r)).map(titleKey))
+  return (item: Citation) => {
+    const id = citationKey(item)
+    const title = datedTitle(item)
+    const direct = oldKeys.get(id)
+    if (oldKeys.has(id))
+      return direct && (doiKey(item) || title || sameCitation(item, direct)) ? direct : undefined
+    if (!title || newTitles.get(title) !== item || undated.has(titleKey(item))) return
+    const match = oldTitles.get(title)
+    if (!match || (doiKey(item) && doiKey(match))) return
+    const prior = citationKey(match)
+    if (oldKeys.get(prior) === match && !newKeys.has(prior)) return match
+  }
+}
+
 // Only followed queries retain a result cache. Each refresh replaces the latest
 // window but keeps unfinished work even when a hit drops out of the first 20.
 export function stashResults(project: Project, query: string, records: Citation[]) {
@@ -62,17 +102,22 @@ export function stashResults(project: Project, query: string, records: Citation[
   if (!saved) return
   const feed = ensureFeed(project, saved)
   const seen = new Set(saved.seen)
-  const pending = new Set(feed.unread)
-  const picked = new Set(feed.picked)
-  const previous = feed.records.map((item) => ({ ...item, id: citationKey(item) }))
-  const latest = previewRecords({ papers: [] }, records)
-    .filter((r) => r.status === 'new')
-    .map((r) => r.item)
+  const previous = new Set(feed.records.map(citationKey))
+  const pending = new Set(feed.unread.filter((id) => previous.has(id)))
+  const picked = new Set(feed.picked?.filter((id) => previous.has(id)))
+  const latest = batchRows(records, indexedMatches(feed.records))
+    .filter((r) => r.status === 'new' || r.status === 'review')
+    .map((r) => copyCitation(r.item))
+  const match = previousResult(feed.records, latest)
   const keep = new Set([...pending, ...picked])
   const result = new Map<string, Citation>()
-  for (const { item, existing } of previewRecords({ papers: [], candidates: previous }, latest)) {
+  for (const item of latest) {
+    const existing = match(item)
+    // A legacy key without a year or DOI cannot distinguish different records.
+    // Never move an unfinished choice onto a different record under that key.
+    if (!existing && keep.has(citationKey(item))) continue
     if (existing) {
-      keep.delete(existing.id)
+      keep.delete(citationKey(existing))
       item.doi ||= existing.doi
       item.year ||= existing.year
       item.abstract ||= existing.abstract ?? ''
@@ -80,10 +125,11 @@ export function stashResults(project: Project, query: string, records: Citation[
       item.venue ||= existing.venue
     }
     const id = citationKey(item)
+    if (result.has(id)) continue
     if (existing) {
       seen.add(id)
-      if (pending.has(existing.id)) pending.add(id)
-      if (picked.has(existing.id)) picked.add(id)
+      if (pending.has(citationKey(existing))) pending.add(id)
+      if (picked.has(citationKey(existing))) picked.add(id)
     } else if (!seen.has(id)) {
       pending.add(id)
     }

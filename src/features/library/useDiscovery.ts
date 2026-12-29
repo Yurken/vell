@@ -1,3 +1,4 @@
+import type { DiscoveryResume } from './discoveryResume'
 import { useEffect, useRef, useState } from 'react'
 import { isTauri, invoke } from '@tauri-apps/api/core'
 import { parseBibliography, parseCrossref } from './bibliography'
@@ -19,17 +20,16 @@ const message = (reason: unknown) =>
       ? reason.message
       : String(reason)
 
-export function useDiscovery({
-  allowOnline,
-  edit,
-  project,
-}: Pick<LibraryProps, 'allowOnline' | 'edit' | 'project'>) {
+export function useDiscovery(
+  { allowOnline, edit, project }: Pick<LibraryProps, 'allowOnline' | 'edit' | 'project'>,
+  resume?: DiscoveryResume,
+) {
   const [progress, setProgress] = useState('')
   const [pasted, setPasted] = useState('')
-  const [previous, setPrevious] = useState<Set<string>>()
+  const [previous, setPrevious] = useState<Set<string> | undefined>(resume?.previous)
   const [error, setError] = useState('')
-  const [records, setRecords] = useState<Citation[]>()
-  const [picked, setPicked] = useState<string[]>([])
+  const [records, setRecords] = useState<Citation[] | undefined>(resume?.records)
+  const [picked, setPicked] = useState<string[]>(resume?.picked ?? [])
   // Native calls cannot be interrupted. Invalidate their responses and stop
   // scheduling any remaining requests if the dialog closes or consent changes.
   const generation = useRef(0)

@@ -17,10 +17,12 @@ export interface LibraryProps {
   onGlobal?: () => void
   discover?: {
     query: string
+    resume?: import('./discoveryResume').DiscoveryResume
     id: string
     target?: import('../research/planEvidence').EvidenceTarget
     onOpenResult?: (paperId: string) => void
   }
+  retainDiscovery?: (paperId: string, resume: import('./discoveryResume').DiscoveryResume) => void
   onDiscoverClosed?: () => void
   allowOnline?: boolean
   onSettings?: () => void

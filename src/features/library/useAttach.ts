@@ -4,7 +4,7 @@ import type { LibraryProps } from './shared'
 import { availablePdfs, commitPair, type PairRequest, type PdfRef } from './planPair'
 
 export type PairProps = Pick<LibraryProps, 'project' | 'edit' | 'notify'> &
-  PairRequest & { onClose: () => void; onPaired?: (id: string) => void }
+  PairRequest & { onClose: () => void; onPaired?: (id: string) => void; onLinked?: () => void }
 
 export function useAttach(props: PairProps) {
   const { edit, notify, onClose, project, onPaired } = props
@@ -47,6 +47,7 @@ export function useAttach(props: PairProps) {
       if (problem) throw Error(problem)
       notify(selected?.removed ? '已恢复并关联全文' : '已关联全文')
       if (onPaired) onPaired(target.id)
+      else if (props.onLinked) props.onLinked()
       else onClose()
     } catch (e) {
       if (active.current) setError(e instanceof Error ? e.message : String(e))

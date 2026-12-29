@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import type { ResultsPosition } from './discoveryResume'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { citationKey, previewRecords, type ImportRow } from './records'
 import { addSelection, inScope, markRead } from './feedScope'
 import { feedOf } from './savedSearches'
@@ -10,6 +11,7 @@ export type ChoicesProps = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & {
   records: Citation[]
   local: boolean
   continuePair?: boolean
+  resume?: ResultsPosition
   initialSelection?: string[]
   previous?: Set<string>
   onSelection?: (ids: string[]) => void
@@ -26,6 +28,7 @@ export function useChoices({
   local,
   continuePair,
   initialSelection,
+  resume,
   previous,
   feed,
   onSelection,
@@ -33,10 +36,25 @@ export function useChoices({
   go,
   notify,
 }: ChoicesProps) {
-  const rows = useMemo(() => previewRecords(project, records), [project, records])
-  const [offset, setOffset] = useState(0)
-  const [checked, setChecked] = useState(() =>
-    local ? rows.filter((r) => r.status === 'new').map((r) => citationKey(r.item)) : (initialSelection ?? []),
+  const rows = useMemo(() => previewRecords(project, records, !!feed), [project, records, feed])
+  const [offset, setOffset] = useState(resume?.page ?? 0)
+  const list = useRef<HTMLDivElement>(null)
+  const top = useRef(resume?.top ?? 0)
+  useLayoutEffect(() => {
+    const node = list.current
+    if (!node || !top.current) return
+    // The parent opens its native dialog after child layout effects. A hidden
+    // list has no scroll range until showModal() has run.
+    queueMicrotask(() => {
+      if (list.current === node) node.scrollTop = top.current
+    })
+  }, [])
+  const [checked, setChecked] = useState(
+    () =>
+      resume?.picked ??
+      (local
+        ? rows.filter((r) => r.status === 'new').map((r) => citationKey(r.item))
+        : (initialSelection ?? [])),
   )
   const unread = new Set(feed?.unread)
   const scope = feed?.scope ?? 'all'
@@ -104,6 +122,13 @@ export function useChoices({
     if (compare) go?.('matrix')
   }
   return {
+    list,
+    position: (key: string): ResultsPosition => ({
+      page,
+      top: list.current?.scrollTop ?? 0,
+      picked: [...selected],
+      key,
+    }),
     rows,
     unread,
     visible,

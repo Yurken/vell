@@ -50,9 +50,7 @@ export function venueDirectory(project: SourceProject): VenueRow[] {
     const row = rowFor(paper.venue)
     const index = workIndex.get(row.key)!
     const doi = doiKey(paper)
-    const key = doi
-      ? 'doi:' + doi
-      : 'title:' + titleKey({ ...paper, abstract: '', tags: '' }) + '|' + paper.year
+    const key = doi ? 'doi:' + doi : 'title:' + titleKey(paper) + '|' + paper.year
     const work: Work = index.get(key) ?? {
       title: paper.title,
       year: paper.year,

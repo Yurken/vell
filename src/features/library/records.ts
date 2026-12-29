@@ -1,7 +1,16 @@
 import { uid, type Paper, type Project } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
 import { restorePaper } from './removal'
-import { cleanDoi } from './bibliography'
+import {
+  batchRows,
+  copyCitation,
+  datedTitle,
+  doiKey,
+  indexedMatches,
+  sameCitation,
+  titleKey,
+} from './citationIdentity'
+export { citationKey, doiKey, titleKey } from './citationIdentity'
 import type { Candidate, Citation, Screening } from './types'
 import { tagsOf } from './shared'
 import { pairTopicEntry, unfiled } from './topics'
@@ -59,74 +68,40 @@ export function screen(p: Project, id: string, screening?: Screening) {
   return true
 }
 
-const fold = (value: string) => value.normalize('NFKC').toLowerCase()
-export const doiKey = (item: Pick<Citation, 'doi'>) => fold(cleanDoi(item.doi.trim()))
-export const titleKey = (item: Entry | Citation) => fold(item.title).replace(/[\p{P}\s]+/gu, '')
 export type ImportRow = {
   item: Citation
   existing?: Entry
-  status: 'new' | 'duplicate' | 'paper' | 'candidate' | 'incomplete'
+  status: 'new' | 'duplicate' | 'paper' | 'candidate' | 'incomplete' | 'review'
   screening?: Screening
 }
 
-export function citationKey(item: Citation) {
-  const doi = doiKey(item)
-  return doi ? 'doi:' + doi : 'title:' + titleKey(item) + '|' + item.year
-}
-
-// Prefer DOI, then an exact normalized title with no conflicting year or DOI.
-// An imported record can never silently overwrite a manually edited project entry.
 export function previewRecords(
   project: Pick<Project, 'papers' | 'candidates'>,
   records: Citation[],
+  cached = false,
 ): ImportRow[] {
-  type Indexed = { item: Entry | Citation; status: 'candidate' | 'paper' | 'duplicate' }
-  const byDoi = new Map<string, Indexed>(),
-    byTitle = new Map<string, Indexed[]>()
-  function register(entry: Indexed) {
-    const doi = doiKey(entry.item),
-      title = titleKey(entry.item)
-    if (doi && !byDoi.has(doi)) byDoi.set(doi, entry)
-    const list = byTitle.get(title) ?? []
-    list.push(entry)
-    byTitle.set(title, list)
-  }
-  for (const item of entries(project)) register({ item, status: hasPdf(item) ? 'paper' : 'candidate' })
-  return records.map((item) => {
-    if (!item.title.trim()) return { item, status: 'incomplete' }
-    const doi = doiKey(item)
-    const match =
-      byDoi.get(doi) ??
-      byTitle
-        .get(titleKey(item))
-        ?.find(
-          ({ item: known }) =>
-            (!doi || !doiKey(known)) && (!item.year || !known.year || item.year === known.year),
-        )
-    if (match) {
-      if (match.status === 'duplicate') {
-        // Keep the richest variant from this import, not just the first row.
-        const prior = match.item
-        prior.abstract ||= item.abstract
-        prior.bibKey ||= item.bibKey
-        prior.doi ||= item.doi
-        prior.year ||= item.year
-        prior.authors ||= item.authors
-        prior.venue ||= item.venue
-        prior.tags = tagsOf([prior.tags, item.tags].join(',')).join('，')
-        if (doi) byDoi.set(doi, match)
-      }
-      return {
-        item,
-        status: match.status,
-        existing: 'id' in match.item && match.status !== 'duplicate' ? match.item : undefined,
-        screening: 'screening' in match.item ? match.item.screening : undefined,
-      }
-    }
-    const copy = { ...item }
-    register({ item: copy, status: 'duplicate' })
-    return { item: copy, status: 'new' }
+  const match = indexedMatches(entries(project))
+  return batchRows(records, match, cached).map(({ item, status, competing }) => {
+    if (status !== 'new') return { item, status }
+    const options = match(item)
+    if (!options.length) return { item, status }
+    const existing = options[0]
+    const exact = doiKey(item) && doiKey(item) === doiKey(existing)
+    if (options.length !== 1 || (!exact && (competing || !datedTitle(item) || !datedTitle(existing))))
+      return { item, status: 'review' }
+    return { item, status: hasPdf(existing) ? 'paper' : 'candidate', existing, screening: existing.screening }
   })
+}
+
+// The user explicitly chose to keep a weak title match separate. A repeated
+// confirmation, or an exact project DOI, must not create a second copy.
+export function addIndependent(p: Project, item: Citation): string | undefined {
+  const doi = doiKey(item)
+  if (!item.title.trim() || (!doi && !titleKey(item))) return
+  if (entries(p).some((f) => (doi && doiKey(f) === doi) || sameCitation(f, item))) return
+  const id = uid()
+  p.candidates = [{ ...copyCitation(item), id }, ...(p.candidates ?? [])]
+  return id
 }
 
 export function addCandidates(project: Project, records: Citation[]) {

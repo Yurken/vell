@@ -5,7 +5,15 @@ import { pageOf } from '../library/pagination'
 import { hasPdf, type Entry } from '../library/records'
 import { entryLabel } from '../library/planPair'
 
-export function PlanPapers({ papers, open }: { papers: Entry[]; open: (entry: Entry) => void }) {
+export function PlanPapers({
+  papers,
+  open,
+  details,
+}: {
+  papers: Entry[]
+  details?: boolean
+  open: (entry: Entry) => void
+}) {
   const [query, setQuery] = useState('')
   const [anchor, jump] = useState<string>()
   const names = useMemo(() => {
@@ -43,9 +51,10 @@ export function PlanPapers({ papers, open }: { papers: Entry[]; open: (entry: En
         {visible.map((p) => (
           <button key={p.id} className="list-row" title={p.title} onClick={() => open(p)}>
             <span className="fill cut">{p.title}</span>
-            {(names.get(p.title) ?? 0) > 1 ? (
+            {details || (names.get(p.title) ?? 0) > 1 ? (
               <span className="muted cut" title={entryLabel(p)}>
-                {entryLabel(p)} · {p.id.slice(0, 8)}
+                {entryLabel(p)}
+                {(names.get(p.title) ?? 0) > 1 ? ' · ' + p.id.slice(0, 8) : ''}
               </span>
             ) : (
               p.year && <span className="muted">{p.year}</span>
