@@ -20,7 +20,7 @@ export function useToolbarHint(onlyClipped: boolean) {
   useEffect(() => {
     if (!target || (onlyClipped && !clipped(target))) return
     const timer = window.setTimeout(() => {
-      if (target.isConnected && !target.disabled) setAnchor(target)
+      if (target.isConnected) setAnchor(target)
     }, 480)
     const controller = new AbortController()
     const { signal } = controller

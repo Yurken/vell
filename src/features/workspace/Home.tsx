@@ -1,9 +1,10 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useState } from 'react'
 import { ArrowUpRight, FileText, FilePenLine, NotebookPen, Pencil, Plus, Import } from 'lucide-react'
 import { Continuation, type ContinueProps } from './ResumeList'
 import { type Go, type EditProject } from '../../shared/model'
 import { due } from '../research/shared'
-import { Dialog, IconButton, Title } from '../../shared/ui'
+import { Dialog, Title } from '../../shared/ui'
 
 export function Home({
   project: p,
@@ -40,9 +41,9 @@ export function Home({
     <div className="page home">
       <Title
         actions={
-          <IconButton label="重命名项目" onClick={() => setRenaming(true)}>
+          <ToolbarIcon label="重命名项目" onClick={() => setRenaming(true)}>
             <Pencil />
-          </IconButton>
+          </ToolbarIcon>
         }
       >
         {p.name}

@@ -1,6 +1,7 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { FolderInput, Files, LibraryBig, Plus, SearchCheck } from 'lucide-react'
-import { IconButton, Title } from '../../shared/ui'
+import { FolderInput, Files, LibraryBig, FileUp, SearchCheck } from 'lucide-react'
+import { Title } from '../../shared/ui'
 import { MetadataDialog } from './LibraryDialogs'
 import { EntryRow } from './EntryRow'
 import { Matrix } from './Matrix'
@@ -101,35 +102,30 @@ export function Library(props: LibraryProps) {
             actions={
               <>
                 {onGlobal && (
-                  <IconButton label="全库文献" onClick={onGlobal}>
+                  <ToolbarIcon label="全库文献" onClick={onGlobal}>
                     <LibraryBig />
-                  </IconButton>
+                  </ToolbarIcon>
                 )}
                 {items.length > 1 && (
-                  <IconButton label="文献查重" onClick={() => setDialog({ type: 'duplicates' })}>
+                  <ToolbarIcon label="文献查重" onClick={() => setDialog({ type: 'duplicates' })}>
                     <Files />
-                  </IconButton>
+                  </ToolbarIcon>
                 )}
-                <button
-                  className="btn"
-                  title={unread ? '领域动态 · ' + unread + ' 条未读' : undefined}
+                <ToolbarIcon
+                  label="发现文献"
+                  title={unread ? '发现文献 · 领域动态 ' + unread + ' 条未读' : undefined}
+                  aria-description={unread ? '领域动态 ' + unread + ' 条未读' : undefined}
+                  count={unread}
                   onClick={() => setDialog({ type: 'discover' })}
                 >
                   <SearchCheck />
-                  发现文献
-                  {unread > 0 && (
-                    <span className="good" aria-hidden>
-                      {unread}
-                    </span>
-                  )}
-                </button>
-                <IconButton label="导入文件夹" onClick={() => setDialog({ type: 'folder' })}>
+                </ToolbarIcon>
+                <ToolbarIcon label="导入文件夹" onClick={() => setDialog({ type: 'folder' })}>
                   <FolderInput />
-                </IconButton>
-                <button className="btn primary" onClick={onImport}>
-                  <Plus />
-                  导入 PDF
-                </button>
+                </ToolbarIcon>
+                <ToolbarIcon label="导入 PDF" onClick={onImport}>
+                  <FileUp />
+                </ToolbarIcon>
               </>
             }
           >

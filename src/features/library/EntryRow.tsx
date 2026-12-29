@@ -1,6 +1,7 @@
-import { BookOpen, ChevronDown, FileText, Folder, Pencil, Quote } from 'lucide-react'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { BookOpen, ChevronDown, FileText, Folder, Pencil, FilePenLine } from 'lucide-react'
 import { paperTab, type Paper } from '../../shared/model'
-import { Cite, IconButton } from '../../shared/ui'
+import { Cite } from '../../shared/ui'
 import { accessLabel, hasPdf, statusLabels, statusOf, type Entry } from './records'
 import { tagsOf, type LibraryProps, type Extract } from './shared'
 import type { Candidate } from './types'
@@ -128,10 +129,9 @@ export function EntryRow({
                 <p>{note.text}</p>
                 <div className="row">
                   <Cite project={project} source={note.source} onOpen={openSource} />
-                  <button className="btn" onClick={() => onInsert(note.source)}>
-                    <Quote />
-                    用于文稿
-                  </button>
+                  <ToolbarIcon label="用于文稿" onClick={() => onInsert(note.source)}>
+                    <FilePenLine />
+                  </ToolbarIcon>
                 </div>
               </div>
             ))}
@@ -153,9 +153,9 @@ export function EntryRow({
         {statusLabels[status]}
         <ChevronDown />
       </button>
-      <IconButton label="编辑文献信息" onClick={edit}>
+      <ToolbarIcon label="编辑文献信息" onClick={edit}>
         <Pencil />
-      </IconButton>
+      </ToolbarIcon>
     </div>
   )
 }

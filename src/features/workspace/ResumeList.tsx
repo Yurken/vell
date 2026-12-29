@@ -1,5 +1,6 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useState } from 'react'
-import { ArrowUpRight, Plus } from 'lucide-react'
+import { ArrowUpRight, FileUp, History, ListChecks } from 'lucide-react'
 import type { Project, Place } from '../../shared/model'
 import type { Hit } from './shared'
 import { TabIcon } from './Navigation'
@@ -36,17 +37,16 @@ export function Continuation({
       <div className="row wrap home-title">
         <h2 className="fill">继续工作</h2>
         {!!issues.length && (
-          <button className="ghost" onClick={() => show(true)}>
-            待核对 <span className="count">{issues.length}</span>
-          </button>
+          <ToolbarIcon label={'待核对 ' + issues.length} count={issues.length} onClick={() => show(true)}>
+            <ListChecks />
+          </ToolbarIcon>
         )}
-        <button className="ghost" onClick={activity}>
-          最近活动
-        </button>
-        <button className="btn" onClick={choose}>
-          <Plus />
-          导入 PDF
-        </button>
+        <ToolbarIcon label="最近活动" onClick={activity}>
+          <History />
+        </ToolbarIcon>
+        <ToolbarIcon label="导入 PDF" onClick={choose}>
+          <FileUp />
+        </ToolbarIcon>
       </div>
       {recents.map(({ key, name, detail, place, kind, reading }) => (
         <div className="row home-place" key={key}>

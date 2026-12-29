@@ -195,19 +195,11 @@
   height: 14px;
 }
 @container (max-width: 500px) {
-  .rd-shapes .ghost span,
-  .rd-shapes .btn span {
-    display: none;
-  }
   .rd-tools.row {
     padding: 4px 6px;
     gap: 2px;
   }
   .rd-tools .rd-colors {
-    padding: 0;
-  }
-  .rd-tools .rd-shapes button {
-    width: 30px;
     padding: 0;
   }
 }

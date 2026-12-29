@@ -1,4 +1,5 @@
 import { Circle, Highlighter, Images, Scan, Square, Strikethrough, Underline, Undo2, X } from 'lucide-react'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { IconButton } from '../../shared/ui'
 import { labels, colors, type InkColor, type Shape, type MarkStyle } from './markup'
 import type { AnnotationTools } from './useAnnotations'
@@ -43,21 +44,28 @@ export function StyleChoices({
   )
 }
 
-export function InkChoices({ value, onChange }: { value: InkColor; onChange: (value: InkColor) => void }) {
+export function InkChoices({
+  value,
+  onChange,
+  toolbar = false,
+}: {
+  value: InkColor
+  onChange: (value: InkColor) => void
+  toolbar?: boolean
+}) {
+  const Button = toolbar ? ToolbarIcon : IconButton
   return (
     <div className="rd-colors" role="group" aria-label="标注颜色">
       {(Object.keys(colors) as InkColor[]).map((ink) => (
-        <button
-          type="button"
+        <Button
           key={ink}
           data-ink={ink}
-          title={colors[ink]}
-          aria-label={colors[ink]}
+          label={colors[ink]}
           aria-pressed={value === ink}
           onClick={() => onChange(ink)}
         >
           <i />
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -71,49 +79,39 @@ export function AnnotationControls({ tools }: { tools: AnnotationTools }) {
         <span className="muted fill cut" title={tools.caption.quote}>
           {tools.caption.quote}
         </span>
-        <IconButton label="取消框选" onClick={tools.close}>
+        <ToolbarIcon label="取消框选" onClick={tools.close}>
           <X />
-        </IconButton>
+        </ToolbarIcon>
       </div>
     )
   return (
     <div className="rd-tools row">
-      <div className="rd-shapes">
+      <div className="rd-shapes" role="group" aria-label="标注形状">
         {shapes.map((shape) => {
           const Icon = icons[shape]
           const drawing = tools.mode === 'draw' && tools.shape === shape
           return (
-            <button
+            <ToolbarIcon
               key={shape}
-              type="button"
-              className={drawing ? 'btn primary' : 'ghost'}
-              aria-label={labels[shape]}
-              title={labels[shape]}
+              label={labels[shape]}
+              className={drawing ? 'on' : ''}
               aria-pressed={drawing}
               onClick={() => tools.draw(shape)}
             >
               <Icon />
-              <span>{labels[shape]}</span>
-            </button>
+            </ToolbarIcon>
           )
         })}
       </div>
-      <InkChoices value={tools.color} onChange={tools.setColor} />
-      <button
-        type="button"
-        className="ghost rd-figures-button"
-        aria-label="图表目录"
-        title="图表目录"
-        onClick={() => tools.setMode('figures')}
-      >
+      <InkChoices toolbar value={tools.color} onChange={tools.setColor} />
+      <ToolbarIcon label="图表目录" onClick={() => tools.setMode('figures')}>
         <Images />
-        <span>图表目录</span>
-      </button>
+      </ToolbarIcon>
       <div className="fill" />
-      <IconButton label="撤销标注" disabled={!tools.canUndo} onClick={tools.undo}>
+      <ToolbarIcon label="撤销标注" disabled={!tools.canUndo} onClick={tools.undo}>
         <Undo2 />
-      </IconButton>
-      <IconButton
+      </ToolbarIcon>
+      <ToolbarIcon
         label="关闭标注工具"
         onClick={() => {
           tools.close()
@@ -121,7 +119,7 @@ export function AnnotationControls({ tools }: { tools: AnnotationTools }) {
         }}
       >
         <X />
-      </IconButton>
+      </ToolbarIcon>
     </div>
   )
 }

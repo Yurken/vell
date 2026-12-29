@@ -1,11 +1,12 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { AnnotationNotice } from '../annotations/AnnotationNotice'
 import { SourceCellAction } from '../library/SourceCellAction'
 import { useNotePosition } from './useNotePosition'
 import { positionOf, type ViewFields } from './noteView'
 import { writeNote } from '../workspace/edits'
 import { lazy, Suspense, useRef, useState, useMemo } from 'react'
-import { Download, FilePenLine, History, Link2, MessageSquare, Trash2 } from 'lucide-react'
-import { Cite, IconButton } from '../../shared/ui'
+import { Download, FilePenLine, History, Link2, MessageSquare, Quote, Trash2 } from 'lucide-react'
+import { Cite } from '../../shared/ui'
 import { download } from '../../shared/files'
 import type { Note } from '../../shared/model'
 import { linkFor, type NoteIndex } from './links'
@@ -118,24 +119,24 @@ export function NoteEditor({
         </div>
         <span className="fill" />
         {!preview && project.notes.length > 1 && (
-          <IconButton label="插入笔记链接" onClick={() => setInserting(true)}>
+          <ToolbarIcon label="插入笔记链接" onClick={() => setInserting(true)}>
             <Link2 />
-          </IconButton>
+          </ToolbarIcon>
         )}
         {uses && (
-          <button className="ghost" onClick={() => showUsage(true)}>
-            稿件引用
-          </button>
+          <ToolbarIcon label="稿件引用" onClick={() => showUsage(true)}>
+            <Quote />
+          </ToolbarIcon>
         )}
-        <IconButton label="笔记版本" onClick={() => setHistory(true)}>
+        <ToolbarIcon label="笔记版本" onClick={() => setHistory(true)}>
           <History />
-        </IconButton>
-        <IconButton label="导出 Markdown" onClick={exportNote}>
+        </ToolbarIcon>
+        <ToolbarIcon label="导出 Markdown" onClick={exportNote}>
           <Download />
-        </IconButton>
-        <IconButton label="删除笔记" onClick={onDelete}>
+        </ToolbarIcon>
+        <ToolbarIcon label="删除笔记" onClick={onDelete}>
           <Trash2 />
-        </IconButton>
+        </ToolbarIcon>
       </div>
       {preview ? (
         <Preview text={text} follow={follow} tag={tag} viewport={rendered} scroll={scrollPreview} />
@@ -206,23 +207,21 @@ export function NoteEditor({
             minute: '2-digit',
           })}
         </time>
-        <button
-          className="btn"
+        <ToolbarIcon
+          label="询问 Vell"
           disabled={!text.trim() && !source?.quote.trim()}
           onClick={() => prepare(toAssistant([note]))}
         >
           <MessageSquare />
-          询问 Vell
-        </button>
-        {source && <SourceCellAction project={project} edit={edit} source={source} note={note} />}
-        <button
-          className="btn"
+        </ToolbarIcon>
+        {source && <SourceCellAction iconOnly project={project} edit={edit} source={source} note={note} />}
+        <ToolbarIcon
+          label="用于文稿"
           disabled={!text.trim() || !hasSource}
           onClick={() => onInsert({ text, source, noteId: note.id })}
         >
           <FilePenLine />
-          用于文稿
-        </button>
+        </ToolbarIcon>
       </div>
       {usage && (
         <Suspense fallback={null}>

@@ -160,6 +160,44 @@ fn reveal<R: Runtime>(window: &tauri::WebviewWindow<R>, action: Action) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn menu_bar_icon() -> tauri::image::Image<'static> {
+    // The two clockwise strokes of icons/vell.svg, without the Dock tile.
+    const STROKES: [[(f32, f32); 4]; 2] = [
+        [(1.5, 4.5), (10., 4.5), (20., 27.5), (11.5, 27.5)],
+        [(22., 4.5), (30.5, 4.5), (21.3, 25.5), (17.1, 15.8)],
+    ];
+    // The tray renders at 18 pt high. Center a 15 pt mark at 2x resolution,
+    // sampling subpixels to keep the diagonal gap clear on both displays.
+    const WIDTH: usize = 40;
+    const HEIGHT: usize = 36;
+    const SAMPLES: usize = 8;
+    let coord = |pixel: usize, sub: usize, size: usize| {
+        let offset = (sub as f32 + 0.5) / SAMPLES as f32;
+        16.0 + (pixel as f32 + offset - size as f32 / 2.0) * (23.0 / 30.0)
+    };
+    let mut rgba = vec![0; WIDTH * HEIGHT * 4];
+    for (i, pixel) in rgba.chunks_exact_mut(4).enumerate() {
+        let mut covered = 0;
+        for sy in 0..SAMPLES {
+            let y = coord(i / WIDTH, sy, HEIGHT);
+            for sx in 0..SAMPLES {
+                let x = coord(i % WIDTH, sx, WIDTH);
+                let filled = STROKES.iter().any(|stroke| {
+                    (0..4).all(|j| {
+                        let (a, b) = stroke[j];
+                        let (c, d) = stroke[(j + 1) % 4];
+                        (c - a) * (y - b) >= (d - b) * (x - a)
+                    })
+                });
+                covered += usize::from(filled);
+            }
+        }
+        pixel[3] = (covered * 255 / (SAMPLES * SAMPLES)) as u8;
+    }
+    tauri::image::Image::new_owned(rgba, WIDTH as u32, HEIGHT as u32)
+}
+
 pub fn install_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     // Keep shortcuts functional even when a desktop has no tray support.
     app.manage(Desktop::default());
@@ -169,12 +207,16 @@ pub fn install_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "vell-quit", "退出 Vell", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&show, &capture, &separator, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("vell-main")
+    let tray = TrayIconBuilder::with_id("vell-main")
         .tooltip("Vell")
         .menu(&menu);
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
+    #[cfg(target_os = "macos")]
+    let tray = tray.icon(menu_bar_icon()).icon_as_template(true);
+    #[cfg(not(target_os = "macos"))]
+    let tray = match app.default_window_icon() {
+        Some(icon) => tray.icon(icon.clone()),
+        None => tray,
+    };
     // On Windows, one click opens capture and right click keeps the full menu.
     // On macOS retain the native menu bar interaction.
     #[cfg(windows)]

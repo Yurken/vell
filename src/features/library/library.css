@@ -199,12 +199,6 @@
   .lib-entry .lib-file {
     display: none;
   }
-  .lib-root .pagehead {
-    flex-wrap: wrap;
-  }
-  .lib-root .pagehead h1 {
-    flex-basis: 100%;
-  }
   .lib-controls {
     flex-wrap: wrap;
   }
@@ -307,7 +301,6 @@
   align-self: flex-start;
 }
 @container (max-width:570px) {
-  .lib-root .pagehead,
   .lib-controls {
     flex-wrap: wrap;
   }
@@ -567,14 +560,6 @@ dialog:has(.lib-feed, .lib-choice) {
 }
 .lib-pager + .lib-overflow {
   margin-top: 4px;
-}
-@container (max-width:570px) {
-  .lib-root .pagehead .actions {
-    gap: 5px;
-  }
-  .lib-root .pagehead .btn {
-    padding-inline: 7px;
-  }
 }
 @media (max-height: 690px) {
   dialog:has(.lib-pager) > .modal {

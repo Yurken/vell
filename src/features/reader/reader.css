@@ -28,12 +28,6 @@
   align-items: center;
   gap: 3px;
 }
-.rd-toolbar .btn {
-  margin-left: 5px;
-}
-.rd-clip {
-  display: flex;
-}
 .rd-pagenum {
   font-size: 12.5px;
   height: 25px;
@@ -50,7 +44,7 @@
   margin: 0 4px;
   white-space: nowrap;
 }
-.rd-scale {
+button.rd-scale {
   font-size: 13px;
   color: var(--muted);
   width: 51px;
@@ -299,10 +293,6 @@
   font-size: 12.5px;
   flex-wrap: wrap;
 }
-.rd-tools .btn {
-  min-height: 29px;
-  padding: 3px 9px;
-}
 .rd-ink,
 .rd-draw {
   position: absolute;
@@ -396,14 +386,6 @@
 }
 
 @container (max-width:730px) {
-  .rd-clip,
-  .rd-toolbar .btn > span {
-    display: none;
-  }
-  .rd-toolbar .btn {
-    margin-left: 0;
-    padding: 0 7px;
-  }
   .rd-toolbar,
   .rd-find {
     padding: 0 7px;
@@ -413,25 +395,24 @@
     gap: 0;
   }
 }
-@container (max-width:590px) {
-  .rd-pane {
-    padding: 15px;
-  }
-  .rd-toolbar .icon,
+@container (max-width:615px) {
+  .rd-toolbar .icon:not(.rd-scale),
   .rd-find .icon {
     width: 26px;
   }
-  .rd-scale {
+  button.rd-scale {
     width: 42px;
   }
   .rd-count {
     margin: 0 2px;
   }
 }
-@container (max-width:500px) {
+@container (max-width:590px) {
   .rd-pane {
-    padding: 8px;
+    padding: 15px;
   }
+}
+@container (max-width:525px) {
   .rd-toolbar {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -446,11 +427,13 @@
     grid-column: 1/-1;
     justify-content: flex-end;
   }
-  .rd-toolbar .icon {
+  .rd-toolbar .icon:not(.rd-scale) {
     width: 28px;
   }
-  .rd-toolbar .btn > span {
-    display: inline;
+}
+@container (max-width:500px) {
+  .rd-pane {
+    padding: 8px;
   }
 }
 .rd-fragments {

@@ -98,9 +98,6 @@ dialog:has(.exp-code) {
   padding-left: 0;
   height: 205px;
 }
-.exp-page .pagehead > .row {
-  flex-wrap: wrap;
-}
 @media (max-width: 590px) {
   .exp-code-files {
     grid-template-columns: minmax(0, 1fr);

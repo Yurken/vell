@@ -20,15 +20,28 @@ function ToolbarHint({ anchor, text }: { anchor: HTMLButtonElement; text: string
     <div className="toolbar-hint" role="tooltip" ref={hint}>
       {text}
     </div>,
-    document.body,
+    anchor.closest('dialog[open]') ?? document.body,
   )
 }
 
-export function ToolbarIcon({ label, title = label, ...props }: ComponentProps<typeof IconButton>) {
+export function ToolbarIcon({
+  label,
+  title = label,
+  count,
+  children,
+  ...props
+}: ComponentProps<typeof IconButton> & { count?: number }) {
   const { anchor, events } = useToolbarHint(false)
   return (
     <>
-      <IconButton label={label} title={undefined} {...props} {...events} />
+      <IconButton label={label} title={undefined} data-tool="" {...props} {...events}>
+        {children}
+        {!!count && (
+          <span className="tool-count" aria-hidden>
+            {count}
+          </span>
+        )}
+      </IconButton>
       {anchor && <ToolbarHint anchor={anchor} text={title} />}
     </>
   )

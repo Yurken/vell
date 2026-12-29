@@ -1,3 +1,18 @@
+/* Disabled tools still need a pointer hint when their label is visually hidden. */
+button.icon[data-tool]:disabled {
+  pointer-events: auto;
+  background: transparent;
+  color: var(--muted);
+}
+.icon:has(> .tool-count) {
+  width: auto;
+  gap: 4px;
+  padding-inline: 7px;
+}
+.tool-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .toolbar-hint {
   position: fixed;
   z-index: 20;
@@ -15,6 +30,14 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  button[data-tool][aria-busy='true'] > svg {
+    animation: toolbar-busy 1s linear infinite;
+  }
+  @keyframes toolbar-busy {
+    to {
+      transform: rotate(1turn);
+    }
+  }
   .toolbar-hint {
     animation: show-toolbar-hint 100ms ease-out;
   }

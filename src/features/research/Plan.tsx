@@ -1,6 +1,7 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { lazy, Suspense, useState } from 'react'
-import { Plus, Search, History, Pencil } from 'lucide-react'
-import { Cite, Title, Dialog, IconButton } from '../../shared/ui'
+import { CalendarDays, Plus, SearchCheck, MessageSquare, History, Pencil } from 'lucide-react'
+import { Cite, Title, Dialog } from '../../shared/ui'
 import { type Project, type EditProject, type Source, type PlanItem, type Prepare } from '../../shared/model'
 import type { RunInput } from '../experiments/shared'
 import type { Hit } from '../workspace/shared'
@@ -47,15 +48,14 @@ export function Plan({
     <div className="page">
       <Title
         actions={
-          <div className="row">
-            <button className="ghost" onClick={() => set('agenda')}>
-              日程
-            </button>
-            <button className="btn primary" onClick={() => set('add')}>
+          <>
+            <ToolbarIcon label="日程" onClick={() => set('agenda')}>
+              <CalendarDays />
+            </ToolbarIcon>
+            <ToolbarIcon label="添加计划" onClick={() => set('add')}>
               <Plus />
-              添加计划
-            </button>
-          </div>
+            </ToolbarIcon>
+          </>
         }
       >
         研究计划
@@ -74,12 +74,11 @@ export function Plan({
         />
       </label>
       <div className="row wrap plan-actions">
-        <button className="btn" onClick={() => discover(p.question)}>
-          <Search />
-          检索文献
-        </button>
-        <button
-          className="btn"
+        <ToolbarIcon label="检索文献" onClick={() => discover(p.question)}>
+          <SearchCheck />
+        </ToolbarIcon>
+        <ToolbarIcon
+          label="请 Vell 分析"
           disabled={!p.question.trim()}
           onClick={() =>
             prepare({
@@ -88,8 +87,8 @@ export function Plan({
             })
           }
         >
-          请 Vell 分析
-        </button>
+          <MessageSquare />
+        </ToolbarIcon>
       </div>
       {!!item && (
         <div className="relations">
@@ -125,12 +124,12 @@ export function Plan({
                 已完成
               </label>
               <span className="muted fill">{item.date}</span>
-              <IconButton label="修订计划" onClick={() => set('revise')}>
+              <ToolbarIcon label="修订计划" onClick={() => set('revise')}>
                 <Pencil />
-              </IconButton>
-              <IconButton label="计划版本" onClick={() => set('versions')}>
+              </ToolbarIcon>
+              <ToolbarIcon label="计划版本" onClick={() => set('versions')}>
                 <History />
-              </IconButton>
+              </ToolbarIcon>
             </div>
             <p className="prose">{current.text}</p>
             {evidence(current)}

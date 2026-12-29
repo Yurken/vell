@@ -1,6 +1,7 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { FileInput, FolderOpen, FolderSync, Terminal, Unlink } from 'lucide-react'
 import { useState } from 'react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { Dialog } from '../../shared/ui'
 import type { CodeFile } from '../../shared/model'
 import { fileSize } from './snapshotData'
 import { useCodeSnapshot } from './useCodeSnapshot'
@@ -31,12 +32,11 @@ export function DirectoryBar({ local, importLog }: Props) {
               <FolderOpen />
               <span className="cut">{directory.name}</span>
             </button>
-            <button className="ghost" onClick={() => perform('terminal')} disabled={busy}>
+            <ToolbarIcon label="打开终端" onClick={() => perform('terminal')} disabled={busy}>
               <Terminal />
-              打开终端
-            </button>
-            <button
-              className="ghost"
+            </ToolbarIcon>
+            <ToolbarIcon
+              label="目录日志"
               disabled={busy}
               onClick={() => {
                 setQuery('')
@@ -44,15 +44,14 @@ export function DirectoryBar({ local, importLog }: Props) {
               }}
             >
               <FileInput />
-              目录日志
-            </button>
+            </ToolbarIcon>
             <span className="fill" />
-            <IconButton label="更换关联目录" disabled={busy} onClick={() => perform('bind')}>
+            <ToolbarIcon label="更换关联目录" disabled={busy} onClick={() => perform('bind')}>
               <FolderSync />
-            </IconButton>
-            <IconButton label="解除目录关联" disabled={busy} onClick={() => perform('forget')}>
+            </ToolbarIcon>
+            <ToolbarIcon label="解除目录关联" disabled={busy} onClick={() => perform('forget')}>
               <Unlink />
-            </IconButton>
+            </ToolbarIcon>
           </>
         ) : (
           <button className="ghost" disabled={busy} onClick={() => perform('bind')}>

@@ -125,12 +125,6 @@
     gap: 1px;
     padding-inline: 6px;
   }
-  .writebar .write-sources span {
-    display: none;
-  }
-  .writing .writebar .write-sources {
-    padding-inline: 6px;
-  }
   .writebar .segments button {
     padding-inline: 7px;
   }
@@ -141,10 +135,6 @@
 @container (max-width:399px) {
   .writebar .icon {
     width: 26px;
-  }
-  .writing .writebar .write-sources {
-    width: 28px;
-    border: 0;
   }
   .writebar .segments button {
     padding-inline: 5px;

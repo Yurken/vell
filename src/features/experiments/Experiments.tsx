@@ -1,5 +1,6 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { lazy, Suspense, useState } from 'react'
-import { ClipboardPaste, FileInput, FolderCode, Plus } from 'lucide-react'
+import { ClipboardPaste, FileUp, FolderCode, LoaderCircle, Plus } from 'lucide-react'
 import {
   type Project,
   type Attachment,
@@ -9,7 +10,7 @@ import {
   type Prepare,
   type Source,
 } from '../../shared/model'
-import { IconButton, Title } from '../../shared/ui'
+import { Title } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { visitRun } from '../workspace/edits'
 import { ExperimentDetails } from './ExperimentDetails'
@@ -71,7 +72,7 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
     <div className="page exp-page">
       <Title
         actions={
-          <div className="row">
+          <>
             <input
               hidden
               ref={fileInput}
@@ -84,26 +85,28 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
                 if (file) void openLog(file)
               }}
             />
-            <button className="btn" disabled={reading} onClick={() => setSnapshots(true)}>
+            <ToolbarIcon label="代码快照" disabled={reading} onClick={() => setSnapshots(true)}>
               <FolderCode />
-              代码快照
-            </button>
-            <IconButton label="粘贴实验表格" disabled={reading} onClick={() => logs.setPaste(true)}>
+            </ToolbarIcon>
+            <ToolbarIcon label="粘贴实验表格" disabled={reading} onClick={() => logs.setPaste(true)}>
               <ClipboardPaste />
-            </IconButton>
-            <button className="btn" disabled={reading} onClick={() => fileInput.current?.click()}>
-              <FileInput />
-              {reading ? '正在读取' : '导入日志'}
-            </button>
-            <button
-              className="btn primary"
+            </ToolbarIcon>
+            <ToolbarIcon
+              label={reading ? '正在读取' : '导入日志'}
+              disabled={reading}
+              aria-busy={reading}
+              onClick={() => fileInput.current?.click()}
+            >
+              {reading ? <LoaderCircle /> : <FileUp />}
+            </ToolbarIcon>
+            <ToolbarIcon
+              label="记录实验"
               disabled={reading}
               onClick={() => setRecord({ name: '', config: '', result: '', log: '' })}
             >
               <Plus />
-              记录实验
-            </button>
-          </div>
+            </ToolbarIcon>
+          </>
         }
       >
         实验

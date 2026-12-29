@@ -248,8 +248,3 @@
 .split .top {
   padding-inline: 4px;
 }
-@media (max-width: 1100px) {
-  .split .writebar .btn {
-    padding-inline: 7px;
-  }
-}

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { Tool } from './ReaderTool'
 import { ReaderFindBar } from './ReaderFindBar'
-import { IconButton } from '../../shared/ui'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { AnnotationControls } from './AnnotationControls'
 import type { ReaderProps } from './shared'
 import { clamp } from './shared'
@@ -97,7 +97,7 @@ export function ReaderToolbar({
         </div>
         <div>
           {onSpread && count > 1 && (
-            <IconButton
+            <ToolbarIcon
               label={spread ? '单页阅读' : '双页阅读'}
               title={!available ? '窗口较窄，当前以单页显示' : spread ? '单页阅读' : '双页阅读'}
               disabled={!available && !spread}
@@ -105,7 +105,7 @@ export function ReaderToolbar({
               onClick={() => onSpread(!spread)}
             >
               {spread ? <File /> : <BookOpen />}
-            </IconButton>
+            </ToolbarIcon>
           )}
           <Tool
             icon={Minus}
@@ -113,9 +113,14 @@ export function ReaderToolbar({
             disabled={zoom <= 50}
             action={() => onZoom(Math.max(50, zoom - 10))}
           />
-          <button className="rd-scale" type="button" title="适合窗口宽度" onClick={() => onZoom(100)}>
+          <ToolbarIcon
+            className="rd-scale"
+            label={zoom + '%'}
+            title="适合窗口宽度"
+            onClick={() => onZoom(100)}
+          >
             {zoom}%
-          </button>
+          </ToolbarIcon>
           <Tool
             icon={Plus}
             label="放大"
@@ -129,17 +134,17 @@ export function ReaderToolbar({
           {study && <Tool icon={BookText} label="研读文献" action={study} />}
           {onReferences && <Tool icon={Link2} label="引用位置" action={() => onReferences(page, count)} />}
           {canAnnotate && (
-            <IconButton
+            <ToolbarIcon
               label="阅读备注"
               aria-pressed={tools.showList}
               className={tools.showList ? 'on' : ''}
               onClick={tools.toggleList}
             >
               <MessagesSquare />
-            </IconButton>
+            </ToolbarIcon>
           )}
           {canAnnotate && (
-            <IconButton
+            <ToolbarIcon
               label="标注工具"
               aria-pressed={tools.tools}
               className={tools.tools ? 'on' : ''}
@@ -149,22 +154,14 @@ export function ReaderToolbar({
               }}
             >
               <Highlighter />
-            </IconButton>
+            </ToolbarIcon>
           )}
-          <span className="rd-clip">
-            <Tool icon={NotebookPen} label="摘录到笔记" action={clip} />
-          </span>
-          <button
-            type="button"
-            className={onBack ? 'btn primary' : 'btn'}
-            title={onBack ? (backLabel ?? '返回文稿') : '引用原文'}
-            aria-label={onBack ? (backLabel ?? '返回文稿') : '引用原文'}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={onBack ?? quote}
-          >
-            {onBack ? <CornerUpLeft size={15} aria-hidden /> : <Quote size={15} aria-hidden />}
-            <span>{onBack ? (backLabel ?? '返回文稿') : '引用原文'}</span>
-          </button>
+          <Tool icon={NotebookPen} label="摘录到笔记" action={clip} />
+          <Tool
+            icon={onBack ? CornerUpLeft : Quote}
+            label={onBack ? (backLabel ?? '返回文稿') : '引用原文'}
+            action={onBack ?? quote}
+          />
         </div>
       </div>
       {tools.tools && <AnnotationControls tools={tools} />}

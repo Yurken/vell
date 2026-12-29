@@ -24,7 +24,8 @@
   background: var(--chosen);
 }
 .plan-actions {
-  margin: 12px 0;
+  gap: 4px;
+  margin: 10px 0 10px -7px;
 }
 .prose {
   white-space: pre-wrap;

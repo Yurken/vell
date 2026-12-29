@@ -1,7 +1,8 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { lazy, Suspense } from 'react'
 import { useSubmission, type SubmissionProps } from './useSubmission'
-import { FilePenLine, History, Pencil, Plus } from 'lucide-react'
-import { IconButton, Title } from '../../shared/ui'
+import { BookOpenText, Columns3, FilePenLine, FolderOpen, History, Pencil, Plus } from 'lucide-react'
+import { Title } from '../../shared/ui'
 import { ReviewPanel } from './ReviewPanel'
 import { Checklist } from './RoundControls'
 import './submission.css'
@@ -19,20 +20,19 @@ function ProjectSubmission(props: SubmissionProps) {
     <div className="page sub-page">
       <Title
         actions={
-          <div className="row wrap">
+          <>
             {entry && (
-              <button className="ghost" onClick={() => setDialog('board')}>
-                看板
-              </button>
+              <ToolbarIcon label="看板" onClick={() => setDialog('board')}>
+                <Columns3 />
+              </ToolbarIcon>
             )}
-            <button className="ghost" onClick={() => setDialog('directory')}>
-              刊会目录
-            </button>
-            <button className="btn primary" onClick={() => setDialog('new')}>
+            <ToolbarIcon label="刊会目录" onClick={() => setDialog('directory')}>
+              <BookOpenText />
+            </ToolbarIcon>
+            <ToolbarIcon label="新建投稿" onClick={() => setDialog('new')}>
               <Plus />
-              新建投稿
-            </button>
-          </div>
+            </ToolbarIcon>
+          </>
         }
       >
         投稿
@@ -53,9 +53,9 @@ function ProjectSubmission(props: SubmissionProps) {
               ))}
             </select>
             {!locked && (
-              <IconButton label="编辑投稿" onClick={() => setDialog('edit')}>
+              <ToolbarIcon label="编辑投稿" onClick={() => setDialog('edit')}>
                 <Pencil />
-              </IconButton>
+              </ToolbarIcon>
             )}
           </div>
           <div className="row wrap sub-deadline">
@@ -74,26 +74,24 @@ function ProjectSubmission(props: SubmissionProps) {
           </div>
           <div className="row sub-draft">
             <strong className="fill">{(entry.snapshot ?? draft)?.title || '未命名文稿'}</strong>
-            <div className="row wrap">
+            <div className="row page-actions">
               {draft && !locked && (
-                <button
-                  className="btn"
+                <ToolbarIcon
+                  label="打开文稿"
                   onClick={() =>
                     pick({ tab: 'write', draftId: draft.id, title: draft.title, category: '文稿' })
                   }
                 >
                   <FilePenLine />
-                  打开文稿
-                </button>
+                </ToolbarIcon>
               )}
-              <button className="btn" onClick={() => setDialog('materials')}>
-                投稿材料
-              </button>
+              <ToolbarIcon label="投稿材料" onClick={() => setDialog('materials')}>
+                <FolderOpen />
+              </ToolbarIcon>
               {entry.snapshot ? (
-                <button className="btn" onClick={() => setDialog('copy')}>
+                <ToolbarIcon label="查看送审稿" onClick={() => setDialog('copy')}>
                   <History />
-                  查看送审稿
-                </button>
+                </ToolbarIcon>
               ) : (
                 draft &&
                 !locked && (

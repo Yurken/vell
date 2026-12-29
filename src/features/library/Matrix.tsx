@@ -1,10 +1,11 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { lazy, Suspense, useState, useMemo } from 'react'
-import { ChevronsLeft, Download, FilePenLine } from 'lucide-react'
+import { ChevronsLeft, Download, FileSearch, FilePenLine } from 'lucide-react'
 import { Pager } from './Pager'
 import { useLibraryPage } from './useLibraryPage'
 import { MatrixRows } from './MatrixRows'
 import { download } from '../../shared/files'
-import { IconButton, Title } from '../../shared/ui'
+import { Title } from '../../shared/ui'
 import { ComparisonDialog } from './ComparisonDialog'
 import { useComparison } from './useComparison'
 import { type Entry, hasPdf } from './records'
@@ -48,28 +49,31 @@ export function Matrix({
       <Title
         actions={
           <>
-            <button className="btn" onClick={() => go('papers')}>
+            <ToolbarIcon label="选择文献" onClick={() => go('papers')}>
               <ChevronsLeft />
-              选择文献
-            </button>
+            </ToolbarIcon>
             {!!items.length && (
-              <IconButton
+              <ToolbarIcon
                 label="导出 Markdown"
                 onClick={() => download(project.name + '-文献对比.md', exportMatrix(items), 'text/markdown')}
               >
                 <Download />
-              </IconButton>
+              </ToolbarIcon>
             )}
             {!!papers.length && (
-              <button className="btn" onClick={() => openExtract(true)}>
-                从原文提取
-              </button>
+              <ToolbarIcon label="从原文提取" onClick={() => openExtract(true)}>
+                <FileSearch />
+              </ToolbarIcon>
             )}
             {!!papers.length && (
-              <button className="btn primary" disabled={!rows.length} onClick={() => setPreview(true)}>
+              <ToolbarIcon
+                label={rows.length ? '综述预览 · ' + rows.length : '综述预览'}
+                count={rows.length}
+                disabled={!rows.length}
+                onClick={() => setPreview(true)}
+              >
                 <FilePenLine />
-                综述预览{rows.length ? ' · ' + rows.length : ''}
-              </button>
+              </ToolbarIcon>
             )}
           </>
         }

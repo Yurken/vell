@@ -1,3 +1,5 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { List, Network, History } from 'lucide-react'
 import { WebCitation } from '../web/WebCitation'
 import { lazy, Suspense } from 'react'
 import { Timeline } from './ActivityTimeline'
@@ -39,9 +41,16 @@ export function Evidence({
       <Title
         actions={
           <div className="segments">
-            {['列表', '关系图', '时间线'].map((label, index) => (
-              <button
-                key={index}
+            {(
+              [
+                ['列表', List],
+                ['关系图', Network],
+                ['时间线', History],
+              ] as const
+            ).map(([label, Icon], index) => (
+              <ToolbarIcon
+                key={label}
+                label={label}
                 aria-pressed={(time ? 2 : p.evidenceMap ? 1 : 0) === index}
                 onClick={() =>
                   edit((x) => {
@@ -50,8 +59,8 @@ export function Evidence({
                   })
                 }
               >
-                {label}
-              </button>
+                <Icon />
+              </ToolbarIcon>
             ))}
           </div>
         }

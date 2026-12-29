@@ -59,8 +59,3 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
 }
-@container (max-width:600px) {
-  .rd-figures-button span {
-    display: none;
-  }
-}

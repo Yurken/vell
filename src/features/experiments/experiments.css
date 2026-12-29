@@ -163,9 +163,6 @@
   .exp-runs td {
     padding: 8px 4px;
   }
-  .exp-page .pagehead {
-    flex-wrap: wrap;
-  }
 }
 .exp-review {
   padding: 14px 0;

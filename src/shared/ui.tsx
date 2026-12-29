@@ -71,7 +71,15 @@ export function Title({ children, actions }: { children: ReactNode; actions?: Re
   return (
     <div className="pagehead row">
       <h1 className="fill">{children}</h1>
-      {actions}
+      {actions && (
+        <div
+          className="page-actions row"
+          role="group"
+          aria-label={typeof children === 'string' ? children + '操作' : '页面操作'}
+        >
+          {actions}
+        </div>
+      )}
     </div>
   )
 }

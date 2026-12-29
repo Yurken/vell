@@ -325,6 +325,12 @@ h3 {
 .pagehead h1 {
   min-width: max-content;
 }
+.page-actions {
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
 .field {
   border: 1px solid var(--edge);
   color: var(--ink);

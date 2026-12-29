@@ -16,7 +16,8 @@ import {
   type Draft,
   type Prepare,
 } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { Dialog } from '../../shared/ui'
 import { DraftVersions } from './DraftVersions'
 import type { Hit } from '../workspace/shared'
 import { snapshot } from './shared'
@@ -93,37 +94,31 @@ export function Editor({
             处理选区
           </button>
         )}
-        <IconButton
+        <ToolbarIcon
           label={editing.undoLabel ?? '撤销编辑'}
           disabled={!editing.undoLabel}
           onClick={() => editing.travel('undo')}
         >
           <Undo2 />
-        </IconButton>
-        <IconButton label="重做编辑" disabled={!editing.redo} onClick={() => editing.travel('redo')}>
+        </ToolbarIcon>
+        <ToolbarIcon label="重做编辑" disabled={!editing.redo} onClick={() => editing.travel('redo')}>
           <Redo2 />
-        </IconButton>
-        <IconButton label="写作工具" onClick={() => setDialog('actions')}>
+        </ToolbarIcon>
+        <ToolbarIcon label="写作工具" onClick={() => setDialog('actions')}>
           <ListTree />
-        </IconButton>
-        <IconButton label="版本" onClick={() => setDialog('versions')}>
+        </ToolbarIcon>
+        <ToolbarIcon label="版本" onClick={() => setDialog('versions')}>
           <History />
-        </IconButton>
-        <IconButton label="排版预览" onClick={() => setDialog('compile')}>
+        </ToolbarIcon>
+        <ToolbarIcon label="排版预览" onClick={() => setDialog('compile')}>
           <Printer />
-        </IconButton>
-        <IconButton label="导出文稿" onClick={() => setDialog('export')}>
+        </ToolbarIcon>
+        <ToolbarIcon label="导出文稿" onClick={() => setDialog('export')}>
           <Download />
-        </IconButton>
-        <button
-          className="btn write-sources"
-          aria-label="来源"
-          title="来源"
-          onClick={() => (project.split ? setDialog('sources') : showSources())}
-        >
+        </ToolbarIcon>
+        <ToolbarIcon label="来源" onClick={() => (project.split ? setDialog('sources') : showSources())}>
           <BookOpen />
-          <span>来源</span>
-        </button>
+        </ToolbarIcon>
       </div>
       {code ? (
         <Suspense fallback={null}>

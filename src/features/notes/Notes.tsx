@@ -1,7 +1,8 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileUp, Plus, Trash2 } from 'lucide-react'
+import { FileUp, LoaderCircle, Plus, Trash2 } from 'lucide-react'
 import type { Note } from '../../shared/model'
-import { Dialog, Title, IconButton } from '../../shared/ui'
+import { Dialog, Title } from '../../shared/ui'
 import { editFilter } from '../workspace/edits'
 import { newNote } from '../workspace/shared'
 import { noteTitle, searchNotes, type NotesProps } from './shared'
@@ -109,9 +110,9 @@ export function Notes(props: NotesProps) {
         actions={
           <>
             {!!project.deletedNotes?.length && (
-              <IconButton label="已删除笔记" onClick={() => setTrash({})}>
+              <ToolbarIcon label="已删除笔记" onClick={() => setTrash({})}>
                 <Trash2 />
-              </IconButton>
+              </ToolbarIcon>
             )}
             <input
               hidden
@@ -125,14 +126,17 @@ export function Notes(props: NotesProps) {
                 e.target.value = ''
               }}
             />
-            <button className="btn" disabled={files.busy} onClick={() => files.input.current?.click()}>
-              <FileUp />
-              {files.busy ? '正在导入…' : '导入 Markdown'}
-            </button>
-            <button className="btn primary" onClick={add}>
+            <ToolbarIcon
+              label={files.busy ? '正在导入…' : '导入 Markdown'}
+              disabled={files.busy}
+              aria-busy={files.busy}
+              onClick={() => files.input.current?.click()}
+            >
+              {files.busy ? <LoaderCircle /> : <FileUp />}
+            </ToolbarIcon>
+            <ToolbarIcon label="新建笔记" onClick={add}>
               <Plus />
-              新建笔记
-            </button>
+            </ToolbarIcon>
           </>
         }
       >

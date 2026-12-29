@@ -1,5 +1,6 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useState } from 'react'
-import { Columns2, FolderTree, Search, ChevronDown, ListChecks } from 'lucide-react'
+import { Columns2, FolderTree, Search, ChevronDown, ListChecks, Trash2 } from 'lucide-react'
 import { TopicTree } from './TopicTree'
 import { RemovedPapers } from './RemovedPapers'
 import { BatchDialog } from './BatchDialog'
@@ -98,9 +99,13 @@ export function LibraryControls({
         </button>
         <span className="muted">{matches.length} 篇</span>
         {!!project.removedPapers?.length && (
-          <button className="ghost" onClick={() => setDialog('removed')}>
-            已移除 · {project.removedPapers.length}
-          </button>
+          <ToolbarIcon
+            label={'已移除 · ' + project.removedPapers.length}
+            count={project.removedPapers.length}
+            onClick={() => setDialog('removed')}
+          >
+            <Trash2 />
+          </ToolbarIcon>
         )}
         {filtered && (
           <button className="link" onClick={() => edit(clearFilters)}>
@@ -120,14 +125,19 @@ export function LibraryControls({
             清除选择
           </button>
         )}
-        <button className="ghost" disabled={!matches.length} onClick={() => setDialog('batch')}>
-          <ListChecks />
-          批量整理
-        </button>
-        <button className="btn" disabled={!canCompare} onClick={compare}>
-          <Columns2 />
-          对比文献{selected.size ? ' · ' + selected.size : ''}
-        </button>
+        <div className="page-actions row">
+          <ToolbarIcon label="批量整理" disabled={!matches.length} onClick={() => setDialog('batch')}>
+            <ListChecks />
+          </ToolbarIcon>
+          <ToolbarIcon
+            label={selected.size ? '对比文献 · ' + selected.size : '对比文献'}
+            count={selected.size}
+            disabled={!canCompare}
+            onClick={compare}
+          >
+            <Columns2 />
+          </ToolbarIcon>
+        </div>
       </div>
       {dialog === 'tree' && <TopicTree index={index} edit={edit} project={project} close={close} />}
       {dialog === 'removed' && <RemovedPapers project={project} notify={notify} edit={edit} close={close} />}

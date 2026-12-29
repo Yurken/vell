@@ -20,6 +20,28 @@ fn app() -> App<MockRuntime> {
     app
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn menu_bar_template_preserves_the_two_strokes_without_a_tile() {
+    let image = menu_bar_icon();
+    assert_eq!((image.width(), image.height()), (40, 36));
+    let alpha = |x: usize, y: usize| image.rgba()[(y * 40 + x) * 4 + 3];
+    for y in 0..36 {
+        for x in 0..40 {
+            if !(3..33).contains(&y) || x == 0 || x == 39 {
+                assert_eq!(alpha(x, y), 0);
+            }
+        }
+    }
+    assert_eq!((alpha(7, 5), alpha(20, 5), alpha(32, 5)), (255, 0, 255));
+    assert_eq!((alpha(17, 22), alpha(22, 22), alpha(25, 22)), (255, 0, 255));
+    assert_eq!(alpha(20, 30), 255);
+    assert!(image
+        .rgba()
+        .chunks_exact(4)
+        .any(|p| (1..255).contains(&p[3])));
+}
+
 #[test]
 fn loading_and_locked_capture_only_reveal_the_window() {
     for privacy in [Privacy::Loading, Privacy::Locked] {

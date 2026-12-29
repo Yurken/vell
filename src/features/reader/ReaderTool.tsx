@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { IconButton } from '../../shared/ui'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 
 export function Tool({
   icon: Icon,
@@ -13,14 +13,13 @@ export function Tool({
   action: () => void
 }) {
   return (
-    <IconButton
+    <ToolbarIcon
       label={label}
       disabled={disabled}
       onClick={action}
       onMouseDown={(event) => event.preventDefault()}
-      type="button"
     >
       <Icon size={16} strokeWidth={1.7} aria-hidden />
-    </IconButton>
+    </ToolbarIcon>
   )
 }

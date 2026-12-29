@@ -78,13 +78,6 @@ dialog:has(> .modal > .exp-sheet) {
   white-space: pre;
   overflow: auto;
 }
-@container (max-width:550px) {
-  .exp-page .pagehead,
-  .exp-page .pagehead > .row {
-    flex-wrap: wrap;
-  }
-}
-
 .exp-linked {
   white-space: normal;
   overflow-wrap: anywhere;
