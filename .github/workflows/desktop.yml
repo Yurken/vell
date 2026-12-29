@@ -1,13 +1,72 @@
-name: Vell desktop · unsigned development builds
+name: Vell desktop
 
 'on':
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  verify:
+    name: Frontend, runtime and browser workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v4
+      - run: pnpm version:check
+      - run: node --test scripts/*.test.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: npm --prefix runtime ci --no-audit --no-fund
+      - run: pnpm lint
+      - run: pnpm test
+      - run: npm --prefix runtime run type-check
+      - run: npm --prefix runtime test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Test the production frontend with isolated browser data
+        env:
+          VELL_TEST_URL: http://127.0.0.1:4177
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4177 --strictPort &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent --show-error "$VELL_TEST_URL" -o /dev/null
+          kill -0 "$server"
+          pnpm exec playwright test --browser=chromium --workers=2
+          pnpm exec playwright test --browser=webkit --workers=2
+
+  native:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - run: npm --prefix runtime ci --no-audit --no-fund
+      - run: npm --prefix runtime run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib assistant::integration -- --ignored
+
   desktop:
+    if: github.event_name == 'workflow_dispatch'
+    needs: verify
     name: ${{ matrix.label }} · unsigned
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -60,10 +119,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: npm --prefix runtime ci --no-audit --no-fund
-      - run: pnpm lint
-      - run: pnpm test
-      - run: npm --prefix runtime run type-check
-      - run: npm --prefix runtime test
 
       # Tauri runs pnpm build:desktop, including the Node checksum and frontend type check.
       - name: Build unsigned development package
