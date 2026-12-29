@@ -70,7 +70,9 @@ export function find(p: Project, query: string): Hit[] {
         if (study.paperId !== paper.id) continue
         const range =
           '第 ' + study.start + (study.count > 1 ? '–' + (study.start + study.count - 1) : '') + ' 页'
-        const category = [study.task, study.language, paper.title, range].filter(Boolean).join(' · ')
+        const category = [study.figure ? '架构图解' : study.task, study.language, paper.title, range]
+          .filter(Boolean)
+          .join(' · ')
         if (!includes(study.text) && !includes(category)) continue
         const i = study.text.toLocaleLowerCase().indexOf(q)
         const start = Math.max(0, i - 20)

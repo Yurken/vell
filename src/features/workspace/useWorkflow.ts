@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { figureModel } from '../reader/guide/request'
 import { useProjectSwitch } from './useProjectSwitch'
 import { useToolLauncher } from '../tools/useToolLauncher'
 import { useCheckTrail } from './useCheckTrail'
@@ -147,6 +148,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     common,
     toolLauncher,
     ...writing,
+    figureModel: figureModel(workspace.settings, apiKey, configure),
     captureSeed,
     dropped,
     archive,

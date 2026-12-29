@@ -29,7 +29,7 @@ export function dimensions(w: number, h: number, scale = 1) {
   return { width: Math.max(1, Math.floor(w * factor)), height: Math.max(1, Math.floor(h * factor)), factor }
 }
 
-async function canvasFor(image: Input) {
+export async function canvasFor(image: Input) {
   const canvas = document.createElement('canvas')
   if (image instanceof File) {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(image.type) || image.size > 16 * 1024 ** 2)

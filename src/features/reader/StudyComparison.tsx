@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Trash2, List } from 'lucide-react'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { Workflow, ChevronLeft, ChevronRight, Trash2, List } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { StudyRecord, StudyTarget } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
@@ -16,6 +17,7 @@ type Props = Pick<
   close: () => void
   browse: () => void
   remove?: () => void
+  diagram?: (page: number) => void
   resume?: (target: StudyTarget) => void
 }
 
@@ -54,6 +56,7 @@ export function StudyComparison({
   browse,
   remove,
   resume,
+  diagram,
 }: Props) {
   const initial = studySource(record, studyPage)?.page
   const [page, setPage] = useState(initial ?? record.start)
@@ -113,6 +116,11 @@ export function StudyComparison({
                 <ChevronRight />
               </IconButton>
             </div>
+          )}
+          {diagram && (
+            <ToolbarIcon label="架构图解" onClick={() => diagram(page)}>
+              <Workflow />
+            </ToolbarIcon>
           )}
           {remove && (
             <IconButton label="删除研读记录" onClick={() => confirm(true)}>

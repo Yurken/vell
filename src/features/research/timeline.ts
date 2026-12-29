@@ -7,6 +7,7 @@ import {
   type Source,
   type Snapshot,
 } from '../../shared/model'
+import { rangeLabel } from '../reader/studyRecords'
 import type { Hit } from '../workspace/shared'
 import { citationTitle, frozenReferences, momentPapers } from './evidenceReferences'
 export { momentPapers } from './evidenceReferences'
@@ -100,12 +101,7 @@ export function timeline(p: Project) {
           tab: paperTab(f.id),
           studyId: row.id,
           title: f.title,
-          category:
-            row.task +
-            ' · 第 ' +
-            row.start +
-            (row.count > 1 ? '–' + (row.start + row.count - 1) : '') +
-            ' 页',
+          category: (row.figure ? '架构图解' : row.task) + ' · ' + rangeLabel(row),
         },
         detail: row.text.slice(0, 140),
         sources: [],

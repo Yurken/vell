@@ -27,8 +27,14 @@ export type ReadingReceipt = {
   restored: boolean
 }
 const page = (n: number) => Number.isSafeInteger(n) && n > 0
+function copyFigure(figure: StudyRecord['figure']) {
+  if (!figure) return
+  const { data, origin, rect } = figure
+  const { x, y, w, h } = rect
+  return { data, origin, rect: { x, y, w, h } }
+}
 const studyKey = (s: Omit<StudyRecord, 'id' | 'model'>) =>
-  JSON.stringify([s.task, s.language ?? '', s.start, s.count, s.text.trim()])
+  JSON.stringify([s.task, s.language ?? '', s.start, s.count, s.text.trim(), copyFigure(s.figure)])
 const noteKey = (s: Source, text: string) => JSON.stringify([anchorKey(s), text.trim()])
 const noteKeys = (notes: Note[], id: string) =>
   new Set(
@@ -87,9 +93,11 @@ function itemsFor(p: Project, origin: Project, f: Paper, ids: Map<string, string
   const studies = new Set(local?.studies?.map(studyKey))
   for (const r of paperStudies(f.studies, f.id)) {
     const { task, language, start, count, paperId, created, text } = r
+    const figure = copyFigure(r.figure)
     const value = {
       task,
       ...(task === '翻译' && language && { language }),
+      ...(figure && { figure }),
       start,
       count,
       paperId,
@@ -101,7 +109,7 @@ function itemsFor(p: Project, origin: Project, f: Paper, ids: Map<string, string
       kind: 'studies',
       key: 's:' + r.id,
       value,
-      source: { paperId, page: start, quote: '' },
+      source: { paperId, page: start, quote: '', ...(figure && { rect: figure.rect }) },
       skip: studies.has(key) ? '已有研读记录' : undefined,
     })
     studies.add(key)

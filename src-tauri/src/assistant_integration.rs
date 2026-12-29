@@ -20,6 +20,10 @@ fn start(listener: &TcpListener) -> Request {
 }
 
 async fn read_request(listener: &TcpListener) -> (TcpStream, Value) {
+    read_chat(listener, true).await
+}
+
+async fn read_chat(listener: &TcpListener, stream: bool) -> (TcpStream, Value) {
     let (socket, _) = listener.accept().await.unwrap();
     let mut reader = BufReader::new(socket);
     let mut line = String::new();
@@ -40,10 +44,74 @@ async fn read_request(listener: &TcpListener) -> (TcpStream, Value) {
     reader.read_exact(&mut body).await.unwrap();
     let request: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(request["model"], "local-test");
-    assert_eq!(request["stream"], true);
-    assert_eq!(request["stream_options"]["include_usage"], true);
+    assert_eq!(request["stream"], stream);
+    if stream {
+        assert_eq!(request["stream_options"]["include_usage"], true);
+    }
     assert!(!request.to_string().contains("fixture-only"));
     (reader.into_inner(), request)
+}
+
+#[tokio::test]
+#[ignore = "requires a loopback socket"]
+async fn figure_command_is_single_turn_and_cancellable() {
+    use super::{start_figure_guide, stop_assistant, AssistantState};
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use tauri::{
+        test::{mock_builder, mock_context, noop_assets},
+        Manager,
+    };
+    let app = mock_builder()
+        .manage(AssistantState::default())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let png = STANDARD.encode(crate::attachment::tests::sample());
+    let request = json!({
+        "taskId":"figure", "provider":"openai", "model":"local-test", "offline":true,
+        "baseUrl":format!("http://{}", listener.local_addr().unwrap()),
+        "apiKey":"fixture-only", "prompt":"解读选区", "image":format!("data:image/png;base64,{png}")
+    });
+    timeout(Duration::from_secs(10), async {
+        let run = || start_figure_guide(app.state(), request.clone());
+        let cancel = async {
+            let (mut socket, _) = read_chat(&listener, false).await;
+            stop_assistant(app.state(), "other".into()).unwrap();
+            assert!(run().await.is_err());
+            stop_assistant(app.state(), "figure".into()).unwrap();
+            assert!(matches!(socket.read(&mut [0]).await, Ok(0) | Err(_)));
+        };
+        let (result, ()) = tokio::join!(run(), cancel);
+        assert_eq!(result, Err("任务已停止".into()));
+        for (message, reason, success) in [
+            (json!({"content":"图解数据"}), "stop", true),
+            (json!({"content":[{"type":"text","text":"图解"},{"text":"数据"}]}), "stop", true),
+            (json!({"content":[{"type":"image_url","text":"图解数据"}]}), "stop", false),
+            (json!({"content":"仅部分输出"}), "length", false),
+            (json!({"content":"fixture-only"}), "stop", false),
+            (tool("x", "read_page", json!({})), "tool_calls", false),
+        ] {
+            let model = async {
+                let (mut socket, body) = read_chat(&listener, false).await;
+                assert!(body.get("tools").is_none());
+                assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+                let content = &body["messages"][0]["content"];
+                assert_eq!(content[0]["text"], request["prompt"]);
+                assert_eq!(content[1]["image_url"]["url"], request["image"]);
+                let answer = json!({"choices":[{"message":message,"finish_reason":reason}]});
+                socket.write_all(format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{answer}"
+                ).as_bytes()).await.unwrap();
+                socket.shutdown().await.unwrap();
+            };
+            let (result, ()) = tokio::join!(run(), model);
+            if success {
+                assert_eq!(result.unwrap(), "图解数据");
+            } else {
+                assert!(!result.unwrap_err().contains("fixture-only"));
+            }
+        }
+    }).await.unwrap();
 }
 
 fn tool(id: &str, name: &str, args: Value) -> Value {

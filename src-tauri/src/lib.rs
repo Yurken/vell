@@ -106,6 +106,7 @@ pub fn run() {
             pdf::folder::release_pdf_folder,
             export::export_text,
             assistant::start_assistant,
+            assistant::start_figure_guide,
             assistant::stop_assistant
         ])
         .run(tauri::generate_context!())

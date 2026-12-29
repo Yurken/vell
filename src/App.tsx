@@ -136,6 +136,7 @@ function WorkArea({
         />
         {paper ? (
           <PaperView
+            figureModel={workflow.figureModel}
             pick={nav.pick}
             studyId={nav.study?.paperId === paper.id ? nav.study.id : undefined}
             studyPage={nav.study?.paperId === paper.id ? nav.study.page : undefined}

@@ -8,7 +8,7 @@ const FAILED: &str = "无法读取模型响应，请检查服务地址和接口�
 const MALFORMED: &str = "模型返回的内容不完整或格式不受支持。";
 const MAX_RESPONSE: usize = 2_000_000;
 
-pub(super) fn client(request: &Value) -> Result<Client, String> {
+pub fn client(request: &Value) -> Result<Client, String> {
     let mut headers = header::HeaderMap::new();
     headers.insert(
         header::CONTENT_TYPE,
@@ -59,21 +59,33 @@ fn failure(e: reqwest::Error) -> String {
     .into()
 }
 
-pub(super) async fn stream(
+pub async fn stream(
     client: &Client,
     url: &Url,
     body: Value,
     mut on_frame: impl FnMut(Value) -> Result<(), String>,
 ) -> Result<(), String> {
     let tools = body.get("tools").is_some();
-    let response = client
-        .post(url.clone())
+    let mut request = client.post(url.clone());
+    let single = body["stream"] == false;
+    if single {
+        request = request
+            .header(header::ACCEPT, "application/json")
+            .timeout(Duration::from_secs(300));
+    }
+    let response = request
         .body(serde_json::to_vec(&body).map_err(|_| FAILED)?)
         .send()
         .await
         .map_err(failure)?;
     let status = response.status();
     if !status.is_success() {
+        if single && matches!(status.as_u16(), 400 | 413 | 422) {
+            return Err(format!(
+                "模型服务返回 HTTP {}，请确认模型支持图片，或缩小图解范围。",
+                status.as_u16()
+            ));
+        }
         if tools && matches!(status.as_u16(), 400 | 422) {
             return Err(
                 "模型拒绝了请求，请检查接口类型和模型名称。若模型不支持工具，请使用仅文本模式。"
@@ -85,18 +97,22 @@ pub(super) async fn stream(
             status.as_u16()
         ));
     }
-    read(response, &mut on_frame).await
+    read(response, single, &mut on_frame).await
 }
 
 async fn read(
     mut response: Response,
+    single: bool,
     on_frame: &mut impl FnMut(Value) -> Result<(), String>,
 ) -> Result<(), String> {
-    let json = response
+    let content_type = response
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|h| h.to_str().ok())
-        .is_some_and(|s| s.to_ascii_lowercase().contains("application/json"));
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let json = content_type.contains("application/json")
+        || (single && !content_type.contains("text/event-stream"));
     let mut frames = Frames::default();
     while let Some(bytes) = response.chunk().await.map_err(failure)? {
         if frames.push(&bytes, json, on_frame)? {

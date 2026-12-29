@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ChevronRight } from 'lucide-react'
-import type { StudyTarget } from '../../shared/model'
+import type { Source, StudyTarget } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import type { ReaderProps } from './shared'
 import { StudyDialog } from './StudyDialog'
@@ -9,7 +9,9 @@ import { StudyComparison } from './StudyComparison'
 import { endPage, paperStudies, rangeLabel, taskLabel } from './studyRecords'
 import './study.css'
 
+const Diagram = lazy(() => import('./guide/Diagram'))
 type Panel =
+  | { mode: 'diagram'; page: number; rect?: Source['rect'] }
   | { mode: 'prepare'; initial?: StudyTarget }
   | { mode: 'shelf' }
   | { mode: 'view'; id: string; page?: number }
@@ -54,6 +56,9 @@ function useStudyPanels(
     else set({ mode: 'shelf' })
     consumedStudy?.()
   }, [studyId, studyPage, shelf, consumedStudy])
+  const diagram = source?.reader.saveFigure
+    ? (page: number, rect?: Source['rect']) => set({ mode: 'diagram', page, rect })
+    : undefined
   const start = () => set({ mode: 'prepare' })
   const close = () => set(undefined)
   const browse = () => set({ mode: 'shelf' })
@@ -68,12 +73,45 @@ function useStudyPanels(
           page={page}
           close={close}
           prepare={prepare}
+          diagram={diagram}
           initial={panel.initial}
           records={shelf.length}
           browse={browse}
         />
       )
     const record = panel.mode === 'view' && shelf.find((r) => r.id === panel.id)
+    const remove =
+      record && deleteStudy
+        ? () => {
+            deleteStudy(record.id)
+            if (shelf.length > 1) browse()
+            else close()
+          }
+        : undefined
+    if (source && (panel.mode === 'diagram' || (record && record.figure))) {
+      const saved = record || undefined
+      return (
+        <Suspense
+          fallback={
+            <Dialog title="架构图解" onClose={close}>
+              <span role="status">正在加载…</span>
+            </Dialog>
+          }
+        >
+          <Diagram
+            key={saved?.id ?? 'new'}
+            reader={source.reader}
+            pdf={source.pdf}
+            page={panel.mode === 'diagram' ? panel.page : saved!.start}
+            area={panel.mode === 'diagram' ? panel.rect : saved?.figure?.rect}
+            record={saved}
+            close={close}
+            back={saved ? browse : start}
+            remove={remove}
+          />
+        </Suspense>
+      )
+    }
     if (record && !source)
       return (
         <Dialog title="研读记录" onClose={close}>
@@ -105,15 +143,8 @@ function useStudyPanels(
           onMore={source.reader.onMore}
           onClip={source.reader.onClip}
           onInsert={source.reader.onInsert}
-          remove={
-            deleteStudy
-              ? () => {
-                  deleteStudy(record.id)
-                  if (shelf.length > 1) browse()
-                  else close()
-                }
-              : undefined
-          }
+          diagram={diagram}
+          remove={remove}
           resume={prepare ? (initial) => set({ mode: 'prepare', initial }) : undefined}
         />
       )
@@ -130,6 +161,7 @@ function useStudyPanels(
             >
               <span className="fill cut" title={entry.text.slice(0, 200)}>
                 {taskLabel(entry)} · {rangeLabel(entry)}
+                {entry.figure && ' · ' + entry.text.split('\n', 1)[0]}
               </span>
               {entry.model && <span className="muted cut">{entry.model}</span>}
               <time className="muted">{new Date(entry.created).toLocaleDateString('zh-CN')}</time>
@@ -147,5 +179,9 @@ function useStudyPanels(
       </Dialog>
     )
   }
-  return { open: prepare ? start : shelf.length ? browse : undefined, dialog: content() }
+  return {
+    diagram: diagram && ((s: Source) => diagram(s.page, s.rect)),
+    open: prepare ? start : shelf.length ? browse : undefined,
+    dialog: content(),
+  }
 }

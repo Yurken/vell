@@ -37,10 +37,22 @@ type Props = {
   close: () => void
   prepare: Prepare
   initial?: StudyTarget
+  diagram?: (page: number) => void
   records: number
   browse: () => void
 }
-export function StudyDialog({ pdf, paperId, title, page, close, prepare, initial, records, browse }: Props) {
+export function StudyDialog({
+  pdf,
+  paperId,
+  title,
+  page,
+  close,
+  prepare,
+  initial,
+  records,
+  browse,
+  diagram,
+}: Props) {
   const [task, setTask] = useState<Task>(initial?.task ?? '精读')
   const [language, setLanguage] = useState(initial?.language || '中文')
   const languages = new Set(['中文', '英语', '日语', '德语', '法语', '西班牙语'])
@@ -66,6 +78,15 @@ export function StudyDialog({ pdf, paperId, title, page, close, prepare, initial
               {t}
             </button>
           ))}
+          {diagram && (
+            <button
+              onClick={() =>
+                diagram(Number.isInteger(start) && start > 0 && start <= pdf.numPages ? start : page)
+              }
+            >
+              架构图解
+            </button>
+          )}
         </div>
         {task === '翻译' && (
           <label className="row">

@@ -115,17 +115,16 @@ pub(super) fn check_size(data: &Value) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn prepare(data: &mut Value) -> Result<Url, String> {
+fn valid_id(id: &Value) -> bool {
+    string(id, 1, 256)
+        && id
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty() && !s.bytes().any(|c| c.is_ascii_control()))
+}
+
+pub fn model_endpoint(data: &mut Value) -> Result<Url, String> {
     check_size(data)?;
-    if data["v"] != 1
-        || data["type"] != "start"
-        || data["attempt"] != 1
-        || ["projectId", "sessionId", "taskId"].iter().any(|k| {
-            !string(&data[k], 1, 256)
-                || data[k]
-                    .as_str()
-                    .is_none_or(|s| s.trim().is_empty() || s.bytes().any(|c| c.is_ascii_control()))
-        })
+    if !valid_id(&data["taskId"]) || !(data["apiKey"].is_null() || string(&data["apiKey"], 0, 8192))
     {
         return Err(INVALID.into());
     }
@@ -141,20 +140,29 @@ pub(super) fn prepare(data: &mut Value) -> Result<Url, String> {
     if data.get("provider").is_none() {
         data["provider"] = json!("openai");
     }
-    if data.get("tools").is_none() {
-        data["tools"] = json!(true);
-    }
-    if !data["tools"].is_boolean()
-        || !(data["apiKey"].is_null() || string(&data["apiKey"], 0, 8192))
-        || !scope(data)
-    {
-        return Err(INVALID.into());
-    }
-    let url = endpoint(
+    endpoint(
         data["baseUrl"].as_str().ok_or(INVALID)?,
         data["provider"].as_str().ok_or(INVALID)?,
         data["offline"].as_bool().ok_or(INVALID)?,
-    )?;
+    )
+}
+
+pub(super) fn prepare(data: &mut Value) -> Result<Url, String> {
+    let url = model_endpoint(data)?;
+    if data["v"] != 1
+        || data["type"] != "start"
+        || data["attempt"] != 1
+        || !valid_id(&data["projectId"])
+        || !valid_id(&data["sessionId"])
+    {
+        return Err(INVALID.into());
+    }
+    if data.get("tools").is_none() {
+        data["tools"] = json!(true);
+    }
+    if !data["tools"].is_boolean() || !scope(data) {
+        return Err(INVALID.into());
+    }
     // Discard metadata not included in the original, user-visible authorization.
     if !data["page"].is_null() {
         let p = &data["page"];

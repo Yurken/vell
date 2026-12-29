@@ -1,7 +1,8 @@
 import { OcrPanel } from './OcrPanel'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useState } from 'react'
-import { FilePenLine, Link2, NotebookPen, Trash2 } from 'lucide-react'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { Workflow, FilePenLine, Link2, NotebookPen, Trash2 } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
 import { AreaPreview } from './AreaPreview'
 import type { AnnotationTools } from './useAnnotations'
@@ -14,6 +15,7 @@ import { anchorKey } from './annotations'
 
 type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onUses' | 'prepare' | 'matrixAction'> & {
   pdf: PDFDocumentProxy
+  diagram?: (source: PdfAnnotation['source']) => void
   tools: AnnotationTools
   map?: TextMap
 }
@@ -22,6 +24,7 @@ function AnnotationEditor({
   pdf,
   prepare,
   matrixAction,
+  diagram,
   entry,
   map,
   onClip,
@@ -68,6 +71,19 @@ function AnnotationEditor({
       <div className="row wrap">
         <StyleChoices value={style} onChange={setStyle} />
         <InkChoices value={color} onChange={setColor} />
+        {shape && diagram && (
+          <ToolbarIcon
+            label="架构图解"
+            disabled={pending}
+            onClick={() => {
+              if (needsSave) save()
+              else tools.close()
+              diagram(source)
+            }}
+          >
+            <Workflow />
+          </ToolbarIcon>
+        )}
         {saved && onUses && (
           <>
             <div className="fill" />

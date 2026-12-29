@@ -16,7 +16,7 @@ const names = {
   topics: '文献主题',
   matrix: '文献对比和核对历史',
   annotations: 'PDF 批注',
-  studies: '精读、翻译与复现记录',
+  studies: '精读、翻译、复现与架构图解记录',
   notes: '笔记与版本',
   deleted_notes: '已删除笔记',
   plans: '研究计划与任务',

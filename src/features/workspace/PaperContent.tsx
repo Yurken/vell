@@ -27,6 +27,7 @@ export function PaperContent({
   studyPage,
   consumedStudy,
   prepare,
+  figureModel,
   split = false,
 }: {
   paper: Paper
@@ -44,6 +45,7 @@ export function PaperContent({
   studyPage?: number
   consumedStudy?: () => void
   prepare?: Prepare
+  figureModel?: ReaderProps['figureModel']
   split?: boolean
 }) {
   const data = usePaperBytes(paper.id)
@@ -75,6 +77,17 @@ export function PaperContent({
   return (
     <>
       <Reader
+        figureModel={figureModel}
+        saveFigure={(record) =>
+          edit((p) => {
+            const target = p.papers.find((row) => row.id === paper.id)
+            if (!target || record.paperId !== paper.id) return
+            const records = (target.studies ??= [])
+            const i = records.findIndex((r) => r.id === record.id)
+            if (i < 0) records.push(record)
+            else records[i] = record
+          })
+        }
         studies={paper.studies}
         studyId={studyId}
         consumedStudy={consumedStudy}

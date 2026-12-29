@@ -4,17 +4,17 @@ use reqwest::Url;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 #[path = "decode.rs"]
-mod decode;
+pub(super) mod decode;
 #[path = "messages.rs"]
 mod messages;
 #[path = "request.rs"]
-mod request;
+pub(super) mod request;
 #[path = "../assistant_scope.rs"]
 mod scope;
 #[path = "tools.rs"]
 mod tools;
 #[path = "transport.rs"]
-mod transport;
+pub(super) mod transport;
 #[path = "usage.rs"]
 mod usage;
 

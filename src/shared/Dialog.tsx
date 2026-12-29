@@ -18,11 +18,12 @@ type Props = {
   children: ReactNode
   onClose: () => void
   draft?: unknown
+  actions?: ReactNode
   baseline?: unknown
   compact?: boolean
 }
 
-export function Dialog({ title, children, onClose, draft, baseline, compact }: Props) {
+export function Dialog({ title, children, onClose, draft, baseline, compact, actions }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const backdrop = useRef(false)
   const { confirm, dismiss, resume, lastField } = useDialogDraft(draft, baseline, onClose)
@@ -68,6 +69,7 @@ export function Dialog({ title, children, onClose, draft, baseline, compact }: P
       <div className="modal">
         <div className="row">
           <h2 className="fill">{title}</h2>
+          {actions}
           <IconButton label="关闭" onClick={dismiss}>
             <X />
           </IconButton>

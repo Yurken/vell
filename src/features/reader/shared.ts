@@ -11,6 +11,8 @@ export interface ReaderProps {
   matrixAction?: (source: Source, text: string) => ReactNode
   studyAction?: (record: StudyRecord, page: number | undefined, close: () => void) => ReactNode
   consumedStudy?: () => void
+  figureModel?: import('./guide/request').FigureModel
+  saveFigure?: (record: StudyRecord) => void
   deleteStudy?: (id: string) => void
   paperId: string
   data: Uint8Array

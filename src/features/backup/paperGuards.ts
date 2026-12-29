@@ -1,4 +1,4 @@
-import { type Guard, str, bool, number, page, object, list, shape, anchor } from './guards'
+import { type Guard, rect, str, bool, number, page, object, list, shape, anchor } from './guards'
 import { validBib } from '../library/bibMetadata'
 export const screening = shape({ status: str, reason: str })
 const cell = shape(
@@ -48,7 +48,15 @@ const studyFields = {
   count: (x: unknown) => page(x) && Number(x) <= 6,
 }
 export const study = shape(studyFields, { language: str })
-const record = shape({ ...studyFields, id: str, created: number, text: str }, { language: str, model: str })
+const figure = shape({
+  data: (x) => typeof x === 'string' && x.length <= 650000,
+  rect,
+  origin: (x) => x === 'import' || x === 'image' || x === 'page',
+})
+const record = shape(
+  { ...studyFields, id: str, created: number, text: str },
+  { language: str, model: str, figure },
+)
 export const paper: Guard = (x) => {
   if (!paperFields(x) || !object(x)) return false
   if (x.studies === undefined) return true

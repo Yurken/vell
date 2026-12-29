@@ -7,7 +7,8 @@ export function rangeLabel(target: StudyTarget) {
   return '第 ' + target.start + (target.count > 1 ? '–' + endPage(target) : '') + ' 页'
 }
 
-export function taskLabel({ task, language }: StudyTarget) {
+export function taskLabel({ task, language, figure }: StudyTarget & Pick<StudyRecord, 'figure'>) {
+  if (figure) return '架构图解'
   return task === '翻译' && language ? task + ' · ' + language : task
 }
 

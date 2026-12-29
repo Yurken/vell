@@ -1,0 +1,99 @@
+.rd-trial,
+.trial-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+.rd-trial {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
+}
+.rd-trial > .row {
+  gap: 6px;
+}
+.rd-trial select.field {
+  padding: 5px 8px;
+  margin-right: 4px;
+}
+.trial-formula {
+  font: 17px/1.4 var(--roman);
+  color: var(--ink);
+}
+.trial-matrix {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+}
+.trial-matrix > span {
+  font-weight: 500;
+}
+.trial-grid {
+  display: grid;
+  position: relative;
+  padding-inline: 6px;
+  gap: 3px;
+}
+.trial-grid::before,
+.trial-grid::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 4px;
+  border-block: 1px solid var(--graph);
+  pointer-events: none;
+}
+.trial-grid::before {
+  left: 0;
+  border-left: 1px solid var(--graph);
+}
+.trial-grid::after {
+  right: 0;
+  border-right: 1px solid var(--graph);
+}
+.trial-grid input,
+.trial-grid button {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  text-align: center;
+  background: var(--side);
+  border-radius: 3px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.trial-grid button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.trial-grid [data-source='true'] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.trial-grid :is(button, input):hover {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.trial-grid input:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: -1px;
+  background: var(--base);
+}
+.trial-grid input[aria-invalid='true'] {
+  color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+.trial-grid button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--base);
+}
+.trial-results {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.trial-derivation {
+  line-height: 1.75;
+  user-select: text;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

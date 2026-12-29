@@ -4,13 +4,17 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { IconButton } from '../../shared/ui'
 import { usePageWidth, useSheet } from './usePdfPage'
 import type { ReaderProps } from './shared'
-import { useTextSelection } from './useReaderSelection'
+import { useReaderMark, useTextSelection } from './useReaderSelection'
 
-type Props = Partial<Pick<ReaderProps, 'paperId' | 'onMore'>> & { pdf: PDFDocumentProxy; page: number }
-export function StudyOriginal({ pdf, page, paperId = '', onMore }: Props) {
+type Props = Partial<Pick<ReaderProps, 'paperId' | 'onMore' | 'focus'>> & {
+  pdf: PDFDocumentProxy
+  page: number
+}
+export function StudyOriginal({ pdf, page, paperId = '', onMore, focus }: Props) {
   const [zoom, setZoom] = useState(100)
   const { ref, width } = usePageWidth()
   const { sheet, current, issue, retry } = useSheet({ pdf, page, zoom, width, paired: false })
+  const mark = useReaderMark(ref, current?.map, { paperId, page, focus })
   // Register the PDF text layer only. The generated comparison pane cannot
   // supply a quote, even when the selection crosses the two panes.
   const { popup, clearSelection } = useTextSelection(
@@ -62,6 +66,13 @@ export function StudyOriginal({ pdf, page, paperId = '', onMore }: Props) {
         )}
         <div className="rd-sheet" hidden={!current || !!issue}>
           <div ref={sheet} className="rd-page" />
+          {!!mark?.rects.length && (
+            <div className="rd-marks" aria-hidden>
+              {mark.rects.map((r, i) => (
+                <span key={i} style={r} />
+              ))}
+            </div>
+          )}
         </div>
       </div>
       {onMore && popup && (

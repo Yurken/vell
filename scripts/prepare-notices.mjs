@@ -11,6 +11,7 @@ const notices = [
   'runtime/vendor/dsh/vendor/cordis/LICENSE',
   'runtime/vendor/dsh/vendor/cosmokit/LICENSE',
   'runtime/vendor/dsh/vendor/schemastery/LICENSE',
+  'node_modules/katex/LICENSE',
   'node_modules/parse5/LICENSE',
   'node_modules/react/LICENSE',
   'node_modules/fflate/LICENSE',

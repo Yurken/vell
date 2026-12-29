@@ -1,5 +1,6 @@
 import { blockSources, type Block, type Project, type Snapshot } from '../../shared/model'
 import { noteTitle } from '../notes/markdown'
+import { rangeLabel } from '../reader/studyRecords'
 
 const summary = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 90)
 type Impact = { label: string; items: string[] }
@@ -12,9 +13,7 @@ export function paperImpact(project: Project, id: string) {
   const studies = project.papers.find((f) => f.id === id)?.studies ?? []
   add(
     '研读记录',
-    studies.map(
-      (s) => s.task + ' · 第 ' + s.start + (s.count > 1 ? '–' + (s.start + s.count - 1) : '') + ' 页',
-    ),
+    studies.map((s) => (s.figure ? '架构图解' : s.task) + ' · ' + rangeLabel(s)),
   )
   const notes = project.notes.filter((n) => n.source?.paperId === id)
   const removed = (project.deletedNotes ?? []).flatMap((row) =>

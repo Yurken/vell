@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { createProject, emptyWorkspace, type Source } from '../../shared/model'
+import { paperImpact } from '../library/paperImpact'
 import { removePaper } from '../library/removal'
 import { indexNotes, bindLink, needsChoice } from '../notes/links'
+import { parseGuide } from '../reader/guide/guide'
+import sample from '../reader/guide/sample.json?raw'
+import { timeline } from '../research/timeline'
 import { createPaper, newNote } from './shared'
 import { sharedLibrary, addPaper, readingCopies, projectNames } from './globalPapers'
 import { bringReading, previewReading, type ReadingPreview } from './readingTransfer'
@@ -77,6 +81,51 @@ describe('shared bibliography', () => {
 })
 
 describe('explicit reading transfer', () => {
+  it('keeps diagram data and the selected crop separate from a matching plain study', async () => {
+    const { target, origin, paper } = setup()
+    const plain = paper.studies![0]
+    plain.count = 1
+    const guide = parseGuide(sample)
+    const figure = {
+      data: JSON.stringify(guide),
+      origin: 'import' as const,
+      rect: { x: 0.1, y: 0.2, w: 0.5, h: 0.3 },
+    }
+    Object.assign(figure, { extra: 'PRIVATE 扩展' })
+    Object.assign(figure.rect, { extra: 'PRIVATE 标记' })
+    const item = { ...plain, id: 'diagram', figure }
+    guide.nodes[0].bbox = [0, 0, 200, 200]
+    paper.studies!.push(
+      item,
+      { ...item, id: 'duplicate' },
+      { ...item, id: 'crop', figure: { ...figure, rect: { ...figure.rect, y: 0.4 } } },
+      { ...item, id: 'revised', figure: { ...figure, data: JSON.stringify(guide) } },
+      { ...plain, id: 'translation', task: '翻译', language: '中文', count: 2 },
+    )
+    const review = await previewReading(target, origin, pdf)
+    const rows = review.items.filter((r) => r.kind === 'studies' && !r.skip)
+    expect(rows).toHaveLength(5)
+    expect(rows.find((r) => r.key === 's:diagram')?.source.rect).toEqual({ x: 0.1, y: 0.2, w: 0.5, h: 0.3 })
+    const selected = new Set(rows.map((r) => r.key))
+    expect(bringReading(target, origin, review, selected)).toMatchObject({ count: 5 })
+    const studies = target.papers[0].studies!
+    const copies = studies.filter((r) => r.figure)
+    expect(copies).toHaveLength(3)
+    expect(copies[0].figure!.data).toBe(figure.data)
+    expect(copies[1].figure!.rect.y).toBe(0.4)
+    expect(parseGuide(copies[2].figure!.data)).toEqual(guide)
+    expect(JSON.stringify(studies)).not.toContain('PRIVATE')
+    expect(
+      (await previewReading(target, origin, pdf)).items.filter((r) => r.kind === 'studies' && !r.skip),
+    ).toHaveLength(0)
+    const categories = timeline(target)
+      .filter((r) => r.hit.studyId)
+      .map((r) => r.hit.category)
+    expect(categories).toEqual(['精读 · 第 6 页', ...Array(3).fill('架构图解 · 第 6 页'), '翻译 · 第 6–7 页'])
+    expect(paperImpact(target, pdf)[0].items).toEqual(categories)
+    copies[0].figure!.rect.y = 0.3
+    expect(figure.rect.y).toBe(0.2)
+  })
   it('isolates current note bodies, mark styles, retained answers and chosen progress', async () => {
     const { target, origin, paper, note } = setup()
     Object.assign(paper.annotations![0], { privateData: 'PRIVATE' })

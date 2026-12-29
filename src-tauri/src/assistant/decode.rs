@@ -32,7 +32,7 @@ fn index(value: &Value, key: &str) -> Result<Option<u64>, String> {
         .transpose()
 }
 
-pub(super) struct Decoder {
+pub struct Decoder {
     provider: String,
     stop: String,
     text: String,
@@ -44,7 +44,7 @@ pub(super) struct Decoder {
 }
 
 impl Decoder {
-    pub(super) fn new(provider: &str) -> Self {
+    pub fn new(provider: &str) -> Self {
         Self {
             provider: provider.into(),
             stop: String::new(),
@@ -56,7 +56,7 @@ impl Decoder {
         }
     }
 
-    pub(super) fn push(&mut self, frame: &Value) -> Result<String, String> {
+    pub fn push(&mut self, frame: &Value) -> Result<String, String> {
         let delta = match self.provider.as_str() {
             "anthropic" => self.anthropic(frame)?,
             "responses" => self.responses.push(frame, &self.text)?,
@@ -234,11 +234,7 @@ impl Decoder {
         Ok(text)
     }
 
-    pub(super) fn finish(
-        mut self,
-        allowed: &[&str],
-        seen: &mut HashSet<String>,
-    ) -> Result<Turn, String> {
+    pub fn finish(mut self, allowed: &[&str], seen: &mut HashSet<String>) -> Result<Turn, String> {
         let mut replay = Vec::new();
         if self.provider == "responses" {
             replay = self.responses.finish()?;

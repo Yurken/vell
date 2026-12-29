@@ -5,6 +5,8 @@ use std::{sync::Mutex, time::Duration};
 use tauri::{ipc::Channel, State};
 use tokio::{sync::oneshot, time::timeout};
 
+#[path = "assistant/figure.rs"]
+mod figure;
 #[cfg(test)]
 #[path = "assistant_integration.rs"]
 mod integration;
@@ -95,6 +97,29 @@ fn attach_tools(task: &mut native::Request, clients: &ClientState) -> Result<(),
     }
     Ok(())
 }
+
+// A figure is never added to a conversation. Share only the assistant's
+// cancellation slot and the grant for the selected model.
+#[tauri::command]
+pub async fn start_figure_guide(
+    state: State<'_, AssistantState>,
+    request: Value,
+) -> Result<String, String> {
+    let mut task = figure::prepare(request)?;
+    let (_lease, mut receiver) =
+        state.begin(task.data["taskId"].as_str().ok_or("缺少任务标识")?)?;
+    let execution = async {
+        task.validate_image().await?;
+        crate::credentials::attach_credential(&mut task.data)?;
+        task.execute().await
+    };
+    tokio::select! {
+        biased;
+        _ = &mut receiver => Err("任务已停止".into()),
+        result = execution => result,
+    }
+}
+
 #[tauri::command]
 pub fn stop_assistant(state: State<'_, AssistantState>, task_id: String) -> Result<(), String> {
     state.cancel(&task_id)

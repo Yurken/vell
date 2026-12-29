@@ -24,7 +24,14 @@ export type StudyTarget = {
   start: number
   count: number
 }
-export type StudyRecord = StudyTarget & { id: string; created: number; model?: string; text: string }
+export type StudyRecord = StudyTarget & {
+  id: string
+  created: number
+  model?: string
+  text: string
+  // Keep searchable text and a reversible link to the PDF. Never store the rendered page.
+  figure?: { data: string; rect: NonNullable<Source['rect']>; origin: 'import' | 'image' | 'page' }
+}
 export type AssistantMaterial = {
   // Local links only. The provider receives the displayed label and text.
   searchOrigin?: {
