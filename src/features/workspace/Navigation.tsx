@@ -1,3 +1,4 @@
+import { projectNames, foldedName } from './projectNames'
 import {
   ChevronLeft,
   ChevronRight,
@@ -59,6 +60,7 @@ export function TabIcon({ id }: { id: Tab }) {
 }
 export function Sidebar({
   project: p,
+  projects,
   go,
   theme,
   setTheme,
@@ -68,6 +70,7 @@ export function Sidebar({
   hiddenTabs,
 }: {
   project: Project
+  projects: Project[]
   go: Go
   theme: Theme
   setTheme: (value: Theme) => void
@@ -77,6 +80,10 @@ export function Sidebar({
   hiddenTabs?: Tab[]
 }) {
   const lock = useLockAction()
+  const key = foldedName(p.name)
+  const displayName = projects.some((item) => item.id !== p.id && foldedName(item.name) === key)
+    ? projectNames(projects).get(p.id)
+    : p.name
   const counts: Partial<Record<Tab, number>> = {
     papers: p.papers.length,
     notes: p.notes.length,
@@ -103,9 +110,14 @@ export function Sidebar({
       </button>
       <div className="sep" />
       <div className="scroller fill">
-        <button className="nav proj" onClick={() => show('projects')}>
+        <button
+          className="nav proj"
+          title={'切换项目（' + cmd + ' ⇧ K）'}
+          aria-keyshortcuts="Control+Shift+K Meta+Shift+K"
+          onClick={() => show('projects')}
+        >
           <Layers />
-          <span className="cut fill">{p.name}</span>
+          <span className="cut fill">{displayName}</span>
           <ChevronsUpDown />
         </button>
         {pages
@@ -114,14 +126,20 @@ export function Sidebar({
             <button
               key={key}
               className="nav"
+              aria-label={title}
+              aria-description={counts[key] ? counts[key] + ' 项' : undefined}
               aria-current={
                 p.view === key || (key === 'papers' && p.view.startsWith('pdf:')) ? 'page' : undefined
               }
               onClick={() => go(key)}
             >
               <TabIcon id={key} />
-              {title}
-              {!!counts[key] && <span className="count">{counts[key]}</span>}
+              <span>{title}</span>
+              {!!counts[key] && (
+                <span className="count" aria-hidden="true">
+                  {counts[key]}
+                </span>
+              )}
             </button>
           ))}
         {p.papers.length > 0 && (

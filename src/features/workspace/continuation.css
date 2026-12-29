@@ -1,3 +1,9 @@
+.home-place .home-recent {
+  min-width: 0;
+}
+.home-place > .link {
+  flex-shrink: 0;
+}
 .home-recent .muted {
   max-width: 42%;
 }

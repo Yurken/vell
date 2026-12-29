@@ -19,7 +19,7 @@ export function RunLinks({ project, runIds, openRun }: Omit<Props, 'runId'> & { 
   if (!runIds.length) return null
   return (
     <details className="exp-origin">
-      <summary>汇总来源 · {runIds.length} 条实验</summary>
+      <summary>关联实验 · {runIds.length} 条</summary>
       <div className="stack">
         {runIds.map((id) => (
           <RunLink project={project} runId={id} openRun={openRun} key={id} />

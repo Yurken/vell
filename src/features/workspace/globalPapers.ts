@@ -4,18 +4,7 @@ import { restorePaper } from '../library/removal'
 export type PaperCopy = { project: Project; paper: Paper; removed?: boolean }
 export type SharedPaper = { paper: Paper; projects: string[]; matches: PaperCopy[] }
 const fold = (s: string) => s.trim().normalize('NFKC').toLowerCase()
-export function projectNames(projects: Project[]) {
-  const counts = new Map<string, number>()
-  const names = new Map<string, string>()
-  for (const { name } of projects) counts.set(name, (counts.get(name) ?? 0) + 1)
-  const serial = new Map<string, number>()
-  for (const { name, id } of projects) {
-    const n = (serial.get(name) ?? 0) + 1
-    serial.set(name, n)
-    names.set(id, counts.get(name) === 1 ? name : name + '（' + n + '）')
-  }
-  return names
-}
+export { projectNames } from './projectNames'
 function includes({ paper: f, project }: PaperCopy, q: string) {
   return (
     !q ||

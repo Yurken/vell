@@ -1,5 +1,5 @@
 import { focusPassage } from '../writing/focusPassage'
-import { selectNote, changeLocation, followHistory } from './edits'
+import { visitRun, selectNote, changeLocation, followHistory } from './edits'
 import { useSplit } from './useSplit'
 import { parkedSplit } from './splitState'
 import { useSourceNavigation } from './useSourceNavigation'
@@ -89,7 +89,12 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       p.tabs.splice(j, 0, from)
     })
   }
-  const openRun = (id: string) => setPreview({ id, fromSearch: false })
+  function showRun(id: string, fromSearch: boolean) {
+    if (!project.runs.some((r) => r.id === id)) return
+    if (project.recentRunIds?.[0] !== id) edit(visitRun(id))
+    setPreview({ id, fromSearch })
+  }
+  const openRun = (id: string) => showRun(id, false)
   function pick(hit: Hit) {
     if (hit.studyId) {
       const paper = project.papers.find((f) => paperTab(f.id) === hit.tab)
@@ -106,7 +111,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     }
     if (hit.runId) {
       after()
-      setPreview({ id: hit.runId, fromSearch: true })
+      showRun(hit.runId, true)
       return
     }
     if (hit.matrixCell) focus({ ...hit.matrixCell, source: hit.source })
@@ -161,8 +166,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     activate,
     resume: (place: Location) => {
       move(place, true)
-      if (place.runId && project.runs.some((r) => r.id === place.runId))
-        setPreview({ id: place.runId, fromSearch: true })
+      if (place.runId) showRun(place.runId, true)
     },
     ...split,
     study,

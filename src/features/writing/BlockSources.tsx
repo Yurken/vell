@@ -86,7 +86,7 @@ export function BlockSources({ quotes, b, project, openSource, openRun, pick }: 
         !!b.runIds?.length &&
         (savedRuns?.some((r) => b.runIds!.includes(r.id)) ? (
           <details className="v-run">
-            <summary>汇总来源 · {b.runIds.length} 条实验</summary>
+            <summary>关联实验 · {b.runIds.length} 条</summary>
             {b.runIds.map(experiment)}
           </details>
         ) : (

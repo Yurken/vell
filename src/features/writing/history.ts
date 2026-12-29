@@ -1,5 +1,6 @@
 import type { Draft, Project, Message } from '../../shared/model'
 import { currentDraft } from '../../shared/model'
+import { canRestoreRuns, cleanRestoredFallback, reconcileRuns, runChecks, type RunChecks } from './runHistory'
 
 export type Direction = 'undo' | 'redo'
 type Page = Pick<
@@ -13,7 +14,7 @@ type Flags = {
   blockId?: string
   applied?: boolean
 }
-type Frame = { page: Page; flags: Flags[] }
+type Frame = { page: Page; flags: Flags[]; runs: RunChecks }
 type Input = { field: string; start: number; end: number }
 type Step = { before: Frame; after: Frame; at: number; weight: number; input?: Input }
 type Stack = { undo: Step[]; redo: Step[]; size: number }
@@ -55,8 +56,9 @@ function status(m: Message, draftId: string, acceptedId?: string): Flags {
 function changes(previous: Project, p: Project, old: Draft, d: Draft) {
   // Typing does not need a second copy of every frozen reference or result.
   const includePins = pinsChanged(old, d)
-  const before: Frame = { page: state(old, includePins), flags: [] },
-    after: Frame = { page: state(d, includePins), flags: [] }
+  const input = typing.has(d)
+  const before: Frame = { page: state(old, includePins), flags: [], runs: runChecks(previous, old, d, input) }
+  const after: Frame = { page: state(d, includePins), flags: [], runs: runChecks(p, d, old, input) }
   if (previous.messages === p.messages) return { before, after }
   const messages = new Map(previous.messages.filter((m) => m.passage || m.proposal).map((m) => [m.id, m]))
   for (const m of p.messages) {
@@ -73,6 +75,7 @@ function changes(previous: Project, p: Project, old: Draft, d: Draft) {
 
 function restore(p: Project, d: Draft, from: Frame, to: Frame) {
   Object.assign(d, structuredClone(to.page))
+  cleanRestoredFallback(p, d, to.runs)
   // A cleared conversation stays cleared, and a later decision in chat wins.
   for (const [i, flag] of to.flags.entries()) {
     const m = p.messages.find((m) => m.id === flag.messageId)
@@ -85,6 +88,7 @@ function restore(p: Project, d: Draft, from: Frame, to: Frame) {
 const MAX_WEIGHT = 16 * 1024 ** 2
 const MAX_STEPS = 80
 export class DraftHistory {
+  readonly reconcileRuns = reconcileRuns
   private stacks = new Map<string, Stack>()
   private replayed = new WeakSet<Draft>()
   private weight = 0
@@ -135,7 +139,7 @@ export class DraftHistory {
   }
   label(p: Project) {
     const step = this.stacks.get(key(p, p.draftId))?.undo.at(-1)
-    if (!step) return
+    if (!step || !canRestoreRuns(p, step.before.runs)) return
     const a = step.before.page,
       b = step.after.page
     if ('frozenPapers' in a) return '撤销依据更新'
@@ -144,7 +148,8 @@ export class DraftHistory {
     return '撤销编辑'
   }
   can(p: Project, dir: Direction) {
-    return !!this.stacks.get(key(p, p.draftId))?.[dir].length
+    const step = this.stacks.get(key(p, p.draftId))?.[dir].at(-1)
+    return !!step && canRestoreRuns(p, (dir === 'undo' ? step.before : step.after).runs)
   }
   travel(p: Project, dir: Direction) {
     const id = key(p, p.draftId)
@@ -153,6 +158,7 @@ export class DraftHistory {
     const step = stack?.[dir].at(-1)
     if (!stack || !step) return
     const [from, to] = dir === 'undo' ? [step.after, step.before] : [step.before, step.after]
+    if (!canRestoreRuns(p, to.runs)) return
     if (
       ('frozenPapers' in from.page && pinsChanged(d, from.page)) ||
       d.title !== from.page.title ||

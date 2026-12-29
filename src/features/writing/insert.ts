@@ -10,6 +10,7 @@ import {
   type WebExcerpt,
 } from '../../shared/model'
 import { replaceCitations } from './citationEdit'
+import { runChoice } from './runCitations'
 import { answerLinks, checkAnswerEvidence, type AnswerEvidence } from './answerEvidence'
 import { markProposal } from './history'
 export type InsertItem = {
@@ -23,6 +24,7 @@ export type InsertItem = {
   label?: string
 }
 export type Insert = {
+  projectId?: string
   fromAnswer?: boolean
   answerEvidence?: AnswerEvidence
   image?: Attachment
@@ -63,21 +65,24 @@ export function readyForDraft(p: Project, items: InsertItem[]) {
   )
 }
 export function applyInsert(p: Project, insert: Insert, after: string): boolean {
+  if (insert.projectId && insert.projectId !== p.id) return false
   const d = insert.draftId ? p.drafts.find((d) => d.id === insert.draftId) : currentDraft(p)
   if (!d) return false
   const at = d.blocks.findIndex((b) => b.id === after)
   const answer = checkAnswerEvidence(p, d, insert)
   if (answer?.issue) return false
   if (insert.attachTo) {
+    if (insert.items || insert.proposalId || insert.attachTo.id !== after || insert.image) return false
+    if (insert.run) {
+      if (insert.source || insert.web || insert.noteId || !insert.draftId || insert.projectId !== p.id)
+        return false
+      return replaceCitations(p, d, insert.attachTo, insert.attachTo.extraSources ?? [], {
+        add: [runChoice(insert.run)],
+        remove: [],
+      })
+    }
     const anchor = insert.source
-    if (
-      !anchor ||
-      insert.items ||
-      insert.proposalId ||
-      insert.attachTo.id !== after ||
-      !p.papers.some((f) => f.id === anchor.paperId)
-    )
-      return false
+    if (!anchor || !p.papers.some((f) => f.id === anchor.paperId)) return false
     return replaceCitations(p, d, insert.attachTo, [...(insert.attachTo.extraSources ?? []), anchor])
   }
   const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]

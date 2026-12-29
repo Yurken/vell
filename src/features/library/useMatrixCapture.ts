@@ -65,7 +65,7 @@ export function useMatrixCapture(project: Project, papers: Paper[], close: () =>
   }, [])
   function dismiss() {
     // Merely opening a fresh sheet must not erase the previous selection.
-    rememberCapture(project, last?.items.length ? last : current)
+    if (!last?.items.length) rememberCapture(project, current)
     close()
   }
   function finish() {

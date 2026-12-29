@@ -1,4 +1,5 @@
 import type { EditProject, Project, Tab, Message, Paper, Draft } from '../../shared/model'
+import { rememberRun } from './recentRuns'
 import { recordView } from '../notes/noteView'
 import type { NoteView } from '../../shared/model'
 import { changeText } from '../notes/history'
@@ -20,6 +21,7 @@ export const editNoteView = (id: string, updated: number, fields: PositionFields
   local((p) => {
     recordView(p, id, updated, fields)
   })
+export const visitRun = (id: string) => local((p) => rememberRun(p, id))
 export const selectNote = (id?: string) =>
   local((p) => {
     p.noteId = id

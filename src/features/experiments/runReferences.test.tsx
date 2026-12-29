@@ -41,7 +41,7 @@ describe('实验使用位置', () => {
     expect(uses).toHaveLength(3)
     expect(new Set(uses.map((row) => row.key)).size).toBe(3)
     expect(uses[0]).toMatchObject({
-      context: '汇总来源 · 2 条',
+      context: '关联实验 · 2 条',
       hit: { draftId: d.id, passage: { blockId: 'b', offset: 0, length: 0 }, fromRunId: r.id },
     })
     expect(uses[1].hit.draftId).toBe(copy.id)

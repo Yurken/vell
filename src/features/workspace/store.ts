@@ -77,6 +77,7 @@ export class WorkspaceStore {
     )
       return
     refreshReviews(previous, next)
+    this.draftHistory.reconcileRuns(previous, next)
     updateDraftTimes(previous, next, (old, d) => this.draftHistory.track(previous, next, old, d))
   }
   // Typing and reader scrolling never need to copy unrelated projects.

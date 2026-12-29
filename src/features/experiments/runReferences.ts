@@ -22,7 +22,7 @@ function context(block: Block, id: string) {
     return row.reason
       ? '汇总排除 · ' + row.reason
       : '汇总纳入 · ' + block.runIds!.length + '/' + summary.rows.length + ' 次'
-  if (block.runIds?.includes(id)) return '汇总来源 · ' + new Set(block.runIds).size + ' 条'
+  if (block.runIds?.includes(id)) return '关联实验 · ' + new Set(block.runIds).size + ' 条'
 }
 
 function saved(when: Saved['when'], run?: Reading): Saved {

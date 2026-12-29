@@ -315,6 +315,8 @@ export const validExtensions = shape(
     lastSplit: viewport,
     pausedSplitDraftId: str,
     recentSplits: list(viewport),
+    recentRunIds: (ids) =>
+      Array.isArray(ids) && ids.length <= 4 && ids.every(historyId) && new Set(ids).size === ids.length,
     splitPercent: number,
     noteId: str,
     noteFilter: str,

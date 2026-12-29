@@ -393,6 +393,7 @@ export interface Project {
   lastSplit?: Viewport
   pausedSplitDraftId?: string
   recentSplits?: Viewport[]
+  recentRunIds?: string[]
   splitPercent?: number
   noteId?: string
   noteFilter?: string

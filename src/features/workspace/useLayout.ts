@@ -63,7 +63,7 @@ export function useLayout(theme: Theme) {
       if (e.metaKey || e.ctrlKey) {
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault()
-          setOverlay('search')
+          setOverlay(e.shiftKey ? 'projects' : 'search')
         }
         if (e.key.toLowerCase() === 's') {
           e.preventDefault()

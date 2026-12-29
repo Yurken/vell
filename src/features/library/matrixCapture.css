@@ -75,3 +75,18 @@
 .matrix-capture .capture-chosen details {
   min-width: 0;
 }
+
+/* Keep the header, previous selection and action row still as PDF data arrives. */
+.capture-page {
+  height: clamp(156px, 25vh, 216px);
+  flex: none;
+  overflow: auto;
+}
+.capture-page > .stack {
+  height: 100%;
+}
+.capture-page textarea.field {
+  min-height: 70px;
+  flex: 1;
+  resize: none;
+}

@@ -1,8 +1,9 @@
 import { useImagePreview } from '../attachments/useImagePreview'
 import { useMemo, useState } from 'react'
-import { currentDraft, type EditProject, type Project } from '../../shared/model'
+import type { EditProject, Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
-import { citationIssue } from './citationEdit'
+import { useInsertTarget } from './useInsertTarget'
+import { duplicateRunNames } from '../experiments/runNames'
 import { BatchPreview, previewRows } from './BatchPreview'
 import { readyForDraft, type Insert } from './shared'
 import { MetadataDialog } from '../library/LibraryDialogs'
@@ -21,30 +22,22 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
   const [items, change] = useState(() => previewRows(insert.items))
   const [figure, setFigure] = useState(!!insert.source?.rect && !insert.source.textRegion)
   const [text, setText] = useState(insert.text)
-  const [draftId, setDraft] = useState(insert.draftId || project.draftId)
-  const chosen = project.drafts.find((d) => d.id === draftId)
-  const draft = chosen ?? currentDraft(project)
-  const [after, setAfter] = useState(insert.target || draft.cursor?.blockId || draft.blocks.at(-1)!.id)
-  const target = chosen?.blocks.find((b) => b.id === after)
-  const [attach, attachOnly] = useState(
-    () =>
-      !!(
-        project.split &&
-        insert.source &&
-        !items &&
-        !insert.proposalId &&
-        !insert.text &&
-        !insert.source.rect &&
-        target?.text.trim() &&
-        !target.section
-      ),
-  )
-  const issue = attach && insert.source ? citationIssue(target, insert.source) : ''
-  const stale =
-    insert.baseline !== undefined &&
-    (draft.id !== insert.draftId || !target || insert.baseline !== target.text || insert.target !== after)
-  const [reviewedText, setReviewedText] = useState<string>()
-  const reviewed = !!target && reviewedText === target.text
+  const {
+    projectId,
+    chosen,
+    draft,
+    after,
+    target,
+    attach,
+    attachOnly,
+    attachTo,
+    choose,
+    issue,
+    stale,
+    reviewed,
+    reviewedText,
+    setReviewedText,
+  } = useInsertTarget(project, insert)
   const answer = useMemo(() => checkAnswerEvidence(project, draft, insert), [project, draft, insert])
   const evidence = answer?.selected ?? {
     sources: insert.source ? [insert.source] : [],
@@ -77,7 +70,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
       ) : (
         <InsertEvidence project={project} draft={draft} evidence={evidence} editPaper={changeMetadata} />
       )}
-      {insert.source && !insert.proposalId && !items && (
+      {(insert.source || insert.run) && !insert.image && !insert.proposalId && !items && (
         <div className="segments">
           <button aria-pressed={!attach} onClick={() => attachOnly(false)}>
             插入新段落
@@ -94,10 +87,11 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
         </label>
       )}
       {insert.run && (
-        <p>
-          实验 · {insert.run.name}
+        <div className={attach ? 'quote' : undefined}>
+          实验 · {duplicateRunNames(project.runs).get(insert.run.id) ?? insert.run.name}
           {insert.image && ' · ' + (insert.run.status ?? '已记录')}
-        </p>
+          {attach && <div>{insert.run.result}</div>}
+        </div>
       )}
       {insert.image &&
         (preview?.src ? (
@@ -118,9 +112,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           value={chosen?.id ?? ''}
           onChange={(e) => {
             const next = project.drafts.find((d) => d.id === e.target.value)!
-            setDraft(next.id)
-            setAfter(next.cursor?.blockId ?? next.blocks.at(-1)!.id)
-            setReviewedText(undefined)
+            choose(next)
           }}
         >
           {!chosen && (
@@ -141,8 +133,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           className="field"
           value={target ? after : ''}
           onChange={(e) => {
-            setAfter(e.target.value)
-            setReviewedText(undefined)
+            choose(draft, e.target.value)
           }}
         >
           {!target && (
@@ -197,7 +188,8 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
         <button
           className="btn primary"
           disabled={
-            (attach ? !!issue : items ? !readyForDraft(project, items) : !text.trim()) ||
+            !!issue ||
+            (!attach && (items ? !readyForDraft(project, items) : !text.trim())) ||
             !target ||
             !!answer?.issue ||
             (!!insert.source && !project.papers.some((f) => f.id === insert.source?.paperId)) ||
@@ -210,7 +202,8 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
             apply(
               {
                 ...insert,
-                attachTo: attach ? target : undefined,
+                projectId,
+                attachTo,
                 items,
                 figure,
                 text,

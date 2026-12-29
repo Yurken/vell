@@ -156,12 +156,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
           />
         )}
         {overlay === 'projects' && (
-          <ProjectDialog
-            workspace={workspace}
-            update={store.edit}
-            onClose={close}
-            blocked={files.busy || !!assistant.running}
-          />
+          <ProjectDialog workspace={workspace} actions={workflow.projectSwitch} onClose={close} />
         )}
         {overlay === 'settings' && (
           <Settings

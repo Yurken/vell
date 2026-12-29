@@ -101,17 +101,19 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
             ))}
           </div>
         ) : (
-          <Suspense fallback={null}>
-            <MatrixPage
-              key={paper.id + ':' + capture.jump.key}
-              paper={paper}
-              add={add}
-              initialPage={capture.pages.get(paper.id)}
-              target={capture.jump.source}
-              onStatus={capture.onStatus}
-              onPage={capture.onPage}
-            />
-          </Suspense>
+          <div className="capture-page">
+            <Suspense fallback={null}>
+              <MatrixPage
+                key={paper.id + ':' + capture.jump.key}
+                paper={paper}
+                add={add}
+                initialPage={capture.pages.get(paper.id)}
+                target={capture.jump.source}
+                onStatus={capture.onStatus}
+                onPage={capture.onPage}
+              />
+            </Suspense>
+          </div>
         )}
         {!!missing && <span className="muted">{missing} 篇缺少全文，保留在对比表中。</span>}
         {!!items.length && <MatrixSelections {...{ items, papers, locate, remove }} />}

@@ -11,6 +11,8 @@ import {
 } from '../../shared/model'
 import { IconButton, Title } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
+import { rememberRun } from '../workspace/recentRuns'
+import { visitRun } from '../workspace/edits'
 import { ExperimentDetails } from './ExperimentDetails'
 import { SupplementPanel } from './SupplementPanel'
 import { useSupplement } from './useSupplement'
@@ -50,7 +52,11 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
     edit((p) => {
       p.compareRuns = next
     })
-  const [detailId, setDetailId] = useState('')
+  const [detailId, showDetail] = useState('')
+  function setDetailId(id: string) {
+    showDetail(id)
+    if (id && project.recentRunIds?.[0] !== id) edit(visitRun(id))
+  }
   const supplement = useSupplement(project, edit, go)
   const [snapshots, setSnapshots] = useState(false)
   const [metrics, setMetrics] = useState(false)
@@ -65,6 +71,10 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
     let issue = '当前项目不可用。'
     edit((p) => {
       issue = saveRecords(p, records, record)
+      if (!issue && records.length === 1) {
+        const id = record && 'id' in record && typeof record.id === 'string' ? record.id : p.runs[0]?.id
+        if (id) rememberRun(p, id)
+      }
       const task = p.supplement
       if (!issue && records.length === 1 && task && !task.candidateId && !(record && 'id' in record))
         selectSupplement(p, task.id, p.runs[0].id)

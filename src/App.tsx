@@ -93,6 +93,7 @@ function WorkArea({
       {layout.left && (
         <Sidebar
           project={project}
+          projects={workspace.projects}
           go={nav.activate}
           theme={workspace.theme}
           setTheme={(v) =>

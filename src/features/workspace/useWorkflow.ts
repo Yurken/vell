@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useProjectSwitch } from './useProjectSwitch'
 import { useCheckTrail } from './useCheckTrail'
 import { useNavigation } from './useNavigation'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
@@ -83,10 +84,17 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     configure,
     notify,
   )
+  const projectSwitch = useProjectSwitch(
+    project,
+    files.busy || !!assistant.running,
+    nav.resume,
+    () => setOverlay(undefined),
+    notify,
+  )
   const workspaceSearch = useWorkspaceSearch(
     workspace,
     files.busy || !!assistant.running,
-    nav.pick,
+    (hit) => (hit.tab === 'home' ? layout.after() : nav.pick(hit)),
     () => setOverlay('search'),
     nav.closeRun,
     notify,
@@ -137,8 +145,19 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
       notify('目标已改变，请重新选择')
       return
     }
-    const block = currentDraft(currentProject(store.get().data!)).cursor!.blockId
     setInsert(undefined)
+    if (item.run && item.attachTo) {
+      nav.pick({
+        tab: 'write',
+        draftId: item.draftId ?? project.draftId,
+        passage: { blockId: item.attachTo.id, offset: 0, length: 0 },
+        fromRunId: item.run.id,
+        category: '文稿',
+        title: item.attachTo.text,
+      })
+      return
+    }
+    const block = currentDraft(currentProject(store.get().data!)).cursor!.blockId
     go('write')
     if (!item.fromAnswer) assistant.setMode('sources')
     requestAnimationFrame(() => {
@@ -195,6 +214,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     setOverlay,
     nav: { ...nav, searchReturn: workspaceSearch.back, checkReturn: checks.back },
     workspaceSearch,
+    projectSwitch,
     go,
     openSource,
     files,

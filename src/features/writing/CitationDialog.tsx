@@ -1,27 +1,28 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { X } from 'lucide-react'
 import { currentDraft, type Block, type Project, type EditProject, type Source } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
 import { anchorKey } from '../reader/annotations'
 import { replaceCitations } from './citationEdit'
-import { sourceOptions } from './sourceOptions'
+import { PdfCitationPicker } from './PdfCitationPicker'
+import { CitationKinds, ExistingRuns, RunCitationPicker } from './RunCitationPicker'
+import { noRunChanges, resolveRunLinks } from './runCitations'
+import { runIds } from './versionEvidence'
 
 type Props = { project: Project; edit: EditProject; block: Block; close: () => void }
 export function CitationDialog({ project, edit, block, close }: Props) {
   const [baseline] = useState(() => structuredClone(block))
-  const [query, filter] = useState('')
-  const [limit, more] = useState(30)
+  const [origin] = useState({ projectId: project.id, draftId: project.draftId })
+  const [experiments, toggle] = useState(!project.papers.length)
+  const [runs, change] = useState(noRunChanges)
   const [selection, set] = useState<Source[]>(baseline.extraSources ?? [])
   const [error, fail] = useState('')
   const draft = currentDraft(project)
-  const sources = useMemo(() => sourceOptions(project), [project])
-  const original = baseline.source && anchorKey(baseline.source)
-  const chosen = new Set(selection.map(anchorKey))
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/)
-  const rows = sources.filter(
-    (x) => x.key !== original && !chosen.has(x.key) && terms.every((t) => x.query.includes(t)),
-  )
-  const changed = JSON.stringify(selection) !== JSON.stringify(baseline.extraSources ?? [])
+  const linked = !baseline.metricSummary && !!runIds(baseline).length
+  const canPick = !baseline.metricSummary && !!project.runs.length
+  const runChanges = runs.add.length + runs.remove.length
+  const issue = runChanges ? resolveRunLinks(project, draft, baseline, runs).issue : undefined
+  const changed = !!runChanges || JSON.stringify(selection) !== JSON.stringify(baseline.extraSources ?? [])
   function label(s: Source) {
     return (
       (draft.frozenPapers?.find((f) => f.id === s.paperId)?.title ??
@@ -35,8 +36,8 @@ export function CitationDialog({ project, edit, block, close }: Props) {
   function save() {
     let done = false
     edit((p) => {
-      const d = p.drafts.find((f) => f.id === draft.id)
-      done = !!d && replaceCitations(p, d, baseline, selection)
+      if (p.id !== origin.projectId || p.draftId !== origin.draftId) return
+      done = replaceCitations(p, currentDraft(p), baseline, selection, runs)
     })
     if (!done) return fail('段落或来源已变更，请重新选择。')
     close()
@@ -46,7 +47,7 @@ export function CitationDialog({ project, edit, block, close }: Props) {
       <div className="cut" title={baseline.text}>
         {baseline.text}
       </div>
-      {(baseline.source || baseline.web || selection.length > 0) && (
+      {(baseline.source || baseline.web || selection.length > 0 || linked || !!runs.add.length) && (
         <div className="scroller citation-list">
           {baseline.source && (
             <div className="row">
@@ -76,54 +77,28 @@ export function CitationDialog({ project, edit, block, close }: Props) {
               </IconButton>
             </div>
           ))}
+          {(linked || !!runs.add.length) && (
+            <ExistingRuns project={project} block={baseline} changes={runs} change={change} />
+          )}
         </div>
       )}
-      <input
-        data-focus
-        className="field"
-        type="search"
-        aria-label="查找引用"
-        placeholder="文献、作者、笔记或原句"
-        value={query}
-        onChange={(e) => {
-          filter(e.target.value)
-          more(30)
-        }}
-      />
-      <div className="scroller results citation-results">
-        {rows.slice(0, limit).map((x) => (
-          <button
-            type="button"
-            className="list-row"
-            key={x.key}
-            onClick={() => set([...selection, x.source])}
-          >
-            <div className="fill cut">
-              {x.title}
-              {x.clip && (
-                <div title={x.clip} className="muted cut">
-                  {x.clip}
-                </div>
-              )}
-            </div>
-            <span className="muted">{x.kind}</span>
-          </button>
-        ))}
-        {rows.length > limit && (
-          <button className="ghost" onClick={() => more(limit + 30)}>
-            显示更多
-          </button>
-        )}
-        {!rows.length && (
-          <span className="muted">{project.papers.length ? '没有其他匹配的出处' : '项目中还没有 PDF'}</span>
-        )}
-      </div>
-      {error && <span role="alert">{error}</span>}
+      {canPick && <CitationKinds experiments={experiments} select={toggle} />}
+      {canPick && experiments ? (
+        <RunCitationPicker
+          project={project}
+          block={baseline}
+          selection={runs.add}
+          change={(add) => change({ ...runs, add })}
+        />
+      ) : (
+        <PdfCitationPicker project={project} baseline={baseline} selection={selection} set={set} />
+      )}
+      {(issue || error) && <span role="alert">{issue || error}</span>}
       <div className="actions">
         <button className="btn" onClick={close}>
           取消
         </button>
-        <button className="btn primary" disabled={!changed} onClick={save}>
+        <button className="btn primary" disabled={!changed || !!issue} onClick={save}>
           保存引用
         </button>
       </div>

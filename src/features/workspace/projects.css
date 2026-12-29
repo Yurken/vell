@@ -1,0 +1,20 @@
+.project-list .project-row {
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.project-list .project-row:last-child {
+  border-bottom: 0;
+}
+.project-row .list-row {
+  border-bottom: 0;
+  min-width: 0;
+}
+.project-row .project-position {
+  max-width: 48%;
+}
+.project-row .ghost {
+  flex-shrink: 0;
+}
+input[type='search']:focus + .project-list .project-row[aria-current] .list-row {
+  background: var(--soft);
+}

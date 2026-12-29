@@ -1,3 +1,4 @@
+import { projectNames } from '../workspace/projectNames'
 import type { Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { workspaceRecords } from './workspaceRecords'
@@ -26,7 +27,9 @@ export function* workspaceSearch(projects: Project[], query: string): Generator<
   let limited = projects.length > maxProjects
   let records = 0,
     chars = 0
-  const queue = projects.slice(0, maxProjects).map((p) => ({ p, iterator: workspaceRecords(p, !clean) }))
+  const subset = projects.slice(0, maxProjects)
+  const names = projectNames(subset)
+  const queue = subset.map((p) => ({ p, iterator: workspaceRecords(p, !clean) }))
   while (queue.length) {
     for (let i = 0; i < queue.length; ) {
       const { p, iterator } = queue[i]
@@ -37,7 +40,9 @@ export function* workspaceSearch(projects: Project[], query: string): Generator<
       }
       i++
       if (records++ >= maxRecords) return { items, limited: true }
-      const { id, title, fields, hit, excerpt: showMatch } = next.value
+      const { id, fields, hit, excerpt: showMatch } = next.value
+      const projectName = names.get(p.id) ?? p.name
+      const title = id === 'project' ? projectName : next.value.title
       for (const field of [title, ...(fields ?? [])]) {
         if (field === undefined) continue
         if (field.length > maxField) limited = true
@@ -53,7 +58,7 @@ export function* workspaceSearch(projects: Project[], query: string): Generator<
         items.push({
           key: JSON.stringify([p.id, id]),
           projectId: p.id,
-          projectName: p.name,
+          projectName,
           hit: { ...hit, title: label, passage: hit.passage && { ...hit.passage, offset: index, length } },
         })
         break

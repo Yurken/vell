@@ -1,5 +1,6 @@
 import { blockSources, type Block, type Draft, type Project, type Source } from '../../shared/model'
 import { anchorKey } from '../reader/annotations'
+import { resolveRunLinks, type RunChanges } from './runCitations'
 
 export function citationIssue(block: Block | undefined, source: Source) {
   if (!block || block.section || !block.text.trim()) return '请选择已有正文的段落。'
@@ -7,10 +8,7 @@ export function citationIssue(block: Block | undefined, source: Source) {
   return ''
 }
 
-export function replaceCitations(project: Project, draft: Draft, baseline: Block, next: Source[]) {
-  const target = draft.blocks.find((b) => b.id === baseline.id)
-  if (!target || target.section || !target.text.trim() || JSON.stringify(target) !== JSON.stringify(baseline))
-    return false
+function validSources(project: Project, target: Block, next: Source[]) {
   const available = new Set(project.papers.map((x) => x.id))
   const existing = new Set(target.extraSources?.map(anchorKey))
   const seen = new Set(target.source ? [anchorKey(target.source)] : [])
@@ -25,10 +23,42 @@ export function replaceCitations(project: Project, draft: Draft, baseline: Block
       return false
     seen.add(key)
   }
-  if (JSON.stringify(target.extraSources ?? []) === JSON.stringify(next)) return false
+  return true
+}
+
+export function replaceCitations(
+  project: Project,
+  draft: Draft,
+  baseline: Block,
+  next: Source[],
+  runs?: RunChanges,
+) {
+  const target = draft.blocks.find((b) => b.id === baseline.id)
+  if (
+    !project.drafts.includes(draft) ||
+    !target ||
+    target.section ||
+    !target.text.trim() ||
+    JSON.stringify(target) !== JSON.stringify(baseline)
+  )
+    return false
+  const update =
+    runs && (runs.add.length || runs.remove.length)
+      ? resolveRunLinks(project, draft, target, runs)
+      : undefined
+  if (update?.issue) return false
+  const edited = JSON.stringify(target.extraSources ?? []) !== JSON.stringify(next)
+  if (edited ? !validSources(project, target, next) : !update) return false
   const before = structuredClone(target)
-  if (next.length) target.extraSources = structuredClone(next)
-  else delete target.extraSources
+  if (edited) {
+    if (next.length) target.extraSources = structuredClone(next)
+    else delete target.extraSources
+  }
+  if (update?.links) {
+    delete target.runId
+    delete target.runIds
+    Object.assign(target, update.links)
+  }
   draft.lastRewrite = { before, after: structuredClone(target) }
   if (draft.lastInsert?.id === target.id || draft.lastInsert?.batch?.some((x) => x.id === target.id))
     delete draft.lastInsert
@@ -36,6 +66,7 @@ export function replaceCitations(project: Project, draft: Draft, baseline: Block
     blockId: target.id,
     offset: draft.cursor?.blockId === target.id ? draft.cursor.offset : target.text.length,
   }
-  project.draftId = draft.id
+  // The experiment handoff navigates after committing, so history still sees the previous draft.
+  if (!runs) project.draftId = draft.id
   return true
 }

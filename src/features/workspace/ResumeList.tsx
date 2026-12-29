@@ -48,13 +48,24 @@ export function Continuation({
           导入 PDF
         </button>
       </div>
-      {recents.map(({ name, detail, place, kind }, i) => (
-        <button className="list-row home-recent" onClick={() => resume(place)} key={i}>
-          <TabIcon id={place.tab} />
-          <span className="fill cut">{name}</span>
-          <span className="muted cut">{[name !== kind ? kind : '', detail].filter(Boolean).join(' · ')}</span>
-          <ArrowUpRight />
-        </button>
+      {recents.map(({ key, name, detail, place, kind, reading }) => (
+        <div className="row home-place" key={key}>
+          <button className="list-row home-recent fill" onClick={() => resume(place)}>
+            <TabIcon id={place.tab} />
+            <span className="fill cut" title={name}>
+              {name}
+            </span>
+            <span className="muted cut" title={detail}>
+              {[name !== kind ? kind : '', detail].filter(Boolean).join(' · ')}
+            </span>
+            <ArrowUpRight />
+          </button>
+          {reading && (
+            <button className="link" title={name} onClick={() => resume(reading)}>
+              继续第 {reading.page} 页
+            </button>
+          )}
+        </div>
       ))}
       {open && (
         <Dialog title="待核对" onClose={close}>

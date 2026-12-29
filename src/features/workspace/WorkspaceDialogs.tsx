@@ -1,51 +1,118 @@
-import { useState } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { BookOpen, Check } from 'lucide-react'
-import { currentProject, createProject, type Workspace, type EditWorkspace } from '../../shared/model'
+import type { Workspace } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
+import { filterProjects, projectNames } from './projectNames'
+import { projectPosition } from './recentPosition'
+import type { useProjectSwitch } from './useProjectSwitch'
+import './projects.css'
+
+type Props = { workspace: Workspace; actions: ReturnType<typeof useProjectSwitch>; onClose: () => void }
+
 export function ProjectDialog({
-  workspace,
-  update,
+  workspace: { projects, active },
+  actions: { create, activate, blocked },
   onClose,
-  blocked,
-}: {
-  workspace: Workspace
-  update: EditWorkspace
-  onClose: () => void
-  blocked: boolean
-}) {
+}: Props) {
   const [name, setName] = useState('')
-  const p = currentProject(workspace)
-  function select(id?: string) {
-    update((w) => {
-      if (id) w.active = id
-      else {
-        const project = createProject(name.trim())
-        w.projects.unshift(project)
-        w.active = project.id
-      }
-    })
-    onClose()
+  const [query, filter] = useState('')
+  const [current, select] = useState(0)
+  const list = useRef<HTMLDivElement>(null)
+  const names = useMemo(() => projectNames(projects), [projects])
+  const positions = useMemo(() => new Map(projects.map((p) => [p.id, projectPosition(p)])), [projects])
+  const results = filterProjects(projects, names, query)
+  const searchable = projects.length > 1
+  const index = Math.min(current, results.length - 1)
+  function move(delta: number) {
+    if (!results.length) return
+    const next = (index + delta + results.length) % results.length
+    select(next)
+    list.current?.children[next]?.scrollIntoView({ block: 'nearest' })
   }
   return (
     <Dialog title="项目" onClose={onClose}>
-      <div className="scroller results">
-        {workspace.projects.map((item) => (
-          <button key={item.id} className="list-row" disabled={blocked} onClick={() => select(item.id)}>
-            <BookOpen />
-            <span className="cut fill">{item.name}</span>
-            {p.id === item.id && <Check />}
-          </button>
-        ))}
+      {searchable && (
+        <input
+          type="search"
+          aria-label="查找项目"
+          className="field"
+          placeholder="查找项目"
+          data-focus
+          autoComplete="off"
+          value={query}
+          onChange={(e) => {
+            filter(e.target.value)
+            select(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || !results.length) return
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              move(e.key === 'ArrowDown' ? 1 : -1)
+            }
+            if (e.key === 'Enter' && !blocked) {
+              e.preventDefault()
+              activate(results[index].id)
+            }
+          }}
+        />
+      )}
+      <div className="scroller results project-list" ref={list}>
+        {results.map((item, i) => {
+          const position = positions.get(item.id)
+          const display = names.get(item.id) ?? item.name
+          const canContinue = item.view === 'home' && !!position
+          return (
+            <div
+              key={item.id}
+              className="row project-row"
+              aria-current={searchable && i === index ? 'location' : undefined}
+            >
+              <button
+                className="list-row fill"
+                aria-label={display}
+                aria-pressed={item.id === active}
+                disabled={blocked}
+                onClick={() => activate(item.id)}
+                title={display}
+              >
+                <BookOpen />
+                <span className="cut fill">{display}</span>
+                {position && (
+                  <span className="muted cut project-position" title={position.label}>
+                    {position.label}
+                  </span>
+                )}
+                {item.id === active && <Check />}
+              </button>
+              {canContinue && (
+                <button
+                  className="ghost"
+                  aria-label={'继续 ' + display + ' · ' + position.label}
+                  disabled={blocked}
+                  onClick={() => activate(item.id, true)}
+                >
+                  继续
+                </button>
+              )}
+            </div>
+          )
+        })}
+        {!results.length && (
+          <p className="muted" role="status">
+            未找到匹配的项目
+          </p>
+        )}
       </div>
       <form
         className="row"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!blocked && name.trim()) select()
+          create(name)
         }}
       >
         <input
-          data-focus
+          data-focus={!searchable ? '' : undefined}
           className="field fill"
           aria-label="项目名称"
           maxLength={90}
