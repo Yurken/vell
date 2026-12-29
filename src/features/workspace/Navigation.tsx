@@ -244,7 +244,7 @@ export function TabBar({
             <button
               title={label(p, t)}
               aria-current={t === p.view ? 'page' : undefined}
-              onClick={() => nav.go(t)}
+              onClick={() => nav.activate(t)}
             >
               <TabIcon id={t} />
               <span className="cut">{label(p, t)}</span>

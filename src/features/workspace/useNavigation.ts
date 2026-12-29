@@ -1,5 +1,6 @@
 import { selectNote, changeLocation, followHistory } from './edits'
 import { useSplit } from './useSplit'
+import { parkedSplit } from './splitState'
 import { restorePaper } from '../library/removal'
 import { useState, useCallback } from 'react'
 import { currentLocation, type Hit, type Location } from './shared'
@@ -32,6 +33,13 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     (tab, focus) => move({ tab, focus, returnTo: focus && tab !== project.view ? project.view : undefined }),
     [move, project.view],
   )
+  const activate = useCallback(
+    (tab: Tab) => {
+      if (tab === 'write' && project.view !== 'write') move({ tab, split: parkedSplit(project) })
+      else go(tab)
+    },
+    [project, move, go],
+  )
   const visit = (direction: 'back' | 'forward') => {
     let target: Location | undefined
     edit(
@@ -51,7 +59,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     if (project.pinned?.includes(tab)) return
     if (project.view === tab) {
       const index = project.tabs.indexOf(tab)
-      go(project.tabs[index - 1] ?? project.tabs[index + 1] ?? 'home')
+      activate(project.tabs[index - 1] ?? project.tabs[index + 1] ?? 'home')
     }
     edit((p) => {
       if (p.view !== tab) {
@@ -62,8 +70,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   }
   const reopen = useCallback(() => {
     const tab = project.recent?.find((t) => !project.tabs.includes(t))
-    if (tab) go(tab)
-  }, [go, project.recent, project.tabs])
+    if (tab) activate(tab)
+  }, [activate, project.recent, project.tabs])
   function pin(tab: Tab) {
     edit((p) => {
       const pinned = (p.pinned ??= [])
@@ -168,6 +176,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     : undefined
   return {
     go,
+    activate,
     resume: (place: Location) => move(place, true),
     ...split,
     study,

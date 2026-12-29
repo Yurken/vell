@@ -43,7 +43,7 @@ export function useTabNavigation(project: Project, nav: ReturnType<typeof useNav
         e.preventDefault()
         const { tabs: order, view } = project
         const next = order[(order.indexOf(view) + cycle + order.length) % order.length]
-        if (next && next !== view) nav.go(next)
+        if (next && next !== view) nav.activate(next)
         return
       }
       if (e.shiftKey) return

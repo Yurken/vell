@@ -10,6 +10,12 @@ export function rememberSplit(p: Project) {
   ].slice(0, 16)
 }
 
+export function parkedSplit(p: Project) {
+  if (!p.pausedSplitDraftId || p.pausedSplitDraftId !== p.draftId) return
+  const split = p.lastSplit
+  if (split && p.papers.some((f) => f.id === split.paperId)) return structuredClone(split)
+}
+
 export function readerPosition(paper: Paper, focus?: Source): Viewport {
   return {
     paperId: paper.id,

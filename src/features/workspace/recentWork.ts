@@ -62,6 +62,8 @@ export function recentPlaces(p: Project, limit = 6): Recent[] {
     added.add(key)
     rows.push({ name, detail, place, kind })
   }
+  // Going back to the overview puts the work just left on the forward stack.
+  if (p.view === 'home') for (const place of [...(p.history?.forward ?? [])].reverse()) add(place)
   for (const place of [...(p.history?.back ?? [])].reverse()) add(place)
   for (const d of p.drafts)
     if (d.blocks.some((b) => b.text.trim())) add({ tab: 'write', draftId: d.id, cursor: d.cursor })

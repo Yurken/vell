@@ -361,6 +361,7 @@ export interface Project {
   peek?: Viewport
   split?: Viewport
   lastSplit?: Viewport
+  pausedSplitDraftId?: string
   recentSplits?: Viewport[]
   splitPercent?: number
   noteId?: string

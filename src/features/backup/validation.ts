@@ -269,6 +269,7 @@ export const validExtensions = shape(
     peek: viewport,
     split: viewport,
     lastSplit: viewport,
+    pausedSplitDraftId: str,
     recentSplits: list(viewport),
     splitPercent: number,
     noteId: str,

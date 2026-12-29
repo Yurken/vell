@@ -63,6 +63,9 @@ export function navigate(p: Project, dest: Location): boolean {
       p.papers = p.papers.map((f) => (f === paper ? restored : f))
     }
   }
+  // Only leaving an active split parks it. Explicitly closing it must stick.
+  if (tab === 'write') delete p.pausedSplitDraftId
+  else if (p.view === 'write') p.pausedSplitDraftId = p.split ? p.draftId : undefined
   const draft = p.drafts.find((d) => d.id === dest.draftId)
   if (draft) {
     p.draftId = draft.id

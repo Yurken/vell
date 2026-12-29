@@ -36,3 +36,25 @@ it('同一篇论文只出现最新位置；移除后移出续接，保留引文�
   travel(restored, 'back')
   expect(restored.papers[0].page).toBe(1)
 })
+
+it('后退到概览仍可从刚离开的分屏继续，显式关闭后再次切换不自动恢复', async () => {
+  const { parkedSplit } = await import('./splitState')
+  const w = emptyWorkspace(),
+    p = currentProject(w)
+  const f = createPaper('b'.repeat(64), '原文.pdf', 800)
+  p.papers.push(f)
+  const start = currentLocation(p)
+  const split = { paperId: f.id, page: 7, zoom: 1.2, scroll: 0.2 }
+  navigate(p, { tab: 'write', split })
+  p.history = { back: [start], forward: [] }
+  travel(p, 'back')
+  expect(recentPlaces(p)[0]?.place.split).toEqual(split)
+  expect(parkedSplit(p)).toEqual(split)
+  expect(parkedSplit({ ...p, draftId: 'another' })).toBeUndefined()
+  expect(parkedSplit({ ...p, papers: [] })).toBeUndefined()
+  const restored = decodeManifest(manifest(w)).projects[0]
+  expect(parkedSplit(restored)).toEqual(split)
+  navigate(p, { tab: 'write' })
+  navigate(p, { tab: 'notes' })
+  expect(parkedSplit(p)).toBeUndefined()
+})

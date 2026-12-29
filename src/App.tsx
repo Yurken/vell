@@ -82,7 +82,6 @@ function WorkArea({
     layout,
     setOverlay,
     nav,
-    go,
     files,
     paper,
     key,
@@ -109,7 +108,7 @@ function WorkArea({
       {layout.left && (
         <Sidebar
           project={project}
-          go={go}
+          go={nav.activate}
           theme={workspace.theme}
           setTheme={(v) =>
             store.edit((w) => {

@@ -27,7 +27,10 @@ export function removePaper(p: Project, id: string, now = Date.now()): boolean {
 
   const tab = paperTab(id)
   detach(p, id)
-  if (p.lastSplit?.paperId === id) delete p.lastSplit
+  if (p.lastSplit?.paperId === id) {
+    delete p.lastSplit
+    delete p.pausedSplitDraftId
+  }
   if (p.recentSplits) p.recentSplits = p.recentSplits.filter((s) => s.paperId !== id)
   if (p.view === tab) p.view = 'papers'
   p.tabs = p.tabs.filter((t) => t !== tab)
