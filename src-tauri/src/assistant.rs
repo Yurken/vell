@@ -1,4 +1,5 @@
 //! Tauri owns cancellation and session credentials. The task itself is fully native.
+use crate::mcp_client::ClientState;
 use serde_json::Value;
 use std::{sync::Mutex, time::Duration};
 use tauri::{ipc::Channel, State};
@@ -51,6 +52,7 @@ impl AssistantState {
 #[tauri::command]
 pub async fn start_assistant(
     state: State<'_, AssistantState>,
+    clients: State<'_, ClientState>,
     request: Value,
     on_event: Channel<Value>,
 ) -> Result<(), String> {
@@ -58,6 +60,7 @@ pub async fn start_assistant(
     let (_lease, mut receiver) =
         state.begin(task.data["taskId"].as_str().ok_or("缺少任务标识")?)?;
     crate::credentials::attach_credential(&mut task.data)?;
+    attach_tools(&mut task, clients.inner())?;
     let execution = native::execute(&task, |e| {
         on_event.send(e).map_err(|_| "窗口已关闭".to_string())
     });
@@ -66,6 +69,31 @@ pub async fn start_assistant(
         _=&mut receiver=>Err("任务已停止".into()),
         result=timeout(Duration::from_secs(180),execution)=>result.unwrap_or_else(|_| Err("等待模型超时".into())),
     }
+}
+
+fn attach_tools(task: &mut native::Request, clients: &ClientState) -> Result<(), String> {
+    let data = &task.data;
+    if data["mcpEnabled"] != true
+        || data["tools"] != true
+        || !data["matrix"].is_null()
+        || !data["corpus"].is_null()
+    {
+        return Ok(());
+    }
+    for grant in clients.grants(data["offline"] == true)? {
+        let client = clients.clone();
+        task.external.push(native::External {
+            definition: grant.definition.clone(),
+            begin: Box::new(move |args| {
+                let pending = client.request(&grant, args)?;
+                Ok(native::Pending {
+                    approval: pending.event.clone(),
+                    response: Box::pin(pending.execute()),
+                })
+            }),
+        });
+    }
+    Ok(())
 }
 #[tauri::command]
 pub fn stop_assistant(state: State<'_, AssistantState>, task_id: String) -> Result<(), String> {

@@ -65,11 +65,9 @@
 .exchange .wrap {
   margin-top: 12px;
 }
-.exchange .reply-actions {
+.reply-actions {
   gap: 4px;
-}
-.reply-actions > .btn {
-  padding-inline: 7px;
+  margin-inline-start: -7px;
 }
 .composer {
   flex: none;

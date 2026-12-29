@@ -85,8 +85,9 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             {...common}
           />
         )}
-        {overlay === 'preferences' && (
+        {(overlay === 'preferences' || overlay === 'mcp') && (
           <Preferences
+            initialMcp={overlay === 'mcp'}
             workspace={workspace}
             update={store.edit}
             onClose={close}

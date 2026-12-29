@@ -43,7 +43,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   const paper = paperAt(project)
   const [pageText, setText] = useState<{ key: string; text: string }>()
   const key = paper?.id + ':' + paper?.page
-  function openSettings(page: 'preferences' | 'settings') {
+  function openSettings(page: 'preferences' | 'settings' | 'mcp') {
     if (project.messages.some((m) => m.busy)) {
       notify('请先停止当前任务，再更改模型设置')
       return
@@ -51,7 +51,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     setOverlay(page)
   }
   const configure = () => openSettings('settings')
-  const preferences = () => openSettings('preferences')
+  const preferences = (mcp = false) => openSettings(mcp ? 'mcp' : 'preferences')
   const assistant = useAssistant(
     project,
     edit,

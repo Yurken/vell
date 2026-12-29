@@ -1,0 +1,144 @@
+import { newDraft } from '../../../shared/model'
+import { hasResult } from '../../experiments/comparisonData'
+import { replaceCitations } from '../../writing/citationEdit'
+import { applyInsert } from '../../writing/insert'
+import { runChoice, runVersionIssue } from '../../writing/runCitations'
+import { restoreDraft, setBlockText, snapshot } from '../../writing/shared'
+import { check, find, id, optionalText, source, text, tool, verifySource, yesNo } from './fields'
+
+export const writingTools = [
+  tool(
+    'save_draft',
+    '新建文稿，传 draftId 仅修改已有文稿的标题或备忘。',
+    {
+      draftId: id,
+      title: text(1000),
+      memo: optionalText,
+    },
+    [],
+    (p, a) => {
+      const d = a.draftId ? find(p.drafts, a.draftId, '文稿') : newDraft()
+      if (a.title) d.title = a.title.trim()
+      if (a.memo !== undefined) d.memo = a.memo
+      if (!a.draftId) p.drafts.unshift(d)
+      return { draftId: d.id }
+    },
+  ),
+  tool(
+    'save_paragraph',
+    '追加段落，可指定 afterId、section 章节标题，或关联笔记、PDF 原文、实验。提供 blockId 仅修订原段文字，用 expectedText 防止覆盖新内容。',
+    {
+      draftId: id,
+      blockId: id,
+      afterId: id,
+      section: yesNo,
+      text: text(100000),
+      expectedText: text(100000, true),
+      source,
+      noteId: id,
+      runId: id,
+    },
+    ['draftId', 'text'],
+    (p, a) => {
+      const d = find(p.drafts, a.draftId, '文稿')
+      if (a.blockId) {
+        const b = find(d.blocks, a.blockId, '段落')
+        check(
+          !a.afterId && !a.source && !a.noteId && !a.runId && a.section === undefined,
+          '修订段落时不能调整位置、类型或出处',
+        )
+        check(a.expectedText === undefined || a.expectedText === b.text, '段落内容已变化，请重新读取')
+        if (b.text !== a.text) {
+          const before = structuredClone(b)
+          setBlockText(b, a.text)
+          d.lastRewrite = { before, after: structuredClone(b) }
+          delete d.lastInsert
+          if (d.cursor?.blockId === b.id)
+            d.cursor = { blockId: b.id, offset: Math.min(d.cursor.offset, b.text.length) }
+        }
+        return { draftId: d.id, blockId: b.id }
+      }
+      check(a.expectedText === undefined, '请为 expectedText 提供 blockId')
+      check(!a.section || (!a.source && !a.runId && !a.noteId), '章节标题不能关联出处')
+      check(!a.noteId || !a.source, '引用笔记时沿用笔记原始出处，请勿另外填写原文')
+      if (a.source) verifySource(p, a.source)
+      const note = a.noteId ? find(p.notes, a.noteId, '笔记') : undefined
+      const run = a.runId ? find(p.runs, a.runId, '实验') : undefined
+      if (run) check(hasResult(run) && !runVersionIssue(d, run), '实验缺少有效结果或版本不一致')
+      const after = a.afterId || d.blocks.at(-1)?.id
+      const active = p.draftId
+      check(
+        after &&
+          applyInsert(
+            p,
+            {
+              draftId: d.id,
+              projectId: p.id,
+              text: a.text,
+              source: a.source ?? note?.source,
+              noteId: a.noteId,
+              web: note?.web,
+              run,
+            },
+            after,
+          ),
+        '插入位置或出处无效，请重新读取文稿',
+      )
+      p.draftId = active
+      const blockId = d.lastInsert!.id
+      if (a.section) find(d.blocks, blockId, '段落').section = true
+      return { draftId: d.id, blockId }
+    },
+  ),
+  tool(
+    'add_citation',
+    '在已有段落追加 PDF 引文或实验引用，不改变正文、已有引用或快照。',
+    {
+      draftId: id,
+      blockId: id,
+      source,
+      runId: id,
+    },
+    ['draftId', 'blockId'],
+    (p, a) => {
+      const d = find(p.drafts, a.draftId, '文稿')
+      const b = find(d.blocks, a.blockId, '段落')
+      check(a.source || a.runId, '请提供原文出处或实验记录')
+      if (a.source) verifySource(p, a.source)
+      const run = a.runId ? find(p.runs, a.runId, '实验') : undefined
+      if (run) check(hasResult(run), '仅可引用有实测结果的实验')
+      const sources = [...(b.extraSources ?? [])]
+      if (a.source) sources.push(a.source)
+      check(
+        replaceCitations(p, d, b, sources, { add: run ? [runChoice(run)] : [], remove: [] }),
+        '引用重复、版本不一致或段落不可引用',
+      )
+      return { draftId: d.id, blockId: b.id }
+    },
+  ),
+  tool(
+    'snapshot_draft',
+    '保存文稿版本，同时冻结引文与实验结果。',
+    { draftId: id, label: text(160) },
+    ['draftId'],
+    (p, a) => {
+      const d = find(p.drafts, a.draftId, '文稿')
+      snapshot(d, p)
+      const version = d.versions[0]
+      if (a.label) version.label = a.label
+      return { draftId: d.id, versionId: version.id }
+    },
+  ),
+  tool(
+    'restore_draft',
+    '把指定历史版本恢复为新文稿，不覆盖现有文稿。',
+    { draftId: id, versionId: id },
+    ['draftId', 'versionId'],
+    (p, a) => {
+      const d = find(p.drafts, a.draftId, '文稿')
+      const restored = restoreDraft(find(d.versions, a.versionId, '历史版本'))
+      p.drafts.unshift(restored)
+      return { draftId: restored.id, versionId: a.versionId }
+    },
+  ),
+]

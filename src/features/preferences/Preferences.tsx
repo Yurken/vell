@@ -1,3 +1,5 @@
+import { isTauri } from '@tauri-apps/api/core'
+import { McpSettings } from '../mcp/McpSettings'
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
@@ -8,15 +10,16 @@ import { Diagnostics } from './Diagnostics'
 import { QuickSelectionSettings } from '../workspace/QuickSelectionSettings'
 
 type Props = {
+  initialMcp?: boolean
   workspace: Workspace
   update: EditWorkspace
   onClose: () => void
   configure: () => void
   backup: () => void
 }
-const tabs = ['通用', '侧栏', '隐私', '关于'] as const
-export function Preferences({ workspace, update, onClose, configure, backup }: Props) {
-  const [tab, choose] = useState<(typeof tabs)[number]>('通用')
+const tabs = ['通用', '侧栏', '隐私', 'MCP', '关于'] as const
+export function Preferences({ initialMcp, workspace, update, onClose, configure, backup }: Props) {
+  const [tab, choose] = useState<(typeof tabs)[number]>(initialMcp ? 'MCP' : '通用')
   function toggle(id: Tab) {
     update((w) => {
       const set = new Set(w.hiddenTabs)
@@ -28,11 +31,13 @@ export function Preferences({ workspace, update, onClose, configure, backup }: P
   return (
     <Dialog title="设置" onClose={onClose}>
       <div className="segments">
-        {tabs.map((name) => (
-          <button key={name} aria-pressed={name === tab} onClick={() => choose(name)}>
-            {name}
-          </button>
-        ))}
+        {tabs
+          .filter((name) => name !== 'MCP' || isTauri())
+          .map((name) => (
+            <button key={name} aria-pressed={name === tab} onClick={() => choose(name)}>
+              {name}
+            </button>
+          ))}
       </div>
       <div className="preferences">
         {tab === '通用' && (
@@ -99,6 +104,7 @@ export function Preferences({ workspace, update, onClose, configure, backup }: P
           </div>
         )}
         {tab === '隐私' && <Privacy policy={workspace.privacyLock} />}
+        {tab === 'MCP' && <McpSettings workspace={workspace} />}
         {tab === '关于' && <Diagnostics workspace={workspace} />}
       </div>
     </Dialog>

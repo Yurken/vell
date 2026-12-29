@@ -1,0 +1,52 @@
+import { expect, test, type Locator } from '@playwright/test'
+import { question, send, setup } from './assistantFixture'
+
+async function expectIconRow(group: Locator, labels: string[]) {
+  const buttons = group.getByRole('button')
+  await expect(buttons).toHaveCount(labels.length)
+  await expect(group.locator('button > svg')).toHaveCount(labels.length)
+  await expect(group.locator('button[title]')).toHaveCount(0)
+  await expect(buttons).toHaveText(labels.map(() => ''))
+  const boxes = await buttons.evaluateAll((items) =>
+    items.map((item) => {
+      const { top, height, width } = item.getBoundingClientRect()
+      return { top, height, width, border: getComputedStyle(item).borderTopWidth }
+    }),
+  )
+  expect(boxes[0].width).toBeGreaterThan(0)
+  for (const [i, label] of labels.entries()) {
+    await expect(buttons.nth(i)).toHaveAccessibleName(label)
+    expect(boxes[i]).toEqual({ ...boxes[0], border: '0px' })
+  }
+}
+
+test('窄窗中回复与摘录均为等宽图标，悬停可辨认，键盘可写稿或存笔记', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  await setup(page)
+  await send(page, '整理本文的研究问题')
+  const reply = page.getByRole('group', { name: '回复操作' })
+  await expectIconRow(reply, ['重试', '用于文稿', '存为笔记', '加入研究计划', '存为项目记忆'])
+  const write = reply.getByRole('button', { name: '用于文稿' })
+  await write.hover()
+  const tooltip = page.getByRole('tooltip')
+  await expect(tooltip).toHaveText('用于文稿')
+  await expect(tooltip).toBeInViewport({ ratio: 1 })
+  await write.press('Enter')
+  await expect(tooltip).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '用于文稿' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await reply.getByRole('button', { name: '存为笔记' }).press('Space')
+  const note = page.getByRole('group', { name: '摘录操作' })
+  await expectIconRow(note, ['打开笔记', '用于文稿'])
+  await note.getByRole('button', { name: '打开笔记' }).click()
+  await expect(page.getByLabel('笔记内容')).toHaveValue('合成回复 1')
+})
+
+test('失败回复只保留重试图标，点击后恢复问题', async ({ page }) => {
+  await setup(page, false, 1)
+  await send(page, '复核实验记录')
+  const reply = page.getByRole('group', { name: '回复操作' })
+  await expectIconRow(reply, ['重试'])
+  await reply.getByRole('button', { name: '重试' }).click()
+  await expect(question(page)).toHaveValue('复核实验记录')
+})

@@ -168,7 +168,7 @@ export function ModelConnection({ state }: { state: Profiles }) {
           checked={settings.tools !== false}
           onChange={(e) => change({ ...settings, tools: e.target.checked })}
         />
-        允许模型按需读取所选原文、提出文稿建议
+        允许模型读取所选原文、提出文稿建议{isTauri() && '、调用已授权的 MCP 工具'}
       </label>
       <label className="row">
         <input

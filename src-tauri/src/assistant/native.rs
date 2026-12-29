@@ -1,5 +1,5 @@
-//! Vell's request-local agent loop. Only the provider transport has network access.
-//! No workspace handle, ambient file grants, shell, environment or persistent sessions.
+//! Request-local agent loop. External tools are supplied as explicit capabilities.
+//! No workspace, connection settings, credentials for tools, or shell access here.
 use reqwest::Url;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -35,11 +35,27 @@ pub(super) struct Turn {
 pub(super) struct Request {
     pub data: Value,
     url: Url,
+    pub external: Vec<External>,
+}
+
+// The offline contract adapter never receives a grant or a handle to the desktop.
+pub(super) struct External {
+    pub definition: Value,
+    pub begin: Box<dyn Fn(Value) -> Result<Pending, String> + Send + Sync>,
+}
+pub(super) struct Pending {
+    pub approval: Value,
+    pub response:
+        std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send>>,
 }
 
 pub(super) fn prepare(mut data: Value) -> Result<Request, String> {
     let url = request::prepare(&mut data)?;
-    Ok(Request { data, url })
+    Ok(Request {
+        data,
+        url,
+        external: Vec::new(),
+    })
 }
 
 fn valid_usage(value: &Value) -> bool {
@@ -68,6 +84,16 @@ fn verify(event: &Value, request: &Value, seq: u64) -> Result<bool, String> {
     match event["type"].as_str() {
         Some("done" | "cancelled" | "error") => Ok(true),
         Some("started" | "delta") => Ok(false),
+        Some("mcp_approval")
+            if request["mcpEnabled"] == true
+                && request["tools"] == true
+                && request["matrix"].is_null()
+                && request["corpus"].is_null()
+                && event["arguments"].is_object()
+                && event["id"].is_string() =>
+        {
+            Ok(false)
+        }
         Some("proposal") if request["tools"] != false && request["matrix"].is_null() => Ok(false),
         Some("usage") if valid_usage(&event["usage"]) => Ok(false),
         Some("tool")
@@ -88,8 +114,16 @@ async fn run(
 ) -> Result<(), String> {
     let data = &task.data;
     let provider = data["provider"].as_str().ok_or("未知的模型接口")?;
-    let allowed = tools::allowed(data);
-    let definitions = tools::definitions(&allowed);
+    let mut allowed: Vec<&str> = tools::allowed(data);
+    let mut definitions = tools::definitions(&allowed);
+    for external in &task.external {
+        allowed.push(
+            external.definition["name"]
+                .as_str()
+                .ok_or("MCP 工具名称无效。")?,
+        );
+        definitions.push(external.definition.clone());
+    }
     let client = transport::client(data)?;
     let mut seen = HashSet::new();
     let mut proposals = tools::Proposals::default();
@@ -121,7 +155,20 @@ async fn run(
         let mut results = Vec::with_capacity(turn.calls.len());
         for call in &turn.calls {
             tokio::task::yield_now().await;
-            let mut result = tools::run(data, call, &mut proposals);
+            let mut result = if let Some(tool) = task
+                .external
+                .iter()
+                .find(|t| t.definition["name"] == call.name)
+            {
+                let args =
+                    serde_json::from_str(&call.args).map_err(|_| "模型给出的 MCP 参数无效。")?;
+                let pending = (tool.begin)(args)?;
+                emit(pending.approval)?;
+                let result = pending.response.await?;
+                external_result(result)
+            } else {
+                tools::run(data, call, &mut proposals)
+            };
             for event in result.events.drain(..) {
                 emit(event)?;
             }
@@ -130,6 +177,41 @@ async fn run(
         history.extend(messages::replay(provider, &turn, &results)?);
     }
     Err("本次请求超过六轮，已停止调用模型。".into())
+}
+
+fn external_result(result: Value) -> tools::ToolResult {
+    // Only tool output belongs in model context. In particular, _meta and
+    // embedded UI/resource bytes are not a second model instruction channel.
+    let mut output = json!({"isError":result["isError"]==true});
+    if let Some(structured) = result["structuredContent"].as_object() {
+        output["structuredContent"] = json!(structured);
+    } else {
+        let text: Vec<_> = result["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| item["type"] == "text")
+            .filter_map(|item| item["text"].as_str())
+            .collect();
+        if text.is_empty() {
+            output["content"] = json!("工具未返回可供模型读取的文本。");
+        } else {
+            output["content"] = json!(text);
+        }
+    }
+    let text = output.to_string();
+    if text.len() > 65536 {
+        return tools::ToolResult {
+            text: "MCP 结果超过 64 KiB，未发送给模型，请缩小查询范围。".into(),
+            error: true,
+            events: vec![],
+        };
+    }
+    tools::ToolResult {
+        text,
+        error: result["isError"] == true,
+        events: vec![],
+    }
 }
 
 pub(super) async fn execute(

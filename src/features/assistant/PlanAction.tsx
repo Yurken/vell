@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type RefObject } from 'react'
 import { ListPlus } from 'lucide-react'
-import { IconButton } from '../../shared/ui'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import type { Message, Project, EditProject } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { PlanDialog } from '../research/LazyPlanDialog'
@@ -27,13 +27,13 @@ export function PlanAction({ project, message, answer, edit, pick }: Props) {
   if (!completeAnswer(message)) return null
   return (
     <>
-      <IconButton
+      <ToolbarIcon
         label="加入研究计划"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => show(planFromAnswer(project, message, selectedText(answer.current)))}
       >
         <ListPlus />
-      </IconButton>
+      </ToolbarIcon>
       {draft && (
         <PlanDialog
           project={project}

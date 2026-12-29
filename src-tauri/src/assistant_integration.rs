@@ -209,6 +209,7 @@ async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
 
     let app = mock_builder()
         .manage(AssistantState::default())
+        .manage(crate::mcp_client::ClientState::default())
         .build(mock_context(noop_assets()))
         .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -230,13 +231,15 @@ async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
             Ok(())
         })
     };
-    let host = start_assistant(app.state(), request.clone(), receive());
+    let host = start_assistant(app.state(), app.state(), request.clone(), receive());
     let interrupt = async {
         signal.notified().await;
         stop_assistant(app.state(), "wrong".into()).unwrap();
-        assert!(start_assistant(app.state(), request.clone(), receive())
-            .await
-            .is_err());
+        assert!(
+            start_assistant(app.state(), app.state(), request.clone(), receive())
+                .await
+                .is_err()
+        );
         stop_assistant(app.state(), "t".into()).unwrap();
     };
     let provider = async {
@@ -247,7 +250,7 @@ async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
     timeout(Duration::from_secs(10), async {
         let (result, _, _) = tokio::join!(host, interrupt, provider);
         assert_eq!(result, Err("任务已停止".into()));
-        let next = start_assistant(app.state(), request.clone(), receive());
+        let next = start_assistant(app.state(), app.state(), request.clone(), receive());
         let (result, _) = tokio::join!(next, three_steps(&listener));
         result.unwrap();
     })
@@ -258,4 +261,106 @@ async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
     assert_eq!(all[2]["type"], "started");
     assert_eq!(all[2]["seq"], 1);
     assert_eq!(all.last().unwrap()["type"], "done");
+}
+
+#[tokio::test]
+#[ignore = "requires a loopback socket and the frontend's Node test runtime"]
+async fn mcp_approval_binds_the_model_request_to_the_allowed_stdio_tool() {
+    use super::{attach_tools, start_assistant, AssistantState};
+    use crate::mcp_client::{mcp_allow, mcp_approve, mcp_connect, mcp_disconnect, ClientState};
+    use tauri::{
+        ipc::Channel,
+        test::{mock_builder, mock_context, noop_assets},
+        Manager,
+    };
+    let app = mock_builder()
+        .manage(AssistantState::default())
+        .manage(ClientState::default())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let script = r#"
+        require('readline').createInterface({input:process.stdin}).on('line',line=>{
+            const {id,method,params}=JSON.parse(line)
+            if (!id) return
+            const send=result=>console.log(JSON.stringify({jsonrpc:'2.0',id,result}))
+            if(method==='initialize')send({protocolVersion:'2025-11-25',capabilities:{tools:{}}})
+            if(method==='tools/list')send({tools:['find','blocked'].map(name=>({name,inputSchema:{type:'object',properties:{q:{type:'string'}}}}))})
+            if(method==='tools/call')send({content:[{type:'text',text:'result-'+params.arguments.q}],_meta:{local:'never-send-this'}})
+        })
+    "#;
+    let config = serde_json::from_value(
+        json!({"transport":"stdio","name":"Research","command":"node","args":["-e",script]}),
+    )
+    .unwrap();
+    let info = mcp_connect(app.state(), config).await.unwrap();
+    mcp_allow(
+        app.state(),
+        info["id"].as_str().unwrap().into(),
+        vec!["find".into()],
+    )
+    .unwrap();
+
+    // The same session's available tools must not spill into an isolated task.
+    let mut isolated = start(&listener);
+    attach_tools(&mut isolated, app.state::<ClientState>().inner()).unwrap();
+    assert!(isolated.external.is_empty());
+    isolated.data["mcpEnabled"] = json!(true);
+    isolated.data["tools"] = json!(false);
+    attach_tools(&mut isolated, app.state::<ClientState>().inner()).unwrap();
+    assert!(isolated.external.is_empty());
+
+    let (tx, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        tx.send(body.deserialize().unwrap()).unwrap();
+        Ok(())
+    });
+    let mut request = start(&listener).data;
+    request["mcpEnabled"] = json!(true);
+    let assistant = start_assistant(app.state(), app.state(), request, channel);
+    let model = async {
+        let (mut socket, first) = read_request(&listener).await;
+        let payload = first.to_string();
+        assert!(payload.contains("mcp_1_find"));
+        assert!(!payload.contains("blocked"));
+        assert!(!payload.contains("never-send-this"));
+        reply(
+            &mut socket,
+            &[(
+                tool("x", "mcp_1_find", json!({"q":"paper"})),
+                Some("tool_calls"),
+            )],
+        )
+        .await;
+        while let Some(event) = events.recv().await {
+            if event["type"] == "mcp_approval" {
+                assert_eq!(event["taskId"], "t");
+                assert_eq!(event["server"], "Research");
+                assert_eq!(event["tool"], "find");
+                assert_eq!(event["arguments"], json!({"q":"paper"}));
+                mcp_approve(app.state(), event["id"].as_str().unwrap().into(), true).unwrap();
+                break;
+            }
+        }
+        let (mut socket, second) = read_request(&listener).await;
+        let last = second["messages"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["role"], "tool");
+        assert!(last["content"].as_str().unwrap().contains("result-paper"));
+        assert!(!second.to_string().contains("never-send-this"));
+        reply(&mut socket, &[(json!({"content":"ok"}), Some("stop"))]).await;
+        while let Some(event) = events.recv().await {
+            if event["type"] == "done" {
+                return;
+            }
+            assert_ne!(event["type"], "error");
+        }
+        panic!("assistant closed without a terminal event")
+    };
+    timeout(Duration::from_secs(12), async {
+        let (result, ()) = tokio::join!(assistant, model);
+        result.unwrap();
+    })
+    .await
+    .unwrap();
+    mcp_disconnect(app.state(), None).unwrap();
 }

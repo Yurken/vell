@@ -9,7 +9,7 @@ export function useLayout(theme: Theme) {
   const [right, setRight] = useState(!narrow())
   const [focus, setFocus] = useState(false)
   const [overlay, setOverlay] = useState<
-    'projects' | 'preferences' | 'settings' | 'search' | 'global' | 'backup' | 'capture' | 'temporary'
+    'projects' | 'preferences' | 'mcp' | 'settings' | 'search' | 'global' | 'backup' | 'capture' | 'temporary'
   >()
   const before = useRef({ left, right })
   const toggleFocus = useCallback(() => {

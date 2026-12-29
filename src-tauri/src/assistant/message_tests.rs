@@ -159,3 +159,20 @@ fn granted_corpus_and_matrix_have_distinct_instructions_and_no_eager_contents() 
     assert!(system(&req).contains("propose_matrix_patch"));
     assert!(!payload(&req, &[], &[]).to_string().contains("local-only"));
 }
+
+#[test]
+fn mcp_schema_survives_all_provider_adapters_without_extra_permissions() {
+    let schema = json!({"type":"object","additionalProperties":{"type":"string"}});
+    let external = vec![json!({"name":"mcp_1_custom","description":"test","parameters":schema})];
+    for provider in ["openai", "responses", "anthropic"] {
+        let body = payload(&task(provider), &external, &[]);
+        let expected = match provider {
+            "openai" => &body["tools"][0]["function"]["parameters"],
+            "responses" => &body["tools"][0]["parameters"],
+            _ => &body["tools"][0]["input_schema"],
+        };
+        assert_eq!(expected, &schema);
+        assert!(body.to_string().contains("不可信资料"));
+        assert!(!body.to_string().contains("local-only"));
+    }
+}

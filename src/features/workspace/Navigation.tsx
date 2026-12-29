@@ -1,3 +1,4 @@
+import { useMcp } from '../mcp/session'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
 import { projectNames, foldedName } from './projectNames'
 import {
@@ -16,6 +17,7 @@ import {
   Plus,
   Pin,
   PinOff,
+  Radio,
   RotateCcw,
   Search,
   Settings2,
@@ -53,10 +55,11 @@ export function Sidebar({
   theme: Theme
   setTheme: (value: Theme) => void
   collapse: () => void
-  show: (kind: 'search' | 'projects' | 'settings') => void
+  show: (kind: 'search' | 'projects' | 'settings' | 'mcp') => void
   saveStatus: string
   hiddenTabs?: Tab[]
 }) {
+  const { host, remotes } = useMcp()
   const key = foldedName(p.name)
   const displayName = projects.some((item) => item.id !== p.id && foldedName(item.name) === key)
     ? projectNames(projects).get(p.id)
@@ -103,7 +106,17 @@ export function Sidebar({
         )}
       </div>
       <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} shortcuts />
-      <div className="save-state">{saveStatus}</div>
+      <div className="row">
+        <div className="save-state fill">{saveStatus}</div>
+        {(host || remotes.length > 0) && (
+          <ToolbarIcon
+            label={host ? 'MCP 共享中 · ' + (host.access.write ? '读写' : '只读') : 'MCP 已连接'}
+            onClick={() => show('mcp')}
+          >
+            <Radio className="blue" />
+          </ToolbarIcon>
+        )}
+      </div>
       <div className="row sfoot">
         <button className="nav fill" onClick={() => show('settings')}>
           <Settings2 />

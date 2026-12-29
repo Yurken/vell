@@ -12,6 +12,8 @@ mod export;
 mod ipc_tests;
 mod local_directory;
 mod local_embeddings;
+mod mcp_client;
+mod mcp_host;
 mod migration;
 mod ocr;
 mod pdf;
@@ -29,6 +31,8 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(drop_file::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(mcp_host::HostState::default())
+        .manage(mcp_client::ClientState::default())
         .manage(assistant::AssistantState::default())
         .manage(compile::CompileState::default())
         .manage(pdf::folder::FolderState::default())
@@ -43,6 +47,14 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            mcp_host::mcp_listen,
+            mcp_host::mcp_reply,
+            mcp_host::mcp_stop,
+            mcp_client::mcp_connect,
+            mcp_client::mcp_disconnect,
+            mcp_client::mcp_allow,
+            mcp_client::mcp_call,
+            mcp_client::mcp_approve,
             desktop::set_capture_shortcut,
             desktop::set_tray_lock,
             credentials::model_credential,

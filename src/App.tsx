@@ -1,3 +1,5 @@
+import { useMcpLifecycle } from './features/mcp/session'
+import { ToolApproval } from './features/mcp/ToolApproval'
 import { dragRegion, useWindowChrome } from './features/workspace/useWindowChrome'
 import { scrollView } from './features/workspace/edits'
 import { LockBoundary } from './features/preferences/LockBoundary'
@@ -23,6 +25,7 @@ import { Notes } from './features/notes/Notes'
 
 export default function App() {
   useWindowChrome()
+  useMcpLifecycle()
   const { data, status, error } = useWorkspace()
   const modelSession = useModelSession(data)
   if (!data)
@@ -45,6 +48,7 @@ export default function App() {
         {...modelSession}
         saveStatus={error ? '未保存' : status === 'ready' ? '已保存到本机' : '正在保存…'}
       />
+      <ToolApproval />
     </LockBoundary>
   )
 }
@@ -104,7 +108,9 @@ function WorkArea({
             })
           }
           hiddenTabs={workspace.hiddenTabs}
-          show={(name) => (name === 'settings' ? workflow.preferences() : setOverlay(name))}
+          show={(name) =>
+            name === 'settings' || name === 'mcp' ? workflow.preferences(name === 'mcp') : setOverlay(name)
+          }
           collapse={() => layout.setLeft(false)}
           saveStatus={files.busy ? '正在导入…' : saveStatus}
         />

@@ -1,3 +1,4 @@
+import { availableTools, finishTool, requestTool, type ToolRequest } from '../mcp/session'
 import { credentialRequest } from './credentials'
 import type { ScopedRequest } from './corpus'
 import { applyEvent, type Event } from './taskEvents'
@@ -50,6 +51,7 @@ export function useTask(
     const task = pending.current
     if (!task || task.stopping) return
     task.stopping = true
+    finishTool(task.id)
     try {
       await invoke('stop_assistant', { taskId: task.id })
     } catch {
@@ -114,7 +116,7 @@ export function useTask(
       if (pending.current !== task) return
       edit(streamingReply(session, id, fn))
     }
-    const channel = new Channel<Event>()
+    const channel = new Channel<Event | ToolRequest>()
     let finish!: () => void
     const terminal = new Promise<void>((resolve) => {
       finish = resolve
@@ -123,6 +125,10 @@ export function useTask(
     let inspected = !grant?.corpus
     channel.onmessage = (e) => {
       if (received || e.taskId !== id || e.projectId !== project.id || e.sessionId !== session) return
+      if (e.type === 'mcp_approval') {
+        if (pending.current === task && !task.stopping) requestTool(e)
+        return
+      }
       if (e.type === 'tool' && e.name === 'inspect_selected_runs') inspected = true
       const last = ['done', 'error', 'cancelled'].includes(e.type)
       if (!task.stopping || e.type === 'usage')
@@ -143,6 +149,9 @@ export function useTask(
           model: settings.model,
           offline: settings.offline,
           tools: grant ? true : matrix ? false : settings.tools,
+          ...(!isolated && !grant && !matrix && settings.tools !== false && availableTools(settings.offline)
+            ? { mcpEnabled: true, tools: true }
+            : {}),
           corpus: grant?.corpus,
           matrix: grant?.matrix,
           ...credentialRequest(settings, apiKey),
@@ -170,6 +179,7 @@ export function useTask(
         m.error = typeof e === 'string' ? e : '连接中断，请检查模型设置'
       })
     } finally {
+      finishTool(id)
       clearTimeout(timer)
       const [replyTarget, runChoices] = await Promise.all([reply, choices])
       change((m) => {

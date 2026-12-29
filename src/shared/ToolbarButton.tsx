@@ -11,8 +11,10 @@ function ToolbarHint({ anchor, text }: { anchor: HTMLButtonElement; text: string
     const rect = anchor.getBoundingClientRect()
     const bottom = anchor.closest('.top, .panel-tabs, .lefttop, .split-head')?.getBoundingClientRect().bottom
     const x = rect.left + (rect.width - node.offsetWidth) / 2
+    const below = (bottom ?? rect.bottom) + 5
+    const above = rect.top - node.offsetHeight - 5
     node.style.left = Math.max(8, Math.min(x, window.innerWidth - node.offsetWidth - 8)) + 'px'
-    node.style.top = (bottom ?? rect.bottom) + 5 + 'px'
+    node.style.top = (below + node.offsetHeight <= window.innerHeight - 8 || above < 8 ? below : above) + 'px'
   }, [anchor, text])
   return createPortal(
     <div className="toolbar-hint" role="tooltip" ref={hint}>

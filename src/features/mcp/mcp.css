@@ -1,0 +1,80 @@
+.mcp-settings {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mcp-nav {
+  border-bottom: 1px solid var(--line);
+  gap: 20px;
+}
+.mcp-nav button {
+  height: 32px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mcp-nav button:hover {
+  background: transparent;
+  color: var(--ink);
+}
+.mcp-nav button[aria-pressed='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 550;
+}
+.preferences .mcp-fields {
+  gap: 12px;
+}
+.mcp-fields select.field {
+  min-height: 38px;
+}
+.mcp-fields .mcp-port {
+  width: 110px;
+}
+.mcp-fields .mcp-transport {
+  width: 158px;
+}
+.mcp-copy .row {
+  margin-top: 6px;
+}
+.mcp-config {
+  min-height: 150px;
+}
+.mcp-settings summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.mcp-tool-list {
+  max-height: 34vh;
+}
+.mcp-tool {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.mcp-tool .row {
+  min-height: 32px;
+}
+.mcp-tool input {
+  flex: none;
+}
+.mcp-tool .quiet {
+  padding-inline-start: 24px;
+  max-height: 84px;
+  overflow: auto;
+}
+.mcp-tool .pref-group {
+  margin: 8px 0;
+}
+.mcp-json {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 32vh;
+  overflow: auto;
+  margin: 0;
+  background: var(--side);
+  border-radius: 6px;
+  padding: 12px;
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+}

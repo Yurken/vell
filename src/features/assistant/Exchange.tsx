@@ -8,7 +8,8 @@ import { usageLabel } from './shared'
 import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
 import { StudyAction } from './StudyAction'
 import { AnswerSources, SourceChoice } from './AnswerSources'
-import { IconButton, Logo } from '../../shared/ui'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { Logo } from '../../shared/ui'
 import type { WebExcerpt, EditProject, Message, Project, Source } from '../../shared/model'
 import type { Insert } from '../writing/shared'
 import type { Hit } from '../workspace/shared'
@@ -193,24 +194,22 @@ function SentExchange({
           </div>
         ))}
       {!m.busy && (
-        <div className="row wrap reply-actions">
-          <IconButton label="重试" disabled={!!a.running} onClick={() => a.retry(m)}>
+        <div className="row wrap reply-actions" role="group" aria-label="回复操作">
+          <ToolbarIcon label="重试" disabled={!!a.running} onClick={() => a.retry(m)}>
             <RotateCcw />
-          </IconButton>
+          </ToolbarIcon>
           {completeAnswer(m) && (
             <>
-              <button className="btn" onClick={() => choose('write')}>
+              <ToolbarIcon label="用于文稿" onClick={() => choose('write')}>
                 <FilePenLine />
-                用于文稿
-              </button>
-              <button className="btn" onClick={() => choose('note')}>
+              </ToolbarIcon>
+              <ToolbarIcon label="存为笔记" onClick={() => choose('note')}>
                 <NotebookPen />
-                存为笔记
-              </button>
+              </ToolbarIcon>
               <PlanAction message={m} project={p} answer={answer} edit={edit} pick={pick} />
-              <IconButton label="存为项目记忆" onClick={() => setSaving(true)}>
+              <ToolbarIcon label="存为项目记忆" onClick={() => setSaving(true)}>
                 <Bookmark />
-              </IconButton>
+              </ToolbarIcon>
               {saving && <MemoryEditor edit={edit} initial={m.answer} onClose={() => setSaving(false)} />}
             </>
           )}

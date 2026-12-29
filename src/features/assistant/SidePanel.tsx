@@ -3,7 +3,7 @@ import { dragRegion } from '../workspace/useWindowChrome'
 import { WebCitation } from '../web/WebCitation'
 import type { Hit } from '../workspace/shared'
 import { DraftSources } from '../writing/DraftSources'
-import { History, Settings2, SquarePen } from 'lucide-react'
+import { FilePenLine, History, NotebookText, Settings2, SquarePen } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Cite } from '../../shared/ui'
 import {
@@ -96,21 +96,21 @@ export function SidePanel({
               <p>{n.text || n.source?.quote}</p>
               {n.web && <WebCitation source={n.web} />}
               {n.source && <Cite project={p} source={n.source} onOpen={openSource} />}
-              <div className="row">
-                <button
-                  className="link"
+              <div className="row reply-actions" role="group" aria-label="摘录操作">
+                <ToolbarIcon
+                  label="打开笔记"
                   onClick={() => pick({ tab: 'notes', title: n.text, category: '笔记', noteId: n.id })}
                 >
-                  打开笔记
-                </button>
-                <button
-                  className="link"
+                  <NotebookText />
+                </ToolbarIcon>
+                <ToolbarIcon
+                  label="用于文稿"
                   onClick={() =>
                     onInsert({ text: n.text || n.source?.quote || '', source: n.source, noteId: n.id })
                   }
                 >
-                  用于文稿
-                </button>
+                  <FilePenLine />
+                </ToolbarIcon>
               </div>
             </div>
           ))}
