@@ -66,6 +66,7 @@ function AnnotationEditor({
   return (
     <Dialog
       title={isPage ? '第 ' + source.page + ' 页备注' : shape ? '框选标注' : '文字标注'}
+      draft={{ note, source, style, color }}
       onClose={tools.close}
     >
       {!isPage &&

@@ -25,7 +25,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
   const [page, setPage] = useState(a.include)
   const match = query.trim().toLowerCase()
   const visible = items.filter((item) => (item.label + '\n' + item.text).toLowerCase().includes(match))
-  const hasStudyPages = selected.some((item) => !!item.study || !!item.matrix)
+  const isolated = project.assistantDraftOnly || selected.some((item) => !!item.study || !!item.matrix)
   const count = selected.length + Number(page)
   function remove(item: Material) {
     setSelected(selected.filter((other) => other.id !== item.id))
@@ -111,7 +111,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
             project={project}
             assistant={a}
             settings={settings}
-            history={!hasStudyPages && history}
+            history={!isolated && history}
             page={page}
             items={selected}
             onRemove={remove}
@@ -123,8 +123,8 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
         <label className="row">
           <input
             type="checkbox"
-            disabled={hasStudyPages}
-            checked={!hasStudyPages && history}
+            disabled={isolated}
+            checked={!isolated && history}
             onChange={(e) => setHistory(e.target.checked)}
           />
           附带当前对话最近六轮

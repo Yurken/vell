@@ -1,15 +1,21 @@
+import { useState } from 'react'
 import type { Prepare, Project, Source, WebExcerpt } from '../../shared/model'
+import type { useWorkspaceSearch } from '../workspace/useWorkspaceSearch'
+import type { WorkspaceQuery } from './workspaceSearch'
+import { WorkspaceResults } from './WorkspaceResults'
 import { Dialog } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { Insert } from '../writing/shared'
 import { insertItem } from './transfer'
-import { forgetSearch, resultKey, type Result } from './continuation'
+import { resultKey, type Result } from './continuation'
+import { useSearchDismiss } from './useSearchDismiss'
 import { useProjectSearch } from './useProjectSearch'
 import { SearchControls } from './SearchControls'
 import { SearchResult } from './SearchResult'
 import './search.css'
 
 type Props = {
+  workspaceSearch: ReturnType<typeof useWorkspaceSearch>
   project: Project
   onSplit?: (s: Source) => void
   onPick: (hit: Hit) => void
@@ -20,11 +26,49 @@ type Props = {
 }
 
 export function SearchDialog(props: Props) {
-  return <ProjectSearch key={props.project.id} {...props} />
+  const { workspaceSearch, project, onClose } = props
+  const [all, showAll] = useState<WorkspaceQuery | undefined>(workspaceSearch.resume)
+  const [localQuery, setLocalQuery] = useState<string>()
+  const multiple = workspaceSearch.projects.length > 1
+  const cancel = useSearchDismiss(project, !!workspaceSearch.resume, onClose)
+  if (multiple && all)
+    return (
+      <WorkspaceResults
+        search={workspaceSearch}
+        projectId={project.id}
+        initial={all}
+        local={(query) => {
+          setLocalQuery(query)
+          showAll(undefined)
+        }}
+        onClose={cancel}
+      />
+    )
+  return (
+    <ProjectSearch
+      key={project.id}
+      {...props}
+      cancel={cancel}
+      localQuery={localQuery}
+      searchAll={multiple ? (query) => showAll({ query, top: 0 }) : undefined}
+    />
+  )
 }
 
-function ProjectSearch({ project: p, onPick, onSplit, onClose, prepare, onInsert, onNote }: Props) {
-  const state = useProjectSearch(p)
+type LocalProps = Props & { localQuery?: string; cancel: () => void; searchAll?: (q: string) => void }
+function ProjectSearch({
+  project: p,
+  onPick,
+  onSplit,
+  onClose,
+  prepare,
+  onInsert,
+  onNote,
+  localQuery,
+  cancel,
+  searchAll,
+}: LocalProps) {
+  const state = useProjectSearch(p, localQuery)
   const { q, picked, select, expanded, expand, list, pending, current, result, choices, lost, toggle, save } =
     state
   function leave(row?: Result) {
@@ -35,13 +79,9 @@ function ProjectSearch({ project: p, onPick, onSplit, onClose, prepare, onInsert
     save(row)
     onPick(row.hit)
   }
-  function cancel() {
-    forgetSearch(p.id)
-    onClose()
-  }
   return (
     <Dialog title="搜索项目" onClose={cancel}>
-      <SearchControls state={state} project={p} visit={visit} />
+      <SearchControls state={state} project={p} visit={visit} searchAll={searchAll} />
       {!!lost && (
         <span className="muted" role="status">
           {lost} 段资料已变更或移除，请重新选择

@@ -1,7 +1,7 @@
 import './experiments.css'
 import { useState } from 'react'
 import type { Project, Run } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
 import { RunConditions } from './RunConditions'
 export { RunDetails } from './RunDetails'
 import type { RunInput } from './shared'
@@ -34,7 +34,11 @@ export function RecordDialog({
     setRun({ ...run, source: id === 'initial' ? record.source : notes.find((n) => n.id === id)?.source })
   }
   return (
-    <Dialog title={planning ? '筹备实验' : 'id' in record ? '编辑实验' : '记录实验'} onClose={onClose}>
+    <Dialog
+      draft={{ ...run, status: run.status ?? '已记录' }}
+      title={planning ? '筹备实验' : 'id' in record ? '编辑实验' : '记录实验'}
+      onClose={onClose}
+    >
       <form
         className="stack"
         onSubmit={(e) => {
@@ -174,9 +178,7 @@ export function RecordDialog({
           </span>
         )}
         <div className="actions">
-          <button className="btn" type="button" onClick={onClose}>
-            取消
-          </button>
+          <CancelEdit />
           <button className="btn primary" disabled={!run.name.trim()}>
             保存记录
           </button>

@@ -33,7 +33,11 @@ export function VenueEditor({ row, today, close, save, remove }: Props) {
     }
   }
   return (
-    <Dialog title={row ? '编辑刊会' : '添加刊会'} onClose={close}>
+    <Dialog
+      draft={{ ...fields, followed: !!fields.followed }}
+      title={row ? '编辑刊会' : '添加刊会'}
+      onClose={close}
+    >
       <form
         className="stack venues-form"
         onSubmit={(e) => {

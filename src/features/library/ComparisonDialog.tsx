@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Paper, Project, Source } from '../../shared/model'
 import { columns, type Extract } from './shared'
 import { CellHistory } from './CellHistory'
@@ -62,7 +62,7 @@ export function ComparisonDialog({ project, paper, session, excerpts, open, save
     patch({ source, text, noteId: original?.noteId ?? excerpt?.id, checked: false })
   }
   return (
-    <Dialog title={'编辑' + columns[field]} onClose={close}>
+    <Dialog draft={form} baseline={base} title={'编辑' + columns[field]} onClose={close}>
       <div className="cut" title={paper.title}>
         {paper.title}
       </div>
@@ -198,9 +198,7 @@ export function ComparisonDialog({ project, paper, session, excerpts, open, save
             </span>
           )}
           <div className="actions">
-            <button type="button" className="btn" onClick={close}>
-              取消
-            </button>
+            <CancelEdit />
             <button type="submit" className="btn primary" disabled={disabled}>
               {restored !== undefined ? '恢复此版本' : '保存'}
             </button>

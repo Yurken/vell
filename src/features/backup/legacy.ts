@@ -23,6 +23,7 @@ const direct = [
   'writing_versions',
   'submissions',
   'paper_versions',
+  'review_rounds',
   'review_comments',
   'submission_checklist',
 ]
@@ -54,8 +55,8 @@ export function convertLegacy({ rows, counts, edition }: Legacy) {
       log: row.notes_snapshot || '',
     })
   }
-  const orphan = importWriting(project, rows)
-  if (orphan) issues.push(orphan + ' 条历史版本、清单或审稿意见缺少所属记录，留在旧库。')
+  const orphan = importWriting(project, rows, issues)
+  if (orphan) issues.push(orphan + ' 条历史版本、清单、审稿轮次或意见缺少所属记录，留在旧库。')
   if (counts.submissions) issues.push('投稿另建文稿，沿用历史版本，不推断送审时的引文关系。')
   if (counts.writing_drafts) issues.push('TeX、书目和附属文件清单按文本保存，图片资源留在旧库。')
   const attachments = importAttachments(project, rows, counts.experiment_attachments ?? 0, issues)

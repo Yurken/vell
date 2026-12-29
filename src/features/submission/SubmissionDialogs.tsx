@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { EditProject, Project, Submission } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Venue } from '../venues/types'
 import { VenuePicker } from './VenuePicker'
 import { statuses } from './shared'
@@ -31,7 +31,7 @@ export function SubmissionDialog({
     status: initial?.status ?? '准备中',
   })
   return (
-    <Dialog title={initial ? '编辑投稿' : '新建投稿'} onClose={onClose}>
+    <Dialog draft={fields} title={initial ? '编辑投稿' : '新建投稿'} onClose={onClose}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -94,9 +94,7 @@ export function SubmissionDialog({
           </label>
         </div>
         <div className="actions">
-          <button type="button" className="btn" onClick={onClose}>
-            取消
-          </button>
+          <CancelEdit />
           <button className="btn primary" disabled={!fields.venue.trim()}>
             保存投稿
           </button>
@@ -116,7 +114,7 @@ export function CommentDialog({
 }) {
   const [value, setValue] = useState(text)
   return (
-    <Dialog title={text ? '编辑审稿意见' : '添加审稿意见'} onClose={onClose}>
+    <Dialog draft={value} title={text ? '编辑审稿意见' : '添加审稿意见'} onClose={onClose}>
       <div className="stack">
         <textarea
           data-focus
@@ -127,9 +125,7 @@ export function CommentDialog({
           onChange={(e) => setValue(e.target.value)}
         />
         <div className="actions">
-          <button className="btn" onClick={onClose}>
-            取消
-          </button>
+          <CancelEdit />
           <button className="btn primary" onClick={() => onSave(value.trim())} disabled={!value.trim()}>
             保存意见
           </button>

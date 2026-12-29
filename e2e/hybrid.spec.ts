@@ -133,6 +133,6 @@ test('停止混合检索后丢弃在途结果，并停止发送后续段落', as
   )
   await expect(modal(page)).toContainText('检索已停止')
   await click(page, '运行混合检索')
+  await expect.poll(async () => (await getRequests(page)).length).toBe(5)
   await expect(modal(page)).toContainText('复用 0 段')
-  expect(await getRequests(page)).toHaveLength(5)
 })

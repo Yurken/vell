@@ -64,5 +64,5 @@ pub(super) const COLUMNS: &[(&str, &str)] = &[
         "submission_checklist",
         "id submission_id label checked sort_order",
     ),
-    ("review_rounds", ""),
+    ("review_rounds", "id submission_id round verdict received_at"),
 ];

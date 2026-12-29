@@ -2,7 +2,7 @@ import { VenuePicker } from './VenuePicker'
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { uid, type EditProject, type Submission } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { Dialog, CancelEdit, IconButton } from '../../shared/ui'
 import { archived, checklist, type NextRound } from './revisions'
 
 export function Checklist({
@@ -98,7 +98,7 @@ export function RoundDialog({
   const pending = entry.comments.filter((c) => !c.resolved).length
   const title = transfer ? '转投' : '新建返修轮次'
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog draft={{ venue, venueUrl, deadline, carry }} title={title} onClose={onClose}>
       {transfer ? (
         <label>
           转投期刊或会议
@@ -141,9 +141,7 @@ export function RoundDialog({
       )}
       <p className="muted">继续使用当前文稿。本轮送审稿、审稿回复和清单将转为只读。此操作仅保存本地记录。</p>
       <div className="actions">
-        <button className="btn" onClick={onClose}>
-          取消
-        </button>
+        <CancelEdit />
         <button
           className="btn primary"
           disabled={!venue.trim() || (transfer && venue.trim() === entry.venue)}

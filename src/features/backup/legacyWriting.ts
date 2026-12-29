@@ -1,5 +1,6 @@
 import { newBlock, newDraft, type Draft, type Project, type Submission } from '../../shared/model'
-import { date, joined, key, type Legacy, type Row } from './legacyShared'
+import { date, key, type Legacy, type Row } from './legacyShared'
+import { importReviewHistory } from './legacyRounds'
 
 function blocks(row: Row) {
   const text = [
@@ -27,7 +28,7 @@ function stage(value: string): Submission['status'] {
   }
 }
 
-export function importWriting(project: Project, rows: Legacy['rows']) {
+export function importWriting(project: Project, rows: Legacy['rows'], issues: string[]) {
   const drafts = new Map<string, Draft>()
   let orphan = 0
   for (const row of rows.writing_drafts ?? []) {
@@ -82,19 +83,7 @@ export function importWriting(project: Project, rows: Legacy['rows']) {
       blocks: blocks(row),
     })
   }
-  for (const row of rows.review_comments ?? []) {
-    const submission = submissions.get(row.submission_id)
-    if (!submission) {
-      orphan++
-      continue
-    }
-    submission.comments.push({
-      id: key('comment', row),
-      text: joined(row.round && '第 ' + row.round + ' 轮', row.reviewer, row.content),
-      reply: row.response || '',
-      resolved: row.resolved === '1',
-    })
-  }
+  orphan += importReviewHistory(submissions, rows, issues)
   for (const row of [...(rows.submission_checklist ?? [])].sort(
     (a, b) => Number(a.sort_order) - Number(b.sort_order),
   )) {

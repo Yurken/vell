@@ -1,0 +1,9 @@
+.search-return {
+  flex: none;
+  font-size: 13px;
+}
+@media (max-width: 1080px) {
+  .top .search-return span {
+    display: none;
+  }
+}

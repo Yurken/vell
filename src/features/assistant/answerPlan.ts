@@ -3,7 +3,7 @@ import { sameSource, savePlan } from '../research/shared'
 import { completedStudy } from './studyScope'
 
 export function completeAnswer(message: Message) {
-  return !message.busy && !message.error && !!message.answer.trim()
+  return !message.unsent && !message.busy && !message.error && !!message.answer.trim()
 }
 
 function anchors(message: Message): Source[] {

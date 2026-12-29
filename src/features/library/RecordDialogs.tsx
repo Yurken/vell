@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
 import { importOne } from '../workspace/usePapers'
 import { accessLabel, pairPdf, screen, statusOf, statusLabels, type Entry } from './records'
 import type { LibraryProps } from './shared'
@@ -12,7 +12,7 @@ export function ScreeningDialog({ entry, onClose, edit }: Controls & { entry: En
   const [reason, setReason] = useState(entry.screening?.reason ?? '')
   const required = status === 'excluded'
   return (
-    <Dialog title="筛选文献" onClose={onClose}>
+    <Dialog draft={{ status, reason }} title="筛选文献" onClose={onClose}>
       <strong className="lib-title">{entry.title}</strong>
       <div className="lib-meta">
         {[accessLabel(entry), entry.authors, entry.venue, entry.year, entry.doi].filter(Boolean).join(' · ')}
@@ -56,9 +56,7 @@ export function ScreeningDialog({ entry, onClose, edit }: Controls & { entry: En
         </label>
       )}
       <div className="actions">
-        <button className="btn" onClick={onClose}>
-          取消
-        </button>
+        <CancelEdit />
         <button
           className="btn primary"
           disabled={required && !reason.trim()}

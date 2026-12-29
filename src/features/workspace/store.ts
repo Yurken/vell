@@ -50,6 +50,14 @@ export class WorkspaceStore {
       })
     }
   }
+  // A search result changes only the active project. Preserve the previous
+  // location and avoid cloning every project's drafts and experiment files.
+  activateProject(from: string, target: string) {
+    const data = this.state.data
+    if (!data || data.active !== from || !data.projects.some((p) => p.id === target)) return false
+    if (target !== from) this.markPending({ ...data, active: target })
+    return true
+  }
   edit: EditWorkspace = (change) => {
     if (!this.state.data) return
     const data = structuredClone(this.state.data)

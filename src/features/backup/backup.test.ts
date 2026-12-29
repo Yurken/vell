@@ -10,20 +10,31 @@ it('opens copies in isolated sessions without forwarding imported conversations 
   const source = emptyWorkspace()
   const project = currentProject(source)
   project.assistantDraft = '未发送草稿'
+  project.assistantPaused = '暂存问题'
+  project.assistantDraftOnly = true
   project.assistantHistory = true
   project.messages.push({ id: 'm', question: '仅本地', answer: '原始内容', sessionId: project.sessionId })
-  expect(historyFor(project)).toHaveLength(2)
+  expect(historyFor(project)).toEqual([])
   const copy = copies(emptyWorkspace(), decodeManifest(manifest(source))).projects[0]
   expect(copy.sessionId).not.toBe(project.sessionId)
   expect(copy.assistantHistory).toBe(false)
   expect(copy.assistantDraft).toBeUndefined()
-  expect(conversations(copy.messages)[0][1].map((m) => m.question)).toEqual(['仅本地', '未发送草稿'])
+  expect(copy.assistantPaused).toBeUndefined()
+  expect(copy.assistantDraftOnly).toBeUndefined()
+  expect(conversations(copy.messages)[0][1].map((m) => m.question)).toEqual([
+    '仅本地',
+    '暂存问题',
+    '未发送草稿',
+  ])
+  expect(copy.messages.slice(1).every((m) => m.unsent && m.error && !m.answer)).toBe(true)
   expect(copy.messages[0].answer).toBe('原始内容')
   expect(copy.messages.every((m) => m.excludeFromHistory)).toBe(true)
   expect(historyFor(copy)).toEqual([])
   copy.assistantHistory = true
   copy.sessionId = project.sessionId
   expect(historyFor(copy)).toEqual([])
+  expect(project.assistantDraftOnly).toBe(true)
+  delete project.assistantDraftOnly
   expect(historyFor(project)).toHaveLength(2)
 })
 
@@ -35,6 +46,9 @@ it('rejects broken renderer fields before persistence and preserves unknown exte
     decodeManifest(JSON.stringify({ ...archive, projects: [{ ...p, ...fields }] }))
   for (const fields of [
     { history: {} },
+    { assistantPaused: { text: '暂存问题' } },
+    { assistantDraftOnly: 'yes' },
+    { messages: [{ id: 'm', question: '问题', answer: '', unsent: 2 }] },
     { history: { back: [{}], forward: [] } },
     { history: { back: [], forward: null } },
     { plans: [{ id: 'p', kind: '任务', date: '', done: false, versions: [] }] },

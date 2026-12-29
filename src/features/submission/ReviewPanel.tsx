@@ -2,6 +2,7 @@ import { ResponseDialog } from './ResponseDialog'
 import { canResolve } from './reviewState'
 import { lazy, Suspense } from 'react'
 import { ReviewRun } from './ReviewRun'
+import { ReviewHistoryAccess } from './ReviewHistoryAccess'
 import type { ReviewState } from './shared'
 import { useReviewComment } from './useReviewComment'
 import { Check, Pencil, Plus, RotateCcw } from 'lucide-react'
@@ -60,8 +61,15 @@ export function ReviewPanel({
   } = useReviewComment(project, sub, edit, experiments)
   return (
     <section className="sub-reviews">
-      <div className="row">
+      <div className="row wrap">
         <h2 className="fill">审稿意见</h2>
+        <ReviewHistoryAccess
+          project={project}
+          submission={sub}
+          edit={edit}
+          originalId={comment?.historicalCommentId}
+          locked={locked}
+        />
         {!!sub.comments.length && (
           <button className="ghost" onClick={() => setDialog('letter')}>
             整理回复

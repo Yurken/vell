@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { hasResult } from './comparisonData'
 import { Dialog } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
@@ -8,6 +8,7 @@ import { RunUses } from './RunUses'
 import { RunDetails } from './RunDialogs'
 
 export function RunPreview({
+  returnAction,
   project,
   run: initial,
   openSource,
@@ -15,6 +16,7 @@ export function RunPreview({
   pick,
   onClose,
 }: {
+  returnAction?: ReactNode
   project: Project
   run: Run
   openSource: (s: Source, fromRunId?: string) => void
@@ -26,6 +28,7 @@ export function RunPreview({
   const run = project.runs.find((r) => r.id === selected) ?? initial
   return (
     <Dialog title="运行记录" onClose={onClose}>
+      {returnAction && <div className="row">{returnAction}</div>}
       <RunDetails
         project={project}
         run={run}

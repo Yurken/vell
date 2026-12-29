@@ -116,6 +116,7 @@ test('清空、恢复、取消都不改同一出处的其他单元格，可查�
   await button(modal, '载入此版本').click()
   await expect(modal.getByRole('textbox')).toHaveValue('核对范围 · 方法')
   await button(modal, '取消').click()
+  await button(page, '放弃更改').click()
   await expect(matrix(page).getByRole('button', { name: /编辑方法/ })).toContainText('待填写')
   await edit(page)
   await button(modal, '撤回上次修改').click()

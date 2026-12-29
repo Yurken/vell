@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigation } from './useNavigation'
+import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { useLayout } from './useLayout'
 import { useCapture } from './useCapture'
 import { isStarter } from '../preview/retain'
@@ -78,6 +79,14 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     apiKey,
     pageText?.key === key ? pageText.text : '',
     configure,
+    notify,
+  )
+  const workspaceSearch = useWorkspaceSearch(
+    workspace,
+    files.busy || !!assistant.running,
+    nav.pick,
+    () => setOverlay('search'),
+    nav.closeRun,
     notify,
   )
   const splitPaper = project.papers.find((f) => f.id === project.split?.paperId)
@@ -181,7 +190,8 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     layout,
     overlay,
     setOverlay,
-    nav,
+    nav: { ...nav, searchReturn: workspaceSearch.back },
+    workspaceSearch,
     go,
     openSource,
     files,

@@ -167,16 +167,29 @@ export function copies(
     taken.add(name)
     const messages: Project['messages'] = p.messages.map((m) => ({ ...m, excludeFromHistory: true }))
     // The destination may use another model provider. Keep even an unsent draft out of the composer.
-    if (p.assistantDraft?.trim())
+    for (const question of [p.assistantPaused, p.assistantDraft]) {
+      if (!question?.trim()) continue
       messages.push({
         id: uid(),
         sessionId: p.sessionId,
+        unsent: true,
         excludeFromHistory: true,
-        question: p.assistantDraft,
+        question,
         answer: '',
         error: draftNote,
       })
-    return { ...p, id, name, sessionId: uid(), messages, assistantHistory: false, assistantDraft: undefined }
+    }
+    return {
+      ...p,
+      id,
+      name,
+      sessionId: uid(),
+      messages,
+      assistantHistory: false,
+      assistantDraft: undefined,
+      assistantPaused: undefined,
+      assistantDraftOnly: undefined,
+    }
   })
   return { projects, active }
 }

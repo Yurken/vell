@@ -11,10 +11,12 @@ export function SearchControls({
   state,
   project: p,
   visit,
+  searchAll,
 }: {
   state: ReturnType<typeof useProjectSearch>
   project: Project
   visit: (row: Result) => void
+  searchAll?: (q: string) => void
 }) {
   const {
     q,
@@ -82,6 +84,18 @@ export function SearchControls({
             </option>
           ))}
         </select>
+        {searchAll && (
+          <button
+            className="ghost"
+            disabled={hybrid.pending}
+            onClick={() => {
+              state.save()
+              searchAll(q)
+            }}
+          >
+            全部项目
+          </button>
+        )}
         <IconButton
           label="混合检索"
           aria-pressed={advanced}

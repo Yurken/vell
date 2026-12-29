@@ -79,6 +79,8 @@ test('离线识别可取消，逐字段合并后保留筛选记录和原 PDF 摘
   await button(page, '离线识别书目').click()
   await button(page, '填入选中字段').click()
   await button(page, '取消').click()
+  await button(page, '放弃更改').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(row).not.toContainText(doi)
   await recognize(page, row, 'Edited Author')
   await row.getByText('待筛选').click()

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { Dialog, CancelEdit } from '../../shared/ui'
 import { parseRunSheet } from './shared'
 import type { useLogImport } from './useLogImport'
 
@@ -46,7 +46,7 @@ function PasteDialog({ close, preview }: { close: () => void; preview: Logs['pre
     }
   }
   return (
-    <Dialog title="粘贴实验表格" onClose={close}>
+    <Dialog draft={text} title="粘贴实验表格" onClose={close}>
       <textarea
         aria-label="实验表格内容"
         className="field exp-paste"
@@ -78,9 +78,7 @@ function PasteDialog({ close, preview }: { close: () => void; preview: Logs['pre
           <option value="tsv">制表符 · TSV</option>
           <option value="csv">逗号 · CSV</option>
         </select>
-        <button className="btn" onClick={close}>
-          取消
-        </button>
+        <CancelEdit />
         <button className="btn primary" disabled={!text.trim()} onClick={parse}>
           预览导入
         </button>

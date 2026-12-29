@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { X, BookOpen } from 'lucide-react'
+import { type ReactNode } from 'react'
+import { BookOpen } from 'lucide-react'
 import type { Source, Project } from './model'
 
 export function Logo() {
@@ -9,60 +9,8 @@ export function Logo() {
     </svg>
   )
 }
-export function IconButton({
-  label,
-  className = '',
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
-  return <button type="button" title={label} aria-label={label} className={'icon ' + className} {...props} />
-}
-export function Dialog({
-  title,
-  children,
-  onClose,
-}: {
-  title: string
-  children: ReactNode
-  onClose: () => void
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const d = ref.current!
-    d.showModal()
-    d.querySelector<HTMLElement>('[data-focus]')?.focus()
-    return () => d.close()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault()
-        onClose()
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
-          e.preventDefault()
-          e.stopPropagation()
-          onClose()
-        }
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="modal">
-        <div className="row">
-          <h2 className="fill">{title}</h2>
-          <IconButton label="关闭" onClick={onClose}>
-            <X />
-          </IconButton>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  )
-}
+export { IconButton } from './IconButton'
+export { Dialog, CancelEdit } from './Dialog'
 export function Cite({
   project,
   title,

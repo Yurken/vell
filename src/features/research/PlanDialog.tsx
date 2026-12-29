@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react'
-import { Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Project, EditProject, Source, PlanItem, PlanVersion } from '../../shared/model'
 import { sameSource, savePlan } from './shared'
 
@@ -42,6 +42,7 @@ export function PlanDialog({
   const [sources, set] = useState<PlanVersion['sources']>(
     version?.sources ?? (source ? [{ kind: '参考', source }] : []),
   )
+  const [baseline] = useState({ kind, date, text, sources })
   const selected = sources.map((e) => e.source)
   const has = (s: Source) => selected.some((item) => sameSource(item, s))
   const notes = p.notes.filter(
@@ -102,7 +103,13 @@ export function PlanDialog({
       </Dialog>
     )
   return (
-    <Dialog title={initial ? '修订计划' : '添加计划'} onClose={onClose}>
+    <Dialog
+      key="plan"
+      baseline={baseline}
+      draft={{ kind, date, text, sources }}
+      title={initial ? '修订计划' : '添加计划'}
+      onClose={onClose}
+    >
       {picker}
       <div className="row">
         <label className="fill">
@@ -211,9 +218,7 @@ export function PlanDialog({
         </span>
       )}
       <div className="actions">
-        <button className="btn" onClick={onClose}>
-          取消
-        </button>
+        <CancelEdit />
         <button className="btn primary" disabled={!text.trim()} onClick={save}>
           {initial ? '保存修订' : '保存计划'}
         </button>

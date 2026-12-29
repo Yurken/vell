@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
 import { hasPdf, type Entry } from './records'
 import { Recognition } from './RecognitionDialog'
 import { tagsOf, type Metadata, type LibraryProps } from './shared'
@@ -59,7 +59,7 @@ export function MetadataDialog({
     className: 'field',
   })
   return (
-    <Dialog title="编辑文献信息" onClose={onClose}>
+    <Dialog draft={form} baseline={initial} title="编辑文献信息" onClose={onClose}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -139,9 +139,7 @@ export function MetadataDialog({
               <div className="fill" />
             </>
           )}
-          <button className="btn" type="button" onClick={onClose}>
-            取消
-          </button>
+          <CancelEdit />
           <button className="btn primary" type="submit" disabled={!form.title.trim()}>
             保存
           </button>

@@ -8,6 +8,8 @@ const PDF: &[u8] = b"%PDF-1.6\n1 0 obj <<>> endobj\nstartxref\n9\n%%EOF";
 mod attachments;
 #[path = "migration_library_tests.rs"]
 mod library;
+#[path = "migration_review_tests.rs"]
+mod reviews;
 
 async fn fixture(standalone: bool) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();

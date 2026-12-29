@@ -218,7 +218,20 @@ export type Run = {
   created: number
   source?: Source
 }
+export type HistoricalReviewRound = {
+  number?: number
+  decisions: { id: string; verdict: string; receivedAt: string; rawRound?: string }[]
+  comments: {
+    id: string
+    reviewer: string
+    text: string
+    reply: string
+    resolved: boolean
+    rawRound?: string
+  }[]
+}
 export type Submission = {
+  historicalReviews?: HistoricalReviewRound[]
   materials?: SubmissionMaterials
   sentMaterials?: SubmissionMaterials
   venueUrl?: string
@@ -234,6 +247,7 @@ export type Submission = {
   submittedPdf?: { id: string; size: number; created: number; origin: 'compiled' | 'file' }
   comments: {
     originSubmissionId?: string
+    historicalCommentId?: string
     recheck?: string
     reviewed?: { paragraph?: string; run?: { name: string; result: string } }
     id: string
@@ -268,6 +282,7 @@ export type Message = {
   id: string
   sessionId?: string
   question: string
+  unsent?: boolean
   excludeFromHistory?: boolean
   materialLabels?: string[]
   passage?: PassageEdit & { applied?: boolean }
@@ -390,6 +405,8 @@ export interface Project {
   libraryFilter?: 'all' | 'full' | 'abstract' | 'pending' | 'included' | 'excluded'
   assistantMemories?: AssistantMemory[]
   assistantDraft?: string
+  assistantPaused?: string
+  assistantDraftOnly?: boolean
   assistantHistory?: boolean
   promptTemplates?: PromptTemplate[]
   comparisonIds?: string[]

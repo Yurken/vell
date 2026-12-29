@@ -9,9 +9,13 @@ import { useHybrid } from './useHybrid'
 import { forgetSearch, resultKey, resumeSearch, saveSearch, type Result } from './continuation'
 import { splitTargets } from './split'
 
-export function useProjectSearch(p: Project) {
-  const [saved] = useState(() => resumeSearch(p))
-  const [q, setQ] = useState(saved?.q ?? '')
+export function useProjectSearch(p: Project, initial?: string) {
+  const [saved] = useState(() => {
+    const last = resumeSearch(p)
+    if (!last || initial === undefined || initial === last.q) return last
+    return { ...last, q: initial, ranked: undefined, expanded: undefined, current: undefined, top: 0 }
+  })
+  const [q, setQ] = useState(initial ?? saved?.q ?? '')
   const [scope, setScope] = useState<Scope>(saved?.scope ?? 'all')
   const [include, setInclude] = useState(saved?.include ?? false)
   const [selected, setSelected] = useState(saved?.selected ?? '')

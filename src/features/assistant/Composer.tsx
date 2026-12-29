@@ -1,6 +1,7 @@
 import { ArrowUp, BookOpen, Eye, NotebookTabs, Paperclip, Square, X } from 'lucide-react'
 import { useState } from 'react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { IconButton } from '../../shared/ui'
+import { QuestionTransfer } from './QuestionHandoff'
 import {
   paperAt,
   type Project,
@@ -46,6 +47,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
 
   return (
     <div className="composer">
+      <QuestionTransfer transfer={a.transfer} release={skills.release} />
       {a.active && (
         <div className="row selected-quote">
           <div className="cut fill" title={a.active.quote}>
@@ -185,20 +187,6 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
           onRelease={skills.release}
           current={skills.menu === 'repeat' ? skills.active : undefined}
         />
-      )}
-      {a.incoming && (
-        <Dialog title="替换当前草稿？" onClose={a.declineIncoming}>
-          <p>替换后将清除原问题和已选资料。</p>
-          <p className="quote">{a.incoming.prompt}</p>
-          <div className="actions">
-            <button className="btn" onClick={a.declineIncoming}>
-              保留原稿
-            </button>
-            <button className="btn primary" onClick={a.acceptIncoming}>
-              替换草稿
-            </button>
-          </div>
-        </Dialog>
       )}
     </div>
   )

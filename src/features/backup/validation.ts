@@ -122,6 +122,7 @@ const message = shape(
     usage: shape({ calls: number }, { input: number, output: number, partial: bool }),
     busy: bool,
     error: str,
+    unsent: bool,
     excludeFromHistory: bool,
     tools: strList,
     replyTarget: shape(
@@ -208,6 +209,30 @@ const draft = shape(
   },
 )
 const submissionMaterials = shape({ abstract: str, letter: str, review: str })
+const historyId: Guard = (x) => typeof x === 'string' && !!x.trim()
+const historicalDecision = shape({ id: historyId, verdict: str, receivedAt: str }, { rawRound: str })
+const historicalComment = shape(
+  { id: historyId, reviewer: str, text: str, reply: str, resolved: bool },
+  { rawRound: str },
+)
+const historicalRound = shape(
+  { decisions: list(historicalDecision), comments: list(historicalComment) },
+  { number: page },
+)
+const historicalReviews: Guard = (x) => {
+  if (!Array.isArray(x) || !x.every(historicalRound)) return false
+  const rounds = new Set<number | undefined>()
+  const ids = new Set<string>()
+  for (const round of x) {
+    if (rounds.has(round.number) || !(round.decisions.length || round.comments.length)) return false
+    rounds.add(round.number)
+    for (const item of [...round.decisions, ...round.comments]) {
+      if (ids.has(item.id) || (round.number && item.rawRound !== undefined)) return false
+      ids.add(item.id)
+    }
+  }
+  return true
+}
 const submission = shape(
   {
     comments: list(
@@ -215,6 +240,7 @@ const submission = shape(
         { resolved: bool },
         {
           originSubmissionId: str,
+          historicalCommentId: historyId,
           runId: str,
           blockId: str,
           recheck: str,
@@ -224,6 +250,7 @@ const submission = shape(
     ),
   },
   {
+    historicalReviews,
     materials: submissionMaterials,
     sentMaterials: submissionMaterials,
     venueUrl: str,
@@ -310,6 +337,8 @@ export const validExtensions = shape(
     libraryPage,
     noteViews: list(noteView),
     assistantDraft: str,
+    assistantPaused: str,
+    assistantDraftOnly: bool,
     assistantHistory: bool,
     assistantMemories: list(shape({ id: str, text: str, updated: number })),
     discoveryFeeds: list(feed),

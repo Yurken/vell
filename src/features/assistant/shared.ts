@@ -88,6 +88,7 @@ export function recentMessages(project: Project) {
       (m) =>
         m.sessionId === project.sessionId &&
         !m.busy &&
+        !m.unsent &&
         m.answer &&
         !m.error &&
         !m.excludeFromHistory &&
@@ -107,7 +108,7 @@ export function recentMessages(project: Project) {
 }
 
 export function historyFor(project: Project) {
-  if (project.assistantHistory === false) return []
+  if (project.assistantHistory === false || project.assistantDraftOnly) return []
   return recentMessages(project).flatMap((m) => [
     { role: 'user', content: m.question },
     { role: 'assistant', content: m.answer },

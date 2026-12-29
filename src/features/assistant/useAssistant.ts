@@ -1,17 +1,8 @@
 import { availableForComparison, matrixScope } from '../library/matrixRequest'
-import { editQuestion } from '../workspace/edits'
+import { useQuestionTransfer, type Preparation } from './useQuestionTransfer'
 import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useReducer, useState } from 'react'
-import {
-  paperAt,
-  uid,
-  type EditProject,
-  type Message,
-  type Prepare,
-  type Project,
-  type Source,
-  type Workspace,
-} from '../../shared/model'
+import { paperAt, uid, type EditProject, type Project, type Source, type Workspace } from '../../shared/model'
 import { activeMaterials, compose, type Material } from './shared'
 import { studyForRequest, studyPreview } from './studyScope'
 import { useTask } from './useTask'
@@ -19,7 +10,6 @@ import { useTask } from './useTask'
 export type Mode = 'assist' | 'notes' | 'sources'
 type Selection = { session: string; items: Material[]; preview?: ReturnType<typeof studyPreview> }
 type Attachment = { source: Source; enabled: boolean; session: string }
-type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string }
 
 export function useAssistant(
   project: Project,
@@ -41,7 +31,6 @@ export function useAssistant(
   const prompt = project.assistantDraft ?? ''
   const [attachment, setAttachment] = useState<Attachment>()
   const [selection, setSelection] = useState<Selection>()
-  const [incoming, setIncoming] = useState<Preparation>()
   const [archive, setArchive] = useState<string>()
   const [mode, setMode] = useState<Mode>('assist')
   const { run, running, stop, ready } = useTask(project, edit, settings, apiKey, notify)
@@ -84,40 +73,25 @@ export function useAssistant(
   function setMaterials(items: Material[]) {
     setSelection(items.length ? { session, items, preview: selection?.preview } : undefined)
   }
-  function setPrompt(text: string) {
-    edit(editQuestion(text))
-  }
-
-  function accept(input: Preparation) {
-    setIncoming(undefined)
+  function receive(input: Preparation) {
     setAttachment(input.source ? { source: input.source, enabled: true, session } : undefined)
     const items = input.materials.filter((item) => item.text.trim()).map((item) => ({ ...item, id: uid() }))
     const preview = items.length === input.materials.length ? studyPreview(input.prompt, items) : undefined
     setSelection(items.length ? { session, items, preview } : undefined)
-    setPrompt(input.prompt)
     if (input.reminder) notify(input.reminder)
     focusInput()
   }
-  function request(input: Preparation) {
-    setMode('assist')
-    setArchive(undefined)
-    if ((prompt.trim() && prompt !== input.prompt) || materials.length) setIncoming(input)
-    else accept(input)
-  }
-  const prepare: Prepare = ({ prompt, materials }) => request({ prompt, materials })
-  function ask(source: Source) {
-    request({ prompt: '解释这段原文，并说明适用条件。', source, materials: [] })
-  }
-  function retry(message: Message) {
-    request({
-      prompt: message.question,
-      materials: [],
-      reminder:
-        message.materialLabels?.length || message.source
-          ? '已填回问题，请重新选择本次资料'
-          : '已填回问题，可修改后发送',
-    })
-  }
+  const questions = useQuestionTransfer(
+    project,
+    edit,
+    include || !!active || materials.length > 0,
+    () => {
+      setMode('assist')
+      setArchive(undefined)
+    },
+    receive,
+    notify,
+  )
   function removeConversation(id?: string) {
     if (running) return
     const all = id === undefined
@@ -147,7 +121,7 @@ export function useAssistant(
 
   function send() {
     const question = prompt.trim()
-    if (!question || running || archive || incoming) return
+    if (!question || running || archive || questions.transfer.pending) return
     if (!isTauri()) return notify('请在 Vell 桌面端连接模型')
     if (!ready) return config()
     if (
@@ -188,10 +162,8 @@ export function useAssistant(
   }
 
   return {
-    ask,
+    ...questions,
     focusInput,
-    prepare,
-    retry,
     newConversation,
     removeConversation,
     archive,
@@ -201,14 +173,13 @@ export function useAssistant(
     ready,
     running,
     prompt,
-    setPrompt,
     include,
     setInclude,
     study,
     hasStudyPages,
     matrix,
     hasComparison,
-    isolated: hasStudyPages || hasComparison,
+    isolated: hasStudyPages || hasComparison || !!project.assistantDraftOnly,
     active,
     mode,
     setMode,
@@ -216,12 +187,7 @@ export function useAssistant(
     setMaterials,
     context,
     pageLabel,
-    incoming,
     clearSelection: () => setAttachment(undefined),
-    declineIncoming: () => setIncoming(undefined),
-    acceptIncoming: () => {
-      if (incoming) accept(incoming)
-    },
   }
 }
 export type Assistant = ReturnType<typeof useAssistant>

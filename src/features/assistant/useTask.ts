@@ -91,6 +91,7 @@ export function useTask(
     const reply = replyOrigin && saveReplyTarget(replyOrigin)
     edit((p) => {
       delete p.assistantDraft
+      delete p.assistantDraftOnly
       p.messages.push({
         id,
         sessionId: session,
@@ -103,7 +104,11 @@ export function useTask(
         passage,
         study,
         materialLabels: materialLabels.length ? materialLabels : undefined,
-        excludeFromHistory: project.assistantHistory === false || materialLabels.length > 0 || undefined,
+        excludeFromHistory:
+          project.assistantDraftOnly ||
+          project.assistantHistory === false ||
+          materialLabels.length > 0 ||
+          undefined,
         answer: '',
         busy: true,
         ...webScope(webSources, !!page),

@@ -48,6 +48,7 @@ const labels: Record<string, string> = {
   experiment_snapshots: '实验快照',
   submissions: '投稿',
   paper_versions: '投稿版本',
+  review_rounds: '审稿轮次',
   review_comments: '审稿意见',
   submission_checklist: '投稿清单项',
 }

@@ -1,6 +1,7 @@
 import { completeAnswer } from './answerPlan'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { PlanAction } from './PlanAction'
+import { UnsentQuestion } from './QuestionHandoff'
 import { MemoryEditor } from './Memory'
 import { usageLabel } from './shared'
 import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
@@ -31,7 +32,12 @@ type Props = {
   onInsert: (item: Insert) => void
 }
 
-export function Exchange({
+export function Exchange(props: Props) {
+  if (props.message.unsent) return <UnsentQuestion message={props.message} assistant={props.assistant} />
+  return <SentExchange {...props} />
+}
+
+function SentExchange({
   message: m,
   project: p,
   openSource,
