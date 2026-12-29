@@ -102,7 +102,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             arch: x64
             bundle: nsis
-            resources: .
+            resources: unpacked
             artifact: bundle/nsis/*-setup.exe
           # Keep the offline installer available for machines without WebView2.
           - label: Windows-x64-compact
@@ -110,7 +110,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             arch: x64
             bundle: nsis
-            resources: .
+            resources: unpacked
             extra: --config src-tauri/windows-compact.json
             artifact: bundle/nsis/*-setup.exe
           - label: macOS-arm64
@@ -146,15 +146,23 @@ jobs:
       - name: Test the assistant against a loopback model
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release --target ${{ matrix.target }} --lib assistant::integration -- --ignored
 
+      - name: Extract Windows installer for package verification
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: ${{ env.OUTPUT_DIR }}
+        run: |
+          7z.exe x -y -ounpacked bundle/nsis/*-setup.exe
+          find unpacked -type f -print
+          test -s "$(find unpacked -type f -iname vell.exe -print -quit)"
+
       - name: Verify native assistant packaging
         shell: bash
         working-directory: ${{ env.OUTPUT_DIR }}/${{ matrix.resources }}
         run: |
-          test -s notices/THIRD_PARTY_LICENSES.txt
-          test ! -e runtime
-          test ! -e node
-          test ! -e node.exe
-          test ! -e vell.mjs
+          notice=$(find . -type f -iname THIRD_PARTY_LICENSES.txt -print -quit)
+          test -s "$notice"
+          cmp "$notice" "$GITHUB_WORKSPACE/src-tauri/notices/THIRD_PARTY_LICENSES.txt"
+          test -z "$(find . \( -iname runtime -o -iname node -o -iname node.exe -o -iname vell.mjs \) -print -quit)"
 
       - name: Preserve macOS executables and bundle structure
         if: runner.os == 'macOS'
