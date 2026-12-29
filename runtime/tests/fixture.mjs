@@ -22,7 +22,7 @@ export function call(name, args, id = 'call_1') {
   return chat({ tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, 'tool_calls')
 }
 
-export async function fixture(t, handler) {
+export async function fixture(t, handler, native = process.env.VELL_NATIVE_TEST_BIN) {
   const requests = []
   let baseUrl
   if (handler) {
@@ -37,7 +37,9 @@ export async function fixture(t, handler) {
     baseUrl = 'http://127.0.0.1:' + server.address().port + '/v1'
     t.after(() => { server.close(); server.closeAllConnections() })
   }
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../dist/vell.mjs', import.meta.url))],
+  // Run the very same assertions against either the DSH reference or the
+  // offline-only Rust test adapter. Neither adapter ships in the app.
+  const child = spawn(native || process.execPath, native ? [] : [fileURLToPath(new URL('../dist/vell.mjs', import.meta.url))],
     { env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {} })
   t.after(() => child.kill())
   let stderr = ''
