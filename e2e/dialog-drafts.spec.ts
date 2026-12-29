@@ -87,6 +87,35 @@ test('窄窗暗色下投稿和审稿表单防误关，关闭子窗口不触发�
   await expect(p.getByRole('dialog')).toHaveCount(0)
   await expect(p.getByText('请提供详细的评价指标。', { exact: true }).first()).toBeVisible()
 })
+test('刊会目录加载期间按 Escape 只关闭目录，已填写的投稿保留', async ({ page: p }) => {
+  await nav(p, '投稿')
+  await button(p, '新建投稿').click()
+  const form = modal(p, '新建投稿')
+  await form.getByLabel('期刊或会议').fill('年度研讨会')
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await p.route(/\/VenueDirectory(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/, async (route) => {
+    await pending
+    await route.continue()
+  })
+  try {
+    await button(form, '从刊会目录选择').click()
+    await expect(modal(p, '刊会目录')).toBeVisible()
+    await escape(p)
+    await expect(guard(p)).toHaveCount(0)
+    await expect(form.getByLabel('期刊或会议')).toHaveValue('年度研讨会')
+  } finally {
+    release()
+  }
+  await button(form, '从刊会目录选择').click()
+  await expect(button(modal(p, '刊会目录'), '添加刊会')).toBeVisible()
+  await escape(p)
+  await expect(guard(p)).toHaveCount(0)
+  await expect(form.getByLabel('期刊或会议')).toHaveValue('年度研讨会')
+})
+
 test('批注编辑离开需确认，继续后存为笔记不再拦截', async ({ page: p }) => {
   await p.locator('input[type=file][accept*="pdf" i]').first().setInputFiles('docs/vell-research-plan.pdf')
   const pageNumber = p.locator('.rd-pagenum')
