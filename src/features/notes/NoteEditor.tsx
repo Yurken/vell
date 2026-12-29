@@ -1,3 +1,4 @@
+import { SourceCellAction } from '../library/SourceCellAction'
 import { useNotePosition } from './useNotePosition'
 import { positionOf, type ViewFields } from './noteView'
 import { writeNote } from '../workspace/edits'
@@ -211,6 +212,7 @@ export function NoteEditor({
           <MessageSquare />
           询问 Vell
         </button>
+        {source && <SourceCellAction project={project} edit={edit} source={source} note={note} />}
         <button
           className="btn"
           disabled={!text.trim() || !hasSource}

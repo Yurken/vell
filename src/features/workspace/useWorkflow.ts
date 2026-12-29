@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCheckTrail } from './useCheckTrail'
 import { useNavigation } from './useNavigation'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { useLayout } from './useLayout'
@@ -45,6 +46,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   )
   const nav = useNavigation(project, edit, layout.after)
   const { go, openSource } = nav
+  const checks = useCheckTrail(project, nav.pick)
   const [dropped, drop] = useState<File | string>()
   const starter = isStarter(workspace)
   const files = usePapers(project, edit, go, notify)
@@ -157,6 +159,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     }
   }
   const common = {
+    checks: checks.controls,
     project,
     edit,
     go,
@@ -190,7 +193,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     layout,
     overlay,
     setOverlay,
-    nav: { ...nav, searchReturn: workspaceSearch.back },
+    nav: { ...nav, searchReturn: workspaceSearch.back, checkReturn: checks.back },
     workspaceSearch,
     go,
     openSource,

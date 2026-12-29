@@ -7,47 +7,80 @@ import {
   type Source,
 } from '../../shared/model'
 import { references } from '../writing/shared'
+import { firstNumber } from '../writing/citationNumbers'
 import type { Hit } from '../workspace/shared'
+
+type Span = { offset: number; length: number }
+
+export function findingHit(draft: Draft, index: number, category: string, range?: Span, label = ''): Hit {
+  const block = draft.blocks[index]
+  const offset = range?.offset ?? 0
+  const start = Math.max(0, offset - 18)
+  const excerpt = (start ? '…' : '') + block.text.slice(start, start + 64)
+  return {
+    title: '第 ' + (index + 1) + ' 段 · ' + label + (excerpt || '空白段落'),
+    category,
+    tab: 'write',
+    draftId: draft.id,
+    passage: { blockId: block.id, offset, length: range?.length ?? 0 },
+  }
+}
+
 export function diagnose(p: Project, draft: Draft = currentDraft(p)) {
+  return draftIssues(draft, p, true)
+}
+
+// With no live project, use only the frozen submission inventory.
+export function draftIssues(draft: Draft, p?: Project, quickNumbers = false) {
   const issues: Hit[] = []
-  const papers = new Map(references(p, draft).map((f) => [f.id, f]))
-  const available = new Set(p.papers.map((f) => f.id))
-  const removed = new Set(p.removedPapers?.map((item) => item.paper.id))
+  const papers = new Map((p ? references(p, draft) : (draft.frozenPapers ?? [])).map((f) => [f.id, f]))
+  const available = new Set(p?.papers.map((f) => f.id))
+  const removed = new Set(p?.removedPapers?.map((item) => item.paper.id))
+  let runs: Set<string> | undefined
+  function missingRun(id: string) {
+    if (!runs) {
+      runs = new Set(draft.frozenRuns?.map((r) => r.id))
+      if (p) for (const r of p.runs) runs.add(r.id)
+    }
+    return !runs.has(id)
+  }
   for (const [i, b] of draft.blocks.entries()) {
     const pages = citedPages(b)
-    const report = (category: string, source?: Source) => {
+    const report = (category: string, source?: Source, range?: Span) => {
       const label =
         source && b.extraSources?.length
           ? (papers.get(source.paperId)?.title || '原文') + ' · 第 ' + source.page + ' 页 · '
           : ''
-      issues.push({
-        title: '第 ' + (i + 1) + ' 段 · ' + label + (b.text.slice(0, 64) || '空白段落'),
-        category,
-        tab: 'write',
-        draftId: draft.id,
-        passage: { blockId: b.id, offset: 0, length: 0 },
-      })
+      issues.push(findingHit(draft, i, category, range, label))
     }
     if (!b.text.trim()) report('空白段落')
-    if (/\b(?:TODO|FIXME|TBD)\b|待补|待核对/u.test(b.text)) report('待补内容')
-    if (!b.web && !pages.length && !b.runId && !b.runIds?.length && !b.section && /\d/.test(b.text))
-      report('数字未关联来源')
+    const marker = /\b(?:TODO|FIXME|TBD)\b|待补|待核对/u.exec(b.text)
+    if (marker) report('待补内容', undefined, { offset: marker.index, length: marker[0].length })
+    if (
+      quickNumbers &&
+      !b.web &&
+      !pages.length &&
+      !b.runId &&
+      !b.runIds?.length &&
+      !b.metricSummary &&
+      !b.section &&
+      /\p{Number}/u.test(b.text)
+    ) {
+      const number = firstNumber(b.text)
+      if (number) report('数字未关联来源', undefined, number)
+    }
     const anchors = blockSources(b)
     for (const source of pages) {
       const { paperId, page } = source
       const paper = papers.get(paperId)
-      if (removed.has(paperId)) report('原文已移除', source)
-      else if (!available.has(paperId) || !paper) report('原文缺失', source)
+      if (!p && !paper) report('未留存书目', source)
+      else if (removed.has(paperId)) report('原文已移除', source)
+      else if ((p && !available.has(paperId)) || !paper) report('原文缺失', source)
       else if (!paper.authors || !paper.year) report('书目信息不全', source)
       if (!anchors.some((a) => a.paperId === paperId && a.page === page && (a.quote.trim() || a.rect)))
         report('仅有页码', source)
     }
-    if (
-      [...(b.runIds ?? []), ...(b.runId ? [b.runId] : [])].some(
-        (id) => !p.runs.some((r) => r.id === id) && !draft.frozenRuns?.some((r) => r.id === id),
-      )
-    )
-      report('实验记录缺失')
+    if ((b.runId && missingRun(b.runId)) || b.runIds?.some(missingRun)) report('实验记录缺失')
   }
   return issues
 }

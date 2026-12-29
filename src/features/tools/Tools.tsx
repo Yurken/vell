@@ -19,10 +19,12 @@ import {
 import { Title } from '../../shared/ui'
 import { type Project, type EditProject, type Prepare, type Go } from '../../shared/model'
 import type { RunInput } from '../experiments/shared'
+import type { CheckControls } from '../workspace/useCheckTrail'
 import type { Hit } from '../workspace/shared'
 import './tools.css'
 const ToolPanel = lazy(() => import('./ToolPanel'))
 export type ToolProps = {
+  checks: CheckControls
   project: Project
   edit: EditProject
   go: Go
@@ -53,7 +55,9 @@ const items = [
 
 export function Tools(props: ToolProps) {
   const { project: p, discover, openCapture, blocked, temporary, openGlobal, openBackup } = props
-  const [mode, setMode] = useState<string>()
+  const [mode, setMode] = useState<string | undefined>(
+    props.checks.resume && !props.checks.resume.review ? 'check' : undefined,
+  )
   const title = items.find(([id]) => id === mode)?.[1]
   const actions = items.map(([key, label, Icon]) => (
     <button key={key} className="list-row" onClick={() => setMode(key)}>

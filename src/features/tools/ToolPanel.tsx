@@ -4,13 +4,17 @@ import { ArrowUpRight, Library } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
 import { currentDraft } from '../../shared/model'
 import type { ToolProps } from './Tools'
-import { cleanMarkdown, diagnose, portal, sites } from './shared'
+import { DraftCheck } from './DraftCheck'
+import { cleanMarkdown, portal, sites } from './shared'
 import { outline } from './slides'
 import { ProjectPackage } from './ProjectPackage'
 import { PackageCheck } from './PackageCheck'
 import { useTools } from './useTools'
 
-type Props = Pick<ToolProps, 'project' | 'edit' | 'notify' | 'record' | 'pick' | 'prepare' | 'newNote'> & {
+type Props = Pick<
+  ToolProps,
+  'project' | 'edit' | 'notify' | 'record' | 'pick' | 'prepare' | 'newNote' | 'checks'
+> & {
   mode: string
   setMode: (m?: string) => void
   title?: string
@@ -23,6 +27,7 @@ export default function ToolPanel({
   pick,
   prepare,
   newNote,
+  checks,
   mode,
   setMode,
   title,
@@ -31,9 +36,10 @@ export default function ToolPanel({
   const t = useTools(p, notify)
   const [text, setText] = useState('')
   const close = () => {
-    if (!t.busy) setMode(undefined)
+    if (t.busy) return
+    if (mode === 'check') checks.clear()
+    setMode(undefined)
   }
-  const issues = mode === 'check' ? diagnose(p, d) : []
   const pages = mode === 'slides' ? outline(p, d) : []
   return (
     <>
@@ -222,26 +228,7 @@ export default function ToolPanel({
               ))}
             </select>
           )}
-          {mode === 'check' && (
-            <>
-              <div className="scroller results">
-                {issues.map((x, i) => (
-                  <button
-                    className="list-row"
-                    key={i}
-                    onClick={() => {
-                      close()
-                      pick(x)
-                    }}
-                  >
-                    <span className="cut fill">{x.title}</span>
-                    <span className="muted">{x.category}</span>
-                  </button>
-                ))}
-                {!issues.length && <p>没有发现空段落、未关联的数字或缺失的书目信息。</p>}
-              </div>
-            </>
-          )}
+          {mode === 'check' && <DraftCheck project={p} checks={checks} close={close} />}
           {mode === 'slides' && (
             <>
               <div className="scroller results">

@@ -1,3 +1,4 @@
+import { focusPassage } from '../writing/focusPassage'
 import { selectNote, changeLocation, followHistory } from './edits'
 import { useSplit } from './useSplit'
 import { parkedSplit } from './splitState'
@@ -140,14 +141,11 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       hit.fromRunId,
     )
     if (passage) {
-      const { blockId, offset, length } = passage
       refreshEditor((x) => x + 1)
-      requestAnimationFrame(() => {
-        const area = document.getElementById(blockId)?.querySelector('textarea')
-        area?.focus({ preventScroll: true })
-        area?.setSelectionRange(offset, offset + length)
-        area?.scrollIntoView({ block: 'center' })
-      })
+      const block = project.drafts
+        .find((d) => d.id === hit.draftId)
+        ?.blocks.find((b) => b.id === passage.blockId)
+      focusPassage(passage.blockId, passage, block?.text)
     }
   }
   const sources = useSourceNavigation(project, edit, move, openRun, after)

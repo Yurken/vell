@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CheckControls } from '../workspace/useCheckTrail'
 import type { Venue } from '../venues/types'
 import type { Hit } from '../workspace/shared'
 import {
@@ -15,6 +16,7 @@ import { saveSubmittedCopy } from './shared'
 import { advance, archived, submissionRequest, type NextRound } from './revisions'
 
 export type SubmissionProps = {
+  checks: CheckControls
   project: Project
   edit: EditProject
   go: Go

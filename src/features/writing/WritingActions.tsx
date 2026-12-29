@@ -18,6 +18,7 @@ import { references } from './shared'
 import { VersionUpdates } from './VersionUpdates'
 import { runIds } from './versionEvidence'
 import { CitationReview } from './CitationReview'
+import type { NumericSpan } from './citationNumbers'
 import { PassageControls } from './PassageControls'
 import { validSelection, type PassageRange } from './passage'
 
@@ -35,7 +36,7 @@ type Props = {
   selection?: PassageRange
   openSource?: (source: Source) => void
   onClose: () => void
-  show: (draft: Draft, blockId?: string) => void
+  show: (draft: Draft, blockId?: string, span?: NumericSpan) => void
 }
 export function WritingActions({ act, project, edit, prepare, selection, onClose, show, openSource }: Props) {
   const d = currentDraft(project)
@@ -118,7 +119,7 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
         <CitationReview
           project={project}
           edit={edit}
-          jump={(id) => show(d, id)}
+          jump={(id, span) => show(d, id, span)}
           prepare={(input) => {
             onClose()
             prepare(input)

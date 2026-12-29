@@ -148,6 +148,15 @@ struct References {
 }
 
 impl References {
+    fn check_history(&self) -> Result<(), String> {
+        for (id, size) in &self.history {
+            if self.files.get(id) != Some(&(*size, Kind::Png)) {
+                return Err(INVALID.into());
+            }
+        }
+        Ok(())
+    }
+
     fn add(&mut self, item: Entry) -> Result<(), String> {
         let max = match item.kind {
             Kind::Pdf => 128 * 1024 * 1024,
@@ -244,31 +253,68 @@ impl References {
     }
 }
 
-pub(super) fn inspect(raw: &str) -> Result<(usize, Vec<Entry>), String> {
+pub(super) struct Plan {
+    projects: usize,
+    pub(super) files: Vec<Entry>,
+    selected: Option<BTreeSet<String>>,
+}
+
+impl Plan {
+    pub(super) fn includes(&self, id: &str) -> bool {
+        self.selected.as_ref().is_none_or(|ids| ids.contains(id))
+    }
+}
+
+pub(super) fn plan(raw: &str, indices: Option<&[usize]>) -> Result<Plan, String> {
     if raw.len() > LIMIT {
         return Err("项目清单超过 64 MiB。".into());
     }
     let data: Manifest = serde_json::from_str(raw).map_err(|_| INVALID)?;
     let count = data.projects.len();
     let mut expected = References::default();
-    for project in data.projects {
+    // The preview token binds these positions to the original manifest. Taking
+    // a project twice must fail, and no unselected file can satisfy undo history.
+    let mut projects: Vec<_> = data.projects.into_iter().map(Some).collect();
+    let selected = if let Some(indices) = indices {
+        if indices.is_empty() || indices.len() > count {
+            return Err(INVALID.into());
+        }
+        for &index in indices {
+            let project = projects
+                .get_mut(index)
+                .and_then(Option::take)
+                .ok_or(INVALID)?;
+            expected.project(project)?;
+        }
+        expected.check_history()?;
+        Some(expected.files.keys().cloned().collect())
+    } else {
+        None
+    };
+    // Still validate every project and every byte in its declared archive order.
+    for project in projects.into_iter().flatten() {
         expected.project(project)?;
     }
     let version = if expected.attachments { 2 } else { 1 };
     if count == 0 || data.version != version || data.files.len() != expected.files.len() {
         return Err(INVALID.into());
     }
-    for (id, size) in expected.history {
-        if expected.files.get(&id) != Some(&(size, Kind::Png)) {
-            return Err(INVALID.into());
-        }
-    }
+    expected.check_history()?;
     for file in &data.files {
         if expected.files.remove(&file.id) != Some((file.size, file.kind)) {
             return Err(INVALID.into());
         }
     }
-    Ok((count, data.files))
+    Ok(Plan {
+        projects: count,
+        files: data.files,
+        selected,
+    })
+}
+
+pub(super) fn inspect(raw: &str) -> Result<(usize, Vec<Entry>), String> {
+    let plan = plan(raw, None)?;
+    Ok((plan.projects, plan.files))
 }
 
 pub(super) fn entries(raw: &str) -> Result<Vec<Entry>, String> {

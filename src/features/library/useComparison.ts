@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Project, Source } from '../../shared/model'
+import { validNoteLink } from './sourceNotes'
 import { currentCell, changes, saveCell, sameAnchor } from './reviewHistory'
 import { columns, type EditCell, type LibraryProps, type Column } from './shared'
 import type { CellVersion } from './types'
@@ -59,12 +60,13 @@ export function useComparison({ project, edit, notify, openSource, focusCell, on
     suspended = { projectId: project.id, session: { ...session, state } }
     openSource(source)
   }
-  function save(version: CellVersion) {
+  function save(version: CellVersion, origin: CellVersion) {
     if (!session) return false
     const { paperId, field, base } = session
     let accepted = false,
       changed = false
     edit((p) => {
+      if (p.id !== project.id || !validNoteLink(p.notes, version, base, origin)) return
       const target = p.papers.find((item) => item.id === paperId)
       if (!target || target.screening?.status === 'excluded') return
       const live = currentCell(target, field)

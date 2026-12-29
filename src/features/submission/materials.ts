@@ -1,6 +1,13 @@
-import type { Project, Draft, Submission, SubmissionMaterials, SubmissionTarget } from '../../shared/model'
+import type {
+  Project,
+  Draft,
+  Snapshot,
+  Submission,
+  SubmissionMaterials,
+  SubmissionTarget,
+} from '../../shared/model'
 import { archived } from './revisions'
-import { diagnose } from '../tools/shared'
+import { archivedIssues, reviewIssues } from '../writing/reviewFindings'
 
 export type Field = keyof SubmissionMaterials
 export const fieldLabels = { abstract: '摘要', letter: '投稿信', review: '预审意见' }
@@ -16,21 +23,39 @@ export function replaceMaterial(p: Project, t: SubmissionTarget, before: string,
   fields[t.field] = text.trim()
   return true
 }
-export function checks(project: Project, draft: Draft) {
-  const issues = diagnose(project, draft)
+const textIssues = new Set(['空白段落', '待补内容'])
+const sourceIssues = new Set([
+  '书目信息不全',
+  '原文已移除',
+  '原文缺失',
+  '仅有页码',
+  '未留存书目',
+  '页码待核对',
+  '选区无原句',
+  '网页无摘录',
+  '关联笔记已删除',
+  '原对比项已移除',
+])
+function groupChecks<T extends { category: string }>(issues: T[]) {
   return [
-    { label: '正文', items: issues.filter((x) => ['空白段落', '待补内容'].includes(x.category)) },
+    { label: '正文', items: issues.filter((x) => textIssues.has(x.category)) },
     {
       label: '结果与证据',
-      items: issues.filter((x) => ['数字未关联来源', '实验记录缺失'].includes(x.category)),
+      items: issues.filter((x) => !textIssues.has(x.category) && !sourceIssues.has(x.category)),
     },
     {
       label: '引用与书目',
-      items: issues.filter(
-        (x) => !['空白段落', '待补内容', '数字未关联来源', '实验记录缺失'].includes(x.category),
-      ),
+      items: issues.filter((x) => sourceIssues.has(x.category)),
     },
   ]
+}
+
+export function checks(project: Project, draft: Draft) {
+  return groupChecks(reviewIssues(project, draft))
+}
+
+export function archivedChecks(snapshot: Snapshot) {
+  return groupChecks(archivedIssues(snapshot))
 }
 
 export function manuscriptAbstract(d: Draft) {

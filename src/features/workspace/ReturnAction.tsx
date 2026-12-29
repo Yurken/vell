@@ -2,11 +2,12 @@ import { ArrowLeft } from 'lucide-react'
 import type { SearchReturn } from './useWorkspaceSearch'
 import './searchReturn.css'
 
-export function ReturnToSearch({ action }: { action: SearchReturn }) {
+type ReturnLink = Pick<SearchReturn, 'label' | 'go'> & { blocked?: boolean }
+export function ReturnAction({ action }: { action: ReturnLink }) {
   return (
     <button
       className="ghost search-return"
-      title={action.blocked ? '请先停止当前任务或等待导入完成。' : action.label + '继续检索'}
+      title={action.blocked ? '请先停止当前任务或等待导入完成。' : action.label}
       aria-label={action.label}
       disabled={action.blocked}
       onClick={action.go}

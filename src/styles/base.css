@@ -375,6 +375,12 @@ input[type='checkbox'] {
   border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
+.check-item[aria-current='true'] {
+  background: var(--soft);
+}
+.check-item .muted {
+  flex: none;
+}
 .list-row .muted {
   font-size: 12px;
 }

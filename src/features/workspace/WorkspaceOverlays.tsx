@@ -5,7 +5,7 @@ import type { ApplySettings } from './useModelSession'
 import type { useWorkflow } from './useWorkflow'
 import { workspaceStore as store } from './useWorkspace'
 import { ResearchDialogs } from '../research/ResearchDialogs'
-import { ReturnToSearch } from './ReturnToSearch'
+import { ReturnAction } from './ReturnAction'
 const InsertDialog = lazy(() => import('../writing/InsertDialog').then((m) => ({ default: m.InsertDialog })))
 const RunPreview = lazy(() => import('../experiments/RunPreview').then((m) => ({ default: m.RunPreview })))
 
@@ -145,7 +145,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             edit={edit}
             returnAction={
               nav.fromSearch &&
-              nav.searchReturn?.runId === nav.run.id && <ReturnToSearch action={nav.searchReturn} />
+              nav.searchReturn?.runId === nav.run.id && <ReturnAction action={nav.searchReturn} />
             }
             project={project}
             run={nav.run}

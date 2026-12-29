@@ -38,6 +38,11 @@ export function Matrix({
     [all, candidates, comparisonIds],
   )
   const progress = useMemo(() => reviewProgress(items), [items])
+  const pending =
+    session &&
+    !session.base.checked &&
+    session.base.text.trim() &&
+    progress.pending.find((item) => item.paper.id !== session.paperId || item.field !== session.field)
   return (
     <>
       <Title
@@ -120,6 +125,7 @@ export function Matrix({
           close={close}
           open={open}
           save={save}
+          continueReview={pending ? () => setCell(pending) : undefined}
         />
       )}
       {extract && (

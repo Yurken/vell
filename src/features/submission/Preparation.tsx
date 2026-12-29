@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import type { Project, Draft, Submission, EditProject } from '../../shared/model'
-import type { Hit } from '../workspace/shared'
+import type { CheckControls } from '../workspace/useCheckTrail'
+import { PreparationChecks } from './PreparationChecks'
 import { download } from '../../shared/files'
 import { archived } from './revisions'
-import { emptyMaterials, fieldLabels, checks, manuscriptAbstract, type Field } from './materials'
+import { emptyMaterials, fieldLabels, manuscriptAbstract, type Field } from './materials'
 
 type Props = {
   entry: Submission
@@ -12,16 +13,15 @@ type Props = {
   project: Project
   edit: EditProject
   initial?: Field
-  pick: (hit: Hit) => void
+  trail: CheckControls
   close: () => void
   ask: (letter: boolean | 'abstract') => void
 }
-export function Preparation({ entry, draft, project, edit, initial, pick, close, ask }: Props) {
+export function Preparation({ entry, draft, project, edit, initial, trail, close, ask }: Props) {
   const [field, select] = useState<Field>(initial ?? 'abstract')
   const locked = archived(project, entry.id)
   const value = entry.materials?.[field] ?? ''
-  const abstract = draft && field === 'abstract' && !value.trim() ? manuscriptAbstract(draft) : ''
-  const groups = draft && field === 'review' ? checks(project, draft) : []
+  const abstract = !locked && draft && field === 'abstract' && !value.trim() ? manuscriptAbstract(draft) : ''
   const change = (next: string) =>
     edit((p) => {
       const s = p.submissions.find((x) => x.id === entry.id)
@@ -47,30 +47,7 @@ export function Preparation({ entry, draft, project, edit, initial, pick, close,
           </button>
         )}
       </div>
-      {groups.length > 0 && (
-        <div className="sub-audit">
-          {groups.map(({ label, items }) => (
-            <details key={label} open={!!items.length}>
-              <summary>
-                {label} · {items.length} 项待核对
-              </summary>
-              {items.map((hit, i) => (
-                <button
-                  key={i}
-                  className="list-row"
-                  onClick={() => {
-                    close()
-                    pick(hit)
-                  }}
-                >
-                  <span className="fill cut">{hit.title}</span>
-                  <span className="muted">{hit.category}</span>
-                </button>
-              ))}
-            </details>
-          ))}
-        </div>
-      )}
+      {field === 'review' && <PreparationChecks {...{ entry, draft, project, locked, trail, close }} />}
       <textarea
         className="field"
         key={field}

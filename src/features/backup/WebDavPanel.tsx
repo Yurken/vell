@@ -3,13 +3,14 @@ import { useState } from 'react'
 export type Account = { server: string; username: string; password: string }
 type Props = {
   busy: boolean
+  cannotUpload: boolean
   upload: (account: Account) => Promise<void>
   list: (account: Account, show: (names: string[]) => void) => Promise<void>
   preview: (account: Account, name: string) => Promise<void>
 }
 const blank = { server: '', username: '', password: '' }
 
-export function WebDavPanel({ busy, upload, list, preview }: Props) {
+export function WebDavPanel({ busy, upload, list, preview, cannotUpload }: Props) {
   const [enabled, setEnabled] = useState(false)
   const [account, setAccount] = useState(blank)
   const [files, setFiles] = useState<string[]>([])
@@ -73,7 +74,7 @@ export function WebDavPanel({ busy, upload, list, preview }: Props) {
           <div className="row">
             <button
               className="btn"
-              disabled={disabled}
+              disabled={disabled || cannotUpload}
               onClick={() => {
                 setFiles([])
                 void upload(account)

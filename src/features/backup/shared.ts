@@ -139,7 +139,7 @@ export function decodeManifest(raw: string): Archive {
   }
 }
 
-export function manifest({ active, projects }: Workspace) {
+export function manifest({ active, projects }: Pick<Workspace, 'active' | 'projects'>) {
   // Model settings, service addresses, local credentials and unrelated PDF blobs stay on this device.
   const raw = JSON.stringify({
     ...collectFiles(projects),

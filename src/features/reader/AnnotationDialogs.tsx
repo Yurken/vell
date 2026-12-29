@@ -31,11 +31,14 @@ function AreaPreview({ area, map }: { area: Area; map: TextMap }) {
   return <canvas className="rd-crop" ref={target} aria-label="框选预览" />
 }
 
-type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'prepare'> & { pdf: PDFDocumentProxy }
+type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'prepare' | 'matrixAction'> & {
+  pdf: PDFDocumentProxy
+}
 function AnnotationEditor({
   tools,
   pdf,
   prepare,
+  matrixAction,
   entry,
   map,
   onClip,
@@ -113,6 +116,7 @@ function AnnotationEditor({
           <NotebookPen />
           存为笔记
         </button>
+        {!isPage && matrixAction?.(source, annotationText({ ...entry, source, note }))}
         <button className="btn" disabled={empty} onClick={() => transfer(onInsert)}>
           <FilePenLine />
           用于文稿
@@ -130,6 +134,7 @@ export function AnnotationDialogs({
   tools,
   pdf,
   prepare,
+  matrixAction,
   map,
   onClip,
   onInsert,
@@ -142,6 +147,7 @@ export function AnnotationDialogs({
       <AnnotationEditor
         pdf={pdf}
         prepare={prepare}
+        matrixAction={matrixAction}
         tools={tools}
         entry={tools.editing}
         map={map}

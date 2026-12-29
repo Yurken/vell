@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { blankPaper as pdf } from './blankPaper'
 import { readFile } from 'node:fs/promises'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -16,24 +17,6 @@ async function choose(page: Page, buffer: Buffer) {
   await page
     .getByLabel('选择备份文件')
     .setInputFiles({ name: 'sample.vell', mimeType: 'application/octet-stream', buffer })
-}
-
-// A synthetic one-page blank paper, independent of the checkout and any user's documents.
-function pdf() {
-  let raw = '%PDF-1.7\n'
-  const offsets: number[] = []
-  for (const body of [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << >> >>',
-  ]) {
-    offsets.push(raw.length)
-    raw += offsets.length + ' 0 obj\n' + body + '\nendobj\n'
-  }
-  const start = raw.length
-  raw += 'xref\n0 4\n0000000000 65535 f \n'
-  for (const n of offsets) raw += String(n).padStart(10, '0') + ' 00000 n \n'
-  return Buffer.from(raw + 'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF')
 }
 
 test('备份带走文稿和 PDF，在独立工作区中预览、恢复并重启', async ({ page, browser }) => {

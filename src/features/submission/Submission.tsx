@@ -187,8 +187,11 @@ function ProjectSubmission(props: SubmissionProps) {
           draft={draft}
           edit={edit}
           initial={start?.submissionField}
-          close={close}
-          pick={pick}
+          close={() => {
+            props.checks.clear()
+            close()
+          }}
+          trail={props.checks}
           ask={ask}
         />
       )}

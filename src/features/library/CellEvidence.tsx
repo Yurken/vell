@@ -6,7 +6,7 @@ import type { CellVersion } from './types'
 import { changes, evidenceChanged, relatedBlocks, sameAnchor, validLocation } from './reviewHistory'
 import type { Column } from './shared'
 
-type EvidenceProps = { project: Project; version: CellVersion; paper: Paper; open: (source: Source) => void }
+type EvidenceProps = { project: Project; version: CellVersion; paper: Paper; open?: (source: Source) => void }
 
 export function CellEvidence({ project, version, paper, open }: EvidenceProps) {
   const [image, show] = useState(false)
@@ -25,14 +25,20 @@ export function CellEvidence({ project, version, paper, open }: EvidenceProps) {
   return (
     <div className="lib-cell-source">
       <div className="row wrap">
-        <button
-          className="cite"
-          disabled={!validLocation(paper.id, source)}
-          type="button"
-          onClick={() => open(source)}
-        >
-          {caption} · 第 {source.page} 页
-        </button>
+        {open ? (
+          <button
+            className="cite"
+            disabled={!validLocation(paper.id, source)}
+            type="button"
+            onClick={() => open(source)}
+          >
+            {caption} · 第 {source.page} 页
+          </button>
+        ) : (
+          <span className="muted">
+            {caption} · 第 {source.page} 页
+          </span>
+        )}
         {source.rect && !source.textRegion && source.paperId === paper.id && (
           <button type="button" className="link" onClick={() => show(!image)}>
             {image ? '收起原图' : '查看原图'}

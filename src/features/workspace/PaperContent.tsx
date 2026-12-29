@@ -1,5 +1,6 @@
 import { readerPosition } from './edits'
 import { lazy, Suspense, useState } from 'react'
+import { SourceCellAction } from '../library/SourceCellAction'
 import { Reader } from '../reader/Reader'
 import { ReaderLinks } from '../reader/ReaderLinks'
 import { StoredStudies } from '../reader/StudySession'
@@ -81,6 +82,9 @@ export function PaperContent({
             ({ fromStudy }) => fromStudy?.id === record.id && fromStudy.paperId === record.paperId,
           ).length
         }
+        matrixAction={(source, text) => (
+          <SourceCellAction project={project} edit={edit} source={source} text={text} />
+        )}
         studyAction={
           pick &&
           ((record, page, close) => (

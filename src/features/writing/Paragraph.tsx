@@ -17,13 +17,24 @@ export function Paragraph({
   const restoring = useRef(false)
   useLayoutEffect(() => {
     const t = ref.current!
+    const parent = t.parentElement!
     const resize = () => {
+      // Collapsing the last paragraph to one row for measurement can clamp
+      // the whole manuscript to scrollTop=0 before the new height is known.
+      const pane = t.closest<HTMLElement>('.scroller')
+      const top = pane?.scrollTop
       t.style.height = 'auto'
       t.style.height = t.scrollHeight + 2 + 'px'
+      if (pane && top) pane.scrollTop = top
     }
     resize()
-    const obs = new ResizeObserver(resize)
-    obs.observe(t.parentElement!)
+    let width = parent.clientWidth
+    const obs = new ResizeObserver(() => {
+      if (parent.clientWidth === width) return
+      width = parent.clientWidth
+      resize()
+    })
+    obs.observe(parent)
     return () => obs.disconnect()
   }, [b.text])
   useLayoutEffect(() => {

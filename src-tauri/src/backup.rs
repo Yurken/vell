@@ -104,7 +104,16 @@ pub(crate) async fn add_blob(
 async fn scan(
     path: &Path,
     expected: Option<&str>,
+    target: Option<&mut Transaction<'_, Sqlite>>,
+) -> Result<String, String> {
+    scan_selected(path, expected, target, None).await
+}
+
+async fn scan_selected(
+    path: &Path,
+    expected: Option<&str>,
     mut target: Option<&mut Transaction<'_, Sqlite>>,
+    project_indices: Option<&[usize]>,
 ) -> Result<String, String> {
     let mut file = File::open(path).await.map_err(|_| INVALID)?;
     let mut magic = [0; 7];
@@ -128,11 +137,12 @@ async fn scan(
         return Err(CHANGED.into());
     }
     let raw = String::from_utf8(bytes).map_err(|_| INVALID)?;
-    for item in entries(&raw)? {
+    let plan = manifest::plan(&raw, project_indices)?;
+    for item in &plan.files {
         let mut data = vec![0; item.size];
         file.read_exact(&mut data).await.map_err(|_| INVALID)?;
         let data = item.verify(data).await?;
-        if let Some(tx) = target.as_mut() {
+        if let Some(tx) = target.as_mut().filter(|_| plan.includes(&item.id)) {
             add_blob(tx, &item.id, data).await?
         }
     }
@@ -153,7 +163,7 @@ pub async fn export_backup<R: tauri::Runtime>(
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("备份全部项目")
+            .set_title("备份所选项目")
             .set_file_name("Vell.vell")
             .add_filter("Vell", &["vell"])
             .blocking_save_file()
@@ -184,11 +194,31 @@ pub async fn restore_backup<R: tauri::Runtime>(
     token: String,
     revision: i64,
     data: String,
+    project_indices: Option<Vec<usize>>,
 ) -> Result<i64, String> {
     selected(&window, &path, &["vell"]).await?;
+    restore_file(
+        &storage,
+        &path,
+        &token,
+        revision,
+        &data,
+        project_indices.as_deref(),
+    )
+    .await
+}
+
+async fn restore_file(
+    storage: &Storage,
+    path: &Path,
+    token: &str,
+    revision: i64,
+    data: &str,
+    project_indices: Option<&[usize]>,
+) -> Result<i64, String> {
     let mut tx = storage.db.begin().await.map_err(|_| STORE)?;
-    scan(&path, Some(&token), Some(&mut tx)).await?;
-    commit(tx, revision, &data).await
+    scan_selected(path, Some(token), Some(&mut tx), project_indices).await?;
+    commit(tx, revision, data).await
 }
 
 // Publish the project copies and their verified files together or neither.
@@ -264,11 +294,18 @@ pub async fn restore_webdav(
     token: String,
     revision: i64,
     data: String,
+    project_indices: Option<Vec<usize>>,
 ) -> Result<i64, String> {
     let dir = webdav::Dav::new(account)?.download(&name).await?;
-    let mut tx = storage.db.begin().await.map_err(|_| STORE)?;
-    scan(&dir.path().join("copy.vell"), Some(&token), Some(&mut tx)).await?;
-    commit(tx, revision, &data).await
+    restore_file(
+        &storage,
+        &dir.path().join("copy.vell"),
+        &token,
+        revision,
+        &data,
+        project_indices.as_deref(),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -278,3 +315,7 @@ mod tests;
 #[cfg(test)]
 #[path = "backup_attachment_tests.rs"]
 mod attachment_tests;
+
+#[cfg(test)]
+#[path = "backup_selection_tests.rs"]
+mod selection_tests;

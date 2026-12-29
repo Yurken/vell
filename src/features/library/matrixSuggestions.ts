@@ -1,11 +1,12 @@
 import type { Message, Project, Source, Paper } from '../../shared/model'
 import { anchorKey } from '../reader/annotations'
 import { unmatchedNumbers } from '../writing/citationNumbers'
+import { matchesNote } from './sourceNotes'
 import { columns, keys, type Column } from './shared'
 import { saveCell, validEvidence } from './reviewHistory'
 import { matrixCode, availableForComparison } from './matrixRequest'
 
-export type Suggestion = { source: Source; field: Column; text: string; selected?: boolean }
+export type Suggestion = { source: Source; field: Column; text: string; noteId?: string; selected?: boolean }
 
 export function excerptsFor(paper: Paper, notes: Source[]) {
   const rows = new Map<string, Source>()
@@ -114,6 +115,7 @@ export function issue(p: Project, row: Suggestion) {
   const paper = p.papers.find((f) => f.id === source.paperId)
   if (!paper || !availableForComparison(p, paper.id)) return '文献已移除或退出对比'
   if (!validEvidence(paper.id, source) || !source.quote.trim()) return '缺少原句'
+  if (!matchesNote(p.notes, source, row.noteId)) return '关联笔记已变更，请重新选择'
   if (!keys.includes(field)) return '请选择列'
   const cell = paper.checks?.[field]
   if (
@@ -137,9 +139,8 @@ export function conflicting(rows: Suggestion[]) {
 export function applySuggestions(p: Project, rows: Suggestion[]) {
   const picked = rows.filter((r) => r.selected)
   if (!picked.length || conflicting(picked) || picked.some((r) => issue(p, r))) return false
-  for (const { source, field, text } of picked) {
+  for (const { source, field, text, noteId } of picked) {
     const paper = p.papers.find((f) => f.id === source.paperId)!
-    const noteId = p.notes.find((n) => n.source && anchorKey(n.source) === anchorKey(source))?.id
     saveCell(paper, field, { text: text.trim(), source, noteId, checked: false, selected: false })
   }
   return true

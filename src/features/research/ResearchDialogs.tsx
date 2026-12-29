@@ -1,6 +1,7 @@
 import type { EditProject, Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { RecordDialog } from '../experiments/RunDialogs'
+import { SourceCellAction } from '../library/SourceCellAction'
 import { PlanDialog } from './PlanDialog'
 import { usePlanLookup, type useResearch } from './useResearch'
 export function ResearchDialogs({
@@ -25,6 +26,13 @@ export function ResearchDialogs({
           <button className="list-row" onClick={() => r.action(s, 'plan')}>
             添加到研究计划
           </button>
+          <SourceCellAction
+            className="list-row"
+            project={project}
+            edit={edit}
+            source={s}
+            onSaved={() => r.setSelected(undefined)}
+          />
           <button className="list-row" onClick={() => r.action(s, 'experiment')}>
             记录复现实验
           </button>

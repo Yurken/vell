@@ -1,3 +1,4 @@
+import { focusPassage } from './focusPassage'
 import { DraftSources } from './DraftSources'
 import { Manuscript } from './Manuscript'
 import type { DraftHistory } from './history'
@@ -225,15 +226,10 @@ export function Editor({
             edit={edit}
             prepare={prepare}
             onClose={() => setDialog(undefined)}
-            show={(_, id) => {
+            show={(draft, id, span) => {
               setDialog(undefined)
               setCode(false)
-              requestAnimationFrame(() => {
-                if (!id) return
-                const field = document.getElementById(id)?.querySelector('textarea')
-                field?.focus({ preventScroll: true })
-                field?.scrollIntoView({ block: 'center' })
-              })
+              focusPassage(id, span, draft.blocks.find((b) => b.id === id)?.text)
             }}
           />
         )}

@@ -36,7 +36,8 @@ import { label } from './shared'
 import { useTabNavigation } from './useTabNavigation'
 import type { useNavigation } from './useNavigation'
 import type { SearchReturn } from './useWorkspaceSearch'
-import { ReturnToSearch } from './ReturnToSearch'
+import { ReturnAction } from './ReturnAction'
+import type { CheckReturn } from './useCheckTrail'
 
 const icons = {
   home: LayoutGrid,
@@ -179,7 +180,7 @@ export function TabBar({
   right,
 }: {
   project: Project
-  nav: ReturnType<typeof useNavigation> & { searchReturn?: SearchReturn }
+  nav: ReturnType<typeof useNavigation> & { searchReturn?: SearchReturn; checkReturn?: CheckReturn }
   openLeft?: () => void
   openSearch: () => void
   right: boolean
@@ -197,7 +198,8 @@ export function TabBar({
           <PanelLeft />
         </IconButton>
       )}
-      {nav.searchReturn && <ReturnToSearch action={nav.searchReturn} />}
+      {nav.checkReturn && <ReturnAction action={nav.checkReturn} />}
+      {nav.searchReturn && <ReturnAction action={nav.searchReturn} />}
       <IconButton
         label="后退"
         title={mac ? '后退 · ⌘ [' : '后退 · Alt ←'}

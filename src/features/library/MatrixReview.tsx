@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { SourceNotePicker } from './SourceNotePicker'
+import { anchorKey } from '../reader/annotations'
+import { notesBySource } from './sourceNotes'
+import { useMemo, useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import type { EditProject, Message, Project, Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -15,6 +18,7 @@ type Props = {
   skipped?: number
 }
 export function MatrixReview({ project, edit, close, finish, initial, skipped }: Props) {
+  const notes = useMemo(() => notesBySource(project.notes), [project.notes])
   const [rows, set] = useState(initial)
   const [stale, fail] = useState(false)
   const duplicate = conflicting(rows)
@@ -76,6 +80,12 @@ export function MatrixReview({ project, edit, close, finish, initial, skipped }:
                 aria-label={'第 ' + (i + 1) + ' 项内容'}
                 value={row.text}
                 onChange={(e) => change(i, { text: e.target.value })}
+              />
+              <SourceNotePicker
+                notes={notes.get(anchorKey(row.source))}
+                noteId={row.noteId}
+                label={'第 ' + (i + 1) + ' 项关联笔记'}
+                change={(noteId) => change(i, { noteId })}
               />
               {warning && <span className="muted">{warning}</span>}
             </section>

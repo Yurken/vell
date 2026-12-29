@@ -220,6 +220,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
       )}
       {tools.mode === 'figures' && <CaptionIndex pdf={pdf} paperId={paperId} tools={tools} />}
       <AnnotationDialogs
+        matrixAction={props.matrixAction}
         pdf={pdf}
         prepare={props.prepare}
         tools={tools}

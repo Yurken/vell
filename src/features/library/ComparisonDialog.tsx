@@ -4,11 +4,11 @@ import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Paper, Project, Source } from '../../shared/model'
 import { columns, type Extract } from './shared'
 import { CellHistory } from './CellHistory'
-import { CellEvidence, CellImpact } from './CellEvidence'
-import { mustConfirm, prepareVersion, sameAnchor, validEvidence, validLocation } from './reviewHistory'
+import { validNoteLink } from './sourceNotes'
+import { CellReview } from './CellReview'
+import { mustConfirm, prepareVersion, sameAnchor, validLocation } from './reviewHistory'
 import type { CellVersion } from './types'
 import type { CellSession, CellState } from './useComparison'
-import './comparison.css'
 
 type Props = {
   project: Project
@@ -16,11 +16,21 @@ type Props = {
   session: CellSession
   excerpts: Extract[]
   open: (source: Source, state: CellState) => void
-  save: (version: CellVersion) => boolean
+  save: (version: CellVersion, origin: CellVersion) => boolean
+  continueReview?: () => void
   close: () => void
 }
 
-export function ComparisonDialog({ project, paper, session, excerpts, open, save, close }: Props) {
+export function ComparisonDialog({
+  project,
+  paper,
+  session,
+  excerpts,
+  open,
+  save,
+  close,
+  continueReview,
+}: Props) {
   const { field, base, focus } = session
   const [state, setState] = useState(session.state)
   const [confirm, setConfirm] = useState(false)
@@ -28,24 +38,37 @@ export function ComparisonDialog({ project, paper, session, excerpts, open, save
   const history = paper.checks?.[field]?.history ?? []
   const { form, restored } = state
   const origin = restored !== undefined ? (history[restored] ?? base) : base
-  const next = prepareVersion(paper, origin, form)
+  const next = prepareVersion(paper, origin, form, form.selected)
   const selected = form.source
   const chosen = !selected
     ? ''
     : sameAnchor(base.source, selected) && base.noteId === form.noteId
       ? 'stored'
       : (excerpts.find((n) => n.id === form.noteId && sameAnchor(n.source, selected))?.id ?? 'restored')
-  const evidence = validEvidence(paper.id, selected)
   const needsReview = mustConfirm(base, next) || restored !== undefined
+  const missingNote = !validNoteLink(project.notes, next, base, origin)
   const disabled =
+    missingNote ||
     (!!selected && (!form.text.trim() || !validLocation(paper.id, selected))) ||
     (needsReview && !confirm) ||
     paper.screening?.status === 'excluded'
   const locate = (s: Source) => open(s, state)
 
+  function commit(after?: () => void) {
+    if (disabled) return
+    if (!save(next, origin)) setIssue('表格内容已变更，请重新打开该项。')
+    else after?.()
+  }
   function patch(fields: Partial<CellVersion>) {
     setConfirm(false)
-    setState({ ...state, form: { ...form, ...fields } })
+    setState({
+      ...state,
+      form: {
+        ...form,
+        ...fields,
+        selected: fields.checked === false ? false : (fields.selected ?? form.selected),
+      },
+    })
   }
   function load(index: number) {
     setConfirm(false)
@@ -110,7 +133,7 @@ export function ComparisonDialog({ project, paper, session, excerpts, open, save
           className="stack lib-cell-edit"
           onSubmit={(e) => {
             e.preventDefault()
-            if (!disabled && !save(next)) setIssue('表格内容已变更，请重新打开该项。')
+            commit()
           }}
         >
           {restored !== undefined && (
@@ -153,52 +176,29 @@ export function ComparisonDialog({ project, paper, session, excerpts, open, save
               </select>
             </label>
           )}
-          {selected ? (
-            <>
-              <CellEvidence project={project} paper={paper} version={form} open={locate} />
-              {evidence ? (
-                <label className="row">
-                  <input
-                    type="checkbox"
-                    checked={!!form.checked}
-                    onChange={(e) => patch({ checked: e.target.checked })}
-                  />
-                  已核对原文
-                </label>
-              ) : validLocation(paper.id, selected) ? (
-                <span className="muted">仅有页码，需补充原句或框选区域才能核对。</span>
-              ) : (
-                <span role="alert">出处不可用，请更换摘录或选择无。</span>
-              )}
-            </>
-          ) : (
-            !excerpts.length && <span className="muted">阅读时摘录原文，即可在此关联出处。</span>
-          )}
-          {next.paragraph !== undefined && <p className="lib-quote">综述段落 · {next.paragraph || '空白'}</p>}
-          {needsReview && (
-            <>
-              <CellImpact
-                project={project}
-                paper={paper}
-                field={field}
-                base={base}
-                next={next}
-                open={locate}
-              />
-              {next.selected && <span className="muted">此项将重新选入综述。</span>}
-              <label className="row">
-                <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
-                已核对变更影响
-              </label>
-            </>
-          )}
+          {!selected && !excerpts.length && <span className="muted">阅读时摘录原文，即可在此关联出处。</span>}
+          <CellReview
+            {...{ project, paper, field, base, form, next, needsReview, confirm, setConfirm, patch }}
+            open={locate}
+          />
+          {missingNote && <span role="alert">关联笔记已变更，请重新选择摘录。</span>}
           {issue && (
             <span className="red" role="alert">
               {issue}
             </span>
           )}
-          <div className="actions">
+          <div className="actions wrap">
             <CancelEdit />
+            {continueReview && next.checked && restored === undefined && (
+              <button
+                type="button"
+                className="btn"
+                disabled={disabled}
+                onClick={() => commit(continueReview)}
+              >
+                保存并核对下一项
+              </button>
+            )}
             <button type="submit" className="btn primary" disabled={disabled}>
               {restored !== undefined ? '恢复此版本' : '保存'}
             </button>

@@ -8,6 +8,7 @@ export interface ReaderProps {
   studyId?: string
   studyPage?: number
   studyUsage?: (record: StudyRecord) => number
+  matrixAction?: (source: Source, text: string) => ReactNode
   studyAction?: (record: StudyRecord, page: number | undefined, close: () => void) => ReactNode
   consumedStudy?: () => void
   deleteStudy?: (id: string) => void

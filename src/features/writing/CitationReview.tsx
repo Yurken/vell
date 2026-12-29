@@ -3,6 +3,7 @@ import { ArrowUpRight } from 'lucide-react'
 import { currentDraft, type Project, type EditProject, type Prepare, type Source } from '../../shared/model'
 import { reviewRequest, reviewRows, type ReviewRow } from './reviewFindings'
 import { ReviewExcerpts } from './ReviewExcerpts'
+import type { NumericSpan } from './citationNumbers'
 import './citationReview.css'
 
 type Props = {
@@ -10,7 +11,7 @@ type Props = {
   edit: EditProject
   prepare: Prepare
   locate?: (source: Source) => void
-  jump: (id: string) => void
+  jump: (id: string, span?: NumericSpan) => void
 }
 export function CitationReview(props: Props) {
   const { project } = props
@@ -71,7 +72,7 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps
   // Keep a choice only while the visible material and its source are unchanged.
   const valid = approvals.filter(({ index, value }) => JSON.stringify(evidence[index]?.material) === value)
   const selected = valid.map((a) => a.index)
-  const move = () => jump(block.id)
+  const move = () => jump(block.id, row.spans[0])
   const flags = issues.filter((x) => x !== '数值待核对')
   return (
     <div className="cr-content">
@@ -139,7 +140,7 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps
           edit={edit}
           block={block}
           close={() => add(false)}
-          saved={move}
+          saved={() => jump(block.id)}
           locate={locate}
         />
       )}

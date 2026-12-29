@@ -1,5 +1,5 @@
 import { verifyPng } from '../attachments/images'
-import { decodeManifest, INVALID, MAX_MANIFEST, type Archive } from './shared'
+import { decodeManifest, INVALID, MAX_MANIFEST, type Archive, type FileEntry } from './shared'
 import type { Database } from '../workspace/storage'
 
 const magic = new TextEncoder().encode('VELL01\n')
@@ -80,7 +80,20 @@ export async function unpack(file: Blob): Promise<{ archive: Archive; pdfs: Byte
   return { archive, pdfs }
 }
 
-export function restoreBrowser(pdfs: Bytes): Database['save'] {
+// unpack already verified the entire archive. Stage only references belonging
+// to the selected copies, never those belonging to the destination workspace.
+export function selectedBytes(pdfs: Bytes, files: FileEntry[]): Bytes {
+  const selected: Bytes = new Map()
+  for (const { id, size } of files) {
+    const bytes = pdfs.get(id)
+    if (!bytes || bytes.byteLength !== size) throw new Error(INVALID)
+    selected.set(id, bytes)
+  }
+  return selected
+}
+
+export function restoreBrowser(pdfs: Bytes, files?: FileEntry[]): Database['save'] {
+  const selected = files ? selectedBytes(pdfs, files) : pdfs
   // The workspace connection is already initialized. Commit both object stores in one transaction.
   return (revision, data) =>
     new Promise((resolve, reject) => {
@@ -103,7 +116,7 @@ export function restoreBrowser(pdfs: Bytes): Database['save'] {
             return
           }
           try {
-            for (const [id, bytes] of pdfs) tx.objectStore('papers').put(bytes, id)
+            for (const [id, bytes] of selected) tx.objectStore('papers').put(bytes, id)
             state.put({ revision: revision + 1, data }, 'workspace')
           } catch {
             tx.abort()

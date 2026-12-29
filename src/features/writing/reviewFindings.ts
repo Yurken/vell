@@ -3,17 +3,20 @@ import {
   currentDraft,
   type AssistantMaterial,
   type Block,
+  type Draft,
   type Project,
+  type Snapshot,
   type Source,
 } from '../../shared/model'
-import { diagnose } from '../tools/shared'
+import { draftIssues, findingHit } from '../tools/shared'
+import type { Hit } from '../workspace/shared'
 import { hasResult } from '../experiments/comparisonData'
 import { metricEdited, metricMaterial, metricText, observationChanged } from '../experiments/metricEvidence'
 import { anchorKey } from '../reader/annotations'
 import { hasCaption } from '../reader/captions'
 import { references } from './shared'
 import { runKey } from './versionEvidence'
-import { numberTerms, unmatchedNumbers } from './citationNumbers'
+import { numericSpans, unmatchedSpans, type NumericSpan } from './citationNumbers'
 
 export type Evidence = {
   label: string
@@ -27,6 +30,7 @@ export type ReviewRow = {
   block: Block
   issues: string[]
   missing: string[]
+  spans: NumericSpan[]
   evidence: Evidence[]
 }
 
@@ -39,22 +43,25 @@ export function exactQuote(s: Source) {
   )
 }
 
-const reasons = new Set(['数字未关联来源', '仅有页码', '原文已移除', '原文缺失', '实验记录缺失'])
+const reasons = new Set(['仅有页码', '原文已移除', '原文缺失', '实验记录缺失'])
 
-export function reviewRows(p: Project) {
-  const draft = currentDraft(p)
+export function reviewRows(p: Project, draft = currentDraft(p)) {
+  return inspectRows(draft, draftIssues(draft, p), p)
+}
+
+function inspectRows(draft: Draft, basic: Hit[], p?: Project) {
   const reports = new Map<string, Set<string>>()
-  for (const { category, passage } of diagnose(p, draft)) {
+  for (const { category, passage } of basic) {
     if (!passage || !reasons.has(category)) continue
     const set = reports.get(passage.blockId) ?? new Set<string>()
     set.add(category)
     reports.set(passage.blockId, set)
   }
-  const titles = new Map(references(p, draft).map((f) => [f.id, f.title]))
-  const papers = new Set(p.papers.map((f) => f.id))
-  const removed = new Set(p.removedPapers?.map((r) => r.paper.id))
-  const notes = new Set(p.notes.map((n) => n.id))
-  const runs = new Map(p.runs.map((r) => [r.id, r]))
+  const titles = new Map((p ? references(p, draft) : (draft.frozenPapers ?? [])).map((f) => [f.id, f.title]))
+  const papers = new Set(p?.papers.map((f) => f.id))
+  const removed = new Set(p?.removedPapers?.map((r) => r.paper.id))
+  const notes = new Set(p?.notes.map((n) => n.id))
+  const runs = new Map(p?.runs.map((r) => [r.id, r]))
   const frozen = new Map(draft.frozenRuns?.map((r) => [r.id, r]))
   const rows: ReviewRow[] = []
   for (const [i, block] of draft.blocks.entries()) {
@@ -75,7 +82,7 @@ export function reviewRows(p: Project) {
       const label = (titles.get(source.paperId) || '文献') + ' · 第 ' + source.page + ' 页'
       const available = papers.has(source.paperId)
       const open = available || removed.has(source.paperId) ? source : undefined
-      if (!available) {
+      if (p && !available) {
         evidence.push({ label, open, info: open ? '原文已移除' : '原文缺失' })
       } else if (!exactQuote(source)) {
         if (source.rect) issues.add('选区无原句')
@@ -83,19 +90,15 @@ export function reviewRows(p: Project) {
         evidence.push({ label, open, info: source.rect ? '仅有框选' : '仅有页码' })
       } else evidence.push({ label, open, material: { label, text: source.quote, source } })
     }
-    if (block.noteId && !notes.has(block.noteId)) issues.add('关联笔记已删除')
-    if (block.matrixCell && !papers.has(block.matrixCell.paperId)) issues.add('原对比项已移除')
+    if (p && block.noteId && !notes.has(block.noteId)) issues.add('关联笔记已删除')
+    if (p && block.matrixCell && !papers.has(block.matrixCell.paperId)) issues.add('原对比项已移除')
     const ids = new Set([...(block.runId ? [block.runId] : []), ...(block.runIds ?? [])])
-    if (!web && !anchors.size && !ids.size) {
-      if (numberTerms(block.text).size) issues.add('数字未关联来源')
-      else issues.delete('数字未关联来源')
-    }
     const report = block.metricSummary
     if (report) {
       const material = metricMaterial(report)
       evidence.push({ label: material.label, material, numericBasis: metricText(report) })
       if (metricEdited(report, block.text)) issues.add('汇总数值或单位待核对')
-      for (const row of report.rows) {
+      for (const row of p ? report.rows : []) {
         if (row.reason) continue
         const current = runs.get(row.id)
         if (!current) issues.add('实验记录缺失')
@@ -105,6 +108,12 @@ export function reviewRows(p: Project) {
     for (const id of report ? [] : ids) {
       const run = runs.get(id)
       const saved = frozen.get(id)
+      if (!p) {
+        // A submission stores result text, but no status or permission to reuse it outside the audit.
+        if (saved?.result.trim()) evidence.push({ label: saved.name, numericBasis: saved.result })
+        else if (saved) issues.add('未记录结果')
+        continue
+      }
       if (!run || !hasResult(run)) {
         const info = !run
           ? '实验记录缺失'
@@ -122,14 +131,61 @@ export function reviewRows(p: Project) {
       const label = (changed ? '当前实验结果 · ' : '实验结果 · ') + run.name
       evidence.push({ label, material: { label, text: run.result } })
     }
-    const missing = unmatchedNumbers(
-      block.text,
-      evidence.flatMap((v) => (v.material ? [v.numericBasis ?? v.material.text] : [])),
-    )
+    const unlinked = !web && !anchors.size && !ids.size && !report
+    const spans = unlinked
+      ? [...numericSpans(block.text).values()]
+      : unmatchedSpans(
+          block.text,
+          evidence.flatMap((v) => v.numericBasis ?? v.material?.text ?? []),
+        )
+    if (unlinked && spans.length) issues.add('数字未关联来源')
+    const missing = unlinked ? [] : spans.map((span) => span.value)
     if (missing.length) issues.add('数值待核对')
-    rows.push({ number: i + 1, block, issues: [...issues], missing, evidence })
+    rows.push({ number: i + 1, block, issues: [...issues], missing, spans, evidence })
   }
   return rows
+}
+
+// Detailed checks run only when a reviewer asks for them. Preserve separate per-source
+// metadata warnings while emitting a precise target for each distinct suspect value.
+function findings(draft: Draft, p?: Project) {
+  const basic = draftIssues(draft, p)
+  const groups = new Map(draft.blocks.map((b) => [b.id, [] as Hit[]]))
+  for (const hit of basic) {
+    if (hit.passage) groups.get(hit.passage.blockId)?.push(hit)
+  }
+  for (const row of inspectRows(draft, basic, p)) {
+    const hits = groups.get(row.block.id)!
+    for (const category of row.issues) {
+      if (hits.some((hit) => hit.category === category)) continue
+      if (category === '数值待核对' || category === '数字未关联来源') {
+        for (const span of row.spans) {
+          const label =
+            row.spans.length > 1 ? row.block.text.slice(span.offset, span.offset + span.length) + ' · ' : ''
+          hits.push(findingHit(draft, row.number - 1, category, span, label))
+        }
+      } else {
+        const range = category === '汇总数值或单位待核对' ? row.spans[0] : undefined
+        hits.push(findingHit(draft, row.number - 1, category, range))
+      }
+    }
+  }
+  return [...groups.values()].flat()
+}
+
+export function reviewIssues(p: Project, draft = currentDraft(p)): Hit[] {
+  return findings(draft, p)
+}
+
+export function archivedIssues(snapshot: Snapshot) {
+  return findings({
+    id: snapshot.id,
+    title: snapshot.title,
+    versions: [],
+    blocks: snapshot.blocks,
+    frozenPapers: snapshot.papers,
+    frozenRuns: snapshot.runs,
+  }).map(({ title, category }) => ({ title, category, archived: true as const }))
 }
 
 // Do not transfer an unselected anchor through the paragraph itself.

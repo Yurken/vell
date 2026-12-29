@@ -1,0 +1,36 @@
+.backup-overview {
+  max-height: 46vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.backup-projects {
+  flex: none;
+}
+.backup-privacy {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.backup-items {
+  max-height: min(28vh, 260px);
+}
+.backup-items label.list-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.backup-items label:has(input) {
+  cursor: pointer;
+}
+.backup-items label:has(input):hover {
+  background: var(--hover);
+}
+.backup-items input {
+  accent-color: var(--accent);
+  flex: none;
+}
+.backup-items .fill {
+  min-width: 0;
+}
+.backup-items .row {
+  padding-bottom: 3px;
+}

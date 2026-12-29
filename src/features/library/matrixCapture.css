@@ -44,8 +44,12 @@
   overflow-wrap: anywhere;
   margin: 0;
 }
-.capture-rows select.field {
+.capture-rows .row > select.field {
   width: 7em;
+}
+.capture-rows section > select.field {
+  min-width: 0;
+  max-width: 100%;
 }
 .capture-rows label,
 .capture-rows .cut {

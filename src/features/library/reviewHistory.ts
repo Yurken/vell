@@ -49,7 +49,12 @@ export function changes(before: CellVersion, after: CellVersion) {
   ].filter(Boolean) as string[]
 }
 
-export function prepareVersion(paper: Paper, base: CellVersion, form: CellVersion): CellVersion {
+export function prepareVersion(
+  paper: Paper,
+  base: CellVersion,
+  form: CellVersion,
+  include?: boolean,
+): CellVersion {
   const text = form.text.trim()
   const source = text ? form.source : undefined
   const changed = base.text !== text || evidenceChanged(base, form)
@@ -64,7 +69,7 @@ export function prepareVersion(paper: Paper, base: CellVersion, form: CellVersio
     source,
     noteId: source ? form.noteId : undefined,
     checked,
-    selected: checked && !changed && !!form.selected,
+    selected: checked && (include ?? (!changed && !!form.selected)),
     paragraph: changed ? undefined : form.paragraph,
   }
 }

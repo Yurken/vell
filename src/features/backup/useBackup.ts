@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useDraftPicker } from './useDraftPicker'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
@@ -7,25 +7,58 @@ import { database, type Database } from '../workspace/storage'
 import type { Project, Workspace } from '../../shared/model'
 import { copies, decodeManifest, manifest } from './shared'
 import { pack, restoreBrowser, token, unpack } from './archive'
+import { backupSubset, selectedProjects, type BackupSubset } from './selection'
+import { useBackupSelection } from './useBackupSelection'
 import { convertLegacy, type Legacy } from './legacy'
 import type { MigrationReport } from './LegacyReview'
 import type { Account } from './WebDavPanel'
+export type { BackupSelection } from './useBackupSelection'
 
 type Preview = {
   base: Workspace
   projects: Project[]
   active: string
-  commit: Database['save']
   draft?: boolean
   created?: number
   legacy?: MigrationReport
-}
+} & (
+  | { commit: Database['save']; archive?: never }
+  | { archive: (subset: BackupSubset) => Database['save']; commit?: never }
+)
 
 async function synced() {
   if (!(await store.flush())) throw new Error('请先处理当前工作区的保存问题。')
   const workspace = store.get().data
   if (!workspace) throw new Error('工作区尚未打开。')
   return workspace
+}
+
+async function selectedManifest(ids: Set<string>) {
+  const selected = new Set(ids)
+  return manifest(selectedProjects(await synced(), selected))
+}
+
+type NativeSource = { path: string } | { account: Account; name: string }
+async function nativePreview(base: Workspace, source: NativeSource): Promise<Preview> {
+  const remote = 'account' in source
+  const raw = await invoke<string>(remote ? 'preview_webdav' : 'preview_backup', source)
+  const archive = decodeManifest(raw)
+  const fingerprint = await token(raw)
+  return {
+    base,
+    ...copies(base, archive),
+    created: archive.created,
+    archive:
+      ({ indices }) =>
+      (revision, data) =>
+        invoke(remote ? 'restore_webdav' : 'restore_backup', {
+          ...source,
+          token: fingerprint,
+          revision,
+          data,
+          projectIndices: indices,
+        }),
+  }
 }
 
 function explain(error: unknown) {
@@ -41,6 +74,10 @@ export function useBackup(onClose: () => void) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState<Preview>()
+  const workspace = useSyncExternalStore(store.subscribe, store.get).data
+  const exportSelection = useBackupSelection(workspace, 'workspace')
+  const archive = preview?.archive ? preview : undefined
+  const restoreSelection = useBackupSelection(archive, archive?.projects[0]?.id ?? '')
   const [attachments, setAttachments] = useState(false)
   const [pdfs, setPdfs] = useState(false)
 
@@ -74,7 +111,7 @@ export function useBackup(onClose: () => void) {
   )
   const save = () =>
     run('正在创建备份…', async () => {
-      const raw = manifest(await synced())
+      const raw = await selectedManifest(exportSelection.selected)
       if (desktop) {
         const saved = await invoke<boolean>('export_backup', { manifest: raw })
         if (saved) setNotice('备份已保存。')
@@ -95,17 +132,17 @@ export function useBackup(onClose: () => void) {
       const base = await synced()
       if (file) {
         const { archive, pdfs } = await unpack(file)
-        setPreview({ base, ...copies(base, archive), created: archive.created, commit: restoreBrowser(pdfs) })
+        setPreview({
+          base,
+          ...copies(base, archive),
+          created: archive.created,
+          archive: ({ files }) => restoreBrowser(pdfs, files),
+        })
         return
       }
       const path = await open({ multiple: false, filters: [{ name: 'Vell', extensions: ['vell'] }] })
       if (!path) return
-      const raw = await invoke<string>('preview_backup', { path })
-      const archive = decodeManifest(raw)
-      const fingerprint = await token(raw)
-      const commit: Database['save'] = (revision, data) =>
-        invoke('restore_backup', { path, token: fingerprint, revision, data })
-      setPreview({ base, ...copies(base, archive), created: archive.created, commit })
+      setPreview(await nativePreview(base, { path }))
     })
 
   const migrate = () =>
@@ -138,12 +175,17 @@ export function useBackup(onClose: () => void) {
   const apply = () =>
     run('正在保存副本…', async () => {
       if (!preview) return
-      await store.appendCopies(preview.base, preview.projects, preview.active, preview.commit)
+      if (preview.archive) {
+        const subset = backupSubset(preview, restoreSelection.selected)
+        await store.appendCopies(preview.base, subset.projects, subset.active, preview.archive(subset))
+      } else {
+        await store.appendCopies(preview.base, preview.projects, preview.active, preview.commit)
+      }
       onClose()
     })
   const upload = (account: Account) =>
     run('正在准备 WebDAV 备份…', async () => {
-      const raw = manifest(await synced())
+      const raw = await selectedManifest(exportSelection.selected)
       const name = await invoke<string | null>('upload_webdav', { account, manifest: raw })
       if (name) setNotice('已上传至 Vell-v1 并完成回读校验。')
     })
@@ -155,13 +197,7 @@ export function useBackup(onClose: () => void) {
     })
   const remote = (account: Account, name: string) =>
     run('正在下载并核验备份…', async () => {
-      const base = await synced()
-      const raw = await invoke<string>('preview_webdav', { account, name })
-      const archive = decodeManifest(raw)
-      const fingerprint = await token(raw)
-      const commit: Database['save'] = (revision, data) =>
-        invoke('restore_webdav', { account, name, token: fingerprint, revision, data })
-      setPreview({ base, ...copies(base, archive), created: archive.created, commit })
+      setPreview(await nativePreview(await synced(), { account, name }))
     })
   return {
     desktop,
@@ -171,6 +207,8 @@ export function useBackup(onClose: () => void) {
     error,
     notice,
     preview,
+    exportSelection,
+    restoreSelection: archive ? restoreSelection : undefined,
     pdfs,
     setPdfs,
     attachments,
