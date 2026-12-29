@@ -2,16 +2,29 @@
 
 面向 Windows 和 macOS 的科研工作区。文献、笔记、实验、文稿和投稿记录按项目组织，研究者可以从正文中的引用回到原文，也可以从审稿意见找到对应的实验记录。
 
-**当前阶段为产品设计与交互验证。** 下载原型即可在本地体验阅读、写作和返修流程。
+**桌面开发版 0.35.0**　面向 macOS 与 Windows。下方 HTML 用于演示，桌面安装包尚未公开发布。
 
-[阅读产品调研](docs/research-plan.md) · [查看 PDF（9 页）](docs/vell-research-plan.pdf) · [查看交互原型](prototype/vell.html)
+## 从文献到返修
+
+- **整理资料**　导入 PDF、BibTeX 或 Zotero CSL JSON。在指定文件中按引用键或题名查找全文，核对后关联。小妍旧库可按顶层主题拆分为多个项目。
+- **阅读与写作**　从原文摘录到笔记、对比表和文稿，保留回到原页的链接。文稿支持公式、编号引用和三线表。用外部编辑器修改 Vell 导出的 TeX 后，可逐段确认正文变更。
+- **实验与投稿**　记录运行条件、指标和代码，冻结送审稿。从审稿意见回看当时的段落，并把复测结果带入回复。
+- **按需使用助手**　选中几篇文献的指定页或实验记录，在发送预览中授权本轮检索。模型可以查找片段、读取指定页和核对实验。写入文稿或对比表前由你确认。
+
+## 本机数据与升级
+
+项目保存在本机。联网检索和远程模型会把相应请求发送给所选服务。模型密钥可仅在本次会话中使用，也可选择存入 macOS 钥匙串或 Windows 凭据管理器。重启或锁定后，在同一模型配置中选「使用已存密钥」。
+
+**从 0.34 升级前**，在「备份与恢复」中选中需要保留的全部项目，创建备份并退出旧版。首次打开 0.35 会升级本机数据库，旧版无法直接打开升级后的数据库。备份未加密，请妥善保存。
+
+## 产品调研与初版原型
+
+[阅读产品调研](docs/research-plan.md) · [初版 PDF（9 页）](docs/vell-research-plan.pdf) · [查看交互原型](prototype/vell.html)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="prototype/dark.png">
   <img src="prototype/light.png" alt="Vell 阅读工作区，左侧为项目文献，中间为带标注的论文和图表，右侧为 Vell 对话与引用来源">
 </picture>
-
-## 体验原型
 
 [下载 HTML 原型](https://github.com/Yurken/vell/raw/refs/heads/main/prototype/vell.html) · [亮色预览](prototype/light.png) · [暗色预览](prototype/dark.png)
 
