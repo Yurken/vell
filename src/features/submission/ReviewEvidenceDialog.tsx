@@ -4,6 +4,7 @@ import { Dialog } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { Comment } from './shared'
 import { ReviewRunDetails } from './ReviewRun'
+import { ConditionDialog } from './ConditionDialog'
 import { ReviewConsent } from './ReviewConsent'
 import { ReviewMatches } from './ReviewMatches'
 import { recordsFor, reviewTarget, associate, reviewMaterials, type RecordItem } from './reviewEvidence'
@@ -40,6 +41,7 @@ export function ReviewEvidenceDialog({
   const [run, selectRun] = useState<RecordItem>()
   const [paragraph, selectParagraph] = useState<RecordItem>()
   const [preview, view] = useState<string>()
+  const [conditions, cite] = useState(false)
   const [consent, request] = useState<AssistantMaterial[]>()
   const [error, fail] = useState(false)
   const record = preview && project.runs.find((r) => r.id === preview)
@@ -111,10 +113,10 @@ export function ReviewEvidenceDialog({
           open={jump}
         />
       </div>
-      {changes.length > 0 && (
+      {!!(changes.length && (replacements.length || comment.resolved)) && (
         <span className="muted sub-fields">
           {replacements.length ? '将替换已关联的' + replacements.join('和') + '。' : ''}
-          {comment.resolved ? '意见将重新标为待回复。' : ''}正文和回复草稿保持不变。
+          {comment.resolved ? '意见将重新标为待回复。' : ''}
         </span>
       )}
       {error && (
@@ -135,6 +137,11 @@ export function ReviewEvidenceDialog({
           </button>
         )}
         <div className="fill" />
+        {!!run?.conditions?.length && (
+          <button className="btn" onClick={() => cite(true)}>
+            引用条件
+          </button>
+        )}
         <button className="btn" onClick={() => request(reviewMaterials(comment, chosen))}>
           交给 Vell
         </button>
@@ -142,6 +149,15 @@ export function ReviewEvidenceDialog({
           确认关联
         </button>
       </div>
+      {conditions && run && (
+        <ConditionDialog
+          selection={{ target, run, paragraph }}
+          comment={comment}
+          edit={edit}
+          cancel={() => cite(false)}
+          done={close}
+        />
+      )}
       {record && (
         <ReviewRunDetails
           project={project}

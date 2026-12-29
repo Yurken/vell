@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { EditProject, Go, Project } from '../../shared/model'
 import { focusReplyField } from '../submission/useReplyPreview'
+import type { ConditionKey } from '../submission/reviewConditions'
 import {
   confirmSupplement,
   previewSupplement,
@@ -14,7 +15,8 @@ export function useSupplement(project: Project, edit: EditProject, go: Go) {
   const status = supplementStatus(project)
   const task = status?.task
   const [preview, show] = useState<SupplementPreview>()
-  const [error, fail] = useState(false)
+  const [failed, fail] = useState(false)
+  const error = failed || (!!preview && previewSupplement(project, preview.selected)?.key !== preview.key)
 
   function choose(id: string) {
     if (!task) return
@@ -33,13 +35,20 @@ export function useSupplement(project: Project, edit: EditProject, go: Go) {
     fail(!next)
   }
 
+  function change(selected: ConditionKey[]) {
+    if (!preview || error) return
+    const next = previewSupplement(project, selected)
+    if (next) show(next)
+    else fail(true)
+  }
+
   function back(approved?: boolean) {
     if (!task) return
     let done = false
     edit((p) => {
       done =
         preview && approved !== undefined
-          ? confirmSupplement(p, preview.key, approved)
+          ? confirmSupplement(p, preview.key, approved, preview.selected)
           : returnToReview(p, task.id)
     })
     if (!done) return fail(true)
@@ -57,10 +66,11 @@ export function useSupplement(project: Project, edit: EditProject, go: Go) {
     status,
     choose,
     open,
+    change,
     back,
     end,
     preview,
-    error: error || (!!preview && previewSupplement(project)?.key !== preview.key),
+    error,
     close: () => {
       show(undefined)
       fail(false)

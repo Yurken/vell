@@ -19,7 +19,7 @@ import type { Hit } from '../workspace/shared'
 import { ReviewPassage } from './ReviewPassage'
 import { eligibleReply } from './replyTarget'
 import { replyRequest } from './revisions'
-import { CommentDialog } from './SubmissionDialogs'
+import { CommentDialog } from './CommentDialog'
 
 const ReviewEvidenceDialog = lazy(() =>
   import('./ReviewEvidenceDialog').then((m) => ({ default: m.ReviewEvidenceDialog })),
@@ -174,6 +174,9 @@ export function ReviewPanel({
           {!locked && (
             <ReviewRun
               key={comment.id}
+              edit={edit}
+              entry={sub}
+              activate={() => choose({ commentId: comment.id })}
               project={project}
               comment={comment}
               change={change}

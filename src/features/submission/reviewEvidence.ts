@@ -1,43 +1,65 @@
-import type { Project, Submission, AssistantMaterial } from '../../shared/model'
+import type { Project, Run, Submission, AssistantMaterial } from '../../shared/model'
 import { hasResult } from '../experiments/comparisonData'
+import { duplicateRunNames } from '../experiments/runNames'
 import { terms } from '../search/ranking'
-import { absentFields, requestedFields } from './reviewConditions'
-import { archived } from './revisions'
+import { absentFields, conditionsFor, requestedFields } from './reviewConditions'
+import { currentReview, type ReviewTarget } from './reviewSelection'
+export { reviewTarget, type ReviewTarget } from './reviewSelection'
 import { type Comment, updateComment } from './shared'
 
 export type RecordItem = {
   kind: '实验' | '段落'
   id: string
   title: string
+  displayTitle?: string
+  conditions?: ReturnType<typeof conditionsFor>
   text: string
   linked: boolean
   state: string
   available: boolean
   missing: string[]
 }
+
+function localTitle(p: Project, r: Run, conditions: ReturnType<typeof conditionsFor>) {
+  const label = duplicateRunNames(p.runs).get(r.id)
+  if (!label) return
+  // The standard duplicate label includes a group, seed and count when set.
+  // For unavailable or withheld fields retain only its run number.
+  const hidden = (['seed', 'group', 'sampleCount'] as const).some(
+    (key) => String(r[key] ?? '').trim() && !conditions.some((row) => row.key === key),
+  )
+  if (!hidden) return label
+  const next = label.indexOf(' · ', r.name.trim().length + 3)
+  return next < 0 ? label : label.slice(0, next)
+}
+
+export function recordForRun(p: Project, r: Run, c: Comment): RecordItem {
+  const ready = hasResult(r)
+  const conditions = conditionsFor(r, c.text)
+  const state = ready
+    ? '已记录'
+    : r.status === '计划中'
+      ? '计划中 · 待运行'
+      : r.status === '失败'
+        ? '失败 · 待复核'
+        : '结果未记录'
+  return {
+    kind: '实验',
+    id: r.id,
+    title: r.name,
+    displayTitle: localTitle(p, r, conditions),
+    conditions,
+    text: ready ? r.result : '',
+    linked: c.runId === r.id,
+    state,
+    available: ready,
+    missing: absentFields(requestedFields(c.text), r),
+  }
+}
+
 export function recordsFor(p: Project, s: Submission, c: Comment) {
   const draft = p.drafts.find((d) => d.id === s.draftId)
-  const fields = requestedFields(c.text)
-  const runs: RecordItem[] = p.runs.map((r) => {
-    const ready = hasResult(r)
-    const state = ready
-      ? '已记录'
-      : r.status === '计划中'
-        ? '计划中 · 待运行'
-        : r.status === '失败'
-          ? '失败 · 待复核'
-          : '结果未记录'
-    return {
-      kind: '实验',
-      id: r.id,
-      title: r.name,
-      text: ready ? r.result : '',
-      linked: c.runId === r.id,
-      state,
-      available: ready,
-      missing: absentFields(fields, r),
-    }
-  })
+  const runs = p.runs.map((r) => recordForRun(p, r, c))
   const paragraphs: RecordItem[] = []
   for (const [i, b] of (draft?.blocks ?? []).entries()) {
     if (b.section || !b.text.trim()) continue
@@ -66,20 +88,58 @@ const words = (s: string) =>
     .map((word) => word.replace(/^\.+|\.+$/g, ''))
     .filter(Boolean)
 
+// A field and a value entered together should narrow a search, not match every run with that field.
+function conditionFilter(query: string, fields: ReturnType<typeof requestedFields>) {
+  if (fields.length !== 1) return
+  const [key, , pattern] = fields[0]
+  if (key === 'environment' || key === 'config') return
+  const prefix = query.match(pattern)
+  if (prefix?.index !== 0) return
+  const term = query.slice(prefix[0].length).match(/^(?:\s*[:=]\s*|\s+)([^\s,;。?!]+)$/)
+  if (term) return { key, value: term[1] }
+}
+
 // A shared term only helps locate a passage. Ranking never asserts that it answers the comment.
 export function matchRecords(rows: RecordItem[], query: string, all: boolean) {
   const exact = normalize(query)
+  const fields = requestedFields(query)
+  const requested = new Set(fields.map(([key]) => key))
+  const filter = conditionFilter(exact, fields)
   const keys = new Set(words(query).filter((word) => word.length > 1 && !common.has(word)))
   return rows
     .flatMap((row) => {
-      const value = row.kind === '实验' ? row.title + ' ' + row.text : row.text
+      if (
+        filter &&
+        row.kind === '实验' &&
+        !all &&
+        !row.linked &&
+        !row.conditions?.some((c) => c.key === filter.key && normalize(c.value) === filter.value)
+      )
+        return []
+      const value = row.kind === '实验' ? (row.displayTitle ?? row.title) + ' ' + row.text : row.text
       const matches = [...new Set(words(value).filter((word) => keys.has(word)))]
       if (exact && normalize(value).includes(exact) && !matches.includes(exact)) matches.unshift(exact)
+      if (
+        row.displayTitle &&
+        /^第\s*\d+\s*次$/.test(exact) &&
+        normalize(row.displayTitle).replace(/\s/g, '').includes(exact.replace(/\s/g, '')) &&
+        !matches.includes(exact)
+      )
+        matches.unshift(exact)
+      let direct = 0
+      for (const { key, label, value } of row.conditions ?? []) {
+        const text = normalize(value)
+        const byValue = !!exact && (text.includes(exact) || keys.has(text))
+        if (!requested.has(key) && !byValue && (!exact || !normalize(label + ' ' + value).includes(exact)))
+          continue
+        if (byValue) direct += text === exact ? 3 : 1
+        if (!matches.includes(label)) matches.push(label)
+      }
       const named =
         row.kind === '实验' && normalize(row.title).length > 1 && exact.includes(normalize(row.title))
       if (named && !matches.includes(row.title)) matches.unshift(row.title)
       if (!all && !row.linked && !matches.length) return []
-      return [{ row, matches, score: matches.length + (named ? 3 : 0) }]
+      return [{ row, matches, score: matches.length + (named ? 3 : 0) + direct }]
     })
     .sort(
       (a, b) =>
@@ -89,28 +149,10 @@ export function matchRecords(rows: RecordItem[], query: string, all: boolean) {
     )
 }
 
-export function reviewTarget(p: Project, s: Submission, c: Comment) {
-  return {
-    projectId: p.id,
-    submissionId: s.id,
-    draftId: s.draftId,
-    commentId: c.id,
-    baseline: JSON.stringify(c),
-  }
-}
-export type ReviewTarget = ReturnType<typeof reviewTarget>
-
 export function associate(p: Project, target: ReviewTarget, items: RecordItem[]) {
-  if (
-    p.id !== target.projectId ||
-    archived(p, target.submissionId) ||
-    p.review?.submissionId !== target.submissionId ||
-    p.review.commentId !== target.commentId
-  )
-    return false
-  const s = p.submissions.find((s) => s.id === target.submissionId && s.draftId === target.draftId)
-  const c = s?.comments.find((c) => c.id === target.commentId)
-  if (!s || !c || JSON.stringify(c) !== target.baseline || !items.length) return false
+  const active = currentReview(p, target)
+  if (!active || !items.length) return false
+  const { entry: s, comment: c, review } = active
   const current = recordsFor(p, s, c)
   const fields: Pick<Comment, 'runId' | 'blockId'> = {}
   for (const item of items) {
@@ -122,7 +164,7 @@ export function associate(p: Project, target: ReviewTarget, items: RecordItem[])
     fields[key] = row.id
   }
   updateComment(c, fields)
-  if (p.review.filter === 'resolved') p.review.filter = 'all'
+  if (review.filter === 'resolved') review.filter = 'all'
   return true
 }
 

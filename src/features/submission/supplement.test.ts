@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { currentProject, emptyWorkspace, uid, type Run, type Submission } from '../../shared/model'
 import { copies, decodeManifest, manifest } from '../backup/shared'
 import { replyAddress } from './replyOrigin'
+import type { ConditionKey } from './reviewConditions'
 import { appendResult } from './shared'
 import {
   beginSupplement,
@@ -157,6 +158,74 @@ it('已有同名结果只更换关联，数值前缀不同的实测值仍能追�
   expect(preview.reply).toBe(text)
   expect(confirmSupplement(p, preview.key, true)).toBe(true)
   expect(comment).toMatchObject({ reply: text, runId: second.id })
+})
+
+it('实验条件仅在本次预览生效，只追加勾选项；同名实验序号和未选信息不进入回复', () => {
+  const { p, first, second, comment } = setup()
+  Object.assign(second, {
+    name: first.name,
+    sampleCount: 18,
+    seed: '73',
+    group: '另一组',
+    dataVersion: 'data-v4',
+    revision: 'c23123',
+    environment: '本机环境',
+    repository: '本机仓库',
+    reported: '0.81',
+  })
+  const before = structuredClone(p)
+  const result = '已列出基线。  \n\n「基线」\nF1=0.79'
+  const plain = previewSupplement(p)!
+  expect(plain.reply).toBe(result)
+  expect(plain.selected).toEqual([])
+  expect(JSON.stringify(plain)).not.toContain('本机')
+  const selected: ConditionKey[] = ['seed', 'sampleCount']
+  const preview = previewSupplement(p, selected)!
+  expect(preview.selected).toEqual(['sampleCount', 'seed'])
+  expect(preview.reply).toBe(result + '\n\n「基线」\n样本数 18\n随机种子 73')
+  expect(confirmSupplement(p, preview.key, false)).toBe(false)
+  expect(confirmSupplement(p, plain.key, false, selected)).toBe(false)
+  expect(confirmSupplement(p, preview.key, true, ['group'])).toBe(false)
+  expect(p).toEqual(before)
+  expect(confirmSupplement(p, preview.key, false, selected)).toBe(true)
+  expect(comment.reply).toBe(preview.reply)
+  expect(comment.runId).toBe(second.id)
+  expect(p.messages).toEqual(before.messages)
+})
+
+it('已选及候选条件变化均使旧预览失效，重新核对不可绕过当前条件校验', () => {
+  const { p, second, comment } = setup()
+  second.sampleCount = 15
+  second.seed = '21'
+  const before = previewSupplement(p, ['seed'])!
+  second.sampleCount++
+  expect(confirmSupplement(p, before.key, true, before.selected)).toBe(false)
+  const next = previewSupplement(p, ['seed'])!
+  second.seed = '22'
+  expect(confirmSupplement(p, next.key, true, next.selected)).toBe(false)
+  const updated = previewSupplement(p, ['seed'])!
+  second.seed = ''
+  expect(previewSupplement(p, updated.selected)).toBeUndefined()
+  expect(confirmSupplement(p, updated.key, true, updated.selected)).toBe(false)
+  expect(previewSupplement(p, ['sampleCount', 'sampleCount'])).toBeUndefined()
+  expect(previewSupplement(p, ['config' as ConditionKey])).toBeUndefined()
+  expect(comment.reply).toBe('已列出基线。  ')
+  const approved = previewSupplement(p, ['sampleCount'])!
+  expect(confirmSupplement(p, approved.key, false, approved.selected)).toBe(true)
+  expect(comment.reply).toBe('已列出基线。  \n\n「复测」\nF1=0.79\n\n「复测」\n样本数 16')
+})
+
+it('更换关联时只补缺失的实验条件，不重复写入已有结果和相同条件', () => {
+  const { p, second, comment } = setup()
+  second.sampleCount = 15
+  second.seed = '21'
+  comment.reply = '「复测」\nF1=0.79\n\n「复测」\n随机种子 21'
+  const preview = previewSupplement(p, ['seed', 'sampleCount'])!
+  expect(preview.reply).toBe(comment.reply + '\n样本数 15')
+  expect(confirmSupplement(p, preview.key, false, preview.selected)).toBe(false)
+  expect(confirmSupplement(p, preview.key, true, preview.selected)).toBe(true)
+  expect(comment.reply).toBe(preview.reply)
+  expect(comment.runId).toBe(second.id)
 })
 
 it('重启或恢复备份后可以继续，原项目预览不能写入副本，错误字段禁止导入', () => {

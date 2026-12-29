@@ -1,37 +1,20 @@
+import { lazy, Suspense } from 'react'
 import { useSubmission, type SubmissionProps } from './useSubmission'
-import { SubmissionBoard } from './SubmissionBoard'
-import { Preparation } from './Preparation'
-import { VenueDirectory } from '../venues/LazyDirectory'
 import { FilePenLine, History, Pencil, Plus } from 'lucide-react'
 import { IconButton, Title } from '../../shared/ui'
 import { ReviewPanel } from './ReviewPanel'
-import { SubmissionDialog, SubmittedCopy } from './SubmissionDialogs'
-import { Checklist, RoundDialog } from './RoundControls'
+import { Checklist } from './RoundControls'
 import './submission.css'
+
+const SubmissionOverlays = lazy(() => import('./SubmissionOverlays'))
 
 export function Submission(props: SubmissionProps) {
   return <ProjectSubmission key={props.project.id} {...props} />
 }
 function ProjectSubmission(props: SubmissionProps) {
   const { project, edit, go, openSource, prepare, pick, start } = props
-  const {
-    dialog,
-    setDialog,
-    selection,
-    selectVenue,
-    entry,
-    draft,
-    locked,
-    previous,
-    next,
-    external,
-    close,
-    select,
-    save,
-    freeze,
-    startRound,
-    ask,
-  } = useSubmission(props)
+  const state = useSubmission(props)
+  const { dialog, setDialog, entry, draft, locked, previous, next, external, select, freeze, ask } = state
   return (
     <div className="page sub-page">
       <Title
@@ -158,85 +141,10 @@ function ProjectSubmission(props: SubmissionProps) {
       ) : (
         <div className="empty">暂无投稿记录。</div>
       )}
-      {dialog === 'board' && (
-        <SubmissionBoard
-          project={project}
-          close={close}
-          select={(id) => {
-            close()
-            select(id)
-          }}
-        />
-      )}
-      {dialog === 'directory' && (
-        <VenueDirectory
-          project={project}
-          edit={edit}
-          handoff={{
-            origin: 'submission',
-            open(hit) {
-              close()
-              pick(hit)
-            },
-          }}
-          onClose={close}
-          choose={(v) => {
-            selectVenue(v)
-            setDialog('new')
-          }}
-        />
-      )}
-      {entry && (dialog === 'materials' || start?.submissionField) && (
-        <Preparation
-          key={entry.id + (start?.submissionField ?? '')}
-          project={project}
-          entry={entry}
-          draft={draft}
-          edit={edit}
-          initial={start?.submissionField}
-          close={() => {
-            props.checks.clear()
-            close()
-          }}
-          trail={props.checks}
-          ask={ask}
-        />
-      )}
-      {(dialog === 'new' || dialog === 'edit' || start?.venue) && (
-        <SubmissionDialog
-          edit={edit}
-          selection={selection ?? start?.venue}
-          project={project}
-          initial={dialog === 'edit' ? entry : undefined}
-          onClose={close}
-          onSave={save}
-        />
-      )}
-      {(dialog === 'copy' || external) && entry?.snapshot && (
-        <SubmittedCopy
-          project={project}
-          key={entry.id}
-          entry={entry}
-          edit={edit}
-          locked={locked}
-          copy={entry.snapshot}
-          blockId={external ? props.submittedBlockId : undefined}
-          openSource={(source) => {
-            close()
-            openSource(source)
-          }}
-          onClose={close}
-        />
-      )}
-      {(dialog === 'transfer' || dialog === 'revise') && entry && !locked && (
-        <RoundDialog
-          project={project}
-          edit={edit}
-          entry={entry}
-          transfer={dialog === 'transfer'}
-          submit={startRound}
-          onClose={close}
-        />
+      {(dialog || external || start?.submissionField || start?.venue) && (
+        <Suspense fallback={null}>
+          <SubmissionOverlays props={props} state={state} />
+        </Suspense>
       )}
     </div>
   )

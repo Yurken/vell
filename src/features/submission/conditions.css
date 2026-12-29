@@ -1,0 +1,77 @@
+.sub-conditions {
+  border-bottom: 1px solid var(--line);
+  container-type: inline-size;
+  flex: none;
+}
+.sub-conditions label {
+  display: grid;
+  grid-template-columns: auto 6em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.sub-condition-value {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sub-requested {
+  font-size: 12px;
+  color: var(--accent);
+}
+.sub-condition-source {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.sub-condition-reply {
+  max-height: 23vh;
+  white-space: pre-wrap;
+  flex: none;
+  color: var(--body);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.sub-condition-reply strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+@container (width < 295px) {
+  .sub-conditions label {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .sub-requested {
+    grid-column: 2 / -1;
+  }
+}
+
+.sub-condition-question {
+  flex: none;
+  max-height: 13vh;
+  overflow: auto;
+}
+
+.sub-condition-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.sub-condition-body > * {
+  flex: none;
+}
+@media (max-height: 675px) {
+  dialog:has(> .modal > .sub-condition-body) > .modal {
+    max-height: 94vh;
+    gap: 10px;
+    padding: 15px 20px;
+  }
+  .sub-condition-body {
+    gap: 10px;
+  }
+  .sub-condition-body .sub-conditions label {
+    padding-block: 6px;
+  }
+}

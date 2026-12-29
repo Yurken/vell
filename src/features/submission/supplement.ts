@@ -3,6 +3,7 @@ import { hasResult } from '../experiments/comparisonData'
 import { replyContext } from './replyOrigin'
 import { locateReply } from './replyTarget'
 import { resolveReferences } from './reviewState'
+import { appendConditions, conditionsFor, type ConditionKey } from './reviewConditions'
 import { appendResult, updateComment, type Comment } from './shared'
 
 type Task = NonNullable<Project['supplement']>
@@ -88,18 +89,44 @@ export function selectSupplement(p: Project, taskId: string, runId: string) {
   return true
 }
 
-export function previewSupplement(p: Project) {
+export function previewSupplement(p: Project, selection: ConditionKey[] = []) {
   const status = supplementStatus(p)
   if (!status?.target || status.blocked || !status.current) return
   const { task, target, current, changed } = status
   const { entry, comment, number } = target
   const run = p.runs.find((r) => r.id === task.candidateId)
   if (!run || !canSupplement(comment, run)) return
-  const reply = appendResult(comment.reply, run)
+  const rows = conditionsFor(run, comment.text).filter((row) => appendConditions('', run.name, [row]))
+  const chosen = rows.filter((row) => selection.includes(row.key))
+  if (chosen.length !== selection.length) return
+  const selected = chosen.map((row) => row.key)
+  const result = appendResult(comment.reply, run)
+  const reply = chosen.length
+    ? appendConditions(
+        result,
+        run.name,
+        chosen,
+        comment.runId !== run.id && current.name?.trim() === run.name.trim(),
+      )
+    : result
   const { state } = replyContext(p, entry, comment)
   return {
-    // Compare the live opinion, manuscript, reply and both results again at confirmation.
-    key: JSON.stringify([p.id, task, state, number, run.name, run.status, run.result]),
+    // Recheck every visible option, not just the ones already selected. The
+    // selection belongs to this preview only and never goes into the task.
+    key: JSON.stringify([
+      p.id,
+      task,
+      state,
+      number,
+      run.created,
+      run.name,
+      run.status,
+      run.result,
+      rows,
+      selected,
+    ]),
+    rows,
+    selected,
     current,
     number,
     round: task.round,
@@ -114,8 +141,13 @@ export function previewSupplement(p: Project) {
 
 export type SupplementPreview = NonNullable<ReturnType<typeof previewSupplement>>
 
-export function confirmSupplement(p: Project, key: string, reviewedChanges = false) {
-  const preview = previewSupplement(p)
+export function confirmSupplement(
+  p: Project,
+  key: string,
+  reviewedChanges = false,
+  selected: ConditionKey[] = [],
+) {
+  const preview = previewSupplement(p, selected)
   const task = p.supplement
   if (!task || !preview || key !== preview.key || (preview.changed && !reviewedChanges)) return false
   const target = locateReply(p, task)

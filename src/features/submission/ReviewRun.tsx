@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import type { Project, Run, Source } from '../../shared/model'
+import { duplicateRunNames } from '../experiments/runNames'
+import { ConditionAccess } from './ConditionAccess'
+import type { Project, Run, Source, EditProject, Submission } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { RunDetails } from '../experiments/RunDialogs'
 import { hasResult } from '../experiments/comparisonData'
@@ -20,12 +22,25 @@ export function ReviewRunDetails({
 }
 
 type Props = RecordProps & {
+  entry: Submission
+  edit: EditProject
+  activate: () => void
   comment: Comment
   change: (fields: Partial<Omit<Comment, 'id'>>) => void
   supplement: () => void
 }
-export function ReviewRun({ project, openSource, comment, change, supplement }: Props) {
+export function ReviewRun({
+  project,
+  entry,
+  edit,
+  activate,
+  openSource,
+  comment,
+  change,
+  supplement,
+}: Props) {
   const [view, show] = useState(false)
+  const names = duplicateRunNames(project.runs)
   const run = project.runs.find((r) => r.id === comment.runId)
   return (
     <>
@@ -46,7 +61,7 @@ export function ReviewRun({ project, openSource, comment, change, supplement }: 
             )}
             {project.runs.filter(hasResult).map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name}
+                {names.get(r.id) ?? r.name}
               </option>
             ))}
           </select>
@@ -73,6 +88,16 @@ export function ReviewRun({ project, openSource, comment, change, supplement }: 
                   ? '计划中，尚未运行'
                   : '尚未记录结果'}
           </p>
+          {hasResult(run) && (
+            <ConditionAccess
+              project={project}
+              entry={entry}
+              run={run}
+              comment={comment}
+              edit={edit}
+              activate={activate}
+            />
+          )}
           {hasResult(run) && (
             <button
               className="btn"

@@ -43,6 +43,18 @@ dialog:has(> .modal > .sub-records) {
   line-height: 1.65;
   color: var(--body);
 }
+.sub-record-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  max-height: 4.65em;
+  overflow: auto;
+}
+.sub-record-conditions span {
+  min-width: 0;
+}
 .sub-request {
   max-height: 15vh;
   overflow: auto;

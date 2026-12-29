@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import type { Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
+import { ConditionPicker } from '../submission/ConditionPicker'
 import { canSupplement } from '../submission/supplement'
+import { duplicateRunNames } from './runNames'
 import type { useSupplement } from './useSupplement'
 
 type Flow = ReturnType<typeof useSupplement>
 type Evidence = NonNullable<Project['supplement']>['initial']
 
-function Opinion({ value }: { value: Evidence }) {
+function Opinion({ value, names }: { value: Evidence; names?: Map<string, string> }) {
+  const name = value.runId && (names?.get(value.runId) ?? value.name ?? '记录已移除')
   return (
     <dl className="exp-summary">
       <dt>审稿意见</dt>
@@ -21,13 +24,28 @@ function Opinion({ value }: { value: Evidence }) {
         </>
       )}
       <dt>关联实验</dt>
-      <dd>{value.runId ? (value.name ?? '记录已移除') + (value.result ? '\n' + value.result : '') : '无'}</dd>
+      <dd>{name ? name + (value.result ? '\n' + value.result : '') : '无'}</dd>
     </dl>
   )
 }
 
-function Preview({ flow }: { flow: Flow }) {
+function Options({ flow }: { flow: Flow }) {
+  const { preview, change } = flow
+  if (!preview?.rows.length) return null
+  const { rows, selected } = preview
+  const picker = <ConditionPicker rows={rows} selected={selected} change={change} />
+  if (rows.some((row) => row.requested)) return picker
+  return (
+    <details>
+      <summary>附加实验条件{selected.length ? ' · ' + selected.length : ''}</summary>
+      {picker}
+    </details>
+  )
+}
+
+function Preview({ flow, names }: { flow: Flow; names: Map<string, string> }) {
   const [approved, approve] = useState(false)
+  const [labels] = useState(names)
   const { preview, status, error, close, back } = flow
   if (!preview || !status) return null
   const duplicate = preview.reply === preview.current.reply
@@ -42,16 +60,21 @@ function Preview({ flow }: { flow: Flow }) {
           <Opinion value={status.task.initial} />
         </details>
       )}
-      <Opinion value={preview.current} />
+      <Opinion value={preview.current} names={labels} />
+      {preview.current.runId !== preview.runId && (
+        <dl className="exp-summary">
+          <dt>{preview.replacing ? '更换为' : '将关联'}</dt>
+          <dd>{labels.get(preview.runId) ?? preview.name}</dd>
+        </dl>
+      )}
+      <Options flow={flow} />
       <dl className="exp-summary">
-        {preview.current.runId !== preview.runId && (
-          <>
-            <dt>{preview.replacing ? '更换为' : '将关联'}</dt>
-            <dd>{preview.name}</dd>
-          </>
-        )}
         <dt>{duplicate ? '已有结果' : '追加内容'}</dt>
-        <dd>{'「' + preview.name + '」\n' + preview.result}</dd>
+        <dd>
+          {duplicate
+            ? '「' + preview.name + '」\n' + preview.result
+            : preview.reply.slice(preview.current.reply.length).trimStart()}
+        </dd>
       </dl>
       {duplicate && <span className="muted">回复中已有这条结果，仅更新关联。</span>}
       {preview.changed && (
@@ -86,6 +109,7 @@ export function SupplementPanel({ project, flow }: { project: Project; flow: Flo
   const { task, target, current, changed, blocked } = flow.status
   const runs = !target || blocked ? [] : project.runs.filter((run) => canSupplement(target.comment, run))
   const selected = runs.find((run) => run.id === task.candidateId)
+  const names = duplicateRunNames(project.runs)
   return (
     <section className="stack exp-review" aria-label="补充实验">
       <div className="row wrap">
@@ -102,7 +126,7 @@ export function SupplementPanel({ project, flow }: { project: Project; flow: Flo
           结束补充
         </button>
       </div>
-      <Opinion value={current ?? task.initial} />
+      <Opinion value={current ?? task.initial} names={current && !target?.locked ? names : undefined} />
       {changed && (
         <details>
           <summary>内容有变更，查看发起时的记录</summary>
@@ -126,7 +150,7 @@ export function SupplementPanel({ project, flow }: { project: Project; flow: Flo
             </option>
             {runs.map((run) => (
               <option key={run.id} value={run.id}>
-                {run.name}
+                {names.get(run.id) ?? run.name}
               </option>
             ))}
           </select>
@@ -140,7 +164,7 @@ export function SupplementPanel({ project, flow }: { project: Project; flow: Flo
           意见或实验已变更，请重新选择。
         </span>
       )}
-      {flow.preview && <Preview flow={flow} />}
+      {flow.preview && <Preview flow={flow} names={names} />}
     </section>
   )
 }

@@ -29,40 +29,55 @@ export function ReviewMatches({ rows, kind, query, all, selected, choose, open }
           </button>
         )}
       </div>
-      {visible.map(({ row, matches }) => (
-        <div key={row.id} className="stack sub-record">
-          <div className="row wrap">
-            <label className="row fill">
-              <input
-                type="radio"
-                name={'review-' + kind}
-                aria-label={'选择' + kind + ' · ' + row.title}
-                disabled={!row.available}
-                checked={selected?.id === row.id}
-                onChange={(e) => choose(e.target.checked ? row : undefined)}
-              />
-              <span className="fill">{row.title}</span>
-            </label>
-            {row.linked ? (
-              <span className="sub-done">已关联</span>
-            ) : (
-              row.available && <span className="muted">可关联</span>
+      {visible.map(({ row, matches }) => {
+        const title = row.displayTitle ?? row.title
+        const fields = row.conditions?.filter((c) => c.requested || matches.includes(c.label)) ?? []
+        const state = row.available ? '' : row.state
+        const keywords = matches.filter((word) => !fields.some((c) => c.label === word))
+        return (
+          <div key={row.id} className="stack sub-record">
+            <div className="row wrap">
+              <label className="row fill">
+                <input
+                  type="radio"
+                  name={'review-' + kind}
+                  aria-label={'选择' + kind + ' · ' + title}
+                  disabled={!row.available}
+                  checked={selected?.id === row.id}
+                  onChange={(e) => choose(e.target.checked ? row : undefined)}
+                />
+                <span className="fill">{title}</span>
+              </label>
+              {row.linked ? (
+                <span className="sub-done">已关联</span>
+              ) : (
+                row.available && <span className="muted">可关联</span>
+              )}
+              <button className="link" onClick={() => open(row)}>
+                {run ? '查看记录' : '定位段落'}
+              </button>
+            </div>
+            {row.text && <p className="sub-record-body">{row.text}</p>}
+            {!!fields.length && (
+              <p className="sub-record-conditions">
+                {fields.map((field) => (
+                  <span key={field.key} title={field.label}>
+                    {field.key === 'seed' ? '种子' : field.label} {field.value}
+                  </span>
+                ))}
+              </p>
             )}
-            <button className="link" onClick={() => open(row)}>
-              {run ? '查看记录' : '定位段落'}
-            </button>
+            {(state || keywords.length > 0) && (
+              <span className="muted">
+                {[state, keywords.length ? '命中 · ' + keywords.slice(0, 3).join('、') : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            )}
+            {!!row.missing.length && <span>未记录 · {row.missing.join('、')}</span>}
           </div>
-          {row.text && <p className="sub-record-body">{row.text}</p>}
-          {(row.state || matches.length > 0) && (
-            <span className="muted">
-              {[row.state, matches.length ? '命中 · ' + matches.slice(0, 3).join('、') : null]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          )}
-          {!!row.missing.length && <span>未记录 · {row.missing.join('、')}</span>}
-        </div>
-      ))}
+        )
+      })}
       {!visible.length && (
         <p className="muted">{!rows.length ? (run ? '暂无实验记录' : '暂无正文') : '未匹配到关键词'}</p>
       )}
