@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { X } from 'lucide-react'
 import type { Project, Workspace } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
@@ -91,6 +92,8 @@ export function ScopePreview({
 }
 
 export function SendPreview({ project, assistant: a, settings, onClose }: Scope & { onClose: () => void }) {
+  const [optIn, select] = useState(false)
+  const onDemand = a.canQuery && optIn
   const attached = a.include || a.materials.length > 0
   const issues = materialIssues(project, a.materials)
   return (
@@ -99,13 +102,22 @@ export function SendPreview({ project, assistant: a, settings, onClose }: Scope 
         <strong>{settings.model || '尚未选择模型'}</strong>
         {settings.baseUrl && <div className="muted">{settings.baseUrl}</div>}
       </div>
+      {a.canQuery && (
+        <label className="row">
+          <input type="checkbox" checked={onDemand} onChange={(e) => select(e.target.checked)} />
+          {a.matrix ? '允许模型逐条提出对比建议' : '仅按需读取勾选的文献页与实验'}
+        </label>
+      )}
+      {onDemand && !a.matrix && (
+        <span className="muted">按需向模型发送检索命中的片段、指定页或所选实验摘要。</span>
+      )}
       <ScopePreview
         project={project}
         assistant={a}
         settings={settings}
         question={a.prompt.trim()}
         page={a.include}
-        history={!a.isolated && project.assistantHistory !== false}
+        history={!onDemand && !a.isolated && project.assistantHistory !== false}
         items={a.materials}
         issues={issues}
       />
@@ -119,7 +131,7 @@ export function SendPreview({ project, assistant: a, settings, onClose }: Scope 
           disabled={!!issues.size || !a.prompt.trim() || !!a.running || (a.include && !a.context.trim())}
           onClick={() => {
             onClose()
-            void a.send()
+            void a.send(onDemand)
           }}
         >
           确认发送

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { uid, type Workspace, type ModelProfile } from '../../shared/model'
+import { clearSystemKey } from '../assistant/credentials'
 import { workspaceStore as store } from './useWorkspace'
 
 type Config = Workspace['settings']
@@ -20,16 +21,29 @@ function sameSession(a: Config, b: Config) {
   )
 }
 
-export type ApplySettings = (next: Config, key: string, profiles: ModelProfile[]) => void
+export type ApplySettings = (
+  next: Config,
+  key: string,
+  profiles: ModelProfile[],
+  credentialChanged?: boolean,
+) => void
 
 export function useModelSession(data: Workspace | null) {
   const [credential, remember] = useState<Credential>()
+  useEffect(() => {
+    function lock() {
+      clearSystemKey()
+      remember(undefined)
+    }
+    window.addEventListener('vell-cover', lock)
+    return () => window.removeEventListener('vell-cover', lock)
+  }, [])
   const apiKey = data ? credentialFor(data.settings, credential) : ''
-  const applySettings: ApplySettings = (next, key, profiles) => {
+  const applySettings: ApplySettings = (next, key, profiles, credentialChanged) => {
     const { baseUrl, provider } = next
     const value = baseUrl ? key : ''
     store.edit((w) => {
-      if (value !== apiKey || !sameSession(w.settings, next))
+      if (credentialChanged || value !== apiKey || !sameSession(w.settings, next))
         for (const project of w.projects) project.sessionId = uid()
       w.settings = next
       w.modelProfiles = profiles

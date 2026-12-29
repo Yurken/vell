@@ -1,3 +1,5 @@
+import { credentialRequest } from './credentials'
+import type { ScopedRequest } from './corpus'
 import { applyEvent, type Event } from './taskEvents'
 import { streamingReply } from '../workspace/edits'
 import { saveRunChoices } from './runEvidence'
@@ -17,6 +19,7 @@ import {
 } from '../../shared/model'
 
 type Submission = {
+  grant?: ScopedRequest
   replyOrigin?: import('../../shared/model').AssistantMaterial['replyOrigin']
   webSources: Message['web'][]
   submissionTarget?: import('../../shared/model').SubmissionTarget
@@ -56,6 +59,7 @@ export function useTask(
   }
 
   async function run({
+    grant,
     question,
     prompt,
     page,
@@ -116,11 +120,13 @@ export function useTask(
       finish = resolve
     })
     let received = false
+    let inspected = !grant?.corpus
     channel.onmessage = (e) => {
       if (received || e.taskId !== id || e.projectId !== project.id || e.sessionId !== session) return
+      if (e.type === 'tool' && e.name === 'inspect_selected_runs') inspected = true
       const last = ['done', 'error', 'cancelled'].includes(e.type)
       if (!task.stopping || e.type === 'usage')
-        change((m) => applyEvent(m, e, { source, anchors, passage, draftId: d.id, target }))
+        change((m) => applyEvent(m, e, { source, anchors, passage, draftId: d.id, target, grant }))
       if (last) {
         received = true
         finish()
@@ -136,8 +142,10 @@ export function useTask(
           provider: settings.provider,
           model: settings.model,
           offline: settings.offline,
-          tools: matrix ? false : settings.tools,
-          apiKey,
+          tools: grant ? true : matrix ? false : settings.tools,
+          corpus: grant?.corpus,
+          matrix: grant?.matrix,
+          ...credentialRequest(settings, apiKey),
           prompt,
           projectId: project.id,
           sessionId: session,
@@ -167,7 +175,7 @@ export function useTask(
       change((m) => {
         m.busy = false
         if (replyTarget) m.replyTarget = replyTarget
-        if (runChoices && !task.stopping && !m.error) m.runChoices = runChoices
+        if (inspected && runChoices && !task.stopping && !m.error) m.runChoices = runChoices
         if (task.stopping) m.error = '任务已停止'
         if (m.error && m.usage) m.usage.partial = true
         if (!m.answer && !m.proposal && !m.error) m.error = '没有收到模型回复'

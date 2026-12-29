@@ -1,3 +1,5 @@
+import { usePageRange } from './usePageRange'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
@@ -8,6 +10,7 @@ import type { Material } from './shared'
 import { useLocalFile, useMaterialPage } from './useMaterials'
 
 type Choice = {
+  add?: (items: Material[]) => void
   selected: Material[]
   toggle: (item: Material) => void
 }
@@ -45,6 +48,46 @@ function Excerpt({ selected, toggle, id, label, text, source }: Choice & Materia
 }
 
 type PdfProps = Choice & { data: Uint8Array; id: string; name: string; initial: number; projectFile: boolean }
+
+function PageRange({
+  pdf,
+  id,
+  name,
+  add,
+}: {
+  pdf: PDFDocumentProxy
+  id: string
+  name: string
+  add: NonNullable<Choice['add']>
+}) {
+  const state = usePageRange(pdf, id, name, add)
+  return (
+    <>
+      <div className="row">
+        <input
+          className="field fill"
+          aria-label="多页范围"
+          placeholder="页码，如 1-4, 7"
+          value={state.range}
+          disabled={state.busy}
+          onChange={(e) => state.change(e.target.value)}
+        />
+        <button
+          className="btn"
+          disabled={state.busy || !state.range.trim()}
+          onClick={() => void state.read()}
+        >
+          勾选多页
+        </button>
+      </div>
+      {state.status && (
+        <span className="muted" role="status">
+          {state.status}
+        </span>
+      )}
+    </>
+  )
+}
 
 function Pages({ data, id, name, initial, projectFile, ...choice }: PdfProps) {
   const { pdf, message, unlock } = usePdfDocument(data)
@@ -96,6 +139,7 @@ function Pages({ data, id, name, initial, projectFile, ...choice }: PdfProps) {
           {name}
         </span>
       </div>
+      {projectFile && choice.add && <PageRange pdf={pdf} id={id} name={name} add={choice.add} />}
       {!valid ? (
         <p className="red" role="alert">
           请输入有效页码

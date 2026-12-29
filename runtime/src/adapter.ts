@@ -1,5 +1,5 @@
 import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import { endpoint, toolNames, type Emit, type Start, UserError } from './protocol.ts'
+import { endpoint, allowedTools, type Emit, type Start, UserError } from './protocol.ts'
 import { payload } from './messages.ts'
 import { CallUsage, aggregate } from './usage.ts'
 import { decode } from './stream.ts'
@@ -11,21 +11,28 @@ export class VellAdapter extends LlmAdapter {
   private readonly calls: CallUsage[] = []
   failure?: UserError
 
-  constructor(private readonly request: Start, private readonly emit: Emit) {
+  constructor(
+    private readonly request: Start,
+    private readonly emit: Emit,
+  ) {
     super()
     this.url = endpoint(request)
   }
 
   async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-    const { provider, model, apiKey, page, tools } = this.request
+    const { provider, model, apiKey, tools } = this.request
     const deadline = AbortSignal.timeout(120_000)
     const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
     try {
       if (this.calls.length >= 6) throw new UserError('本次请求超过六轮，已停止调用模型。')
-      const names = new Set(options.tools?.map(tool => tool.name))
-      const allowed = tools ? toolNames.filter(name => name !== 'read_page' || !!page) : []
-      if (options.model !== model || options.provider !== provider ||
-        names.size !== allowed.length || allowed.some(name => !names.has(name))) {
+      const names = new Set(options.tools?.map((tool) => tool.name))
+      const allowed = allowedTools(this.request)
+      if (
+        options.model !== model ||
+        options.provider !== provider ||
+        names.size !== allowed.length ||
+        allowed.some((name) => !names.has(name))
+      ) {
         throw new UserError('模型或工具范围不匹配。')
       }
       const headers = new Headers({ 'content-type': 'application/json', accept: 'text/event-stream' })
@@ -36,20 +43,29 @@ export class VellAdapter extends LlmAdapter {
       const usage = new CallUsage(provider)
       this.calls.push(usage)
       const response = await fetch(this.url, {
-        method: 'POST', headers, body: JSON.stringify(payload(this.request, options)), signal, redirect: 'error',
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload(this.request, options)),
+        signal,
+        redirect: 'error',
       })
       if (!response.ok) {
         await response.body?.cancel()
         if (tools && (response.status === 400 || response.status === 422)) {
-          throw new UserError('模型拒绝了请求，请检查接口类型和模型名称。若模型不支持工具，请使用仅文本模式。')
+          throw new UserError(
+            '模型拒绝了请求，请检查接口类型和模型名称。若模型不支持工具，请使用仅文本模式。',
+          )
         }
         throw new UserError('模型服务返回 HTTP ' + response.status + '，请检查地址、模型名称及凭据。')
       }
       yield* decode(response, provider, names, this.seen, usage)
     } catch (error) {
-      this.failure = error instanceof UserError ? error : deadline.aborted
-        ? new UserError('模型请求超时。')
-        : new UserError('无法读取模型响应，请检查服务地址和接口类型。')
+      this.failure =
+        error instanceof UserError
+          ? error
+          : deadline.aborted
+            ? new UserError('模型请求超时。')
+            : new UserError('无法读取模型响应，请检查服务地址和接口类型。')
       throw this.failure
     } finally {
       const usage = aggregate(this.calls)

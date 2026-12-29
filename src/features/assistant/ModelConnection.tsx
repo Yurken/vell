@@ -1,4 +1,5 @@
 import { Star } from 'lucide-react'
+import { isTauri } from '@tauri-apps/api/core'
 import { IconButton } from '../../shared/ui'
 import { providers, type Config } from './profiles'
 import { localEndpoint } from './shared'
@@ -40,6 +41,39 @@ function QuickSwitch({ state }: { state: Profiles }) {
         })}
       </select>
     </label>
+  )
+}
+
+function SystemKey({ state }: { state: Profiles }) {
+  const { key, mode, chooseMode, settings } = state
+  if (!isTauri() || !settings.baseUrl.trim() || !settings.model.trim()) return null
+  const typed = !!key.trim()
+  return (
+    <>
+      <div className="row wrap">
+        <label className="row fill">
+          <input
+            type="checkbox"
+            checked={typed ? mode === 'store' : mode === 'use'}
+            onChange={(event) => chooseMode(event.target.checked ? (typed ? 'store' : 'use') : 'session')}
+          />
+          {typed ? '在本机记住密钥' : '使用已存密钥'}
+        </label>
+        {!typed && (
+          <button className="link" onClick={() => chooseMode(mode === 'delete' ? 'session' : 'delete')}>
+            {mode === 'delete' ? '取消删除' : '删除已存密钥'}
+          </button>
+        )}
+      </div>
+      {mode === 'store' && (
+        <span className="muted">保存到系统钥匙串或凭据管理器，替换此配置的已存密钥。</span>
+      )}
+      {mode === 'delete' && (
+        <span className="red" role="status">
+          保存设置时将从本机删除当前接口、地址和模型的密钥。
+        </span>
+      )}
+    </>
   )
 }
 
@@ -104,9 +138,10 @@ export function ModelConnection({ state }: { state: Profiles }) {
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => changeKey(e.target.value)}
-          placeholder="仅本次启动有效"
+          placeholder={state.mode === 'use' ? '使用本机已存密钥' : '仅本次启动有效'}
         />
       </label>
+      <SystemKey state={state} />
       {cleared && (
         <span role="status" className="muted">
           服务地址或接口已更改，需重新填写密钥。

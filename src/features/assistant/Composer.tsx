@@ -49,6 +49,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
     if (
       externalSelection ||
       a.hasComparison ||
+      (a.canQuery && a.materials.some((item) => item.external)) ||
       a.materials.some((item) => item.memoryId || item.external) ||
       (remote && (a.include || a.materials.length))
     )

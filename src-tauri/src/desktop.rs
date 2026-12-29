@@ -92,6 +92,7 @@ fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Status)) {
     let desktop = app.state::<Desktop>();
     if let Ok(mut state) = desktop.status.lock() {
         change(&mut state);
+        crate::credentials::set_unlocked(state.can_capture());
         desktop.selection.cancel();
     }
     // Apply the latest state on the UI thread, never while holding the mutex.

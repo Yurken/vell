@@ -2,6 +2,7 @@ mod assistant;
 mod attachment;
 mod backup;
 mod compile;
+mod credentials;
 mod desktop;
 mod discovery;
 mod drop_file;
@@ -44,6 +45,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             desktop::set_capture_shortcut,
             desktop::set_tray_lock,
+            credentials::model_credential,
             drop_file::read_drop_file,
             drop_file::take_pending_backup,
             presence::presence_status,

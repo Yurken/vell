@@ -2,7 +2,7 @@ import { WebCitation } from '../web/WebCitation'
 import type { Hit } from '../workspace/shared'
 import { DraftSources } from '../writing/DraftSources'
 import { History, Settings2, SquarePen } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Cite, IconButton } from '../../shared/ui'
 import {
   paperAt,
@@ -16,8 +16,8 @@ import type { Insert } from '../writing/shared'
 import type { Mode, Assistant } from './useAssistant'
 import { Composer } from './Composer'
 import { Exchange } from './Exchange'
-import { HistoryDialog } from './HistoryDialog'
 import './side.css'
+const HistoryDialog = lazy(() => import('./HistoryDialog').then((m) => ({ default: m.HistoryDialog })))
 
 type Props = {
   workspace: Workspace
@@ -159,7 +159,11 @@ export function SidePanel({
               configure={configure}
             />
           )}
-          {history && <HistoryDialog project={p} assistant={a} onClose={() => setHistory(false)} />}
+          {history && (
+            <Suspense fallback={null}>
+              <HistoryDialog project={p} assistant={a} onClose={() => setHistory(false)} />
+            </Suspense>
+          )}
         </>
       )}
     </aside>

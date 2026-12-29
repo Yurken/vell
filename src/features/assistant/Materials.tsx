@@ -79,7 +79,23 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
           invalidate={invalidate}
         />
       )}
-      {tab === '文件' && <FileMaterials papers={project.papers} selected={selected} toggle={toggle} />}
+      {tab === '文件' && (
+        <FileMaterials
+          papers={project.papers}
+          selected={selected}
+          toggle={toggle}
+          add={
+            settings.tools === false
+              ? undefined
+              : (items) =>
+                  setSelected((current) => {
+                    const byId = new Map(current.map((m) => [m.id, m]))
+                    for (const item of items) byId.set(item.id, item)
+                    return [...byId.values()]
+                  })
+          }
+        />
+      )}
       {tab === '范围预览' && (
         <>
           <p className="muted scope-label">{settings.baseUrl || '尚未选择模型'}</p>

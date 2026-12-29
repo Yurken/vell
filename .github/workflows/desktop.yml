@@ -97,7 +97,7 @@ jobs:
           assert.ok(statSync(resolve(dir, 'LICENSE.node')).size > 0)
           assert.equal(run('-p', 'process.version + "/" + process.arch'), 'v24.16.0/' + process.env.EXPECTED_ARCH)
           assert.deepEqual(JSON.parse(run('vell.mjs')), {
-            v: 1, type: 'ready', tools: ['read_page', 'propose_draft']
+            v: 1, type: 'ready', tools: ['read_page', 'propose_draft', 'search_selected_papers', 'read_selected_page', 'inspect_selected_runs', 'propose_matrix_patch']
           })
           JS
 

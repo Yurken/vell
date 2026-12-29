@@ -4,6 +4,8 @@ import { sourceScope } from './shared'
 export type Event = {
   type: 'started' | 'done' | 'tool' | 'cancelled' | 'delta' | 'proposal' | 'usage' | 'error'
   usage?: Message['usage']
+  pages?: number[]
+  row?: string
   name: string
   text: string
   message: string
@@ -14,19 +16,54 @@ export type Event = {
   sessionId: string
 }
 type Context = {
+  grant?: import('./corpus').ScopedRequest
   source?: Source
   anchors: (Source | undefined)[]
   passage?: PassageEdit
   draftId: string
   target: { id: string; text: string }
 }
-export function applyEvent(m: Message, e: Event, { source, anchors, passage, draftId, target }: Context) {
+export function applyEvent(
+  m: Message,
+  e: Event,
+  { source, anchors, passage, draftId, target, grant }: Context,
+) {
   // Each usage event replaces the previous cumulative total, including late stream frames.
   if (e.type === 'usage' && e.usage) m.usage = e.usage
   if (e.type === 'delta') m.answer += e.text
   if (e.type === 'tool') {
     if (e.name === 'read_page' && source) Object.assign(m, sourceScope(anchors, source))
-    ;(m.tools ??= []).push(e.name === 'read_page' ? '读取原文' : '提出文稿建议')
+    const labels: Record<string, string> = {
+      read_page: '读取原文',
+      propose_draft: '提出文稿建议',
+      search_selected_papers: '检索所选文献',
+      read_selected_page: '阅读所选页面',
+      inspect_selected_runs: '核对所选实验',
+      propose_matrix_patch: '提出对比建议',
+    }
+    if (!Object.hasOwn(labels, e.name)) return
+    let label = labels[e.name]
+    if (e.name === 'read_selected_page' || e.name === 'search_selected_papers') {
+      if (!grant?.corpus || !e.pages?.every((i) => Number.isInteger(i) && !!grant.origins[i])) return
+      const refs = e.pages.map((i) => grant.origins[i])
+      const located = sourceScope([undefined, ...(m.materialSources ?? []), ...refs])
+      Object.assign(m, located)
+      if (e.name === 'read_selected_page' && refs.length === 1)
+        label += ' · ' + grant.corpus.pages[e.pages[0]].label
+    }
+    if (e.name === 'propose_matrix_patch') {
+      const parts = e.row?.split('｜')
+      if (
+        !m.matrix ||
+        !parts ||
+        parts.length !== 4 ||
+        !parts[3] ||
+        !grant?.matrix?.some((r) => r.code === parts[0] && r.text.includes(parts[3]))
+      )
+        return
+      m.answer += (m.answer ? '\n' : '') + e.row + '\n'
+    }
+    ;(m.tools ??= []).push(label)
   }
   if (e.type === 'proposal')
     m.proposal = {

@@ -1,3 +1,4 @@
+import { eligibleScope, scopedRequest } from './corpus'
 import { availableForComparison, matrixScope } from '../library/matrixRequest'
 import { useQuestionTransfer, type Preparation } from './useQuestionTransfer'
 import { isTauri } from '@tauri-apps/api/core'
@@ -135,7 +136,8 @@ export function useAssistant(
     focusInput()
   }
 
-  function send() {
+  const canQuery = settings.tools !== false && eligibleScope(materials, matrix, include)
+  function send(onDemand = false) {
     const question = prompt.trim()
     if (!question || running || archive || questions.transfer.pending) return
     if (!isTauri()) return notify('请在 Vell 桌面端连接模型')
@@ -155,7 +157,13 @@ export function useAssistant(
     if (issue) return notify(issue)
     const selectedRuns = runSelection(project, materials)
     if (!selectedRuns) return notify('实验记录已变化，请移除相关资料或重新选择。')
-    const fullPrompt = compose(question, materials, settings.tools === false ? page?.text : undefined)
+    const grant = onDemand && canQuery ? scopedRequest(materials, matrix) : undefined
+    if (onDemand && !grant) return notify('请重新选择资料，最多 64 页和 24 条实验。文字过长时请缩小范围。')
+    const fullPrompt = compose(
+      question,
+      grant?.corpus ? [] : materials,
+      settings.tools === false ? page?.text : undefined,
+    )
     if (fullPrompt.length > 64000) return notify('问题与所选材料超过 64,000 字符，请缩小范围')
     const materialLabels = materials.map((item) => item.label)
     if (page && pageLabel) materialLabels.push(pageLabel)
@@ -164,7 +172,8 @@ export function useAssistant(
     return run({
       question,
       study,
-      isolated,
+      isolated: isolated || !!grant,
+      grant,
       matrix,
       prompt: fullPrompt,
       page,
@@ -175,7 +184,7 @@ export function useAssistant(
       replyOrigin: materials.find((item) => item.replyOrigin)?.replyOrigin,
       passage: materials.find((item) => item.passage)?.passage,
       selectedRuns,
-      anchors: materialAnchors(project, materials),
+      anchors: grant?.corpus ? [undefined] : materialAnchors(project, materials),
     })
   }
 
@@ -187,6 +196,7 @@ export function useAssistant(
     archive,
     setArchive,
     send,
+    canQuery,
     stop,
     ready,
     running,

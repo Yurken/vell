@@ -10,6 +10,9 @@ use tokio::{
     time::timeout,
 };
 
+#[path = "assistant_scope.rs"]
+mod scope;
+
 const LIMIT: usize = 1024 * 1024;
 const KEYS: [&str; 4] = ["projectId", "sessionId", "taskId", "attempt"];
 
@@ -70,7 +73,7 @@ fn binaries(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
         .join("runtime");
     let node = root.join(if cfg!(windows) { "node.exe" } else { "node" });
     let script = root.join("vell.mjs");
-    if cfg!(debug_assertions) && !script.is_file() {
+    if cfg!(debug_assertions) {
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../runtime/dist/vell.mjs");
         if script.is_file() {
             return Ok((dev_node().ok_or("开发环境未找到 Node")?, script));
@@ -107,11 +110,10 @@ fn verify(event: &Value, request: &Value, seq: u64) -> Result<bool, String> {
     }
     match event["type"].as_str() {
         Some("done" | "cancelled" | "error") => Ok(true),
-        Some("started" | "delta" | "proposal") => Ok(false),
+        Some("started" | "delta") => Ok(false),
+        Some("proposal") if request["tools"] != false && request["matrix"].is_null() => Ok(false),
         Some("usage") if valid_usage(&event["usage"]) => Ok(false),
-        Some("tool") if matches!(event["name"].as_str(), Some("read_page" | "propose_draft")) => {
-            Ok(false)
-        }
+        Some("tool") if scope::permitted(event, request) => Ok(false),
         _ => Err("已停止未授权的助手操作".into()),
     }
 }
@@ -157,9 +159,10 @@ async fn execute(
             let tools = event["tools"].as_array().ok_or("无法确认工具清单")?;
             if event["v"] != 1
                 || event["type"] != "ready"
-                || tools.len() != 2
-                || !tools.contains(&json!("read_page"))
-                || !tools.contains(&json!("propose_draft"))
+                || tools.len() != scope::NAMES.len()
+                || scope::NAMES
+                    .iter()
+                    .any(|name| !tools.contains(&json!(name)))
             {
                 return Err("运行组件或工具清单不匹配".into());
             }
@@ -188,6 +191,9 @@ pub async fn start_assistant(
     request: Value,
     on_event: Channel<Value>,
 ) -> Result<(), String> {
+    validate(&request)?;
+    let mut request = request;
+    crate::credentials::attach_credential(&mut request)?;
     validate(&request)?;
     let (node, script) = binaries(&app)?;
     let (sender, mut receiver) = oneshot::channel();
@@ -263,7 +269,8 @@ mod tests {
     }
     #[test]
     fn rejects_replays_and_unexpected_tools() {
-        let r = request();
+        let mut r = request();
+        r["page"] = json!({"number":1,"text":"示例"});
         let mut e = r.clone();
         e["seq"] = json!(1);
         e["type"] = json!("tool");

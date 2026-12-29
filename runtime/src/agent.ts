@@ -24,9 +24,20 @@ export async function run(request: Start, emit: Emit, signal: AbortSignal) {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjections)
-    await ctx.plugin(SystemPrompt, { personaPrefix: [...persona, !request.tools ? '仅文本模式。无法读取原文或提交草案，可以直接回复。' : request.page
-      ? '已附一页资料，如需文献依据，请用 read_page 读取并标注来源。'
-      : '本次未附原文。'].join('\n') })
+    await ctx.plugin(SystemPrompt, {
+      personaPrefix: [
+        ...persona,
+        !request.tools
+          ? '仅文本模式。无法读取原文或提交草案，可以直接回复。'
+          : request.matrix
+            ? '仅可依所给材料编号逐项提出对比建议，使用 propose_matrix_patch。建议须用户核对后才写入。'
+            : request.corpus
+              ? '仅能查询用户本轮勾选的资料。有文献时先用 search_selected_papers 查找或列出授权页，再按编号和真实页码读取。实验只可用 inspect_selected_runs 查阅。未读资料不作依据。'
+              : request.page
+                ? '已附一页资料，如需文献依据，请用 read_page 读取并标注来源。'
+                : '本次未附原文。',
+      ].join('\n'),
+    })
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 1 })
@@ -48,12 +59,15 @@ export async function run(request: Start, emit: Emit, signal: AbortSignal) {
     try {
       signal.throwIfAborted()
       signal.addEventListener('abort', cancel, { once: true })
-      agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: request.prompt }] }))
+      agent.followup(
+        createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: request.prompt }] }),
+      )
       await agent.whenIdle()
       signal.throwIfAborted()
       if (adapter.failure) throw adapter.failure
-      const last = agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')
-      if (last?.data.reason.kind === 'max-tokens') throw new UserError('回答达到模型长度限制，请缩小范围后重试。')
+      const last = agent.session.snapshotEvents().findLast((event) => event.type === 'turn/end')
+      if (last?.data.reason.kind === 'max-tokens')
+        throw new UserError('回答达到模型长度限制，请缩小范围后重试。')
       if (last?.data.reason.kind !== 'completed') throw new UserError('本次请求未完成，请检查模型设置。')
     } finally {
       signal.removeEventListener('abort', cancel)
