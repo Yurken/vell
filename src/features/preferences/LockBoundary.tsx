@@ -1,3 +1,4 @@
+import { dragRegion } from '../workspace/useWindowChrome'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import {
@@ -156,6 +157,7 @@ function LockScreen({ unlock }: { unlock: () => void }) {
     <dialog
       ref={dialog}
       className="privacy-gate"
+      {...dragRegion}
       aria-label="Vell 已锁定"
       onCancel={(e) => e.preventDefault()}
     >

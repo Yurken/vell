@@ -6,7 +6,6 @@ import {
   Columns2,
   FileText,
   Layers,
-  LockKeyhole,
   Maximize2,
   Minimize2,
   Monitor,
@@ -23,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { paperTab, type Project, type Tab, type Theme, type Go } from '../../shared/model'
-import { IconButton, Logo } from '../../shared/ui'
+import { IconButton } from '../../shared/ui'
 import { label } from './shared'
 import { useTabNavigation } from './useTabNavigation'
 import type { useNavigation } from './useNavigation'
@@ -32,7 +31,8 @@ import { ReturnAction } from './ReturnAction'
 import type { CheckReturn } from './useCheckTrail'
 import { PageTools, type ToolAccess } from '../tools/Tools'
 import { NavigationLinks, TabIcon } from './NavigationLinks'
-import { useLockAction } from '../preferences/LockBoundary'
+import { SidebarHeader } from './SidebarHeader'
+import { dragRegion } from './useWindowChrome'
 export { TabIcon }
 export function Sidebar({
   project: p,
@@ -55,7 +55,6 @@ export function Sidebar({
   saveStatus: string
   hiddenTabs?: Tab[]
 }) {
-  const lock = useLockAction()
   const key = foldedName(p.name)
   const displayName = projects.some((item) => item.id !== p.id && foldedName(item.name) === key)
     ? projectNames(projects).get(p.id)
@@ -63,18 +62,7 @@ export function Sidebar({
   const cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'
   return (
     <aside id="left" aria-label="项目导航">
-      <div className="lefttop row">
-        <Logo />
-        <div className="brand fill">Vell</div>
-        {lock && (
-          <IconButton label="锁定工作区" onClick={lock}>
-            <LockKeyhole />
-          </IconButton>
-        )}
-        <IconButton label="收起侧栏" onClick={collapse}>
-          <PanelLeft />
-        </IconButton>
-      </div>
+      <SidebarHeader collapse={collapse} />
       <button className="nav" onClick={() => show('search')}>
         <Search />
         搜索<kbd className="key">{cmd} K</kbd>
@@ -163,7 +151,7 @@ export function TabBar({
   const tabList = useTabNavigation(p, nav)
   const mac = /Mac/.test(navigator.platform)
   return (
-    <header className="top row">
+    <header className="top row" {...dragRegion}>
       {openLeft && (
         <IconButton label="项目导航" onClick={openLeft}>
           <PanelLeft />
@@ -192,6 +180,7 @@ export function TabBar({
       <div
         ref={tabList}
         className="tabs"
+        {...dragRegion}
         onWheel={(e) => {
           e.currentTarget.scrollLeft += e.deltaY
         }}
@@ -256,7 +245,7 @@ export function TabBar({
       <IconButton label="打开资料" onClick={openSearch}>
         <Plus />
       </IconButton>
-      <div className="fill" />
+      <div className="fill" {...dragRegion} />
       <PageTools view={p.view} {...tools} />
       {(p.view.startsWith('pdf:') || p.view === 'write') && !!p.papers.length && (
         <IconButton label={p.split ? '关闭分屏' : '分屏写作'} aria-pressed={!!p.split} onClick={onSplit}>

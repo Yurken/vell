@@ -1,3 +1,4 @@
+import { dragRegion } from './useWindowChrome'
 import { useState } from 'react'
 import { ChevronDown, PanelRightOpen } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
@@ -77,12 +78,12 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
   return (
     <section className="split-paper" aria-label="分屏文献">
       <SplitDivider preferred={project.splitPercent ?? 50} left={layout.left} edit={edit} />
-      <div className="row split-head">
+      <div className="row split-head" {...dragRegion}>
         <button aria-label="切换分屏文献" className="ghost" title={paper.title} onClick={() => show(true)}>
           <span className="cut">{paper.title}</span>
           <ChevronDown />
         </button>
-        <div className="fill" />
+        <div className="fill" {...dragRegion} />
         <IconButton label="在独立标签阅读" onClick={nav.openFull}>
           <PanelRightOpen />
         </IconButton>

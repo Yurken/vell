@@ -1,0 +1,73 @@
+/* Keep the three toolbar sections on one baseline with the native window buttons. */
+:root[data-macos] .lefttop {
+  margin: 0 -12px 8px;
+  padding: 0 12px 0 20px;
+  justify-content: flex-end;
+}
+
+:root[data-macos='windowed'] {
+  /* The last traffic light ends at 74pt. Leave room around its hit target. */
+  --window-inset: 88px;
+}
+
+:root[data-macos='windowed'] .lefttop > :is(.vell, .brand) {
+  display: none;
+}
+
+:root[data-macos='windowed'] :is(.lefttop, .save-alert, #shell.no-left .top) {
+  padding-inline-start: var(--window-inset);
+}
+
+@media (max-width: 1030px) {
+  /* The sidebar floats over the toolbar at this width. */
+  :root[data-macos='windowed'] #shell .top {
+    padding-inline-start: var(--window-inset);
+  }
+}
+
+:root[data-macos] .top {
+  container: vell-toolbar / inline-size;
+}
+
+:is(.lefttop, .top, .split-head, .panel-tabs)[data-tauri-drag-region] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.fill[data-tauri-drag-region] {
+  align-self: stretch;
+}
+
+.top > .fill[data-tauri-drag-region] {
+  min-width: 44px;
+}
+
+/* In a narrow split the document header also provides space to drag the window. */
+@container vell-toolbar (max-width: 480px) {
+  .top > .fill[data-tauri-drag-region] {
+    min-width: 0;
+  }
+  .top > .search-return span {
+    display: none;
+  }
+  .top > :is(.icon, .search-return) {
+    width: 26px;
+    padding-inline: 0;
+  }
+  .top .tabs {
+    margin-inline: 1px;
+  }
+  .top .tab {
+    padding-inline: 2px;
+  }
+}
+
+@container vell-toolbar (max-width: 340px) {
+  .top > :is(.icon, .search-return) {
+    flex-shrink: 1;
+    min-width: 18px;
+  }
+  .top .tabs {
+    min-width: 34px;
+  }
+}

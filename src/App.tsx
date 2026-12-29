@@ -1,3 +1,4 @@
+import { dragRegion, useWindowChrome } from './features/workspace/useWindowChrome'
 import { scrollView } from './features/workspace/edits'
 import { LockBoundary } from './features/preferences/LockBoundary'
 import { WorkspaceOverlays } from './features/workspace/WorkspaceOverlays'
@@ -21,11 +22,12 @@ import { Submission } from './features/submission/Submission'
 import { Notes } from './features/notes/Notes'
 
 export default function App() {
+  useWindowChrome()
   const { data, status, error } = useWorkspace()
   const modelSession = useModelSession(data)
   if (!data)
     return (
-      <div className="empty">
+      <div className="empty" {...dragRegion}>
         {error || '正在打开工作区…'}
         {error && (
           <button className="btn" onClick={() => location.reload()}>

@@ -1,3 +1,4 @@
+import { dragRegion } from '../workspace/useWindowChrome'
 import { WebCitation } from '../web/WebCitation'
 import type { Hit } from '../workspace/shared'
 import { DraftSources } from '../writing/DraftSources'
@@ -63,14 +64,14 @@ export function SidePanel({
   }, [messages.length, a.running?.answer, a.mode, session])
   return (
     <aside id="right" aria-label="Vell 与资料">
-      <nav className="panel-tabs">
+      <nav className="panel-tabs" {...dragRegion}>
         {tabs.map(([value, label]) => (
           <button key={value} aria-pressed={a.mode === value} onClick={() => a.setMode(value)}>
             {label}
           </button>
         ))}
-        <div className="fill" />
-        <div className="row assistant-actions">
+        <div className="fill" {...dragRegion} />
+        <div className="row assistant-actions" {...dragRegion}>
           {a.mode === 'assist' && (
             <>
               <IconButton label="对话记录" disabled={!!a.running} onClick={() => setHistory(true)}>

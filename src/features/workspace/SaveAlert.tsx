@@ -1,3 +1,4 @@
+import { dragRegion } from './useWindowChrome'
 import { lazy, Suspense, useState } from 'react'
 import { download } from '../../shared/files'
 import type { Workspace } from '../../shared/model'
@@ -8,7 +9,7 @@ export function SaveAlert({ error, conflict, data }: { error: string; conflict: 
   const [open, setOpen] = useState(false)
   return (
     <>
-      <div role="alert" className="save-alert">
+      <div role="alert" className="save-alert" {...dragRegion}>
         {error}
         <button
           className="btn"
