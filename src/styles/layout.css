@@ -81,6 +81,24 @@
 .nav[aria-current] svg {
   color: var(--ink);
 }
+.nav-shortcuts {
+  display: flex;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.nav-shortcuts .nav {
+  flex: 1;
+  justify-content: center;
+  height: 32px;
+  padding-inline: 4px;
+  margin-bottom: 0;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.nav-shortcuts .nav:not([aria-current], :hover) {
+  color: var(--muted);
+}
 .count,
 .key {
   font-size: 11.5px;

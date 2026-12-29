@@ -16,7 +16,7 @@ import {
   FolderDown,
   ListChecks,
 } from 'lucide-react'
-import { Title } from '../../shared/ui'
+import { IconButton, Title } from '../../shared/ui'
 import {
   type Project,
   type EditProject,
@@ -24,13 +24,14 @@ import {
   type WebExcerpt,
   type Prepare,
   type Go,
+  type Tab,
 } from '../../shared/model'
 import type { RunInput } from '../experiments/shared'
 import type { CheckControls } from '../workspace/useCheckTrail'
 import type { Hit } from '../workspace/shared'
 import './tools.css'
 
-import { toolGroups, unavailable, type ToolId } from './catalog'
+import { toolGroups, toolLabel, unavailable, type ToolId, type ToolMode } from './catalog'
 export type ToolProps = {
   checks: CheckControls
   project: Project
@@ -61,7 +62,32 @@ const icons = {
   verify: ListChecks,
   backup: Archive,
 }
-export function Tools({ launch, blocked }: { launch: (id: ToolId) => void; blocked: boolean }) {
+export type ToolAccess = { launch: (id: ToolId) => void; blocked: boolean }
+
+function toolsForView(view: Tab): Array<ToolId & ToolMode> {
+  if (view.startsWith('pdf:')) return ['translation']
+  if (view === 'write') return ['check', 'slides']
+  if (view === 'submission') return ['venue']
+  return []
+}
+
+export function PageTools({ view, launch, blocked }: ToolAccess & { view: Tab }) {
+  return toolsForView(view).map((id) => {
+    const Icon = icons[id]
+    return (
+      <IconButton
+        key={id}
+        label={toolLabel(id)!}
+        disabled={unavailable(id, blocked)}
+        onClick={() => launch(id)}
+      >
+        <Icon />
+      </IconButton>
+    )
+  })
+}
+
+export function Tools({ launch, blocked }: ToolAccess) {
   return (
     <div className="page utilities">
       <Title>工具</Title>

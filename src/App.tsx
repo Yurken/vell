@@ -111,6 +111,7 @@ function WorkArea({
         <TabBar
           project={project}
           nav={nav}
+          tools={workflow.toolLauncher}
           openLeft={layout.left ? undefined : layout.showLeft}
           openSearch={() => setOverlay('search')}
           focus={layout.focus}

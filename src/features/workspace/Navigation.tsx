@@ -4,21 +4,13 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Columns2,
-  FilePenLine,
   FileText,
-  FlaskConical,
   Layers,
   LockKeyhole,
-  LayoutGrid,
-  ListTodo,
-  Network,
-  Wrench,
-  Library,
   Maximize2,
   Minimize2,
   Monitor,
   Moon,
-  NotebookPen,
   PanelLeft,
   PanelRight,
   Plus,
@@ -26,7 +18,6 @@ import {
   PinOff,
   RotateCcw,
   Search,
-  Send,
   Settings2,
   Sun,
   X,
@@ -39,25 +30,10 @@ import type { useNavigation } from './useNavigation'
 import type { SearchReturn } from './useWorkspaceSearch'
 import { ReturnAction } from './ReturnAction'
 import type { CheckReturn } from './useCheckTrail'
-
-const icons = {
-  home: LayoutGrid,
-  plan: ListTodo,
-  evidence: Network,
-  tools: Wrench,
-  papers: Library,
-  notes: NotebookPen,
-  write: FilePenLine,
-  experiments: FlaskConical,
-  submission: Send,
-  matrix: Columns2,
-}
-import { pages } from '../preferences/navigation'
+import { PageTools, type ToolAccess } from '../tools/Tools'
+import { NavigationLinks, TabIcon } from './NavigationLinks'
 import { useLockAction } from '../preferences/LockBoundary'
-export function TabIcon({ id }: { id: Tab }) {
-  const Icon = icons[id as keyof typeof icons] ?? FileText
-  return <Icon className={id.startsWith('pdf:') ? 'red' : id === 'write' ? 'blue' : ''} />
-}
+export { TabIcon }
 export function Sidebar({
   project: p,
   projects,
@@ -84,11 +60,6 @@ export function Sidebar({
   const displayName = projects.some((item) => item.id !== p.id && foldedName(item.name) === key)
     ? projectNames(projects).get(p.id)
     : p.name
-  const counts: Partial<Record<Tab, number>> = {
-    papers: p.papers.length,
-    notes: p.notes.length,
-    experiments: p.runs.length,
-  }
   const cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'
   return (
     <aside id="left" aria-label="项目导航">
@@ -120,28 +91,7 @@ export function Sidebar({
           <span className="cut fill">{displayName}</span>
           <ChevronsUpDown />
         </button>
-        {pages
-          .filter(([key]) => key === 'home' || !hiddenTabs?.includes(key))
-          .map(([key, title]) => (
-            <button
-              key={key}
-              className="nav"
-              aria-label={title}
-              aria-description={counts[key] ? counts[key] + ' 项' : undefined}
-              aria-current={
-                p.view === key || (key === 'papers' && p.view.startsWith('pdf:')) ? 'page' : undefined
-              }
-              onClick={() => go(key)}
-            >
-              <TabIcon id={key} />
-              <span>{title}</span>
-              {!!counts[key] && (
-                <span className="count" aria-hidden="true">
-                  {counts[key]}
-                </span>
-              )}
-            </button>
-          ))}
+        <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} />
         {p.papers.length > 0 && (
           <>
             <div className="sectionTitle">项目资料</div>
@@ -162,6 +112,7 @@ export function Sidebar({
           </>
         )}
       </div>
+      <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} shortcuts />
       <div className="save-state">{saveStatus}</div>
       <div className="row sfoot">
         <button className="nav fill" onClick={() => show('settings')}>
@@ -189,6 +140,7 @@ export function Sidebar({
 export function TabBar({
   project: p,
   nav,
+  tools,
   openLeft,
   openSearch,
   focus,
@@ -199,6 +151,7 @@ export function TabBar({
 }: {
   project: Project
   nav: ReturnType<typeof useNavigation> & { searchReturn?: SearchReturn; checkReturn?: CheckReturn }
+  tools: ToolAccess
   openLeft?: () => void
   openSearch: () => void
   right: boolean
@@ -304,6 +257,7 @@ export function TabBar({
         <Plus />
       </IconButton>
       <div className="fill" />
+      <PageTools view={p.view} {...tools} />
       {(p.view.startsWith('pdf:') || p.view === 'write') && !!p.papers.length && (
         <IconButton label={p.split ? '关闭分屏' : '分屏写作'} aria-pressed={!!p.split} onClick={onSplit}>
           <Columns2 />
