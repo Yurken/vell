@@ -1,10 +1,11 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { dragRegion } from '../workspace/useWindowChrome'
 import { WebCitation } from '../web/WebCitation'
 import type { Hit } from '../workspace/shared'
 import { DraftSources } from '../writing/DraftSources'
 import { History, Settings2, SquarePen } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Cite, IconButton } from '../../shared/ui'
+import { Cite } from '../../shared/ui'
 import {
   paperAt,
   type EditProject,
@@ -74,17 +75,17 @@ export function SidePanel({
         <div className="row assistant-actions" {...dragRegion}>
           {a.mode === 'assist' && (
             <>
-              <IconButton label="对话记录" disabled={!!a.running} onClick={() => setHistory(true)}>
+              <ToolbarIcon label="对话记录" disabled={!!a.running} onClick={() => setHistory(true)}>
                 <History />
-              </IconButton>
-              <IconButton label="新对话" disabled={!!a.running} onClick={a.newConversation}>
+              </ToolbarIcon>
+              <ToolbarIcon label="新对话" disabled={!!a.running} onClick={a.newConversation}>
                 <SquarePen />
-              </IconButton>
+              </ToolbarIcon>
             </>
           )}
-          <IconButton label="模型设置" onClick={configure}>
+          <ToolbarIcon label="模型设置" onClick={configure}>
             <Settings2 />
-          </IconButton>
+          </ToolbarIcon>
         </div>
       </nav>
       {a.mode === 'notes' && (

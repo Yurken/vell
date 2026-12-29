@@ -1,0 +1,26 @@
+.toolbar-hint {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  max-width: min(360px, 100vw - 16px);
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 8px #10182814;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toolbar-hint {
+    animation: show-toolbar-hint 100ms ease-out;
+  }
+  @keyframes show-toolbar-hint {
+    from {
+      opacity: 0;
+    }
+  }
+}

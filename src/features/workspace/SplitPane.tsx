@@ -1,7 +1,8 @@
+import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
 import { dragRegion } from './useWindowChrome'
 import { useState } from 'react'
 import { ChevronDown, PanelRightOpen } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { Dialog } from '../../shared/ui'
 import { currentDraft, blockSources, type Paper, type Project } from '../../shared/model'
 import { PaperView } from './PaperView'
 import { previousPosition } from './splitState'
@@ -79,14 +80,19 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
     <section className="split-paper" aria-label="分屏文献">
       <SplitDivider preferred={project.splitPercent ?? 50} left={layout.left} edit={edit} />
       <div className="row split-head" {...dragRegion}>
-        <button aria-label="切换分屏文献" className="ghost" title={paper.title} onClick={() => show(true)}>
+        <ToolbarText
+          aria-label="切换分屏文献"
+          className="ghost"
+          title={paper.title}
+          onClick={() => show(true)}
+        >
           <span className="cut">{paper.title}</span>
           <ChevronDown />
-        </button>
+        </ToolbarText>
         <div className="fill" {...dragRegion} />
-        <IconButton label="在独立标签阅读" onClick={nav.openFull}>
+        <ToolbarIcon label="在独立标签阅读" onClick={nav.openFull}>
           <PanelRightOpen />
-        </IconButton>
+        </ToolbarIcon>
       </div>
       <PaperView
         pick={nav.pick}

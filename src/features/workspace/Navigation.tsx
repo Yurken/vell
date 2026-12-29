@@ -1,3 +1,4 @@
+import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
 import { projectNames, foldedName } from './projectNames'
 import {
   ChevronLeft,
@@ -33,6 +34,7 @@ import { PageTools, type ToolAccess } from '../tools/Tools'
 import { NavigationLinks, TabIcon } from './NavigationLinks'
 import { SidebarHeader } from './SidebarHeader'
 import { dragRegion } from './useWindowChrome'
+import './tabs.css'
 export { TabIcon }
 export function Sidebar({
   project: p,
@@ -153,13 +155,13 @@ export function TabBar({
   return (
     <header className="top row" {...dragRegion}>
       {openLeft && (
-        <IconButton label="项目导航" onClick={openLeft}>
+        <ToolbarIcon label="项目导航" onClick={openLeft}>
           <PanelLeft />
-        </IconButton>
+        </ToolbarIcon>
       )}
       {nav.checkReturn && <ReturnAction action={nav.checkReturn} />}
       {nav.searchReturn && <ReturnAction action={nav.searchReturn} />}
-      <IconButton
+      <ToolbarIcon
         label="后退"
         title={mac ? '后退 · ⌘ [' : '后退 · Alt ←'}
         aria-keyshortcuts={mac ? 'Meta+[' : 'Alt+ArrowLeft'}
@@ -167,8 +169,8 @@ export function TabBar({
         disabled={!nav.back}
       >
         <ChevronLeft />
-      </IconButton>
-      <IconButton
+      </ToolbarIcon>
+      <ToolbarIcon
         label="前进"
         title={mac ? '前进 · ⌘ ]' : '前进 · Alt →'}
         aria-keyshortcuts={mac ? 'Meta+]' : 'Alt+ArrowRight'}
@@ -176,7 +178,7 @@ export function TabBar({
         disabled={!nav.forward}
       >
         <ChevronRight />
-      </IconButton>
+      </ToolbarIcon>
       <div
         ref={tabList}
         className="tabs"
@@ -206,27 +208,37 @@ export function TabBar({
             }}
             className={p.view === t ? 'tab selected' : 'tab'}
           >
-            <button
+            <ToolbarText
               title={label(p, t)}
               aria-current={t === p.view ? 'page' : undefined}
               onClick={() => nav.activate(t)}
             >
               <TabIcon id={t} />
               <span className="cut">{label(p, t)}</span>
-            </button>
+            </ToolbarText>
             {p.pinned?.includes(t) ? (
-              <IconButton label={'取消固定 ' + label(p, t)} className="pinned" onClick={() => nav.pin(t)}>
+              <ToolbarIcon
+                title="取消固定"
+                label={'取消固定 ' + label(p, t)}
+                className="pinned"
+                onClick={() => nav.pin(t)}
+              >
                 <PinOff />
-              </IconButton>
+              </ToolbarIcon>
             ) : (
               <>
-                <IconButton label={'固定 ' + label(p, t)} className="pin-tab" onClick={() => nav.pin(t)}>
+                <ToolbarIcon
+                  title="固定标签"
+                  label={'固定 ' + label(p, t)}
+                  className="pin-tab"
+                  onClick={() => nav.pin(t)}
+                >
                   <Pin />
-                </IconButton>
+                </ToolbarIcon>
                 {(p.tabs.length > 1 || t !== 'home') && (
-                  <IconButton label={'关闭 ' + label(p, t)} onClick={() => nav.close(t)}>
+                  <ToolbarIcon title="关闭标签" label={'关闭 ' + label(p, t)} onClick={() => nav.close(t)}>
                     <X />
-                  </IconButton>
+                  </ToolbarIcon>
                 )}
               </>
             )}
@@ -234,30 +246,30 @@ export function TabBar({
         ))}
       </div>
       {p.recent?.some((t) => !p.tabs.includes(t)) && (
-        <IconButton
+        <ToolbarIcon
           label="重新打开关闭的标签"
           title={mac ? '重新打开 · ⇧ ⌘ T' : '重新打开 · Ctrl Shift T'}
           onClick={nav.reopen}
         >
           <RotateCcw />
-        </IconButton>
+        </ToolbarIcon>
       )}
-      <IconButton label="打开资料" onClick={openSearch}>
+      <ToolbarIcon label="打开资料" onClick={openSearch}>
         <Plus />
-      </IconButton>
+      </ToolbarIcon>
       <div className="fill" {...dragRegion} />
       <PageTools view={p.view} {...tools} />
       {(p.view.startsWith('pdf:') || p.view === 'write') && !!p.papers.length && (
-        <IconButton label={p.split ? '关闭分屏' : '分屏写作'} aria-pressed={!!p.split} onClick={onSplit}>
+        <ToolbarIcon label={p.split ? '关闭分屏' : '分屏写作'} aria-pressed={!!p.split} onClick={onSplit}>
           <Columns2 />
-        </IconButton>
+        </ToolbarIcon>
       )}
-      <IconButton label={focus ? '退出专注' : '专注模式'} onClick={toggleFocus}>
+      <ToolbarIcon label={focus ? '退出专注' : '专注模式'} onClick={toggleFocus}>
         {focus ? <Minimize2 /> : <Maximize2 />}
-      </IconButton>
-      <IconButton label={right ? '收起右栏' : '打开 Vell'} onClick={toggleRight}>
+      </ToolbarIcon>
+      <ToolbarIcon label={right ? '收起右栏' : '打开 Vell'} onClick={toggleRight}>
         <PanelRight />
-      </IconButton>
+      </ToolbarIcon>
     </header>
   )
 }

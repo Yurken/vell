@@ -179,63 +179,12 @@
   gap: 1px;
   padding: 0 10px;
 }
-.tabs {
-  position: relative;
-  overflow: auto hidden;
-  scrollbar-width: none;
-  gap: 4px;
-  flex-shrink: 1;
-  height: 100%;
-  margin: 0 5px;
-}
-.tabs::-webkit-scrollbar {
-  display: none;
-}
-.tab {
-  flex: none;
-  display: flex;
-  align-items: center;
-  height: 100%;
-  padding: 0 6px 0 10px;
-  border-bottom: 2px solid transparent;
-  gap: 3px;
-}
-.tab.selected {
-  border-bottom-color: var(--ink);
-}
-.tab > button:first-child {
-  font-size: 13px;
-  max-width: 175px;
-  height: 30px;
-  padding: 0 4px;
-  color: var(--muted);
-}
-.tab.selected > button:first-child {
-  color: var(--ink);
-}
-.tab > .icon {
-  width: 20px;
-  height: 20px;
-  opacity: 0;
-}
-.tab > .icon svg {
-  width: 13px;
-  height: 13px;
-}
-.tab:hover > .icon,
-.tab.selected > .icon,
-.tab:focus-within > .icon {
-  opacity: 1;
-}
 .scrim {
   display: none;
 }
 @media (max-width: 1150px) {
   .page {
     padding-inline: 22px;
-  }
-  .tab > button:first-child {
-    max-width: 140px;
   }
 }
 @media (max-width: 1030px) {
@@ -299,17 +248,7 @@
 .split .top {
   padding-inline: 4px;
 }
-.tab > .pinned,
-.tab:hover > .pin-tab {
-  opacity: 1;
-}
-.tab.selected:not(:hover):not(:focus-within) > .pin-tab {
-  opacity: 0;
-}
 @media (max-width: 1100px) {
-  .split .top .tab > button:first-child {
-    max-width: 106px;
-  }
   .split .writebar .btn {
     padding-inline: 7px;
   }

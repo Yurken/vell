@@ -1,3 +1,4 @@
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { Fragment } from 'react'
 import {
   Clipboard,
@@ -16,7 +17,7 @@ import {
   FolderDown,
   ListChecks,
 } from 'lucide-react'
-import { IconButton, Title } from '../../shared/ui'
+import { Title } from '../../shared/ui'
 import {
   type Project,
   type EditProject,
@@ -75,14 +76,14 @@ export function PageTools({ view, launch, blocked }: ToolAccess & { view: Tab })
   return toolsForView(view).map((id) => {
     const Icon = icons[id]
     return (
-      <IconButton
+      <ToolbarIcon
         key={id}
         label={toolLabel(id)!}
         disabled={unavailable(id, blocked)}
         onClick={() => launch(id)}
       >
         <Icon />
-      </IconButton>
+      </ToolbarIcon>
     )
   })
 }

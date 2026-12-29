@@ -1,3 +1,4 @@
+import { ToolbarText } from '../../shared/ToolbarButton'
 import { ArrowLeft } from 'lucide-react'
 import type { SearchReturn } from './useWorkspaceSearch'
 import './searchReturn.css'
@@ -5,7 +6,7 @@ import './searchReturn.css'
 type ReturnLink = Pick<SearchReturn, 'label' | 'go'> & { blocked?: boolean }
 export function ReturnAction({ action }: { action: ReturnLink }) {
   return (
-    <button
+    <ToolbarText
       className="ghost search-return"
       title={action.blocked ? '请先停止当前任务或等待导入完成。' : action.label}
       aria-label={action.label}
@@ -14,6 +15,6 @@ export function ReturnAction({ action }: { action: ReturnLink }) {
     >
       <ArrowLeft />
       <span>{action.label}</span>
-    </button>
+    </ToolbarText>
   )
 }
