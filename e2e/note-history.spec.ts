@@ -77,7 +77,14 @@ test('多选笔记依勾选顺序入稿，原始引文与笔记链接独立定�
   ] as const) {
     await num.fill(String(n))
     await num.press('Enter')
-    await page.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
+    // The next text layer can be preloaded before the page jump finishes.
+    // Scrolling after selectText dismisses the reader's selection toolbar.
+    const sheet = page.locator(`.rd-sheet[data-page="${n}"]`)
+    await expect(sheet).toHaveAttribute('aria-current', 'page')
+    const text = sheet.locator('.rd-text span').filter({ hasText: quote }).first()
+    await text.scrollIntoViewIfNeeded()
+    await expect(text).toBeInViewport()
+    await text.selectText()
     await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
   }
   await side(page, '笔记')
