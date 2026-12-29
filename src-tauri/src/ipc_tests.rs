@@ -123,7 +123,7 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
 
     assert_eq!(
         call(&window, "load_workspace", json!({})),
-        Ok(json!({"revision":0,"data":null}))
+        Ok(json!({"revision":0,"data":null,"incremental":true}))
     );
     let save = json!({"revision":0,"data":"{\"projects\":[]}"});
     assert_eq!(call(&window, "save_workspace", save.clone()), Ok(json!(1)));
@@ -133,7 +133,7 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
     );
     assert_eq!(
         call(&window, "load_workspace", json!({})),
-        Ok(json!({"revision":1,"data":"{\"projects\":[]}"}))
+        Ok(json!({"revision":1,"data":"{\"projects\":[]}","incremental":true}))
     );
 
     let bytes = std::fs::read(concat!(

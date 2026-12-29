@@ -3,6 +3,7 @@ import { baseForEdit } from './edits'
 import { DraftHistory } from '../writing/history'
 import { updateDraftTimes } from '../research/timeline'
 import { refreshReviews } from '../submission/reviewState'
+import { workspaceDelta } from './projectDelta'
 import type { Database } from './storage'
 import type { ConflictPlan } from './conflict'
 import { parseWorkspace } from './parse'
@@ -15,6 +16,7 @@ export { parseWorkspace } from './parse'
 export class WorkspaceStore {
   readonly draftHistory = new DraftHistory()
   private version = 0
+  private incremental = false
   private lastSaved?: Workspace
   private resolving = false
   private pending = false
@@ -36,7 +38,8 @@ export class WorkspaceStore {
   }
   async init() {
     try {
-      const { data, revision } = await this.db.load()
+      const { data, revision, incremental } = await this.db.load()
+      this.incremental = !!incremental
       const workspace = parseWorkspace(data)
       this.draftHistory.clear()
       this.version = revision
@@ -108,7 +111,30 @@ export class WorkspaceStore {
       this.pending = false
       try {
         const writing = this.state.data
-        this.version = await this.db.save(this.version, JSON.stringify(writing))
+        const delta =
+          this.incremental && this.version > 0 && this.lastSaved && this.db.saveDelta
+            ? workspaceDelta(this.lastSaved, writing)
+            : undefined
+        if (delta && this.db.saveDelta) {
+          if (delta.updates.length || delta.active) {
+            const revision = await this.db.saveDelta(this.version, delta)
+            if (revision !== this.version + 1) {
+              // Another instance saved an unrelated project. Never advance
+              // the global CAS baseline on a stale in-memory copy.
+              const record = await this.db.load()
+              if (this.pending || record.revision !== revision || !record.data)
+                throw Error('workspace_conflict')
+              const current = parseWorkspace(record.data, false)
+              current.active = writing.active
+              this.state = { data: current, status: 'saving' }
+              this.lastSaved = current
+              this.version = revision
+              this.draftHistory.clear()
+              continue
+            }
+            this.version = revision
+          }
+        } else this.version = await this.db.save(this.version, JSON.stringify(writing))
         this.lastSaved = writing
       } catch (reason) {
         this.pending = true

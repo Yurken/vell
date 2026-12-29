@@ -1,9 +1,11 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
-export type RecordState = { revision: number; data: string | null }
+import type { WorkspaceDelta } from './projectDelta'
+export type RecordState = { revision: number; data: string | null; incremental?: boolean }
 export type Database = {
   load: () => Promise<RecordState>
   save: (revision: number, data: string) => Promise<number>
+  saveDelta?: (revision: number, delta: WorkspaceDelta) => Promise<number>
   storePdf: (id: string, bytes: Uint8Array) => Promise<void>
   readPdf: (id: string) => Promise<Uint8Array>
 }
@@ -11,6 +13,7 @@ export type Database = {
 const native: Database = {
   load: () => invoke('load_workspace'),
   save: (revision, data) => invoke('save_workspace', { revision, data }),
+  saveDelta: (revision, change) => invoke('save_workspace_delta', { revision, ...change }),
   storePdf: (id, bytes) => invoke('store_pdf', bytes, { headers: { 'x-vell-id': id } }),
   readPdf: async (id) => new Uint8Array(await invoke<ArrayBuffer>('read_pdf', { id })),
 }

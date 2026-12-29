@@ -79,6 +79,7 @@ pub fn run() {
             compile::read_compiled_pdf,
             load_workspace,
             save_workspace,
+            storage::save_workspace_delta,
             store_pdf,
             read_pdf,
             verify_pdf,

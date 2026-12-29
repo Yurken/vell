@@ -230,18 +230,7 @@ async fn restore_file(
 }
 
 // Publish the project copies and their verified files together or neither.
-pub(crate) async fn commit(
-    mut tx: Transaction<'_, Sqlite>,
-    revision: i64,
-    data: &str,
-) -> Result<i64, String> {
-    let updated:Option<i64>=sqlx::query_scalar(
-        "UPDATE workspace SET data=?, revision=revision+1 WHERE id=1 AND revision=? RETURNING revision")
-        .bind(data).bind(revision).fetch_optional(&mut *tx).await.map_err(|_|STORE)?;
-    let updated = updated.ok_or("workspace_conflict")?;
-    tx.commit().await.map_err(|_| STORE)?;
-    Ok(updated)
-}
+pub(crate) use crate::storage::commit;
 
 #[path = "backup_webdav.rs"]
 mod webdav;
