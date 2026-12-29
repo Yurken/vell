@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Prepare, Workspace } from '../../shared/model'
-import { compose, localEndpoint } from '../assistant/shared'
+import { modelDestination } from '../assistant/profiles'
+import { compose } from '../assistant/shared'
 import { useTemporaryTask } from './useTemporaryTask'
 import './temporary.css'
 
@@ -75,10 +76,7 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
       </div>
       {showEndpoint && !running && !text && (
         <div className="stack temp-scope">
-          <span>
-            {localEndpoint(settings.baseUrl) ? '本机模型' : '远程模型'} · {settings.model} ·{' '}
-            {settings.baseUrl}
-          </span>
+          <span>{modelDestination(settings)}</span>
           <span className="muted">仅发送以上内容。临时问答不写入项目。</span>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { modelLabel } from './profiles'
 import type { Message, Project, StudyTarget } from '../../shared/model'
 import { maxStudyPages, readingMaterial, studyPrompt, tasks } from '../reader/study'
 import type { Material } from './shared'
@@ -90,7 +91,7 @@ export function keepStudy(project: Project, messageId: string) {
     ...target,
     id: message.id,
     created: message.created ?? Date.now(),
-    model: message.model,
+    model: modelLabel(message),
     text: message.answer,
   })
 }

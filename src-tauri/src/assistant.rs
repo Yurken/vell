@@ -5,6 +5,10 @@ use std::{sync::Mutex, time::Duration};
 use tauri::{ipc::Channel, State};
 use tokio::{sync::oneshot, time::timeout};
 
+#[path = "assistant/codex.rs"]
+mod codex;
+#[path = "assistant/codex_process.rs"]
+mod codex_process;
 #[path = "assistant/figure.rs"]
 mod figure;
 #[cfg(test)]
@@ -52,6 +56,13 @@ impl AssistantState {
     }
 }
 #[tauri::command]
+pub async fn codex_status() -> Result<Value, String> {
+    timeout(Duration::from_secs(25), codex::status())
+        .await
+        .map_err(|_| "检测 Codex 超时，请检查登录与网络连接。")?
+}
+
+#[tauri::command]
 pub async fn start_assistant(
     state: State<'_, AssistantState>,
     clients: State<'_, ClientState>,
@@ -61,11 +72,16 @@ pub async fn start_assistant(
     let mut task = native::prepare(request)?;
     let (_lease, mut receiver) =
         state.begin(task.data["taskId"].as_str().ok_or("缺少任务标识")?)?;
-    crate::credentials::attach_credential(&mut task.data)?;
+    let cli = task.data["provider"] == "codex";
+    if !cli {
+        crate::credentials::attach_credential(&mut task.data)?;
+    }
     attach_tools(&mut task, clients.inner())?;
-    let execution = native::execute(&task, |e| {
-        on_event.send(e).map_err(|_| "窗口已关闭".to_string())
-    });
+    let send = |e| on_event.send(e).map_err(|_| "窗口已关闭".to_string());
+    if cli {
+        return codex::chat(&task, send, &mut receiver).await;
+    }
+    let execution = native::execute(&task, send);
     tokio::select! {
         biased;
         _=&mut receiver=>Err("任务已停止".into()),
@@ -110,6 +126,9 @@ pub async fn start_figure_guide(
         state.begin(task.data["taskId"].as_str().ok_or("缺少任务标识")?)?;
     let execution = async {
         task.validate_image().await?;
+        if task.data["provider"] == "codex" {
+            return codex::figure(&task.data, &task.uri).await;
+        }
         crate::credentials::attach_credential(&mut task.data)?;
         task.execute().await
     };

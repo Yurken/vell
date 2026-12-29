@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { uid } from '../../../shared/model'
 import { credentialRequest } from '../../assistant/credentials'
-import { validateSettings, type Config } from '../../assistant/profiles'
+import { modelLabel, validateSettings, type Config } from '../../assistant/profiles'
 
 export type FigureModel = ReturnType<typeof figureModel>
 
@@ -15,8 +15,8 @@ export function figureModel(settings: Config, key: string, configure: () => void
   return {
     configure,
     reason,
-    model,
-    baseUrl,
+    model: modelLabel(settings),
+    baseUrl: provider === 'codex' ? '远程模型' : baseUrl,
     async explain(prompt: string, image: string, signal: AbortSignal) {
       if (reason || signal.aborted) throw Error(reason || '已停止。')
       if (prompt.length > 64000) throw Error('附带文字过长，请缩短关注点或取消附带正文。')

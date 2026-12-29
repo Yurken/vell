@@ -1,7 +1,8 @@
-import { Star } from 'lucide-react'
+import { RefreshCw, Star } from 'lucide-react'
 import { isTauri } from '@tauri-apps/api/core'
 import { IconButton } from '../../shared/ui'
-import { providers, type Config } from './profiles'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { providers, switchProvider, type Config } from './profiles'
 import { localEndpoint } from './shared'
 import type { Profiles } from './useProfiles'
 
@@ -30,7 +31,9 @@ function QuickSwitch({ state }: { state: Profiles }) {
               <optgroup key={String(favorite)} label={favorite ? '常用' : '最近使用'}>
                 {options.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.model} · {providers[item.provider]} · {item.baseUrl}
+                    {item.provider === 'codex'
+                      ? 'Codex CLI · ' + (item.model === 'default' ? '默认模型' : item.model)
+                      : [item.model, providers[item.provider], item.baseUrl].join(' · ')}
                     {item.offline ? ' · 仅本机' : ''}
                     {item.tools ? '' : ' · 仅文本'}
                   </option>
@@ -77,8 +80,34 @@ function SystemKey({ state }: { state: Profiles }) {
   )
 }
 
+function CodexModel({ state }: { state: Profiles }) {
+  const { settings, change, codex } = state
+  const choices = new Set(codex.status?.models ?? [])
+  if (settings.model) choices.add(settings.model)
+  choices.delete('default')
+  return (
+    <select
+      aria-label="模型"
+      className="field"
+      value={settings.model}
+      disabled={!codex.ready}
+      onChange={(e) => change({ ...settings, model: e.target.value })}
+    >
+      <option value="default">
+        默认模型{codex.status?.defaultModel && ' · ' + codex.status.defaultModel}
+      </option>
+      {[...choices].map((id) => (
+        <option key={id} value={id}>
+          {id}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 export function ModelConnection({ state }: { state: Profiles }) {
   const { settings, change, key, changeKey, cleared, current, favorite, pinned } = state
+  const cli = settings.provider === 'codex'
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   return (
     <>
@@ -89,36 +118,53 @@ export function ModelConnection({ state }: { state: Profiles }) {
           aria-label="接口"
           className="field"
           value={settings.provider}
-          onChange={(e) => change({ ...settings, provider: e.target.value as Config['provider'] })}
+          onChange={(e) => change(switchProvider(settings, e.target.value as Config['provider']))}
         >
+          <option value="codex">Codex CLI</option>
           <option value="openai">OpenAI Chat Completions 及兼容接口</option>
           <option value="anthropic">Anthropic Messages</option>
           <option value="responses">OpenAI Responses</option>
         </select>
       </label>
-      <label>
-        服务地址
-        <input
-          data-focus
-          type="url"
-          className="field"
-          placeholder="http://127.0.0.1:11434/v1"
-          value={settings.baseUrl}
-          onChange={(e) => change({ ...settings, baseUrl: e.target.value })}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </label>
-      <div className="row model-name">
-        <label className="fill">
-          模型
+      {cli && !settings.offline && (
+        <div className="row">
+          <span role="status" className="fill">
+            {state.codex.note}
+          </span>
+          <ToolbarIcon label="重新检测 Codex" disabled={!state.codex.refresh} onClick={state.codex.refresh}>
+            <RefreshCw />
+          </ToolbarIcon>
+        </div>
+      )}
+      {!cli && (
+        <label>
+          服务地址
           <input
+            data-focus
+            type="url"
             className="field"
-            value={settings.model}
-            onChange={(e) => change({ ...settings, model: e.target.value })}
+            placeholder="http://127.0.0.1:11434/v1"
+            value={settings.baseUrl}
+            onChange={(e) => change({ ...settings, baseUrl: e.target.value })}
             autoComplete="off"
             spellCheck={false}
           />
+        </label>
+      )}
+      <div className="row model-name">
+        <label className="fill">
+          模型
+          {cli ? (
+            <CodexModel state={state} />
+          ) : (
+            <input
+              className="field"
+              value={settings.model}
+              onChange={(e) => change({ ...settings, model: e.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          )}
         </label>
         <IconButton
           label={pinned ? '取消常用模型' : '设为常用模型'}
@@ -129,23 +175,27 @@ export function ModelConnection({ state }: { state: Profiles }) {
           <Star fill={pinned ? 'currentColor' : 'none'} />
         </IconButton>
       </div>
-      <label>
-        API 密钥
-        <input
-          className="field"
-          type="password"
-          value={key}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => changeKey(e.target.value)}
-          placeholder={state.mode === 'use' ? '使用本机已存密钥' : '仅本次启动有效'}
-        />
-      </label>
-      <SystemKey state={state} />
-      {cleared && (
-        <span role="status" className="muted">
-          服务地址或接口已更改，需重新填写密钥。
-        </span>
+      {!cli && (
+        <>
+          <label>
+            API 密钥
+            <input
+              className="field"
+              type="password"
+              value={key}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => changeKey(e.target.value)}
+              placeholder={state.mode === 'use' ? '使用本机已存密钥' : '仅本次启动有效'}
+            />
+          </label>
+          <SystemKey state={state} />
+          {cleared && (
+            <span role="status" className="muted">
+              服务地址或接口已更改，需重新填写密钥。
+            </span>
+          )}
+        </>
       )}
       <label className="row">
         <input
@@ -155,12 +205,20 @@ export function ModelConnection({ state }: { state: Profiles }) {
         />
         仅连接本机模型
       </label>
-      {remote && (
+      {cli ? (
         <p className="muted">
           {settings.offline
-            ? '当前仅允许本机连接。若要使用远端模型，请先关闭上方限制。'
-            : '发送时，所选服务会收到问题与指定材料。可在侧栏关闭历史对话。'}
+            ? 'Codex CLI 使用远端模型，请先关闭上方限制。'
+            : '通过 Codex CLI 的隔离会话向远端模型发送问题与指定材料。需要支持此功能的新版 CLI。'}
         </p>
+      ) : (
+        remote && (
+          <p className="muted">
+            {settings.offline
+              ? '当前仅允许本机连接。若要使用远端模型，请先关闭上方限制。'
+              : '发送时，所选服务会收到问题与指定材料。可在侧栏关闭历史对话。'}
+          </p>
+        )
       )}
       <label className="row">
         <input

@@ -13,6 +13,7 @@ function covered() {
 
 export function hasSystemKey({ provider, baseUrl, model }: Config) {
   return (
+    provider !== 'codex' &&
     !!active &&
     !covered() &&
     active.provider === provider &&
@@ -24,6 +25,7 @@ export function hasSystemKey({ provider, baseUrl, model }: Config) {
 // Only the native process resolves this opaque, per-session grant.
 export function credentialRequest(settings: Config, apiKey: string) {
   if (covered()) throw Error('请先解锁工作区。')
+  if (settings.provider === 'codex') return { apiKey: '' }
   if (!apiKey && hasSystemKey(settings)) return { apiKey: '', credentialToken: active!.token }
   return { apiKey }
 }
@@ -41,6 +43,7 @@ export async function setSystemKey(mode: KeyMode, config: Config, key: string) {
     clearSystemKey()
     return
   }
+  if (config.provider === 'codex') throw Error('请在 Codex CLI 中管理登录。')
   if (!isTauri()) throw Error('请使用桌面版管理系统密钥。')
   if (mode === 'use' && hasSystemKey(config)) return
   const { baseUrl, provider, model } = config

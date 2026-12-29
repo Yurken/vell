@@ -134,7 +134,7 @@ const message = shape(
     matrix: bool,
     study,
     model: str,
-    provider: (x) => x === 'openai' || x === 'anthropic' || x === 'responses',
+    provider: (x) => x === 'openai' || x === 'anthropic' || x === 'responses' || x === 'codex',
     created: number,
     usage: shape({ calls: number }, { input: number, output: number, partial: bool }),
     busy: bool,

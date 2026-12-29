@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import type { Project, Workspace } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
 import { materialIssues, recentMessages, type Material } from './shared'
+import { modelLabel } from './profiles'
 import type { Assistant } from './useAssistant'
 
 type Scope = {
@@ -99,8 +100,10 @@ export function SendPreview({ project, assistant: a, settings, onClose }: Scope 
   return (
     <Dialog title="发送预览" onClose={onClose}>
       <div className="scope-label">
-        <strong>{settings.model || '尚未选择模型'}</strong>
-        {settings.baseUrl && <div className="muted">{settings.baseUrl}</div>}
+        <strong>{modelLabel(settings) || '尚未选择模型'}</strong>
+        {settings.baseUrl && (
+          <div className="muted">{settings.provider === 'codex' ? '远程模型' : settings.baseUrl}</div>
+        )}
       </div>
       {a.canQuery && (
         <label className="row">

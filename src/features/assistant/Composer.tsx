@@ -14,6 +14,7 @@ import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import { duplicateRunNames } from '../experiments/runNames'
 import { useSkills } from './useSkills'
 import { SendPreview } from './ScopePreview'
+import { modelLabel, modelDestination } from './profiles'
 import { localEndpoint, recentMessages } from './shared'
 
 const Materials = lazy(() => import('./Materials').then((m) => ({ default: m.Materials })))
@@ -150,9 +151,13 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
         >
           <Eye />
         </IconButton>
-        <button className="model fill cut" onClick={configure} title={settings.baseUrl}>
+        <button
+          className="model fill cut"
+          onClick={configure}
+          title={settings.provider === 'codex' ? modelDestination(settings) : settings.baseUrl}
+        >
           {remote && '远端 · '}
-          {settings.model || '选择模型'}
+          {modelLabel(settings) || '选择模型'}
         </button>
         <button
           className="ghost"

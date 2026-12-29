@@ -6,7 +6,10 @@ import { workspaceStore as store } from './useWorkspace'
 type Config = Workspace['settings']
 type Credential = Pick<Config, 'provider' | 'baseUrl'> & { value: string }
 export function credentialFor(config: Config, credential?: Credential) {
-  return config.baseUrl && config.baseUrl === credential?.baseUrl && config.provider === credential.provider
+  return config.provider !== 'codex' &&
+    config.baseUrl &&
+    config.baseUrl === credential?.baseUrl &&
+    config.provider === credential.provider
     ? credential.value
     : ''
 }
@@ -41,7 +44,7 @@ export function useModelSession(data: Workspace | null) {
   const apiKey = data ? credentialFor(data.settings, credential) : ''
   const applySettings: ApplySettings = (next, key, profiles, credentialChanged) => {
     const { baseUrl, provider } = next
-    const value = baseUrl ? key : ''
+    const value = provider !== 'codex' && baseUrl ? key : ''
     store.edit((w) => {
       if (credentialChanged || value !== apiKey || !sameSession(w.settings, next))
         for (const project of w.projects) project.sessionId = uid()

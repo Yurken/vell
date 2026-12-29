@@ -1,4 +1,5 @@
 import { availableTools, finishTool, requestTool, type ToolRequest } from '../mcp/session'
+import { validateSettings } from './profiles'
 import { credentialRequest } from './credentials'
 import type { ScopedRequest } from './corpus'
 import { applyEvent, type Event } from './taskEvents'
@@ -45,7 +46,7 @@ export function useTask(
   notify: (text: string) => void,
 ) {
   const pending = useRef<{ id: string; stopping: boolean } | undefined>(undefined)
-  const ready = !!settings.baseUrl && !!settings.model
+  const ready = !!settings.baseUrl && !!settings.model && !validateSettings(settings, [apiKey])
   const running = project.messages.find((m) => m.busy)
   const stop = async () => {
     const task = pending.current
@@ -77,7 +78,7 @@ export function useTask(
     isolated,
     matrix,
   }: Submission) {
-    if (pending.current || running) return
+    if (!ready || pending.current || running) return
     const id = uid()
     const session = project.sessionId
     const d = currentDraft(project)

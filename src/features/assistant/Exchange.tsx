@@ -1,4 +1,5 @@
 import { useAnswerActions } from './useAnswerActions'
+import { modelLabel } from './profiles'
 import { completeAnswer } from './answerPlan'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { PlanAction } from './PlanAction'
@@ -71,7 +72,7 @@ function SentExchange({
         {!m.busy && (m.model || m.usage) && (
           <span
             className="cut muted chat-usage"
-            title={[m.model, m.usage && m.usage.calls + ' 次调用', usageLabel(m.usage)]
+            title={[modelLabel(m), m.usage && m.usage.calls + ' 次调用', usageLabel(m.usage)]
               .filter(Boolean)
               .join(' · ')}
           >

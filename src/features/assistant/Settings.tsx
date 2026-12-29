@@ -48,7 +48,7 @@ export function Settings(props: SettingsProps) {
         </button>
         <button
           className="btn primary"
-          disabled={state.busy}
+          disabled={state.busy || !state.canSave}
           onClick={() => {
             setTab('连接')
             void state.save()

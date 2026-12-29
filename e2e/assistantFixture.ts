@@ -9,7 +9,7 @@ type Request = {
   page?: unknown
 }
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-export const question = (page: Page) => page.getByLabel('询问 Vell', { exact: true })
+export const question = (page: Page) => page.getByRole('textbox', { name: '询问 Vell', exact: true })
 export const calls = (page: Page) =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem('assistant-calls') ?? '[]') as Request[])
 export async function project(page: Page) {

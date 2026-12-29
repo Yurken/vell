@@ -6,13 +6,13 @@ use std::collections::HashSet;
 #[path = "decode.rs"]
 pub(super) mod decode;
 #[path = "messages.rs"]
-mod messages;
+pub(super) mod messages;
 #[path = "request.rs"]
 pub(super) mod request;
 #[path = "../assistant_scope.rs"]
 mod scope;
 #[path = "tools.rs"]
-mod tools;
+pub(super) mod tools;
 #[path = "transport.rs"]
 pub(super) mod transport;
 #[path = "usage.rs"]
@@ -155,28 +155,37 @@ async fn run(
         let mut results = Vec::with_capacity(turn.calls.len());
         for call in &turn.calls {
             tokio::task::yield_now().await;
-            let mut result = if let Some(tool) = task
-                .external
-                .iter()
-                .find(|t| t.definition["name"] == call.name)
-            {
-                let args =
-                    serde_json::from_str(&call.args).map_err(|_| "模型给出的 MCP 参数无效。")?;
-                let pending = (tool.begin)(args)?;
-                emit(pending.approval)?;
-                let result = pending.response.await?;
-                external_result(result)
-            } else {
-                tools::run(data, call, &mut proposals)
-            };
-            for event in result.events.drain(..) {
-                emit(event)?;
-            }
-            results.push(result);
+            results.push(invoke_tool(task, call, &mut proposals, emit).await?);
         }
         history.extend(messages::replay(provider, &turn, &results)?);
     }
     Err("本次请求超过六轮，已停止调用模型。".into())
+}
+
+pub(super) async fn invoke_tool(
+    task: &Request,
+    call: &Call,
+    proposals: &mut tools::Proposals,
+    emit: &mut impl FnMut(Value) -> Result<(), String>,
+) -> Result<tools::ToolResult, String> {
+    let mut result = if let Some(tool) = task
+        .external
+        .iter()
+        .find(|t| t.definition["name"] == call.name)
+    {
+        let args = serde_json::from_str(&call.args).map_err(|_| "模型给出的 MCP 参数无效。")?;
+        let pending = (tool.begin)(args)?;
+        emit(pending.approval)?;
+        let result = pending.response.await?;
+        external_result(result)
+    } else {
+        tools::run(&task.data, call, proposals)
+    };
+    for event in result.events.drain(..) {
+        emit(event)?;
+    }
+
+    Ok(result)
 }
 
 fn external_result(result: Value) -> tools::ToolResult {
@@ -214,14 +223,13 @@ fn external_result(result: Value) -> tools::ToolResult {
     }
 }
 
-pub(super) async fn execute(
-    task: &Request,
-    mut send: impl FnMut(Value) -> Result<(), String>,
-) -> Result<(), String> {
-    request::check_size(&task.data)?;
+pub(super) fn emitter<'a>(
+    task: &'a Request,
+    mut send: impl FnMut(Value) -> Result<(), String> + 'a,
+) -> impl FnMut(Value) -> Result<(), String> + 'a {
     let mut seq = 0_u64;
     let mut bytes = 0;
-    let mut emit = |mut event: Value| -> Result<(), String> {
+    move |mut event: Value| -> Result<(), String> {
         seq += 1;
         event["v"] = json!(1);
         for k in KEYS {
@@ -235,7 +243,15 @@ pub(super) async fn execute(
             return Err("回复过长，已停止任务".into());
         }
         send(event)
-    };
+    }
+}
+
+pub(super) async fn execute(
+    task: &Request,
+    send: impl FnMut(Value) -> Result<(), String>,
+) -> Result<(), String> {
+    request::check_size(&task.data)?;
+    let mut emit = emitter(task, send);
     emit(json!({"type":"started"}))?;
     match run(task, &mut emit).await {
         Ok(()) => emit(json!({"type":"done"})),

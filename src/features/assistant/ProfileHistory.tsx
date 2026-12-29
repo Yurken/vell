@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Star, Trash2 } from 'lucide-react'
 import type { ModelProfile } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
-import { providers } from './profiles'
+import { modelLabel, providers } from './profiles'
 import type { Profiles } from './useProfiles'
 
 type Props = { state: Profiles; onSelect: (item: ModelProfile) => void }
@@ -18,9 +18,13 @@ export function ProfileHistory({ state, onSelect }: Props) {
       >
         {target !== 'all' && (
           <p className="quote">
-            {target.model}
-            <br />
-            {target.baseUrl}
+            {modelLabel(target)}
+            {target.provider !== 'codex' && (
+              <>
+                <br />
+                {target.baseUrl}
+              </>
+            )}
           </p>
         )}
         <p>保存设置后生效。当前连接、对话和用量记录会保留。</p>
@@ -47,7 +51,7 @@ export function ProfileHistory({ state, onSelect }: Props) {
         {profiles.map((item) => (
           <div key={item.id} className="row chat-entry">
             <IconButton
-              label={(item.favorite ? '取消常用 ' : '设为常用 ') + item.model}
+              label={(item.favorite ? '取消常用 ' : '设为常用 ') + modelLabel(item)}
               aria-pressed={!!item.favorite}
               onClick={() => favorite(item)}
             >
@@ -55,17 +59,19 @@ export function ProfileHistory({ state, onSelect }: Props) {
             </IconButton>
             <button
               className="list-row fill"
-              aria-label={'载入配置 ' + item.model}
+              aria-label={'载入配置 ' + modelLabel(item)}
               onClick={() => onSelect(item)}
             >
               <span className="fill">
                 <span className="cut">
-                  {item.model}
+                  {item.provider === 'codex' && item.model === 'default' ? '默认模型' : item.model}
                   {current?.id === item.id ? ' · 已选' : ''}
                 </span>
-                <span className="cut muted" title={item.baseUrl}>
-                  {item.baseUrl}
-                </span>
+                {item.provider !== 'codex' && (
+                  <span className="cut muted" title={item.baseUrl}>
+                    {item.baseUrl}
+                  </span>
+                )}
                 <span className="cut muted">
                   {providers[item.provider]}
                   {item.offline ? ' · 仅本机' : ''}
@@ -76,7 +82,7 @@ export function ProfileHistory({ state, onSelect }: Props) {
                 <time className="muted">{new Date(item.updated).toLocaleDateString()}</time>
               )}
             </button>
-            <IconButton label={'移除配置 ' + item.model} onClick={() => setTarget(item)}>
+            <IconButton label={'移除配置 ' + modelLabel(item)} onClick={() => setTarget(item)}>
               <Trash2 />
             </IconButton>
           </div>

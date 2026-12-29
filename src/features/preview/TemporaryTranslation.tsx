@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { type Source, type Workspace } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { useLatest } from '../../shared/useLatest'
-import { localEndpoint } from '../assistant/shared'
+import { modelDestination } from '../assistant/profiles'
 import { useTemporaryTask } from './useTemporaryTask'
 import { languages, translationPrompt, type Excerpt } from './excerpts'
 
@@ -67,10 +67,7 @@ export function TemporaryTranslation(props: Props) {
       <blockquote className="quote temp-readable">{source.quote}</blockquote>
       {showEndpoint && !text && !running && (
         <div className="stack temp-scope">
-          <span>
-            {localEndpoint(settings.baseUrl) ? '本机模型' : '远程模型'} · {settings.model} ·{' '}
-            {settings.baseUrl}
-          </span>
+          <span>{modelDestination(settings)}</span>
           <span className="muted">仅发送选区和翻译要求，不附带文件、历史对话或项目资料。</span>
         </div>
       )}

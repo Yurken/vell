@@ -4,7 +4,7 @@ import { Formula, Prose } from './Formula'
 
 const width = 148,
   height = 62,
-  gap = 62
+  gap = 36
 type Position = { x: number; y: number }
 export function flowLayout(guide: Guide) {
   const columns = new Map<number, GuideNode[]>()

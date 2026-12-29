@@ -1,3 +1,4 @@
+import { modelLabel } from './profiles'
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Project } from '../../shared/model'
@@ -15,7 +16,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
     ([, messages]) =>
       !search ||
       messages.some((m) =>
-        [m.question, m.answer, m.model, m.proposal?.text].some((text) =>
+        [m.question, m.answer, modelLabel(m), m.proposal?.text].some((text) =>
           text?.toLowerCase().includes(search),
         ),
       ),
@@ -84,7 +85,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
                         {title}
                       </span>
                       <span className="cut muted">
-                        {last.model && last.model + ' · '}
+                        {last.model && modelLabel(last) + ' · '}
                         {usageLabel(summarizeUsage(group))}
                       </span>
                     </span>

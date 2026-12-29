@@ -122,6 +122,17 @@ fn valid_id(id: &Value) -> bool {
             .is_some_and(|s| !s.trim().is_empty() && !s.bytes().any(|c| c.is_ascii_control()))
 }
 
+pub fn codex_model(model: &str) -> bool {
+    model.len() <= 256
+        && model
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        && model
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._:/-".contains(&c))
+}
+
 pub fn model_endpoint(data: &mut Value) -> Result<Url, String> {
     check_size(data)?;
     if !valid_id(&data["taskId"]) || !(data["apiKey"].is_null() || string(&data["apiKey"], 0, 8192))
@@ -136,6 +147,20 @@ pub fn model_endpoint(data: &mut Value) -> Result<Url, String> {
         if s.len() != data[key].as_str().unwrap_or_default().len() {
             data[key] = json!(s);
         }
+    }
+    if data["provider"] == "codex" {
+        // This URI is a fixed discriminator. It is never a network or executable address.
+        if data["offline"] != false {
+            return Err("仅本机模式无法调用 Codex CLI。".into());
+        }
+        if data["baseUrl"] != "codex://cli"
+            || !(data["apiKey"].is_null() || data["apiKey"] == "")
+            || !data["credentialToken"].is_null()
+            || !data["model"].as_str().is_some_and(codex_model)
+        {
+            return Err(INVALID.into());
+        }
+        return Url::parse("codex://cli").map_err(|_| INVALID.into());
     }
     if data.get("provider").is_none() {
         data["provider"] = json!("openai");

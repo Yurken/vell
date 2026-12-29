@@ -7,6 +7,7 @@ import type { Assistant } from './useAssistant'
 import { requestOnly } from './materialScope'
 import { MemoryList } from './Memory'
 import { FileMaterials } from './FileMaterials'
+import { modelDestination } from './profiles'
 import { ScopePreview } from './ScopePreview'
 
 type Props = {
@@ -98,7 +99,9 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
       )}
       {tab === '范围预览' && (
         <>
-          <p className="muted scope-label">{settings.baseUrl || '尚未选择模型'}</p>
+          <p className="muted scope-label">
+            {settings.provider === 'codex' ? modelDestination(settings) : settings.baseUrl || '尚未选择模型'}
+          </p>
           <ScopePreview
             project={project}
             assistant={a}

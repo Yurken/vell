@@ -308,7 +308,7 @@ export type Submission = {
 }
 export type ModelProfile = {
   id: string
-  provider: 'openai' | 'anthropic' | 'responses'
+  provider: 'openai' | 'anthropic' | 'responses' | 'codex'
   baseUrl: string
   model: string
   offline: boolean
@@ -511,7 +511,7 @@ export interface Workspace {
   desktopShortcut?: boolean
   selectionShortcut?: boolean
   settings: {
-    provider: 'openai' | 'anthropic' | 'responses'
+    provider: ModelProfile['provider']
     baseUrl: string
     model: string
     offline: boolean

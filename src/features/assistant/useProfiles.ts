@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ModelProfile, Workspace } from '../../shared/model'
 import type { ApplySettings } from '../workspace/useModelSession'
+import { useCodexStatus } from './useCodexStatus'
 import { hasSystemKey, setSystemKey, type KeyMode } from './credentials'
 import {
   cleanSettings,
@@ -23,7 +24,10 @@ export type SettingsProps = {
 export function useProfiles({ workspace, initial, apiKey, apply, onClose }: SettingsProps) {
   const [settings, set] = useState(() => cleanSettings(initial))
   const [profiles, update] = useState(() => initialProfiles(workspace, apiKey))
-  const [key, setSecret] = useState(apiKey)
+  const [key, setSecret] = useState(initial.provider === 'codex' ? '' : apiKey)
+  const isCodex = settings.provider === 'codex'
+  const codex = useCodexStatus(isCodex && !settings.offline)
+  const canSave = !isCodex || codex.ready
   const [mode, setMode] = useState<KeyMode>(() => (hasSystemKey(initial) ? 'use' : 'session'))
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
@@ -78,9 +82,9 @@ export function useProfiles({ workspace, initial, apiKey, apply, onClose }: Sett
     setMode(next)
   }
   async function save() {
-    if (busy) return
+    if (busy || !canSave) return
     const next = cleanSettings(settings)
-    const secret = key.trim()
+    const secret = isCodex ? '' : key.trim()
     const problem = validateSettings(next, [apiKey, secret])
     if (problem) return setError(problem)
     if (secret && !next.baseUrl) return setError('请先填写服务地址和模型。')
@@ -106,6 +110,8 @@ export function useProfiles({ workspace, initial, apiKey, apply, onClose }: Sett
   }
   return {
     settings,
+    codex,
+    canSave,
     change,
     profiles: ordered,
     choose: (item: ModelProfile) => change(selectProfile(settings, item)),

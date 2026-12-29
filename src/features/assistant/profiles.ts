@@ -6,6 +6,27 @@ export const providers: Record<Config['provider'], string> = {
   openai: 'Chat Completions',
   anthropic: 'Anthropic Messages',
   responses: 'Responses',
+  codex: 'Codex CLI',
+}
+
+// Internal transport marker. Never treat this as an HTTP service or show it as a destination.
+export const codexEndpoint = 'codex://cli'
+
+export function switchProvider(settings: Config, provider: Config['provider']): Config {
+  if (settings.provider === provider) return settings
+  if (provider === 'codex') return { ...settings, provider, baseUrl: codexEndpoint, model: 'default' }
+  if (settings.provider === 'codex') return { ...settings, provider, baseUrl: '', model: '' }
+  return { ...settings, provider }
+}
+
+export function modelLabel({ provider, model }: Pick<Message, 'provider' | 'model'>) {
+  if (provider !== 'codex') return model
+  return model && model !== 'default' ? 'Codex CLI · ' + model : 'Codex CLI'
+}
+
+export function modelDestination(config: Config) {
+  if (config.provider === 'codex') return '远程模型 · ' + modelLabel(config)
+  return [localEndpoint(config.baseUrl) ? '本机模型' : '远程模型', config.model, config.baseUrl].join(' · ')
 }
 
 // Never persist a credential, even as an extra property of a profile.
@@ -16,6 +37,18 @@ export function cleanSettings(config: Config): Config {
 
 export function validateSettings(config: Config, credentials: string[] = []) {
   const { baseUrl, model, offline } = cleanSettings(config)
+  if (config.provider === 'codex') {
+    if (baseUrl !== codexEndpoint) return '请重新选择 Codex CLI。'
+    if (offline !== false) return 'Codex CLI 使用远端模型，请先关闭仅连接本机模型。'
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/.test(model)) return '请重新选择 Codex 模型。'
+    if (
+      credentials.some(
+        (secret) => secret && (secret === model || (secret.length >= 6 && model.includes(secret))),
+      )
+    )
+      return '请勿将密钥写入模型名称。'
+    return
+  }
   if (!baseUrl && !model) return
   if (!baseUrl || !model) return '请同时填写服务地址和模型，或清空两项断开连接。'
   if (model.length > 256 || /\p{Cc}/u.test(model)) return '请检查模型名称，最多 256 个字符。'
@@ -140,7 +173,7 @@ export function modelUsage(workspace: Workspace, projectId: string | undefined, 
       const { provider, model } = items[0]
       return {
         key,
-        model: model || '模型未记录',
+        model: provider === 'codex' && model === 'default' ? '默认模型' : model || '模型未记录',
         provider: provider && Object.hasOwn(providers, provider) ? providers[provider] : '接口未记录',
         ...report(items),
       }

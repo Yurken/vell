@@ -14,7 +14,7 @@ const MAX_URI: usize = 10_500_000;
 pub(super) struct Figure {
     pub data: Value,
     url: Url,
-    uri: String,
+    pub(super) uri: String,
     media: &'static str,
 }
 
