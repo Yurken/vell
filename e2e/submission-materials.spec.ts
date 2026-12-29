@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -10,8 +11,7 @@ test('工具选刊后直接新建投稿，检查段落、冻结、归档投稿�
   await p.goto('/')
   await p.getByText('开始写作').click()
   await p.getByLabel('段落正文').fill('样本为 32 例。')
-  await side(p, '工具')
-  await action(p, '刊会查询')
+  await openSkill(p, '刊会查询')
   await action(p, '刊会目录')
   await action(p, '添加刊会')
   await p.getByLabel('刊会名称').fill('学术期刊甲')

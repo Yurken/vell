@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import type { Project, Workspace } from '../src/shared/model'
 const button = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
 const dialog = (p: Page, name: string) => p.getByRole('dialog', { name, exact: true })
@@ -76,7 +77,7 @@ async function view(p: Page, title = '英语') {
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.getByText(/打开示例文献/).click()
-  await expect(page.locator('.rd-page canvas')).toBeVisible()
+  await expect(page.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await number(page).fill('3')
   await number(page).press('Enter')
   await expect(page.locator('.rd-sheet[data-page="3"] canvas')).toBeVisible()
@@ -162,7 +163,7 @@ test('错序保留整段，必须手动指定对应页，删除需确认且不�
   await expect(button(preview(page), '已保留 · 2')).toBeVisible()
   await page.keyboard.press('Escape')
   await nav(page, '笔记')
-  await expect(page.getByLabel('笔记内容')).toHaveValue(wrong)
+  await expectNote(page, wrong)
   await expect(page.locator('.nt-source .cite')).toContainText('第 8 页')
 })
 
@@ -204,7 +205,7 @@ test('分屏从检索打开对照，保留分屏与独立阅读的位置', async
   await expect(compare(page).locator('.rd-study-body')).toHaveText('核对参数')
   await button(compare(page), '关闭').click()
   await expect(split).toHaveValue('4')
-  await page.locator('#left .nav.pin[title]').first().click()
+  await page.locator('#left [data-kind="pdf"]').first().click()
   await expect(number(page)).toHaveValue('3')
 })
 
@@ -244,7 +245,7 @@ test('原件不可读时能打开只读记录，关闭后回访不重放定位�
   await expect(button(shelf, '继续研读')).toHaveCount(0)
   await button(shelf, '关闭').click()
   await nav(page, '笔记')
-  await page.locator('#left .nav.pin[title]').first().click()
+  await page.locator('#left [data-kind="pdf"]').first().click()
   await expect(button(page, '研读记录')).toBeVisible()
   await expect(shelf).toHaveCount(0)
 })

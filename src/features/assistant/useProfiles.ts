@@ -1,12 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ModelProfile, Workspace } from '../../shared/model'
 import type { ApplySettings } from '../workspace/useModelSession'
 import { useCodexStatus } from './useCodexStatus'
-import { hasSystemKey, setSystemKey, type KeyMode } from './credentials'
+import { desktopKeys, localCredential } from './credentials'
 import {
   cleanSettings,
   commitProfiles,
   initialProfiles,
+  orderedProfiles,
+  sameEndpoint,
   sameProfile,
   selectProfile,
   validateSettings,
@@ -24,11 +26,18 @@ export type SettingsProps = {
 export function useProfiles({ workspace, initial, apiKey, apply, onClose }: SettingsProps) {
   const [settings, set] = useState(() => cleanSettings(initial))
   const [profiles, update] = useState(() => initialProfiles(workspace, apiKey))
-  const [key, setSecret] = useState(initial.provider === 'codex' ? '' : apiKey)
-  const isCodex = settings.provider === 'codex'
+  const [draft, setDraft] = useState<string | undefined>(apiKey || undefined)
+  const [stored, setStored] = useState<{ value: string; error?: string }>()
+  const endpoint = cleanSettings(settings)
+  const { provider, baseUrl, model, useSavedKey } = endpoint
+  const isCodex = provider === 'codex'
   const codex = useCodexStatus(isCodex && !settings.offline)
-  const canSave = !isCodex || codex.ready
-  const [mode, setMode] = useState<KeyMode>(() => (hasSystemKey(initial) ? 'use' : 'session'))
+  const known = sameEndpoint(endpoint, initial) || profiles.some((item) => sameEndpoint(endpoint, item))
+  const loadKey = desktopKeys && !isCodex && !!baseUrl && !!model && known && useSavedKey !== false
+  const key = draft ?? stored?.value ?? ''
+  const loading = loadKey && !stored && draft === undefined
+  const loadError = draft === undefined ? stored?.error : undefined
+  const canSave = isCodex ? codex.ready : !loading && !loadError
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
   useLayoutEffect(() => {
@@ -39,33 +48,41 @@ export function useProfiles({ workspace, initial, apiKey, apply, onClose }: Sett
       window.removeEventListener('vell-cover', onClose)
     }
   }, [onClose])
-  const [cleared, setCleared] = useState(false)
+  useEffect(() => {
+    if (!loadKey) return
+    let current = true
+    void localCredential('load', { provider, baseUrl, model }, undefined, useSavedKey === undefined)
+      .then((value) => {
+        if (!current) return
+        const error = useSavedKey && !value ? '本机密钥不存在，请重新填写并保存。' : undefined
+        setStored({ value: value ?? '', error })
+      })
+      .catch((problem: Error) => {
+        if (current) setStored({ value: '', error: problem.message })
+      })
+    return () => {
+      current = false
+    }
+  }, [loadKey, provider, baseUrl, model, useSavedKey])
   const [pin, setPin] = useState(false)
   const [error, setError] = useState('')
   const current = profiles.find((item) => sameProfile(settings, item))
-  const ordered = [...profiles].sort(
-    (a, b) => Number(!!b.favorite) - Number(!!a.favorite) || b.updated - a.updated,
-  )
   function change(next: Config) {
-    if (next.provider !== settings.provider || next.baseUrl !== settings.baseUrl) {
-      if (key || mode === 'use') setCleared(true)
-      setSecret('')
-    }
-    if (
-      next.provider !== settings.provider ||
-      next.baseUrl !== settings.baseUrl ||
-      next.model !== settings.model
-    ) {
-      setMode('session')
+    const target = cleanSettings(next)
+    if (!sameEndpoint(target, endpoint)) {
+      const saved = sameEndpoint(target, initial)
+        ? initial
+        : profiles.find((item) => sameEndpoint(item, target))
+      next = { ...next, contextWindow: saved?.contextWindow, useSavedKey: saved?.useSavedKey }
+      setStored(undefined)
+      setDraft(undefined)
       setPin(false)
     }
     setError('')
     set(next)
   }
   function changeKey(value: string) {
-    setMode('session')
-    setSecret(value)
-    setCleared(false)
+    setDraft(value)
     setError('')
   }
   function favorite(item?: ModelProfile) {
@@ -76,36 +93,35 @@ export function useProfiles({ workspace, initial, apiKey, apply, onClose }: Sett
     update(profiles.filter((p) => (item ? p.id !== item.id : p.favorite)))
     setPin(false)
   }
-  function chooseMode(next: KeyMode) {
-    setError('')
-    setCleared(false)
-    setMode(next)
-  }
   async function save() {
     if (busy || !canSave) return
     const next = cleanSettings(settings)
     const secret = isCodex ? '' : key.trim()
-    const problem = validateSettings(next, [apiKey, secret])
+    const problem = validateSettings(next, [apiKey, stored?.value ?? '', secret])
     if (problem) return setError(problem)
     if (secret && !next.baseUrl) return setError('请先填写服务地址和模型。')
-    if (secret.length > 8192 || /\p{Cc}/u.test(secret)) return setError('请检查密钥格式。')
-    if (mode !== 'session' && (!next.baseUrl || !next.model)) return setError('请先填写服务地址和模型。')
-    if (mode === 'store' && (!secret || new TextEncoder().encode(secret).length > 2560))
-      return setError('系统密钥不能为空，最多 2560 字节。')
-    const sameGrant = hasSystemKey(next)
-    const changed = mode === 'use' ? !sameGrant : mode !== 'session' || hasSystemKey(initial)
+    if (new TextEncoder().encode(secret).length > 8192 || /\p{Cc}/u.test(secret))
+      return setError('请检查密钥格式。')
+    const changed =
+      desktopKeys &&
+      !isCodex &&
+      draft !== undefined &&
+      (secret !== (stored?.value ?? '') || (loadKey && (!stored || !!stored.error)))
     setBusy(true)
     try {
-      await setSystemKey(mode, next, secret)
+      if (desktopKeys && !isCodex && next.baseUrl) {
+        if (changed) await localCredential(secret ? 'store' : 'delete', next, secret)
+        next.useSavedKey = !!secret
+      }
     } catch (problem) {
       if (alive.current) {
-        setError(problem instanceof Error ? problem.message : '系统密钥未能保存。')
+        setError(problem instanceof Error ? problem.message : '本机密钥未能保存。')
         setBusy(false)
       }
       return
     }
     if (!alive.current || document.documentElement.dataset.vellLocked === 'true') return
-    apply(next, mode === 'session' ? secret : '', commitProfiles(profiles, initial, next, pin), changed)
+    apply(next, desktopKeys ? '' : secret, commitProfiles(profiles, initial, next, pin))
     onClose()
   }
   return {
@@ -113,20 +129,18 @@ export function useProfiles({ workspace, initial, apiKey, apply, onClose }: Sett
     codex,
     canSave,
     change,
-    profiles: ordered,
+    profiles: orderedProfiles(profiles),
     choose: (item: ModelProfile) => change(selectProfile(settings, item)),
     current,
     favorite,
     pinned: current?.favorite ?? pin,
     remove,
     key,
-    mode,
-    chooseMode,
+    loading,
     busy,
     changeKey,
-    cleared,
     save,
-    error,
+    error: error || loadError,
   }
 }
 export type Profiles = ReturnType<typeof useProfiles>

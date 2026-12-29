@@ -69,7 +69,7 @@ async fn snapshot_owner_is_checked_before_reading_and_again_before_commit() {
         .await
         .unwrap();
     let payload = r#"{"projects":[{"id":"copy"}]}"#;
-    let count = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM pdf").fetch_one(&store.db);
+    let count = || store.folders.stored_ids();
     // The bytes still match, but changing just the owning snapshot invalidates the preview.
     set_snapshot(&path, 1, "s2").await;
     assert_eq!(
@@ -78,11 +78,11 @@ async fn snapshot_owner_is_checked_before_reading_and_again_before_commit() {
             .unwrap_err(),
         CHANGED
     );
-    assert_eq!(count().await.unwrap(), 0);
+    assert_eq!(count().await.len(), 0);
     let current = inspect(&path, false, true, None).await.unwrap();
     apply(&store, &path, false, true, &current.token, 0, payload)
         .await
         .unwrap();
     // A PDF plus one shared PNG. The mismatched snapshot's valid JPEG was skipped.
-    assert_eq!(count().await.unwrap(), 2);
+    assert_eq!(count().await.len(), 2);
 }

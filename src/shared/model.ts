@@ -76,13 +76,13 @@ export type Tab =
   | 'home'
   | 'papers'
   | 'notes'
+  | 'mindmap'
   | 'experiments'
+  | 'plots'
   | 'write'
   | 'submission'
   | 'matrix'
-  | 'plan'
   | 'evidence'
-  | 'tools'
   | `pdf:${string}`
 export interface Paper {
   studies?: StudyRecord[]
@@ -155,7 +155,10 @@ export type Reference = Pick<
   url?: string
   accessed?: string
 }
+export const maxNoteTitle = 200
 export interface Note {
+  title?: string
+  pinned?: boolean
   annotation?: AnnotationLink
   web?: WebExcerpt
   versions?: NoteVersion[]
@@ -311,12 +314,30 @@ export type ModelProfile = {
   provider: 'openai' | 'anthropic' | 'responses' | 'codex'
   baseUrl: string
   model: string
+  useSavedKey?: boolean
+  contextWindow?: number
   offline: boolean
   tools: boolean
   updated: number
   favorite?: boolean
 }
 export type Message = {
+  toolDetails?: {
+    index: number
+    name: string
+    ms: number
+    status: 'complete' | 'failed' | 'cancelled' | 'interactive' | 'skipped'
+  }[]
+  receipts?: import('../features/assistant/checkpoints').Receipt[]
+  coverage?: { total: number; pages: number[] }
+  context?: {
+    capacity: number
+    estimated: number
+    history: number
+    summarized: number
+    used?: number
+    pruned?: number
+  }
   replyTarget?: ReplyTarget
   matrix?: boolean
   study?: StudyTarget
@@ -336,6 +357,7 @@ export type Message = {
   passage?: PassageEdit & { applied?: boolean }
   materialSources?: Source[]
   runChoices?: { id: string; baseline: string }[]
+  visuals?: import('../features/assistant/visualProposal').VisualProposal[]
   answer: string
   source?: Source
   proposal?: {
@@ -375,6 +397,9 @@ export type Place = {
   tab: Tab
   runId?: string
   planId?: string
+  plotId?: string
+  mindMapId?: string
+  mindNodeId?: string
   evidenceFilter?: string
   evidenceView?: 'list' | 'map' | 'time'
   evidenceQuery?: string
@@ -405,12 +430,59 @@ export type PlanItem = {
   id: string
   kind: '假设' | '开放问题' | '任务' | '学习路线'
   done: boolean
+  completedAt?: number
   date: string
   versions: PlanVersion[]
 }
+export const mindStyleIds = [
+  'pencil',
+  'marker',
+  'crayon',
+  'chalk',
+  'vell',
+  'pastel',
+  'ink',
+  'garden',
+  'sunset',
+  'blueprint',
+  'paper',
+  'candy',
+  'ocean',
+  'mono',
+  'night',
+  'neon',
+] as const
+export const mindLayouts = ['side', 'right', 'left', 'down'] as const
+export type MindStyleId = (typeof mindStyleIds)[number]
+export type MindLayout = (typeof mindLayouts)[number]
+export type MindNode = {
+  format?: import('../features/mindmap/format').NodeFormatting
+  content?: import('../features/mindmap/content').NodeContentData
+  branch?: import('../features/mindmap/options').BranchOptions
+  id: string
+  parentId?: string
+  topic: string
+  direction?: 0 | 1
+  expanded?: boolean
+  source?: Source
+  noteId?: string
+}
+// The first node is the root. Its topic doubles as the map's title.
+export type MindMap = {
+  canvas?: import('../features/mindmap/options').SheetOptions
+  presentation?: import('../features/mindmap/presentation').PresentationSettings
+  id: string
+  nodes: MindNode[]
+  updated: number
+  style?: MindStyleId
+  layout?: MindLayout
+}
+export const recentKinds = ['pdf', 'note', 'mindmap', 'draft', 'run'] as const
+export type RecentItem = { kind: (typeof recentKinds)[number]; id: string }
+export const recentItemLimit = 6
 export interface Project {
   noteViews?: NoteView[]
-  libraryPage?: { papers?: string; matrix?: string; left?: number }
+  libraryPage?: { papers?: string; matrix?: string; left?: number; size?: number }
   deletedNotes?: { note: Note; deleted: number; position: number }[]
   paperVersions?: { a: string; b: string }[]
   topics?: { id: string; name: string; parentId?: string; entryIds: string[] }[]
@@ -419,6 +491,12 @@ export interface Project {
   libraryCollapsed?: string[]
   plans?: PlanItem[]
   planId?: string
+  mindMaps?: MindMap[]
+  plots?: import('../features/plots/model').ResearchFigure[]
+  plotId?: string
+  mindThemes?: import('../features/mindmap/options').SavedTheme[]
+  mindMapId?: string
+  mindNodeId?: string
   evidenceFilter?: string
   evidenceMap?: boolean
   evidenceTimeline?: boolean
@@ -428,6 +506,7 @@ export interface Project {
   activeSearch?: string
   savedSearches?: { query: string; seen: string[]; checked?: number }[]
   recent?: Tab[]
+  recentItems?: RecentItem[]
   pinned?: Tab[]
   history?: { back: Place[]; forward: Place[] }
   peek?: Viewport
@@ -440,6 +519,7 @@ export interface Project {
   noteId?: string
   noteFilter?: string
   compareRuns?: string[]
+  compareMetric?: string
   id: string
   name: string
   question: string
@@ -457,6 +537,7 @@ export interface Project {
   assistantDraft?: string
   assistantPaused?: string
   assistantDraftOnly?: boolean
+  /** Legacy backup field. Conversation history is now scoped by session and grants. */
   assistantHistory?: boolean
   promptTemplates?: PromptTemplate[]
   comparisonIds?: string[]
@@ -510,10 +591,13 @@ export interface Workspace {
   theme: Theme
   desktopShortcut?: boolean
   selectionShortcut?: boolean
+  autoAllowProjectReads?: boolean
   settings: {
     provider: ModelProfile['provider']
     baseUrl: string
     model: string
+    useSavedKey?: boolean
+    contextWindow?: number
     offline: boolean
     allowSearch?: boolean
     tools?: boolean

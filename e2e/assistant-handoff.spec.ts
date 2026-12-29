@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test'
-import { calls, project, question, send, setup } from './assistantFixture'
+import { calls, project, question, reads, send, setup } from './assistantFixture'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
@@ -10,18 +10,18 @@ const history = '未授权给下一轮的普通对话'
 async function originalQuestion(page: Page) {
   await send(page, history)
   await expect(page.getByText('合成回复 1', { exact: true })).toBeVisible()
-  await expect(button(page, '附带历史对话')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, '工作范围 · 当前项目')).toBeVisible()
   await question(page).fill(draft)
 }
 
-async function submitOnly(page: Page, materials: { label: string; text: string }[]) {
-  await expect(button(page, '附带历史对话')).toBeDisabled()
+async function submitOnly(page: Page, labels: string[]) {
+  await expect(button(page, '工作范围 · 仅本轮资料')).toBeVisible()
   await button(page, '发送').click()
   const preview = dialog(page, '发送预览')
   await expect(preview).toContainText('不附带历史对话')
   await expect(preview).not.toContainText(history)
   await expect(preview).not.toContainText(draft)
-  for (const { label } of materials) await expect(preview).toContainText(label)
+  for (const label of labels) await expect(preview).toContainText(label)
   expect(await calls(page)).toHaveLength(1)
   await button(preview, '确认发送').click()
   await expect(page.getByText('合成回复 2', { exact: true })).toBeVisible()
@@ -31,8 +31,7 @@ async function submitOnly(page: Page, materials: { label: string; text: string }
   expect(sent[1].page).toBeUndefined()
   expect(sent[1].prompt).not.toContain(history)
   expect(sent[1].prompt).not.toContain(draft)
-  expect(sent[1].prompt.endsWith(JSON.stringify(materials))).toBe(true)
-  await expect(button(page, '附带历史对话')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, '工作范围 · 当前项目')).toBeVisible()
   return sent[1]
 }
 
@@ -62,10 +61,14 @@ test('保留原稿不丢研读任务、语言和页码，暂存切换后仅提�
   await button(dialog(page, '替换当前草稿？'), '暂存并切换').click()
   await expect(view).toHaveCount(0)
   await expect(question(page)).toHaveValue(/翻译为日语/)
-  await submitOnly(
-    page,
-    labels.map((label, i) => ({ label, text: texts[i] })),
-  )
+  const sent = await submitOnly(page, labels)
+  expect(sent.locationCount).toBe(2)
+  expect(JSON.parse(sent.prompt.split('\n').at(-1)!)).toEqual([
+    { id: 'L1', title: expect.any(String), page: 7 },
+    { id: 'L2', title: expect.any(String), page: 8 },
+  ])
+  for (const text of texts) expect(sent.prompt).not.toContain(JSON.stringify(text).slice(1, -1))
+  expect((await reads(page)).map((read) => read.text)).toEqual(texts)
   const saved = await project(page)
   expect(saved.assistantPaused).toBe(draft)
   expect(saved.messages.at(-1)?.study).toMatchObject({ start: 7, count: 2, task: '翻译', language: '日语' })
@@ -125,10 +128,12 @@ test('保留原稿后仍可核对勾选和筛选，替换后仅提交意见与�
   await button(dialog(page, '替换当前草稿？'), '替换草稿').click()
   await expect(consent).toHaveCount(0)
   await expect(view).toHaveCount(0)
-  const sent = await submitOnly(page, [
+  const materials = [
     { label: '审稿意见', text: opinion },
     { label: '实验结果 · 对照组', text: result },
-  ])
+  ]
+  const sent = await submitOnly(page, materials.map((m) => m.label))
+  expect(sent.prompt.endsWith(JSON.stringify(materials))).toBe(true)
   expect(JSON.stringify(sent)).not.toMatch(/未勾选段落|未授权的回复|私有参数|私有日志/)
   await expect(page.getByLabel('回复草稿')).toHaveValue('未授权的回复')
   await expect(page.getByLabel('关联实验', { exact: true })).toHaveValue('')

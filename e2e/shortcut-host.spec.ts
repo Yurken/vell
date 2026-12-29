@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import type { Workspace } from '../src/shared/model'
 import { fire, setupShortcut } from './shortcutHost'
 
@@ -107,7 +108,7 @@ test('外部选区只将校订后的笔记存入目标项目，不带入当前�
   await expect(form.getByRole('button', { name: /翻译|询问 Vell|用于文稿/ })).toHaveCount(0)
   await form.getByRole('button', { name: '存为笔记' }).click()
   await expect(form).toHaveCount(0)
-  await expect(page.getByLabel('笔记内容')).toHaveValue('经过校订的文字')
+  await expectNote(page, '经过校订的文字')
   const saved: Workspace = await page.evaluate(() => JSON.parse(sessionStorage.getItem('saved')!))
   const created = saved.projects.find((p) => p.id === saved.active)!
   expect(created.name).toBe('另一课题')

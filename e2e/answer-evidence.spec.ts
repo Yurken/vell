@@ -23,7 +23,7 @@ async function prepare(p: Page, withPapers: boolean) {
   await setup(p)
   if (withPapers) {
     await p.getByText(/打开示例文献/).click()
-    await expect(p.locator('.rd-page canvas')).toBeVisible()
+    await expect(p.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   }
   await go(p, '实验')
   await record(p, '基线', '准确率 = 77%')

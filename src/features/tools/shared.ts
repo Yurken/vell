@@ -99,14 +99,6 @@ export function safeName(value: string) {
       .slice(0, 64) || '未命名'
   )
 }
-export const sites = [
-  ['arXiv', 'https://arxiv.org/'],
-  ['Semantic Scholar', 'https://www.semanticscholar.org/'],
-  ['Crossref', 'https://www.crossref.org/'],
-  ['DBLP', 'https://dblp.org/'],
-  ['OpenReview', 'https://openreview.net/'],
-  ['Zotero', 'https://www.zotero.org/'],
-] as const
 export const portal = (type: 'venue' | 'patent', term: string) =>
   (type === 'venue' ? 'https://dblp.org/search/venue?q=' : 'https://patents.google.com/?q=') +
   encodeURIComponent(term.trim())

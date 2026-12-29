@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { currentProject, emptyWorkspace, type Run } from '../../shared/model'
+import { createPlot } from '../plots/model'
 import { WorkspaceStore } from '../workspace/store'
 import { createServer } from './server'
 import type { Args } from './access'
@@ -28,6 +29,7 @@ async function session(privateRecords: boolean) {
     { ...run, id: 'fourth', repository: 'C:\\hidden_path\\lab' },
   )
   p.codeSnapshots = [{ id: 'hidden_code', name: '程序', files: [], created: 1 }]
+  p.plots = [createPlot('hidden_chart', 'x,hidden_column\n1,2', 'hidden_table.csv')]
   p.messages.push(
     { id: 'a', question: '正常提问', answer: '正常回答' },
     { id: 'b', question: '隔离提问', answer: '隔离回答', excludeFromHistory: true },
@@ -80,7 +82,7 @@ test.each([false, true])('实验仅共享规范仓库地址，搜索与快照遵
   expect(raw).not.toMatch(/hidden_path|hidden_token|hidden_fragment/)
   expect(raw.includes('hidden_log')).toBe(allowed)
   expect(raw.includes('hidden_code')).toBe(allowed)
-  for (const query of ['hidden_path', 'hidden_token', 'hidden_fragment']) {
+  for (const query of ['hidden_path', 'hidden_token', 'hidden_fragment', 'hidden_chart', 'hidden_column', 'hidden_table']) {
     expect(await call('search', { query })).toMatchObject({ result: { structuredContent: { total: 0 } } })
   }
   expect(await call('search', { query: 'hidden_log' })).toMatchObject({

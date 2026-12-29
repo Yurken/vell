@@ -25,7 +25,7 @@ export type SubmissionProps = {
   notify: (text: string) => void
   prepare: Prepare
   pick: (hit: Hit) => void
-  start?: Pick<Hit, 'venue' | 'submissionField'>
+  start?: Pick<Hit, 'venue' | 'submissionField' | 'checkItemId'>
   clearStart: () => void
   submitted?: string
   submittedBlockId?: string

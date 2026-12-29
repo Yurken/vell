@@ -1,28 +1,54 @@
+import { isTauri } from '@tauri-apps/api/core'
+import { openProjectFolder } from './projectFolder'
+import { workspaceStore } from './useWorkspace'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useState } from 'react'
-import { ArrowUpRight, FileText, FilePenLine, NotebookPen, Pencil, Plus, Import } from 'lucide-react'
+import {
+  FolderOpen,
+  ArrowUpRight,
+  FileText,
+  FilePenLine,
+  NotebookPen,
+  Pencil,
+  Plus,
+  Import,
+  History,
+} from 'lucide-react'
 import { Continuation, type ContinueProps } from './ResumeList'
-import { type Go, type EditProject } from '../../shared/model'
-import { due } from '../research/shared'
+import type { Go } from '../../shared/model'
+import { Plan, type PlanProps } from '../research/Plan'
+import { Timeline, type Journey } from '../research/ActivityTimeline'
+import { useProjectTimeline } from '../research/useProjectTimeline'
+import { agenda } from '../research/agenda'
+import './home.css'
 import { Dialog, Title } from '../../shared/ui'
 
-export function Home({
-  project: p,
-  edit,
-  resume,
-  pick,
-  go,
-  choose,
-  newNote,
-  onCreate,
-  onExample,
-}: ContinueProps & {
-  edit: EditProject
-  go: Go
-  newNote: () => void
-  onCreate: () => void
-  onExample: () => void
-}) {
+type HomeProps = ContinueProps &
+  PlanProps & {
+    go: Go
+    journey: Journey
+    newNote: () => void
+    onCreate: () => void
+    onExample: () => void
+    notify: (text: string) => void
+  }
+
+export function Home(props: HomeProps) {
+  const { project: p, edit, resume, pick, go, choose, newNote, onCreate, onExample } = props
+  const rows = useProjectTimeline(p)
+  const deadlines = agenda(p).slice(0, 4)
+  const [opening, setOpening] = useState(false)
+  async function revealFolder() {
+    setOpening(true)
+    try {
+      const result = await openProjectFolder(workspaceStore, p.id)
+      props.notify(result.message)
+    } catch (e) {
+      props.notify(typeof e === 'string' ? e : e instanceof Error ? e.message : '无法打开项目目录。')
+    } finally {
+      setOpening(false)
+    }
+  }
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(p.name)
   const empty =
@@ -30,7 +56,9 @@ export function Home({
     !p.removedPapers?.length &&
     !p.plans?.length &&
     !p.candidates?.length &&
-    !p.question &&
+    !p.plots?.length &&
+    !p.mindMaps?.length &&
+    !rows.length &&
     !p.notes.length &&
     !p.runs.length &&
     !p.submissions.length &&
@@ -41,14 +69,28 @@ export function Home({
     <div className="page home">
       <Title
         actions={
-          <ToolbarIcon label="重命名项目" onClick={() => setRenaming(true)}>
-            <Pencil />
-          </ToolbarIcon>
+          <>
+            {isTauri() && (
+              <ToolbarIcon
+                label="打开项目目录"
+                title="打开项目目录"
+                disabled={opening}
+                aria-busy={opening}
+                onClick={() => void revealFolder()}
+              >
+                <FolderOpen />
+              </ToolbarIcon>
+            )}
+            <ToolbarIcon label="重命名项目" onClick={() => setRenaming(true)}>
+              <Pencil />
+            </ToolbarIcon>
+          </>
         }
       >
         {p.name}
       </Title>
-      {empty ? (
+      <Plan {...props} />
+      {empty && (
         <div className="start-list">
           <button className="list-row" onClick={choose}>
             <Import />
@@ -79,72 +121,63 @@ export function Home({
             打开示例文献《Vell 科研工作区调研与产品规划》
           </button>
         </div>
-      ) : (
-        <>
-          {!p.papers.length && !!p.removedPapers?.length && (
-            <button className="list-row" onClick={() => go('papers')}>
-              已移除 {p.removedPapers.length} 篇文献 <span className="fill" />
-              <ArrowUpRight />
-            </button>
-          )}
-          {!!due(p).length && (
-            <>
-              <h2>近期截止</h2>
-              {due(p)
-                .slice(0, 4)
-                .map((x) => (
-                  <button
-                    key={x.planId || x.submissionId}
-                    className="list-row"
-                    onClick={() => {
-                      edit((d) => {
-                        if (x.planId) d.planId = x.planId
-                        else d.review = { submissionId: x.submissionId }
-                      })
-                      go(x.planId ? 'plan' : 'submission')
-                    }}
-                  >
-                    <time>{x.date}</time>
-                    <span className="cut">{x.text}</span>
+      )}
+      <div className="home-activity">
+        <section aria-label="研究历程" className="home-journey">
+          <div className="row home-section-head">
+            <h2 className="fill">研究历程</h2>
+            {rows.length > 0 && (
+              <ToolbarIcon
+                label="最近活动"
+                title="查看完整时间线"
+                onClick={() =>
+                  resume({
+                    tab: 'evidence',
+                    evidenceFilter: undefined,
+                    evidenceQuery: '',
+                    evidenceView: 'time',
+                    offset: 0,
+                  })
+                }
+              >
+                <History />
+              </ToolbarIcon>
+            )}
+          </div>
+          <Timeline
+            project={p}
+            rows={rows}
+            edit={edit}
+            pick={pick}
+            openSource={props.openSource}
+            overview={props.journey}
+          />
+        </section>
+        {!empty && (
+          <div className="home-next">
+            {!p.papers.length && !!p.removedPapers?.length && (
+              <button className="list-row" onClick={() => go('papers')}>
+                已移除 {p.removedPapers.length} 篇文献 <span className="fill" />
+                <ArrowUpRight />
+              </button>
+            )}
+            {deadlines.length > 0 && (
+              <section aria-label="近期截止" className="home-deadlines">
+                <h2>近期截止</h2>
+                {deadlines.map(({ key, hit, date, days }) => (
+                  <button key={key} className="list-row" onClick={() => pick(hit)}>
+                    <time className={days < 0 ? 'red' : 'muted'} dateTime={date}>
+                      {date}
+                    </time>
+                    <span className="cut">{hit.title}</span>
                   </button>
                 ))}
-            </>
-          )}
-          <div className="row">
-            <h2 className="fill">研究问题</h2>
-            <button className="link" onClick={() => go('plan')}>
-              查看计划
-            </button>
+              </section>
+            )}
+            <Continuation project={p} choose={choose} resume={resume} pick={pick} />
           </div>
-          <textarea
-            aria-label="研究问题"
-            className="field"
-            placeholder="记录要验证的问题…"
-            value={p.question}
-            rows={3}
-            onChange={(e) =>
-              edit((d) => {
-                d.question = e.target.value
-              })
-            }
-          />
-          <Continuation
-            project={p}
-            choose={choose}
-            resume={resume}
-            pick={pick}
-            activity={() =>
-              resume({
-                tab: 'evidence',
-                evidenceFilter: undefined,
-                evidenceQuery: '',
-                evidenceView: 'time',
-                offset: 0,
-              })
-            }
-          />
-        </>
-      )}
+        )}
+      </div>
       {renaming && (
         <Dialog title="重命名项目" onClose={() => setRenaming(false)}>
           <form

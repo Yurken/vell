@@ -6,6 +6,14 @@ export default defineConfig({
   expect: { timeout: 8000 },
   use: {
     baseURL,
+    // Module workflows exercise named links, recent items and the save status in the full sidebar.
+    // Window chrome tests start with empty storage to check the actual startup layout.
+    storageState: {
+      cookies: [],
+      origins: [
+        { origin: new URL(baseURL).origin, localStorage: [{ name: 'vell-sidebar-startup', value: 'full' }] },
+      ],
+    },
     viewport: { width: 1440, height: 900 },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',

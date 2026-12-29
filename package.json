@@ -26,21 +26,31 @@
     "build:desktop": "pnpm version:check && pnpm prepare:notices && pnpm build"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
+    "@lezer/markdown": "1.8.3",
+    "@mind-elixir/export-mindmap": "0.1.11",
     "@tauri-apps/api": "2.10.1",
     "@tauri-apps/plugin-dialog": "2.6.0",
+    "d3-array": "3.2.4",
     "fflate": "0.8.2",
     "katex": "0.18.7",
     "lucide-react": "0.469.0",
+    "mind-elixir": "6.0.4",
     "parse5": "7.3.0",
     "pdfjs-dist": "5.6.205",
     "pptxgenjs": "4.0.1",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "roughjs": "4.6.6"
   },
   "devDependencies": {
     "@eslint/js": "9.39.4",
     "@playwright/test": "1.62.1",
     "@tauri-apps/cli": "2.11.4",
+    "@types/d3-array": "3.2.1",
     "@types/node": "22.19.15",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",

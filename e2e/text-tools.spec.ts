@@ -1,12 +1,13 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 import { button, calls, question, send, setup } from './assistantFixture'
 
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const side = (page: Page, name: string) =>
   page.locator('#left .nav').filter({ hasText: name }).first().click()
 async function open(page: Page, name: '学术翻译' | 'Markdown 整理') {
-  await side(page, '工具')
-  await button(page, name).click()
+  await openSkill(page, name)
   return dialog(page, name)
 }
 
@@ -19,23 +20,22 @@ test('整理笔记支持版本恢复，另存的笔记可回到原文页', async
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准' }).first().selectText()
   await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
   await side(page, '笔记')
-  const body = page.getByLabel('笔记内容')
   const original = '##方法\n#统计/样本\n[[对照]]'
   const cleaned = '## 方法\n#统计/样本\n[[对照]]'
-  await body.fill(original)
+  await fillNote(page, original)
   const tool = await open(page, 'Markdown 整理')
   await tool.getByLabel('填入资料').selectOption({ index: 1 })
   await expect(tool.getByLabel('整理结果')).toHaveText(cleaned)
   await button(page, '更新原笔记').click()
-  await expect(body).toHaveValue(cleaned)
+  await expectNote(page, cleaned)
   await button(page, '笔记版本').click()
   await expect(page.getByLabel('版本预览')).toContainText('##方法')
   await button(page, '恢复此版本').click()
-  await expect(body).toHaveValue(original)
+  await expectNote(page, original)
   await open(page, 'Markdown 整理')
   await tool.getByLabel('填入资料').selectOption({ index: 1 })
   await button(page, '保存为新笔记').click()
-  await expect(body).toHaveValue(cleaned)
+  await expectNote(page, cleaned)
   await expect(page.locator('.nt-item')).toHaveCount(2)
   await page.locator('.nt-source .cite').click()
   await expect(num).toHaveValue('7')
@@ -62,7 +62,7 @@ test('翻译输入换资料或关闭可取消，保留原问题时原地续写�
   await page.keyboard.press('Escape')
   await button(page, '放弃更改').click()
   await expect(question(page)).toHaveValue('保留的问题')
-  await button(page, '学术翻译').click()
+  await openSkill(page, '学术翻译')
   await expect(input).toHaveValue('')
   await input.fill('校正完成的文本')
   await button(page, '交给 Vell').click()
@@ -72,7 +72,7 @@ test('翻译输入换资料或关闭可取消，保留原问题时原地续写�
   await expect(button(page, '恢复问题')).toBeVisible()
   await question(page).clear()
   await question(page).fill('英译')
-  await expect(button(page, '附带历史对话')).toBeDisabled()
+  await expect(button(page, '工作范围 · 仅本轮资料')).toBeVisible()
   expect(await calls(page)).toEqual([])
 })
 

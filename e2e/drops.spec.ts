@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { drop } from './dropFile'
 import { strToU8, zipSync } from 'fflate'
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
@@ -36,7 +37,7 @@ test('同一份 Markdown 可保留到笔记或按章节另起文稿，拖入不�
   await expect(p.getByLabel('文件预览')).toHaveValue(raw)
   await drop(p, '实验.csv', 'name,score\nA,0')
   await button(p, '存为笔记').click()
-  await expect(p.getByLabel('笔记内容')).toHaveValue(raw)
+  await expectNote(p, raw)
   await drop(p, 'article.md', raw)
   await button(p, '存为笔记').click()
   await expect(p.locator('.toast')).toHaveText('已打开相同笔记')

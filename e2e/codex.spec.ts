@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
 import type { Corpus } from '../src/features/assistant/corpus'
-import { button, project, question, send } from './assistantFixture'
+import { button, mockPaperReads, project, question, send } from './assistantFixture'
 
 type Request = {
   provider: string
@@ -16,6 +17,7 @@ type Request = {
   image?: string
   history?: unknown[]
   corpus?: Corpus
+  locationCount?: number
 }
 const local = 'http://127.0.0.1:11434/v1'
 const secret = 'fixture-api-only'
@@ -32,6 +34,7 @@ const calls = (page: Page) =>
 // Install the desktop bridge after browser storage initialization. Only synthetic
 // replies are used, and no CLI process or connection to a model is required.
 async function mock(page: Page) {
+  await mockPaperReads(page)
   await page.evaluate(
     (raw) => {
       const callbacks = new Map<number, (payload: unknown) => void>()
@@ -48,6 +51,7 @@ async function mock(page: Page) {
             callbacks.delete(n)
           },
           async invoke(name: string, args: { request: Request; onEvent: { id: number } }) {
+            if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
             if (name === 'codex_status') {
               sessionStorage.setItem('codex-checked', 'yes')
               const loggedIn = !sessionStorage.getItem('signed-out')
@@ -80,6 +84,8 @@ async function mock(page: Page) {
             const emit = (event: object) =>
               channel({ index: index++, message: { taskId, projectId, sessionId, ...event } })
             emit({ type: 'started' })
+            const reads = await window.paperReads.run(request, emit)
+            sessionStorage.setItem('codex-reads', JSON.stringify(reads))
             if (corpus?.runs.length) {
               emit({ type: 'tool', name: 'inspect_selected_runs' })
               emit({ type: 'proposal', proposalId: taskId, text: '实验建议草稿' })
@@ -98,29 +104,29 @@ async function mock(page: Page) {
 }
 
 async function choose(page: Page) {
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await provider(page).selectOption('codex')
   await offline(page).uncheck()
   await expect(settings(page)).toContainText('已通过 ChatGPT 登录')
   await expect(model(page)).toHaveValue('default')
   await save(page).click()
   await expect(settings(page)).toHaveCount(0)
-  await expect(page.locator('.composer .model')).toContainText('Codex CLI')
+  await expect(page.locator('.composer .model option:checked')).toHaveText('Codex CLI')
 }
 async function answer(page: Page, n: number) {
-  await expect(page.getByText('模拟回复 ' + n, { exact: true })).toBeVisible()
+  await expect(page.locator('.exchange').last().getByText('模拟回复 ' + n, { exact: true })).toBeVisible()
   await expect(button(page, '停止')).toHaveCount(0)
 }
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
-  await expect(button(page, '模型设置')).toBeVisible()
+  await expect(page.locator('#right')).toBeVisible()
 })
 
 test('仅本机时不探测，未登录不能保存，登录后可选择 Codex 模型', async ({ page }) => {
   await mock(page)
   await page.evaluate(() => sessionStorage.setItem('signed-out', 'yes'))
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await provider(page).selectOption('codex')
   await expect(offline(page)).toBeChecked()
   await expect(save(page)).toBeDisabled()
@@ -150,9 +156,9 @@ test('仅本机时不探测，未登录不能保存，登录后可选择 Codex �
   })
 })
 
-test('本机、API 和 Codex 可往返切换，密钥和历史按连接隔离', async ({ page }) => {
+test('本机、API 和 Codex 往返切换时沿用当前对话，密钥仍按连接隔离', async ({ page }) => {
   await mock(page)
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await page.getByLabel('服务地址').fill(local)
   await model(page).fill('local-model')
   await key(page).fill(secret)
@@ -165,10 +171,14 @@ test('本机、API 和 Codex 可往返切换，密钥和历史按连接隔离', 
   await answer(page, 2)
   const [first, codex] = await calls(page)
   expect(first).toMatchObject({ baseUrl: local, apiKey: 'present', offline: true })
-  expect(codex).toMatchObject({ ...cli, model: 'default', history: [] })
+  const history = [
+    { role: 'user', content: '本地问题' },
+    { role: 'assistant', content: '模拟回复 1' },
+  ]
+  expect(codex).toMatchObject({ ...cli, model: 'default', sessionId: first.sessionId, history })
   expect(codex).not.toHaveProperty('credentialToken')
 
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await expect(key(page)).toHaveCount(0)
   await expect(page.getByLabel('服务地址')).toHaveCount(0)
   await provider(page).selectOption('responses')
@@ -179,17 +189,19 @@ test('本机、API 和 Codex 可往返切换，密钥和历史按连接隔离', 
   await save(page).click()
   await send(page, 'API 问题')
   await answer(page, 3)
+  history.push({ role: 'user', content: '云端问题' }, { role: 'assistant', content: '模拟回复 2' })
   expect((await calls(page))[2]).toMatchObject({
     provider: 'responses',
     model: 'remote-model',
     apiKey: '',
-    history: [],
+    sessionId: first.sessionId,
+    history,
   })
   await project(page)
   await page.reload()
-  await expect(button(page, '模型设置')).toBeVisible()
+  await expect(page.locator('#right')).toBeVisible()
   await mock(page)
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   const profiles = page.getByLabel('切换配置')
   for (const name of ['local-model', 'remote-model', 'Codex CLI']) await expect(profiles).toContainText(name)
   await button(page, '配置历史').click()
@@ -201,12 +213,14 @@ test('本机、API 和 Codex 可往返切换，密钥和历史按连接隔离', 
   await save(page).click()
   await send(page, '恢复本机')
   await answer(page, 1)
+  history.push({ role: 'user', content: 'API 问题' }, { role: 'assistant', content: '模拟回复 3' })
   expect((await calls(page))[0]).toMatchObject({
     provider: 'openai',
     model: 'local-model',
     offline: true,
     apiKey: '',
-    history: [],
+    sessionId: first.sessionId,
+    history,
   })
 })
 
@@ -234,7 +248,16 @@ test('Codex 研读和图解分别使用已确认的页面与选图，两者均�
   expect(read).toMatchObject({ ...cli, history: [] })
   expect(read).not.toHaveProperty('page')
   expect(read).not.toHaveProperty('mcpEnabled')
-  expect(JSON.parse(read.prompt.split('\n').at(-1)!)).toMatchObject([{ text: excerpt }])
+  expect(read.locationCount).toBe(1)
+  expect(read.corpus).toBeUndefined()
+  expect(excerpt).toBeTruthy()
+  expect(read.prompt).not.toContain(JSON.stringify(excerpt).slice(1, -1))
+  expect(JSON.parse(read.prompt.split('\n').at(-1)!)).toEqual([
+    { id: 'L1', title: expect.any(String), page: 7 },
+  ])
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('codex-reads')!))).toMatchObject([
+    { id: 'L1', page: 7, text: excerpt },
+  ])
   await button(page, '保留研读').click()
   await button(page, '打开研读').click()
   await expect(page.locator('.rd-study-body')).toHaveText('模拟回复 2')
@@ -249,7 +272,7 @@ test('Codex 研读和图解分别使用已确认的页面与选图，两者均�
   await expect(page.getByAltText('论文原图')).toBeVisible()
   const image = (await calls(page))[2]
   expect(image).toMatchObject({ ...cli, image: 'preview' })
-  for (const k of ['credentialToken', 'history', 'page', 'corpus', 'tools', 'mcpEnabled'])
+  for (const k of ['credentialToken', 'history', 'page', 'corpus', 'tools', 'mcpEnabled', 'locationCount'])
     expect(image).not.toHaveProperty(k)
   expect(image.prompt).toContain('未附正文')
   expect(image.prompt).not.toMatch(/上一轮私密问题|模拟回复/)

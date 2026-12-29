@@ -9,6 +9,17 @@ export async function openResource(url: string) {
   if (isTauri()) await invoke('open_resource', { url })
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
+export async function queryRepositories(query: string) {
+  const raw = await invoke<string>('lookup_repositories', { query })
+  const items = JSON.parse(raw).items as { full_name: string; description?: string }[]
+  return items
+    .filter((item) => /^[\w.-]+\/[\w.-]+$/.test(item.full_name))
+    .map((item) => ({
+      name: item.full_name,
+      url: 'https://github.com/' + item.full_name,
+      description: item.description ?? '',
+    }))
+}
 export function useTools(p: Project, notify: (s: string) => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -45,17 +56,8 @@ export function useTools(p: Project, notify: (s: string) => void) {
         return
       }
       setRepos([])
-      const raw = await invoke<string>('lookup_repositories', { query: term })
-      const items = JSON.parse(raw).items as { full_name: string; description?: string }[]
-      setRepos(
-        items
-          .filter((item) => /^[\w.-]+\/[\w.-]+$/.test(item.full_name))
-          .map((item) => ({
-            name: item.full_name,
-            url: 'https://github.com/' + item.full_name,
-            description: item.description ?? '',
-          })),
-      )
+      const items = await queryRepositories(term)
+      setRepos(items)
       if (!items.length) setError('未找到匹配的项目。')
     })
   function open(url: string) {

@@ -1,0 +1,190 @@
+.page.home {
+  container-type: inline-size;
+  padding-top: clamp(24px, 4vh, 44px);
+}
+.home > .pagehead {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+}
+.home > .pagehead h1 {
+  min-width: 0;
+}
+.home-section-head,
+.home-title {
+  margin-bottom: 10px;
+  min-height: 30px;
+}
+.home-section-head h2 {
+  min-width: 4em;
+}
+.home-question.field {
+  line-height: 1.65;
+  resize: vertical;
+  max-height: 28vh;
+  padding: 9px 11px;
+  border-color: var(--line);
+}
+.home-plan .relations {
+  grid-template-columns: minmax(155px, 34%) minmax(0, 1fr);
+  margin-top: 12px;
+  border-top: 0;
+}
+.home-plan .relation-list,
+.home-plan .relation-body {
+  max-height: clamp(180px, 30vh, 300px);
+  overscroll-behavior: auto;
+  padding-block: 2px;
+}
+.home-plan .relation-body > * {
+  flex-shrink: 0;
+}
+.home-plan .relation-body .prose {
+  color: var(--body);
+}
+.home-plan .relation-list .list-row {
+  gap: 9px;
+}
+.home-plan .relation-list {
+  border-bottom: none;
+  border-right: 1px solid var(--line);
+  padding-right: 12px;
+}
+.home-plan .relation-body {
+  padding-left: 18px;
+}
+.home-plan .relation-list .muted {
+  flex: 0 0 4em;
+}
+.home-plan .relation-body .list-row {
+  min-height: 32px;
+  padding-block: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.home-plan .relation-body .row > span:not(.fill) {
+  flex-shrink: 0;
+}
+.home-plan .relation-body .btn {
+  font-size: 13px;
+}
+.home .start-list {
+  margin-top: 18px;
+}
+.start-list .list-row {
+  min-height: 50px;
+  font-size: 15px;
+  gap: 16px;
+}
+.start-list .example {
+  margin-top: 18px;
+  white-space: normal;
+  text-align: left;
+}
+.home-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  column-gap: 5%;
+  row-gap: 22px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.home-journey:only-child {
+  grid-column: 1 / -1;
+}
+.home-next > * + .home-title {
+  margin-top: 22px;
+}
+.home-deadlines h2 {
+  line-height: 30px;
+  margin-bottom: 8px;
+}
+.home-next .list-row {
+  gap: 8px;
+  padding-inline: 1px;
+}
+.home-deadlines time {
+  font-size: 12px;
+}
+.journey h3 {
+  margin: 18px 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.journey > div:first-child h3 {
+  margin-top: 0;
+}
+.journey-entry {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 10px;
+  text-align: left;
+  align-items: start;
+  padding-inline: 2px 6px;
+}
+.journey-entry time {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.journey-event {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 7px 0 7px 18px;
+}
+.journey-event .muted {
+  font-size: 12px;
+}
+.journey-event::before,
+.journey-event::after {
+  content: '';
+  position: absolute;
+  left: 0;
+}
+.journey-event::before {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--edge);
+}
+.journey-event::after {
+  width: 7px;
+  height: 7px;
+  top: 13px;
+  left: -3px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.journey > div:has(h3) .journey-event::before {
+  top: 16px;
+}
+.journey > div:is(:last-of-type, :has(+ div h3)) .journey-event::before {
+  bottom: calc(100% - 16px);
+}
+.journey > div:first-child .journey-event::after,
+.journey-entry:hover .journey-event::after {
+  background: var(--accent);
+}
+@container (max-width: 620px) {
+  .home-activity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 530px) {
+  .home-plan .relations {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-plan .relation-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0 0 8px;
+    max-height: 132px;
+  }
+  .home-plan .relation-body {
+    padding: 10px 0 2px;
+    max-height: 280px;
+  }
+}

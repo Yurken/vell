@@ -1,8 +1,8 @@
 //! VELL01\n, little-endian u32 length, SHA-256 of the UTF-8 manifest, then the listed files in order.
-use crate::{attachment, storage::Storage};
+use crate::storage::folders::Batch;
+use crate::storage::Storage;
 use manifest::entries;
 use sha2::{Digest, Sha256};
-use sqlx::{Sqlite, Transaction};
 use std::path::{Path, PathBuf};
 use tauri::{State, Window};
 use tauri_plugin_dialog::DialogExt;
@@ -45,20 +45,14 @@ use writer::write_file;
 
 pub(crate) use add_blob as add_pdf;
 
-pub(crate) async fn add_blob(
-    tx: &mut Transaction<'_, Sqlite>,
-    id: &str,
-    bytes: Vec<u8>,
-) -> Result<(), String> {
-    attachment::put_verified(tx, id, bytes)
-        .await
-        .map_err(|_| STORE.into())
+pub(crate) async fn add_blob(tx: &mut Batch, id: &str, bytes: Vec<u8>) -> Result<(), String> {
+    tx.put(id, bytes).await.map_err(|_| STORE.into())
 }
 
 async fn scan(
     path: &Path,
     expected: Option<&str>,
-    target: Option<&mut Transaction<'_, Sqlite>>,
+    target: Option<&mut Batch>,
 ) -> Result<String, String> {
     scan_selected(path, expected, target, None).await
 }
@@ -66,7 +60,7 @@ async fn scan(
 async fn scan_selected(
     path: &Path,
     expected: Option<&str>,
-    target: Option<&mut Transaction<'_, Sqlite>>,
+    target: Option<&mut Batch>,
     project_indices: Option<&[usize]>,
 ) -> Result<String, String> {
     let mut file = File::open(path).await.map_err(|_| INVALID)?;
@@ -76,7 +70,7 @@ async fn scan_selected(
 async fn scan_open(
     file: &mut File,
     expected: Option<&str>,
-    mut target: Option<&mut Transaction<'_, Sqlite>>,
+    mut target: Option<&mut Batch>,
     project_indices: Option<&[usize]>,
 ) -> Result<String, String> {
     let mut magic = [0; 7];
@@ -191,7 +185,7 @@ pub async fn restore_backup<R: tauri::Runtime>(
     if let Some(id) = drop_id {
         let mut reader =
             crate::drop_file::archive::Reader::open(&window, &path, Some((&id, &token))).await?;
-        let mut tx = storage.db.begin().await.map_err(|_| STORE)?;
+        let mut tx = Batch::new()?;
         scan_open(
             &mut reader.file,
             Some(&token),
@@ -200,7 +194,7 @@ pub async fn restore_backup<R: tauri::Runtime>(
         )
         .await?;
         reader.verify().await?;
-        let next = commit(tx, revision, &data).await?;
+        let next = commit(&storage, tx, revision, &data).await?;
         reader.finish(&window);
         return Ok(next);
     }
@@ -224,9 +218,10 @@ async fn restore_file(
     data: &str,
     project_indices: Option<&[usize]>,
 ) -> Result<i64, String> {
-    let mut tx = storage.db.begin().await.map_err(|_| STORE)?;
+    let mut tx = Batch::new()?;
     scan_selected(path, Some(token), Some(&mut tx), project_indices).await?;
-    commit(tx, revision, data).await
+    let next = commit(storage, tx, revision, data).await?;
+    Ok(next)
 }
 
 // Publish the project copies and their verified files together or neither.

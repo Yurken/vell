@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 test('从不同查询收集段落，排序并一次写入，引用笔记可往返，整批撤销', async ({ page }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await page.goto('/')
   await page.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
   for (const text of ['第一种论证', '第二种论证']) {
     await click('新建笔记')
-    await page.getByLabel('笔记内容').fill(text)
+    await fillNote(page, text)
   }
   await page.keyboard.press('Control+k')
   const search = page.getByRole('dialog', { name: '搜索项目' })
@@ -23,7 +24,7 @@ test('从不同查询收集段落，排序并一次写入，引用笔记可往�
   await expect(blocks).toHaveCount(2)
   await expect(blocks.first()).toHaveValue('重述第二种论证')
   await page.locator('.paragraph .block-note').first().click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue('第二种论证')
+  await expectNote(page, '第二种论证')
   await click('后退')
   await click('撤销插入')
   await expect(blocks).toHaveCount(1)

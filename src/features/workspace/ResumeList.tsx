@@ -1,6 +1,6 @@
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useState } from 'react'
-import { ArrowUpRight, FileUp, History, ListChecks } from 'lucide-react'
+import { ArrowUpRight, FileUp, ListChecks } from 'lucide-react'
 import type { Project, Place } from '../../shared/model'
 import type { Hit } from './shared'
 import { TabIcon } from './Navigation'
@@ -14,17 +14,17 @@ export type ContinueProps = {
   resume: (place: Place) => void
   choose: () => void
 }
-export function Continuation({
-  project,
-  pick,
-  resume,
-  choose,
-  activity,
-}: ContinueProps & { activity: () => void }) {
+export function Continuation({ project, pick, resume, choose }: ContinueProps) {
   const [open, show] = useState(false)
   const [q, filter] = useState('')
   const recents = recentPlaces(project)
   const issues = pendingChecks(project)
+  if (!recents.length && !issues.length)
+    return (
+      <button className="list-row" onClick={choose}>
+        <FileUp /> 导入 PDF
+      </button>
+    )
   const matches = issues.filter((h) =>
     (h.title + h.category).toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()),
   )
@@ -41,9 +41,6 @@ export function Continuation({
             <ListChecks />
           </ToolbarIcon>
         )}
-        <ToolbarIcon label="最近活动" onClick={activity}>
-          <History />
-        </ToolbarIcon>
         <ToolbarIcon label="导入 PDF" onClick={choose}>
           <FileUp />
         </ToolbarIcon>

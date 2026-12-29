@@ -1,14 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
 import { resolve } from 'node:path'
+import { mockPaperReads } from './assistantFixture'
 
-type Request = { taskId: string; prompt: string; history: unknown[]; page?: unknown }
+type Request = { taskId: string; prompt: string; history: unknown[]; page?: unknown; locationCount?: number }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const calls = (page: Page) =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem('requests') ?? '[]') as Request[])
 
-async function mock(page: Page, status: 'done' | 'error' | 'wait' = 'done') {
-  await page.evaluate((status) => {
+async function mock(page: Page, mode: 'done' | 'error' | 'wait' | 'partial' = 'done') {
+  await mockPaperReads(page)
+  await page.evaluate((mode) => {
+    const status = mode === 'partial' ? 'done' : mode
     const callbacks = new Map<number, (data: unknown) => void>()
     let n = 0
     let cancel: () => void
@@ -23,6 +27,7 @@ async function mock(page: Page, status: 'done' | 'error' | 'wait' = 'done') {
           callbacks.delete(id)
         },
         async invoke(name: string, args: { request: Request; onEvent: { id: number } }) {
+          if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
           if (name === 'stop_assistant') return cancel()
           if (name !== 'start_assistant') throw Error(name)
           const { request } = args
@@ -36,6 +41,9 @@ async function mock(page: Page, status: 'done' | 'error' | 'wait' = 'done') {
           }
           const outline = request.prompt.includes('实验复现提纲')
           emit({ type: 'started' })
+          const reads = mode === 'partial' ? { ...request, locationCount: 1 } : request
+          const pages = await window.paperReads.run(reads, emit)
+          sessionStorage.setItem('study-reads', JSON.stringify(pages.map((p) => p.text)))
           emit({
             type: 'delta',
             text: outline
@@ -58,7 +66,7 @@ async function mock(page: Page, status: 'done' | 'error' | 'wait' = 'done') {
         },
       },
     })
-  }, status)
+  }, mode)
 }
 
 async function prepare(page: Page) {
@@ -72,13 +80,13 @@ async function prepare(page: Page) {
   const texts = await scope.locator('details > div').allTextContents()
   await button(page, '交给 Vell').click()
   await expect(page.locator('#question')).toHaveValue(/翻译为英语/)
-  await expect(button(page, '附带历史对话')).toBeDisabled()
+  await expect(button(page, '工作范围 · 仅本轮资料')).toBeVisible()
   return texts
 }
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await page.getByLabel('模型', { exact: true }).fill('mock-study')
   await button(page, '保存设置').click()
@@ -88,33 +96,37 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.rd-sheet canvas').first()).toBeVisible()
 })
 
-test('只发送研读预览中的页面，手动保留、逐页核对、删除对话后仍能打开', async ({ page }) => {
+test('研读只发送预览页的位置，手动保留、逐页核对、删除对话后仍能打开', async ({ page }) => {
   await mock(page)
   await page.locator('#question').fill('上轮私密问题')
   await button(page, '发送').click()
   await expect(page.locator('.exchange')).toContainText('私人备注')
   const pages = await prepare(page)
   await button(page, '本次资料').click()
-  await expect(dialog(page, '本次资料')).toContainText('不附带历史对话')
+  const scope = dialog(page, '本次资料')
+  await expect(scope).toContainText('不附带历史对话')
+  await expect(scope).toContainText('先发送文献位置')
+  await scope.getByRole('button', { name: '取消', exact: true }).click()
+  await button(page, '本次资料').click()
+  await expect(scope).toContainText('不附带历史对话')
   await button(page, '确认范围').click()
-  await button(page, '发送预览').click()
-  await expect(dialog(page, '发送预览')).toContainText('不附带历史对话')
-  await button(page, '取消发送').click()
   expect(await calls(page)).toHaveLength(1)
   await button(page, '发送').click()
   await expect(button(page, '保留研读')).toBeVisible()
-  await expect(button(page, '附带历史对话')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, '工作范围 · 当前项目')).toBeVisible()
   const request = (await calls(page))[1]
   expect(request.history).toEqual([])
   expect(request.page).toBeUndefined()
   expect(request).not.toHaveProperty('study')
   expect(request.prompt).not.toContain('私人备注')
-  const materials = JSON.parse(request.prompt.split('\n').at(-1)!) as { text: string; label: string }[]
-  expect(materials.map((m) => m.text)).toEqual(pages)
-  expect(materials.map((m) => Object.keys(m).sort())).toEqual([
-    ['label', 'text'],
-    ['label', 'text'],
+  expect(request.locationCount).toBe(2)
+  expect(request).not.toHaveProperty('corpus')
+  for (const text of pages) expect(request.prompt).not.toContain(JSON.stringify(text).slice(1, -1))
+  expect(JSON.parse(request.prompt.split('\n').at(-1)!)).toEqual([
+    { id: 'L1', title: expect.any(String), page: 7 },
+    { id: 'L2', title: expect.any(String), page: 8 },
   ])
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('study-reads')!))).toEqual(pages)
   await button(page, '研读文献').click()
   await expect(dialog(page, '研读文献')).not.toContainText('已保留')
   await dialog(page, '研读文献').getByRole('button', { name: '取消', exact: true }).click()
@@ -159,7 +171,22 @@ test('改动问题、删减材料或重试，均不沿用研读授权', async ({
   await button(page, '发送').click()
   await expect(button(page, '重试')).toHaveCount(3)
   await expect(button(page, '保留研读')).toHaveCount(0)
-  expect((await calls(page))[2].prompt).not.toContain('参考材料')
+  const requests = await calls(page)
+  expect(requests[0].locationCount).toBe(2)
+  expect(requests[1].locationCount).toBe(1)
+  expect(requests[2].locationCount).toBeUndefined()
+  expect(requests[2].prompt).not.toContain('参考材料')
+})
+
+test('模型仅读取第一页时，返回两页译文也不能保留为研读', async ({ page }) => {
+  await mock(page, 'partial')
+  const texts = await prepare(page)
+  await button(page, '发送').click()
+  await expect(page.locator('.exchange')).toContainText('译文八')
+  await expect(page.locator('.exchange')).toContainText('模型未读完指定原文')
+  expect((await calls(page))[0].locationCount).toBe(2)
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('study-reads')!))).toEqual([texts[0]])
+  await expect(button(page, '保留研读')).toHaveCount(0)
 })
 
 test('中断和停止的部分译文不能保留', async ({ page }) => {

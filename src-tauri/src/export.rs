@@ -47,6 +47,7 @@ fn suggested_file(name: &str) -> Result<(String, &'static str, &'static str), St
         "bib" => ("bib", "BibTeX"),
         "csv" => ("csv", "CSV"),
         "ics" => ("ics", "iCalendar"),
+        "svg" => ("svg", "SVG"),
         _ => return Err(UNSUPPORTED.into()),
     };
     // A long heading must not truncate the extension or the final UTF-8 character.
@@ -81,9 +82,11 @@ fn save_selection(
     ext: &str,
     bytes: impl AsRef<[u8]>,
     confirm_replace: impl FnOnce(&Path) -> bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let text = bytes.as_ref();
-    let Some(path) = selected else { return Ok(()) };
+    let Some(path) = selected else {
+        return Ok(false);
+    };
     if !path.is_absolute()
         || !path
             .extension()
@@ -98,7 +101,7 @@ fn save_selection(
 
     // Never truncate a file which appeared between the picker and the write.
     match write_new(&path, text) {
-        Ok(()) => return Ok(()),
+        Ok(()) => return Ok(true),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(_) => return Err(WRITE_ERROR.into()),
     }
@@ -108,7 +111,7 @@ fn save_selection(
         return Err(WRITE_ERROR.into());
     }
     if !confirm_replace(&path) {
-        return Ok(());
+        return Ok(false);
     }
     // Write the complete replacement beside the original, so a full disk or
     // interrupted export can't destroy the user's previous draft.
@@ -125,7 +128,124 @@ fn save_selection(
         let _ = fs::remove_file(&temp);
         return Err(WRITE_ERROR.into());
     }
-    Ok(())
+    Ok(true)
+}
+
+// Only the exact image element emitted by the plot renderer may carry an href.
+// Inspect raw attributes, without expanding entities or resolving URLs.
+async fn static_plot_image(element: &quick_xml::events::BytesStart<'_>) -> bool {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    const LIMIT: usize = 1024 * 1024;
+    let mut png = None;
+    let mut fields = 0;
+    for attribute in element.attributes() {
+        let Ok(attribute) = attribute else {
+            return false;
+        };
+        let value = attribute.value.as_ref();
+        match attribute.key.as_ref() {
+            b"x" | b"y" | b"width" | b"height" => {
+                let Some(n) = std::str::from_utf8(value)
+                    .ok()
+                    .and_then(|s| s.parse::<f64>().ok())
+                else {
+                    return false;
+                };
+                if !n.is_finite()
+                    || (n <= 0.0 && matches!(attribute.key.as_ref(), b"width" | b"height"))
+                {
+                    return false;
+                }
+            }
+            b"preserveAspectRatio" if value == b"xMidYMid meet" => {}
+            b"href" => {
+                let Some(data) = value.strip_prefix(b"data:image/png;base64,") else {
+                    return false;
+                };
+                if data.len() > LIMIT.div_ceil(3) * 4 {
+                    return false;
+                }
+                let Ok(bytes) = STANDARD.decode(data) else {
+                    return false;
+                };
+                if !(24..=LIMIT).contains(&bytes.len())
+                    || u32::from_be_bytes(bytes[16..20].try_into().unwrap()) > 1200
+                    || u32::from_be_bytes(bytes[20..24].try_into().unwrap()) > 1200
+                {
+                    return false;
+                }
+                png = Some(bytes);
+            }
+            _ => return false,
+        }
+        fields += 1;
+    }
+    // The XML reader rejects duplicate attributes.
+    let Some(bytes) = png else { return false };
+    fields == 6 && crate::attachment::verified_png(bytes, None).await.is_ok()
+}
+
+// SVG can contain active content. Accept only Vell's static plot elements and
+// attributes. No external links, styles, document types or processing instructions.
+async fn static_plot(text: &str) -> bool {
+    use quick_xml::{events::Event, Reader};
+    use std::collections::HashSet;
+    const RULES: &str = include_str!("../../src/features/plots/plotSvg.txt");
+    let (tags, fields) = RULES.split_once('\n').unwrap();
+    let attributes: HashSet<_> = fields.split_ascii_whitespace().map(str::as_bytes).collect();
+    let mut reader = Reader::from_str(text);
+    reader.config_mut().expand_empty_elements = true;
+    let mut depth = 0;
+    let mut root = false;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(element)) if depth < 32 => {
+                if depth == 0 {
+                    if root || element.name().as_ref() != b"svg" {
+                        return false;
+                    }
+                } else if !tags
+                    .split_ascii_whitespace()
+                    .any(|tag| tag.as_bytes() == element.name().as_ref())
+                {
+                    return false;
+                }
+                if element.name().as_ref() == b"image" {
+                    if !matches!(reader.read_event(), Ok(Event::End(_)))
+                        || !static_plot_image(&element).await
+                    {
+                        return false;
+                    }
+                    continue;
+                }
+                for attribute in element.attributes() {
+                    let Ok(attribute) = attribute else {
+                        return false;
+                    };
+                    let key = attribute.key.as_ref();
+                    if key == b"xmlns" && depth == 0 {
+                        root = attribute.value.as_ref() == b"http://www.w3.org/2000/svg";
+                    } else if !attributes.contains(key)
+                        || (matches!(key, b"fill" | b"stroke")
+                            && !attribute
+                                .value
+                                .iter()
+                                .all(|c| c.is_ascii_alphanumeric() || *c == b'#'))
+                    {
+                        return false;
+                    }
+                }
+                if !root {
+                    return false;
+                }
+                depth += 1;
+            }
+            Ok(Event::End(_)) if depth > 0 => depth -= 1,
+            Ok(Event::Text(_) | Event::GeneralRef(_)) if depth > 0 => {}
+            Ok(Event::Eof) => return root && depth == 0,
+            _ => return false,
+        }
+    }
 }
 
 // Only a suggested filename crosses IPC. The native picker provides the path.
@@ -134,8 +254,11 @@ pub async fn export_text<R: tauri::Runtime>(
     window: tauri::Window<R>,
     name: String,
     text: String,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let (filename, ext, label) = suggested_file(&name)?;
+    if ext == "svg" && !static_plot(&text).await {
+        return Err("仅支持导出静态科研绘图。".into());
+    }
     show_save_dialog(window, filename, ext, label, text.into_bytes()).await
 }
 
@@ -165,7 +288,7 @@ fn word_name(response: Option<&tauri::http::HeaderValue>) -> Result<String, Stri
 pub async fn export_package<R: tauri::Runtime>(
     window: tauri::Window<R>,
     request: tauri::ipc::Request<'_>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(UNSUPPORTED.into());
     };
@@ -203,7 +326,7 @@ async fn show_save_dialog<R: tauri::Runtime>(
     ext: &'static str,
     label: &'static str,
     text: Vec<u8>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let selected = window
             .dialog()
@@ -259,7 +382,7 @@ mod tests {
 
     #[test]
     fn restricts_suggested_filename_and_format() {
-        for ext in ["txt", "md", "json", "tex", "bib", "csv", "ics"] {
+        for ext in ["txt", "md", "json", "tex", "bib", "csv", "ics", "svg"] {
             let (name, checked, _) =
                 suggested_file(&format!("{}.{}", "文稿".repeat(200), ext)).unwrap();
             assert_eq!(checked, ext);
@@ -277,6 +400,75 @@ mod tests {
             "../events.ics",
         ] {
             assert!(suggested_file(name).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn only_exports_static_plots() {
+        let wrap = |body: &str| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="85mm" height="50mm" viewBox="0 0 85 50">{body}</svg>"#
+            )
+        };
+        assert!(static_plot(&wrap(
+            r##"<g fill="#334477"><line x1="1" x2="8" stroke="red"/><text transform="rotate(90)">α &amp; β &lt; 1</text></g>"##
+        )).await);
+        for body in [
+            "<script>alert(1)</script>",
+            "<foreignObject/>",
+            "<image href='data:... '/>",
+            "<path fill='url(https://example.org)'/>",
+            "<path stroke='ur&#108;(external)'/>",
+            "<text style='fill:red'>label</text>",
+            "<g onload='run()'/>",
+            "<g xmlns='urn:other'/>",
+            "<?xml-stylesheet href='external'?>",
+            "<g>",
+        ] {
+            assert!(!static_plot(&wrap(body)).await, "{body}");
+        }
+        assert!(!static_plot("<svg/>").await);
+        assert!(!static_plot(&format!("<!DOCTYPE svg>{}", wrap(""))).await);
+        assert!(!static_plot(&format!("{}{}", wrap(""), wrap(""))).await);
+    }
+
+    #[tokio::test]
+    async fn requires_bounded_inline_png_for_plot_images() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let image = |src: &str| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg"><g><image x="-8.5" y="1" width="144" height="96" preserveAspectRatio="xMidYMid meet" href="{src}"/></g></svg>"#
+            )
+        };
+        let uri = |bytes: &[u8]| format!("data:image/png;base64,{}", STANDARD.encode(bytes));
+        let mut png = crate::attachment::tests::sample();
+        let valid = image(&uri(&png));
+        assert!(static_plot(&valid).await);
+        for bad in [
+            image("https://example.invalid/test.png"),
+            image("data:image/svg+xml;base64,PHN2Zy8+"),
+            image("data:image/png;base64,PHN2Zy8+"),
+            image(&uri(&vec![0; 1024 * 1024 + 1])),
+            valid.replace("href=", "xlink:href="),
+            valid.replace("href=", "onload='run()' href="),
+            valid.replace("data:", "data&#58;"),
+            valid.replace("<image", "<rect"),
+            valid.replace("/>", "><text/></image>"),
+            valid.replace("width=\"144\"", "width=\"NaN\""),
+            valid.replace("height=\"96\"", "width=\"96\""),
+        ] {
+            assert!(!static_plot(&bad).await);
+        }
+        png[29] ^= 1;
+        assert!(!static_plot(&image(&uri(&png))).await);
+        for width in [1200, 1201] {
+            let mut bytes = Vec::new();
+            png::Encoder::new(&mut bytes, width, 1)
+                .write_header()
+                .unwrap()
+                .write_image_data(&vec![1; width as usize])
+                .unwrap();
+            assert_eq!(static_plot(&image(&uri(&bytes))).await, width == 1200);
         }
     }
 
@@ -318,7 +510,7 @@ mod tests {
     #[test]
     fn cancellation_and_invalid_destinations_write_nothing() {
         let dir = tempfile::tempdir().unwrap();
-        save_selection(None, "md", "文稿", |_| unreachable!()).unwrap();
+        assert!(!save_selection(None, "md", "文稿", |_| unreachable!()).unwrap());
         for path in [
             PathBuf::from("relative.md"),
             dir.path().join("report.txt"),
@@ -336,9 +528,9 @@ mod tests {
         let write =
             |text: &str, confirm: bool| save_selection(Some(path.clone()), "md", text, |_| confirm);
         write("摘录\nπ", false).unwrap();
-        write("替换", false).unwrap();
+        assert!(!write("替换", false).unwrap());
         assert_eq!(fs::read_to_string(&path).unwrap(), "摘录\nπ");
-        write("新内容", true).unwrap();
+        assert!(write("新内容", true).unwrap());
         assert_eq!(fs::read_to_string(&path).unwrap(), "新内容");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }

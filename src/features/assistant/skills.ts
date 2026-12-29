@@ -1,4 +1,5 @@
 import { uid, type PromptTemplate, type Project, type Workspace } from '../../shared/model'
+import { actionSkills } from '../tools/catalog'
 import { builtins, validTemplate, variables } from './shared'
 
 export const scopes = ['当前项目', '通用', '内置'] as const
@@ -73,14 +74,16 @@ export function encodeSkills(items: SkillText[]) {
 const normalize = (name: string) => name.trim().normalize('NFKC').toLowerCase()
 
 export function usedName(items: PromptTemplate[], template: PromptTemplate) {
-  return [...builtins, ...items].some(
-    (item) => item.id !== template.id && normalize(item.name) === normalize(template.name),
+  const name = normalize(template.name)
+  return (
+    actionSkills.some((item) => normalize(item.name) === name) ||
+    [...builtins, ...items].some((item) => item.id !== template.id && normalize(item.name) === name)
   )
 }
 
 export function planTransfer(items: SkillText[], existing: PromptTemplate[]) {
   const known = [...existing, ...builtins]
-  const names = new Set(known.map((item) => normalize(item.name)))
+  const names = new Set([...known, ...actionSkills].map((item) => normalize(item.name)))
   const contents = new Set(known.map((item) => item.text.trim()))
   const next = new Map<string, number>()
   return items.map((item) => {

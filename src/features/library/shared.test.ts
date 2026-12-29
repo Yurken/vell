@@ -7,8 +7,9 @@ describe('project library', () => {
   const b = createPaper('b', 'Other.pdf', 80)
   const source = { paperId: 'a', page: 7, quote: 'Size 32' }
   it('searches a paper and its own excerpts only', () => {
-    const notes = groupExcerpts([newNote('初步结果', source), newNote('独立笔记')])
+    const notes = groupExcerpts([{ ...newNote('初步结果', source), title: '消融实验' }, newNote('独立笔记')])
     expect(filterPapers([a, b], notes, '检索 chen ３２ 初步')).toEqual([a])
+    expect(filterPapers([a, b], notes, '消融 初步')).toEqual([a])
     expect(filterPapers([a, b], notes, '独立')).toEqual([])
     expect(filterPapers([a, b], notes, 'other 初步')).toEqual([])
     expect(tagsOf(' 综述，分析 ;英文、综述')).toEqual(['综述', '分析', '英文'])

@@ -87,6 +87,52 @@ export function registerScopedTools(ctx: Context, request: Start, emit: Emit) {
       }),
     )
   }
+  if (pages.length > 1)
+    ctx.tools.register(
+      defineTool({
+        name: 'read_selected_pages',
+        description:
+          '按授权列表顺序批量读取多篇文献的完整页。offset 从 0 开始，count 为 1 到 8。逐页核对时使用 nextOffset 继续，返回 null 表示已到末尾。',
+        parameters: {
+          offset: { type: 'integer', required: true },
+          count: { type: 'integer', required: true },
+        },
+        output,
+        async execute(args, { signal }) {
+          signal.throwIfAborted()
+          const { offset, count } = args
+          if (
+            Object.keys(args).length !== 2 ||
+            !Number.isInteger(offset) ||
+            !Number.isInteger(count) ||
+            offset < 0 ||
+            offset >= pages.length ||
+            count < 1 ||
+            count > 8
+          )
+            throw Error('未获授权的文献或页码。')
+          let end = offset,
+            units = 0
+          for (const page of pages.slice(offset, offset + count)) {
+            const text = JSON.stringify(page)
+            const size = Math.ceil((text.length + 2 * text.replace(/[\x00-\x7f]/g, '').length) / 3)
+            if (end > offset && units + size > 10922) break
+            units += size
+            end++
+          }
+          emit({
+            type: 'tool',
+            name: 'read_selected_pages',
+            pages: Array.from({ length: end - offset }, (_, i) => offset + i),
+          })
+          return JSON.stringify({
+            pages: pages.slice(offset, end),
+            total: pages.length,
+            nextOffset: end < pages.length ? end : null,
+          })
+        },
+      }),
+    )
   if (runs.length)
     ctx.tools.register(
       defineTool({

@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
 
 const button = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
 const reply = (p: Page) => p.getByRole('textbox', { name: '回复草稿', exact: true })
@@ -46,7 +47,7 @@ async function setup(p: Page) {
   await p.goto('/')
   await p.getByText('开始写作').click()
   await p.getByLabel('段落正文').fill('第一轮送审原文。')
-  await button(p, '模型设置').click()
+  await openModelSettings(p)
   const form = p.getByRole('dialog')
   await form.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await form.getByLabel('模型', { exact: true }).fill('review')

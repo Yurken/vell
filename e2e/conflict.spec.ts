@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 const action = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
@@ -7,7 +8,7 @@ const saved = (p: Page) => expect(p.locator('#left .save-state')).toHaveText('�
 async function conflict(page: Page) {
   await page.goto('/')
   await page.getByText(/打开示例文献/).click()
-  await expect(page.locator('.rd-sheet canvas')).toBeVisible()
+  await expect(page.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await nav(page, '写作')
   await field(page).fill('共同文本')
   await saved(page)
@@ -43,8 +44,8 @@ test('双窗口冲突核对期间又有修改，取消仍能续写，重新核�
   await saved(b)
   await b.reload()
   await expect(field(b)).toHaveValue('乙的终稿')
-  await b.locator('#left .nav.pin[title]').first().click()
-  await expect(b.locator('.rd-sheet canvas')).toBeVisible()
+  await b.locator('#left [data-kind="pdf"]').first().click()
+  await expect(b.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await b.locator('#left .proj').click()
   await modal.getByText('我的研究', { exact: true }).click()
   await expect(field(b)).toHaveValue('甲最终稿')
@@ -62,8 +63,7 @@ test('导出草稿不含设备设置。恢复只使用选中项目和核实过�
   expect(payload.settings).toBeUndefined()
   expect(payload.projects).toHaveLength(1)
   const pick = async (p: Page) => {
-    await nav(p, '工具')
-    await action(p, '备份与恢复').click()
+    await openSkill(p, '备份与恢复')
     await p
       .getByLabel('选择工作区草稿')
       .setInputFiles({ name: 'Vell-工作区草稿.json', mimeType: 'application/json', buffer: bytes })

@@ -15,6 +15,10 @@ use std::{
 use tauri::{State, Window};
 use uuid::Uuid;
 
+pub(crate) fn reveal_directory(path: &Path) -> Result<(), String> {
+    launch(path, Target::Files)
+}
+
 const STORE: &str = "无法读取或保存本机目录关联。";
 const RESELECT: &str = "目录已变更或不可用，请重新关联。";
 
@@ -24,13 +28,13 @@ pub struct Binding {
     name: String,
 }
 
-struct LocalDirectory {
-    path: PathBuf,
-    identity: String,
-    binding: String,
+pub(crate) struct LocalDirectory {
+    pub(crate) path: PathBuf,
+    pub(crate) identity: String,
+    pub(crate) binding: String,
 }
 impl LocalDirectory {
-    fn selected(path: &Path) -> Result<Self, String> {
+    pub(crate) fn selected(path: &Path) -> Result<Self, String> {
         let root = selected_directory(path)?;
         let identity = root.identity().map_err(|_| PICK_ERROR)?;
         let path = path.canonicalize().map_err(|_| PICK_ERROR)?;
@@ -60,7 +64,7 @@ impl LocalDirectory {
                 .into_owned(),
         }
     }
-    fn verify(&self) -> Result<Arc<Directory>, String> {
+    pub(crate) fn verify(&self) -> Result<Arc<Directory>, String> {
         let root = selected_directory(&self.path).map_err(|_| RESELECT)?;
         if root.identity().map_err(|_| RESELECT)? != self.identity {
             return Err(RESELECT.into());
@@ -252,10 +256,7 @@ mod tests {
         create_dir(&root).unwrap();
         let a = LocalDirectory::selected(&root).unwrap();
         save(&db, &id, &a, None).await.unwrap();
-        let raw: Option<String> = sqlx::query_scalar("SELECT data FROM workspace WHERE id=1")
-            .fetch_one(&db.db)
-            .await
-            .unwrap();
+        let raw = db.load().await.unwrap().data;
         assert_eq!(raw, None);
         assert_eq!(a.label().name, "selected");
         db.db.close().await;

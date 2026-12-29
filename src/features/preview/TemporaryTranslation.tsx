@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { type Source, type Workspace } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { useLatest } from '../../shared/useLatest'
+import { AnswerMarkdown } from '../assistant/AnswerMarkdown'
 import { modelDestination } from '../assistant/profiles'
 import { useTemporaryTask } from './useTemporaryTask'
 import { languages, translationPrompt, type Excerpt } from './excerpts'
@@ -71,7 +72,11 @@ export function TemporaryTranslation(props: Props) {
           <span className="muted">仅发送选区和翻译要求，不附带文件、历史对话或项目资料。</span>
         </div>
       )}
-      {reply?.answer && !error && <div className="scroller temp-result temp-readable">{reply.answer}</div>}
+      {reply?.answer && !error && (
+        <div className="scroller temp-result temp-readable">
+          <AnswerMarkdown text={reply.answer} />
+        </div>
+      )}
       {(issue || error) && (
         <span role="alert" className="muted">
           {issue || error}

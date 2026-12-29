@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { expectNote, noteInput } from './noteEditor'
 import { project } from './assistantFixture'
 const btn = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
 const dialog = (p: Page, name: string) => p.getByRole('dialog', { name, exact: true })
@@ -17,10 +18,10 @@ async function write(p: Page) {
   await p.getByText('开始写作').click()
   await body(p).fill('原稿正文内容')
 }
-test('项目搜索可直接打开工具，取消不跳页，选择待核对项后返回同一校验', async ({ page: p }) => {
+test('项目搜索可直接打开内置技能，取消不跳页，选择待核对项后返回同一校验', async ({ page: p }) => {
   await write(p)
   const original = (await project(p)).draftId
-  for (const action of ['学术翻译', '生成 PPT', 'GitHub 项目', '科研友链', 'Markdown 整理']) {
+  for (const action of ['学术翻译', '生成 PPT', 'GitHub 项目', '专利检索', 'Markdown 整理']) {
     const tool = await launch(p, action)
     if (action === '学术翻译') await expect(tool.getByLabel('原文', { exact: true })).toHaveValue('')
     await p.keyboard.press('Escape')
@@ -48,10 +49,12 @@ test('项目搜索可直接打开工具，取消不跳页，选择待核对项�
   await expect(body(p)).toHaveValue('另一个段落 已核对')
 })
 
-test('专利摘录可取消、重启与回查，拒绝搜索页和换号，粘贴与入稿全程离线', async ({ page: p }) => {
+test('专利摘录可取消、重启与回查，拒绝搜索页和换号，粘贴与入稿全程离线', async ({ page: p, baseURL }) => {
   const sent: string[] = []
+  const appOrigin = new URL(baseURL!).origin
   p.on('request', (request) => {
-    if (/^https?:/.test(request.url()) && !request.url().includes('127.0.0.1')) sent.push(request.url())
+    const url = new URL(request.url())
+    if (/^https?:$/.test(url.protocol) && url.origin !== appOrigin) sent.push(request.url())
   })
   await write(p)
   const tool = await launch(p, '专利检索')
@@ -74,16 +77,16 @@ test('专利摘录可取消、重启与回查，拒绝搜索页和换号，粘�
   await expect(btn(clip, '存为笔记')).toBeDisabled()
   await clip.getByLabel('来源网址').fill(url)
   await btn(clip, '存为笔记').click()
-  await expect(p.getByLabel('笔记内容', { exact: true })).toHaveValue('样品的测量方法')
+  await expectNote(p, '样品的测量方法')
   const record = (await project(p)).notes[0]
   expect(record.web?.url).toBe(url)
   expect(record.web?.accessed).toBeTruthy()
   await p.reload()
-  await expect(p.getByLabel('笔记内容', { exact: true })).toBeVisible()
+  await expect(noteInput(p)).toBeVisible()
   await launch(p, '专利检索')
   await term.fill('CN 1234567 A')
   await tool.getByRole('button', { name: /查看笔记/ }).click()
-  await expect(p.getByLabel('笔记内容', { exact: true })).toHaveValue('样品的测量方法')
+  await expectNote(p, '样品的测量方法')
   await p.locator('.nt-main').getByRole('button', { name: '用于文稿', exact: true }).first().click()
   const insert = dialog(p, '用于文稿')
   await expect(insert).toContainText('合成专利样例')

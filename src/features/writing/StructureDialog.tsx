@@ -21,12 +21,11 @@ export function StructureDialog({
   const [error, warn] = useState<string>()
   const i = draft.blocks.indexOf(block)
   const at = draft.cursor?.blockId === block.id ? draft.cursor.offset : block.text.length
-  const modifier = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'
-  const options: [StructureAction, string, typeof ArrowUp, boolean, string?][] = [
-    ['split', '在光标处拆分', BetweenHorizontalStart, false, modifier + ' + Enter'],
+  const options: [StructureAction, string, typeof ArrowUp, boolean][] = [
+    ['split', '在光标处拆分', BetweenHorizontalStart, false],
     ['merge', '并入上一段', Merge, i === 0 || !!block.section],
-    ['up', '上移段落', ArrowUp, i === 0, 'Alt + Shift + ↑'],
-    ['down', '下移段落', ArrowDown, i === draft.blocks.length - 1, 'Alt + Shift + ↓'],
+    ['up', '上移段落', ArrowUp, i === 0],
+    ['down', '下移段落', ArrowDown, i === draft.blocks.length - 1],
     ['heading', block.section ? '转为正文' : '转为章节标题', block.section ? Pilcrow : Heading, false],
   ]
   return (
@@ -38,7 +37,7 @@ export function StructureDialog({
         </span>
       )}
       <div>
-        {options.map(([key, label, Icon, disabled, hint]) => (
+        {options.map(([key, label, Icon, disabled]) => (
           <button
             className="list-row row"
             key={key}
@@ -51,7 +50,6 @@ export function StructureDialog({
           >
             <Icon />
             <span className="fill">{label}</span>
-            {hint && <kbd>{hint}</kbd>}
           </button>
         ))}
         {draft.blocks.length > 1 && (

@@ -1,3 +1,4 @@
+import { lazy, Suspense, useState } from 'react'
 import { useMcpLifecycle } from './features/mcp/session'
 import { ToolApproval } from './features/mcp/ToolApproval'
 import { dragRegion, useWindowChrome } from './features/workspace/useWindowChrome'
@@ -9,25 +10,30 @@ import { type Workspace } from './shared/model'
 import { useWorkflow } from './features/workspace/useWorkflow'
 import { SaveAlert } from './features/workspace/SaveAlert'
 import { Sidebar, TabBar } from './features/workspace/Navigation'
+import { SidebarToggle } from './features/workspace/SidebarHeader'
 import { useWorkspace, workspaceStore as store } from './features/workspace/useWorkspace'
 import { SplitPane } from './features/workspace/SplitPane'
 import { PaperView } from './features/workspace/PaperView'
-import { Tools } from './features/tools/Tools'
-import { Plan } from './features/research/Plan'
 import { Evidence } from './features/research/Evidence'
 import { Home } from './features/workspace/Home'
 import { SidePanel } from './features/assistant/SidePanel'
+import { PanelHost } from './features/assistant/PanelHost'
+import { usePanelWindow } from './features/workspace/usePanelWindow'
 import { Editor } from './features/writing/Editor'
 import { Library } from './features/library/Library'
 import { Experiments } from './features/experiments/Experiments'
 import { Submission } from './features/submission/Submission'
-import { Notes } from './features/notes/Notes'
+
+const Notes = lazy(() => import('./features/notes/Notes').then(({ Notes }) => ({ default: Notes })))
+const MindMaps = lazy(() => import('./features/mindmap/MindMaps'))
+const Plots = lazy(() => import('./features/plots/Plots'))
 
 export default function App() {
   useWindowChrome()
   useMcpLifecycle()
   const { data, status, error } = useWorkspace()
   const modelSession = useModelSession(data)
+  const panel = usePanelWindow()
   if (!data)
     return (
       <div className="empty" {...dragRegion}>
@@ -40,11 +46,12 @@ export default function App() {
       </div>
     )
   return (
-    <LockBoundary policy={data.privacyLock} theme={data.theme}>
+    <LockBoundary policy={data.privacyLock} theme={data.theme} companion={panel.popup}>
       {error && <SaveAlert error={error} data={data} conflict={status === 'conflict'} />}
       <WorkArea
         key={data.active}
         workspace={data}
+        panel={panel}
         {...modelSession}
         saveStatus={error ? '未保存' : status === 'ready' ? '已保存到本机' : '正在保存…'}
       />
@@ -55,16 +62,20 @@ export default function App() {
 
 function WorkArea({
   workspace,
+  panel,
   apiKey,
   applySettings,
   saveStatus,
 }: {
   workspace: Workspace
+  panel: ReturnType<typeof usePanelWindow>
   apiKey: string
   applySettings: ApplySettings
   saveStatus: string
 }) {
-  const workflow = useWorkflow(workspace, apiKey)
+  const workflow = useWorkflow(workspace, apiKey, applySettings, panel.popup)
+  // Keep expanded history mounted logically while a record is open in another tab.
+  const [journeyLimit, setJourneyLimit] = useState(8)
   const {
     common,
     onInsertRun,
@@ -75,8 +86,6 @@ function WorkArea({
     nav,
     files,
     paper,
-    key,
-    setText,
     configure,
     assistant,
     split,
@@ -91,16 +100,39 @@ function WorkArea({
     onQuote,
     example,
   } = workflow
+  const rail = layout.sidebar === 'compact'
+  const rightOpen = layout.right && !split
+  const dock = () => {
+    if (split) nav.suspendSplit()
+    panel.dock()
+  }
+  const rightToggle = (
+    <SidebarToggle
+      side="right"
+      detached={!!panel.popup}
+      expanded={rightOpen}
+      toggle={() => {
+        if (panel.popup) dock()
+        else if (rightOpen) layout.setRight(false)
+        else {
+          assistant.setMode('assist')
+          showRight()
+        }
+      }}
+    />
+  )
   return (
     <div
       id="shell"
       className={(layout.left ? '' : 'no-left ') + (layout.right ? '' : 'no-right ') + (split ? 'split' : '')}
     >
-      {layout.left && (
+      {layout.sidebar !== 'hidden' && (
         <Sidebar
+          compact={rail}
           project={project}
           projects={workspace.projects}
           go={nav.activate}
+          pick={nav.pick}
           theme={workspace.theme}
           setTheme={(v) =>
             store.edit((w) => {
@@ -111,7 +143,7 @@ function WorkArea({
           show={(name) =>
             name === 'settings' || name === 'mcp' ? workflow.preferences(name === 'mcp') : setOverlay(name)
           }
-          collapse={() => layout.setLeft(false)}
+          toggle={layout.toggleLeft}
           saveStatus={files.busy ? '正在导入…' : saveStatus}
         />
       )}
@@ -120,19 +152,12 @@ function WorkArea({
           project={project}
           nav={nav}
           tools={workflow.toolLauncher}
-          openLeft={layout.left ? undefined : layout.showLeft}
+          openLeft={layout.sidebar === 'hidden' ? layout.toggleLeft : undefined}
           openSearch={() => setOverlay('search')}
           focus={layout.focus}
           toggleFocus={layout.toggleFocus}
           onSplit={nav.toggleSplit}
-          right={layout.right && !split}
-          toggleRight={() => {
-            if (layout.right && !split) layout.setRight(false)
-            else {
-              assistant.setMode('assist')
-              showRight()
-            }
-          }}
+          rightToggle={layout.narrow && rightOpen ? null : rightToggle}
         />
         {paper ? (
           <PaperView
@@ -147,7 +172,6 @@ function WorkArea({
             edit={edit}
             paper={paper}
             onMore={research.setSelected}
-            onText={(text) => setText({ key, text })}
             onClip={workflow.onClip}
             onUses={workflow.openUses}
             onAsk={(s) => {
@@ -170,6 +194,7 @@ function WorkArea({
             {view === 'home' && (
               <Home
                 {...common}
+                journey={{ limit: journeyLimit, more: () => setJourneyLimit((n) => n + 8) }}
                 resume={nav.resume}
                 choose={files.choose}
                 onExample={example}
@@ -177,8 +202,6 @@ function WorkArea({
                 newNote={() => note()}
               />
             )}
-            {view === 'tools' && <Tools {...workflow.toolLauncher} />}
-            {view === 'plan' && <Plan {...common} />}
             {view === 'evidence' && <Evidence {...common} />}
             {(view === 'papers' || view === 'matrix') && (
               <Library
@@ -198,7 +221,20 @@ function WorkArea({
               />
             )}
             {view === 'notes' && (
-              <Notes {...common} onInsert={setInsert} noteId={nav.noteId} setNoteId={nav.setNoteId} />
+              <Suspense fallback={<div className="empty">正在打开笔记…</div>}>
+                <Notes
+                  key={project.id}
+                  {...common}
+                  onInsert={setInsert}
+                  noteId={nav.noteId}
+                  setNoteId={nav.setNoteId}
+                />
+              </Suspense>
+            )}
+            {view === 'mindmap' && (
+              <Suspense fallback={<div className="empty">正在打开思维导图…</div>}>
+                <MindMaps {...common} />
+              </Suspense>
             )}
             {view === 'write' && (
               <Editor
@@ -212,6 +248,11 @@ function WorkArea({
               />
             )}
             {view === 'experiments' && <Experiments {...common} onInsertRun={onInsertRun} />}
+            {view === 'plots' && (
+              <Suspense fallback={<div className="empty">正在打开绘图…</div>}>
+                <Plots {...common} />
+              </Suspense>
+            )}
             {view === 'submission' && (
               <Submission
                 {...common}
@@ -225,18 +266,25 @@ function WorkArea({
       </main>
       <div className="scrim" onClick={layout.after} />
       {split && <SplitPane paper={split} workflow={workflow} />}
-      {layout.right && !split && (
-        <SidePanel
-          drop={workflow.drops.chat}
-          workspace={workspace}
-          update={store.edit}
-          {...common}
-          assistant={assistant}
-          settings={workspace.settings}
-          configure={configure}
-          onNote={(t, s, web) => note(t, s, true, web)}
-          onInsert={setInsert}
-        />
+      {(rightOpen || panel.popup) && (
+        <PanelHost popup={panel.popup}>
+          <SidePanel
+            models={workflow.models}
+            skills={workflow.toolLauncher}
+            resume={nav.resume}
+            detached={!!panel.popup}
+            toggleWindow={panel.popup ? dock : () => void panel.detach(common.notify)}
+            rightToggle={layout.narrow && !panel.popup && rightToggle}
+            drop={workflow.drops.chat}
+            workspace={workspace}
+            update={store.edit}
+            {...common}
+            assistant={assistant}
+            settings={workspace.settings}
+            onNote={(t, s, web) => note(t, s, true, web)}
+            onInsert={setInsert}
+          />
+        </PanelHost>
       )}
       <WorkspaceOverlays
         workspace={workspace}

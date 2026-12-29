@@ -1,9 +1,10 @@
+import { openSkill } from './openSkill'
 import { expect, test } from '@playwright/test'
 import { currentDraft, type Workspace } from '../src/shared/model'
 
 test('按顶层主题预览或合并旧库，确认后同批写入关联稿件与未分组材料', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#left .nav').filter({ hasText: '工具' }).first().click()
+  await page.locator('#shell').waitFor()
   const id = 'b'.repeat(64)
   const writes: Workspace[] = []
   await page.exposeFunction('acceptSyntheticLibrary', (data: string) => {
@@ -65,7 +66,7 @@ test('按顶层主题预览或合并旧库，确认后同批写入关联稿件�
     })
   }, id)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await button('备份与恢复').click()
+  await openSkill(page, '备份与恢复')
   await page.getByText('查看默认数据目录').click()
   await button('Windows').click()
   await expect(page.getByLabel('小妍主版默认目录')).toHaveValue('%APPDATA%\\com.researchcopilot.desktop')

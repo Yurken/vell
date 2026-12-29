@@ -1,0 +1,316 @@
+.plot-page {
+  container: plots / inline-size;
+  height: 100%;
+  min-width: 0;
+}
+.plot-kinds {
+  display: flex;
+  gap: clamp(3px, 1.2cqi, 14px);
+  padding: 6px 10px;
+  flex-wrap: wrap;
+}
+.plot-kinds button[aria-pressed='true'] {
+  font-weight: 550;
+}
+.plot-paper {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+}
+.plot-paper > svg {
+  display: block;
+  width: 100%;
+  max-height: 56vh;
+  background: #fff;
+}
+.plot-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 480px;
+}
+.plot-bar {
+  padding: 7px 14px;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.plot-outputs,
+.diagram-zoom {
+  gap: inherit;
+  margin-left: auto;
+}
+.plot-bar select {
+  width: clamp(100px, 26%, 260px);
+}
+.plot-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.plot-work {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.plot-canvas {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 185px;
+  background: var(--canvas);
+  padding: clamp(12px, 2.7cqi, 32px);
+}
+.plot-canvas .plot-paper {
+  container-type: size;
+  flex: 1;
+  align-items: center;
+}
+.plot-canvas .plot-paper > svg {
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+}
+.plot-note {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.plot-preview {
+  display: flex;
+  flex-direction: column;
+  height: clamp(144px, 30%, 310px);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  min-width: 0;
+}
+.plot-preview > .row {
+  padding: 4px 12px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.plot-preview .cut {
+  max-width: 45%;
+}
+.plot-preview .row > .muted {
+  white-space: nowrap;
+}
+.plot-preview table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  color: var(--body);
+}
+.plot-preview :is(th, td) {
+  font-weight: 400;
+  max-width: 28ch;
+  padding: 6px 16px;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+.plot-preview th {
+  color: var(--muted);
+  font-size: 12px;
+}
+.plot-preview thead th {
+  top: 0;
+  position: sticky;
+  background: var(--side);
+}
+.plot-preview th[data-used='true'] {
+  font-weight: 550;
+  color: var(--ink);
+}
+.plot-preview tr > :first-child {
+  text-align: center;
+  width: 46px;
+  color: var(--faint);
+}
+.plot-preview tr > :nth-child(2) {
+  text-align: left;
+}
+.plot-preview tbody tr:hover {
+  background: var(--hover);
+}
+.plot-controls {
+  width: clamp(222px, 27cqi, 274px);
+  flex: none;
+  border-left: 1px solid var(--line);
+  font-size: 13px;
+}
+.plot-controls > section {
+  padding: 16px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plot-controls > section + section {
+  border-top: 1px solid var(--line);
+}
+.plot-controls h3 {
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+.plot-option,
+.plot-y {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 32px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.plot-option > :is(input, select) {
+  min-width: 0;
+  max-width: calc(100% - 54px);
+  margin-left: auto;
+  text-align: right;
+  text-align-last: right;
+}
+.plot-option > input {
+  flex: 1;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.plot-option > input:focus {
+  border-color: var(--muted);
+}
+.plot-y {
+  align-items: flex-start;
+  padding: 3px 0;
+}
+.plot-y > span {
+  margin-top: 4px;
+}
+.plot-y .scroller {
+  max-height: 160px;
+  flex: 1;
+  padding-left: 7px;
+}
+.plot-y label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 4px;
+  cursor: pointer;
+  gap: 6px;
+}
+.plot-controls i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  border-radius: 50%;
+}
+.plot-y i {
+  margin-left: auto;
+  margin-right: 6px;
+}
+.plot-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 5px;
+}
+.plot-checks:empty {
+  display: none;
+}
+.plot-checks label {
+  gap: 4px;
+  cursor: pointer;
+}
+.plot-controls input[type='checkbox'] {
+  margin: 1px 3px;
+}
+.plot-palette {
+  display: flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.plot-palette + select {
+  margin-left: 0;
+}
+.plot-text {
+  tab-size: 12;
+  font:
+    13px/1.7 ui-monospace,
+    'Cascadia Mono',
+    Menlo,
+    monospace;
+  min-height: 110px;
+  max-height: 45vh;
+}
+.plot-methods {
+  flex-wrap: wrap;
+}
+@container plots (max-width: 790px) {
+  .plot-work .plot-kinds {
+    gap: 2px;
+  }
+  .plot-work .plot-kinds button {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+}
+@container plots (max-width: 680px) {
+  .plot-editor,
+  .plot-stage {
+    height: auto;
+    display: block;
+  }
+  .plot-work {
+    height: clamp(470px, 88cqi, 725px);
+  }
+  .plot-controls {
+    width: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .plot-controls > section + section {
+    border: 0;
+  }
+  .plot-bar {
+    padding: 6px 9px;
+    gap: 1px;
+  }
+}
+@container plots (max-width: 490px) {
+  .plot-bar .icon,
+  .diagram-tools .icon {
+    width: 27px;
+  }
+  .plot-bar select {
+    width: 100px;
+  }
+  .plot-kinds button svg {
+    display: none;
+  }
+  .plot-kinds,
+  .plot-work .plot-kinds {
+    padding-inline: 3px;
+    gap: 0;
+    justify-content: space-evenly;
+  }
+  .plot-kinds button {
+    padding-inline: 5px;
+  }
+  .plot-preview > .row {
+    padding-inline: 6px;
+  }
+}

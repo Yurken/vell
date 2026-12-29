@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
+import { expectNote } from './noteEditor'
 import { button, send } from './assistantFixture'
 import { setupShortcut } from './shortcutHost'
 
@@ -30,6 +32,13 @@ async function setup(page: Page) {
           window.dispatchEvent(new CustomEvent('test-mcp-reply', { detail: args.response }))
           return
         }
+        if (cmd === 'open_project_folder') {
+          const saved = JSON.parse(sessionStorage.getItem('saved') ?? '{}')
+          if (!args.projectId || args.projectId !== saved.active) throw Error('必须先保存')
+          const calls = JSON.parse(sessionStorage.getItem('folders') ?? '[]')
+          sessionStorage.setItem('folders', JSON.stringify([...calls, args.projectId]))
+          return { directories: ['Papers', 'Notes'], files: 2, conflicts: 0 }
+        }
         if (cmd === 'store_pdf') {
           pdfs.set('file', args)
           return
@@ -57,8 +66,16 @@ async function setup(page: Page) {
           return
         }
         if (cmd === 'start_assistant') {
-          const req = args.request as { mcpEnabled?: boolean }
+          const req = args.request as { mcpEnabled?: boolean; prompt: string }
           const emit = (event: object) => (args.onEvent as Channel).onmessage({ ...req, ...event })
+          if (req.prompt === '等待完成') {
+            emit({ type: 'delta', text: '正在回复' })
+            await new Promise<void>((resolve) =>
+              window.addEventListener('finish-reply', () => resolve(), { once: true }),
+            )
+            emit({ type: 'done' })
+            return
+          }
           if (!req.mcpEnabled) {
             emit({ type: 'error', message: '工具没有授权' })
             return
@@ -148,7 +165,7 @@ test('共享当前项目导入 PDF，按页核对证据，保存后导航至笔�
   expect((await create('残缺证据', '错误的不存在引文')).isError).toBe(true)
   const note = await create('带页码的笔记', quote)
   await call(page, 'open', { projectId, view: 'notes', id: note.structuredContent!.noteId })
-  await expect(page.getByLabel('笔记内容')).toHaveValue('带页码的笔记')
+  await expectNote(page, '带页码的笔记')
   const stored = await page.evaluate(() => sessionStorage.getItem('saved'))
   expect(stored).toContain('带页码的笔记')
   expect(stored).not.toMatch(/test-token|残缺证据/)
@@ -192,7 +209,7 @@ test('粘贴多服务配置后先选中并核对，未确认时不执行本机�
 
 test('连接外部工具后须逐个授权，助手仅在本次确认后调用，断开后不可继续使用', async ({ page }) => {
   await setup(page)
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await page.getByLabel('模型', { exact: true }).fill('local-test')
   await button(page, '保存设置').click()
@@ -234,4 +251,135 @@ test('连接外部工具后须逐个授权，助手仅在本次确认后调用�
   await button(page, '断开').click()
   await expect(page.getByLabel('lookup')).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('saved'))).not.toContain('external-test-token')
+})
+
+test('MCP 新建和修改画布，查看节点须本机确认，取消不回传内容', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(page.getByLabel('访问令牌', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  const created = await call(page, 'create_diagram', {
+    projectId,
+    title: '推理过程',
+    nodes: ['历史事件', '未来链接'],
+    edges: [{ from: 1, to: 2 }],
+  })
+  const plotId = created.structuredContent?.plotId
+  expect(plotId).toBeTruthy()
+  const edit = await call(page, 'edit_diagram', {
+    projectId,
+    plotId,
+    changes: [{ node: 1, label: '时序查询' }],
+  })
+  expect(edit.structuredContent?.plotId).toBe(plotId)
+  const dialog = page.getByRole('dialog', { name: '查看绘图与导图' })
+  const cancel = call(page, 'list_visuals', { projectId, kind: 'plot' })
+  await expect(dialog).toContainText('外部 MCP 客户端')
+  await page.keyboard.press('Escape')
+  expect((await cancel).structuredContent).toEqual({ status: 'cancelled' })
+  const approved = call(page, 'list_visuals', { projectId, kind: 'plot' })
+  await dialog.getByRole('button', { name: '允许查看' }).click()
+  expect((await approved).structuredContent?.items).toMatchObject([
+    { plotId, nodes: [{ label: '时序查询' }, { label: '未来链接' }] },
+  ])
+})
+
+test('MCP 切换模型拒绝越权和外部指定，用户可取消，确认后仅回传状态', async ({ page }) => {
+  await setup(page)
+  for (const name of ['first', 'second']) {
+    await openModelSettings(page)
+    await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
+    await page.getByLabel('模型', { exact: true }).fill(name)
+    await button(page, '保存设置').click()
+  }
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(page.getByLabel('访问令牌', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  for (const args of [{ projectId: 'other' }, { projectId, model: 'first' }]) {
+    expect((await call(page, 'switch_model', args)).isError).toBe(true)
+  }
+  const dialog = page.getByRole('dialog', { name: '切换模型' })
+  const cancel = call(page, 'switch_model', { projectId })
+  await expect(dialog).toContainText('外部 MCP 客户端')
+  await expect(dialog.getByRole('button', { name: '确认切换' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  expect((await cancel).structuredContent).toEqual({ status: 'cancelled' })
+  const label = page.locator('.composer .model option:checked')
+  await expect(label).toHaveText('本地 · second')
+  const sessions = () => page.evaluate(() => {
+    const saved = JSON.parse(sessionStorage.getItem('saved')!)
+    return saved.projects.map((p: { sessionId: string }) => p.sessionId)
+  })
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  const before = await sessions()
+  const approved = call(page, 'switch_model', { projectId })
+  await dialog.getByLabel('目标模型').selectOption({ label: '本地 · first' })
+  await dialog.getByRole('button', { name: '确认切换' }).click()
+  const result = (await approved).structuredContent
+  expect(result?.status).toBe('switched')
+  expect(JSON.stringify(result)).not.toMatch(/first|127.0.0.1/)
+  await expect(label).toHaveText('本地 · first')
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  expect(await sessions()).toEqual(before)
+  await send(page, '等待完成')
+  await expect(page.locator('.exchange')).toContainText('正在回复')
+  expect((await call(page, 'open_project_folder', { projectId })).isError).toBe(true)
+  const schedule = async () => {
+    const pending = call(page, 'switch_model', { projectId })
+    await dialog.getByLabel('目标模型').selectOption({ label: '本地 · second' })
+    await dialog.getByRole('button', { name: '确认切换' }).click()
+    expect((await pending).structuredContent?.status).toBe('scheduled')
+    await expect(label).toHaveText('下轮 · 本地 · second')
+  }
+  await schedule()
+  const undo = call(page, 'switch_model', { projectId })
+  await dialog.getByLabel('目标模型').selectOption({ label: '撤销切换' })
+  await dialog.getByRole('button', { name: '确认撤销' }).click()
+  expect((await undo).structuredContent?.status).toBe('cancelled')
+  await expect(label).toHaveText('本地 · first')
+  await schedule()
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-reply')))
+  await expect(label).toHaveText('本地 · second')
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  expect(await sessions()).toEqual(before)
+})
+
+test('当前项目的英文目录可从项目概览和授权 MCP 打开，拒绝越权路径和取消', async ({ page }) => {
+  await setup(page)
+  const calls = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('folders') ?? '[]'))
+  const open = button(page, '打开项目目录')
+  await open.press('Enter')
+  await expect.poll(calls).toHaveLength(1)
+  await button(page, '暗色').click()
+  await page.setViewportSize({ width: 900, height: 630 })
+  await open.click()
+  await expect.poll(calls).toHaveLength(2)
+  await page.setViewportSize({ width: 1360, height: 820 })
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(page.getByLabel('访问令牌', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  for (const args of [{ projectId: 'other' }, { projectId, path: '/tmp' }]) {
+    expect((await call(page, 'open_project_folder', args)).isError).toBe(true)
+  }
+  const dialog = page.getByRole('dialog', { name: '打开项目目录' })
+  const cancel = call(page, 'open_project_folder', { projectId })
+  await expect(dialog).toContainText('外部 MCP 客户端')
+  await page.keyboard.press('Escape')
+  expect((await cancel).structuredContent).toEqual({ status: 'cancelled' })
+  expect(await calls()).toHaveLength(2)
+  const approved = call(page, 'open_project_folder', { projectId })
+  await dialog.getByRole('button', { name: '打开目录' }).press('Enter')
+  const result = (await approved).structuredContent
+  expect(result).toMatchObject({ status: 'opened', directories: ['Papers', 'Notes'] })
+  expect(result).not.toHaveProperty('path')
+  expect(await calls()).toEqual([projectId, projectId, projectId])
 })

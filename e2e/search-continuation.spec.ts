@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { fillNote } from './noteEditor'
 
 const modal = (p: Page) => p.getByRole('dialog', { name: '搜索项目' })
 const button = (root: Locator | Page, name: string) => root.getByRole('button', { name, exact: true })
@@ -20,7 +21,7 @@ async function createNotes(p: Page, notes: string[]) {
   await p.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
   for (const text of notes) {
     await button(p, '新建笔记').click()
-    await p.getByLabel('笔记内容').fill(text)
+    await fillNote(p, text)
   }
 }
 
@@ -28,7 +29,7 @@ test('从 PDF 全文定位并分屏写作，重新打开恢复原件范围、原
   const q = '仅有摘要，待核对'
   await files(page)
   await search(page, q)
-  await modal(page).getByLabel('检索范围').selectOption('papers')
+  await modal(page).getByLabel('检索范围').getByRole('button', { name: '文献', exact: true }).click()
   await modal(page).getByLabel('检索 PDF 全文').check()
   const filter = modal(page).getByLabel('全文范围')
   await filter.selectOption({ index: 1 })
@@ -42,7 +43,9 @@ test('从 PDF 全文定位并分屏写作，重新打开恢复原件范围、原
   await search(page)
   await expect(query(page)).toHaveValue(q)
   await expect(filter).toHaveValue(id)
-  await expect(modal(page).getByLabel('检索范围')).toHaveValue('papers')
+  await expect(
+    modal(page).getByLabel('检索范围').getByRole('button', { name: '文献', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await expect(found).toHaveAttribute('aria-current', 'location')
   await expect(found.locator('.search-fragment')).toContainText('仅有摘要')
   await expect(button(found, '移出本次资料')).toHaveAttribute('aria-pressed', 'true')
@@ -57,7 +60,9 @@ test('从 PDF 全文定位并分屏写作，重新打开恢复原件范围、原
   await expect(modal(page)).toContainText('已选 1 段资料')
   await action(page, '清空搜索')
   await expect(query(page)).toHaveValue('')
-  await expect(modal(page).getByLabel('检索范围')).toHaveValue('all')
+  await expect(
+    modal(page).getByLabel('检索范围').getByRole('button', { name: '全部资料', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await expect(modal(page).getByLabel('检索 PDF 全文')).not.toBeChecked()
   await expect(modal(page)).not.toContainText('已选')
   await query(page).fill('不保留')
@@ -75,7 +80,7 @@ test('搜索按项目隔离，剔除已改写的勾选项并保持其他材料�
     await action(page, '加入本次资料')
   }
   await row(page, '来源乙').locator('.list-row').click()
-  await page.getByLabel('笔记内容').fill('来源乙已修订')
+  await fillNote(page, '来源乙已修订')
   const open = page.locator('#left .proj')
   await open.click()
   await page.getByLabel('项目名称').fill('项目二')
@@ -125,7 +130,7 @@ test('已授权的本机语义排序只在显式执行时请求，恢复后可�
   })
   await search(page, '准确率')
   await action(page, '混合检索')
-  await modal(page).getByLabel('检索范围').selectOption('notes')
+  await modal(page).getByLabel('检索范围').getByRole('button', { name: '笔记', exact: true }).click()
   await modal(page).getByLabel('本机向量模型').fill('offline-test')
   expect(requests).toBe(0)
   await action(page, '运行混合检索')

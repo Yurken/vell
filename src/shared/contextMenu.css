@@ -1,0 +1,31 @@
+.context-menu {
+  min-width: min(164px, 100vw - 16px);
+  max-height: min(360px, 100vh - 16px);
+}
+.context-menu button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 7px 11px;
+  min-height: 33px;
+  font-size: 13px;
+  border-radius: 5px;
+}
+.context-menu button:focus {
+  outline: 1px solid transparent;
+  background: var(--hover);
+}
+.context-menu button.red {
+  color: var(--red);
+}
+.context-menu [role='separator'] {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 8px;
+}
+.context-menu button .muted {
+  margin-left: auto;
+  font-size: 12px;
+  padding-left: 12px;
+}

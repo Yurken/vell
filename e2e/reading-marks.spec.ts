@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { resolve } from 'node:path'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -66,7 +67,7 @@ test('改动线型保留备注，撤销后重新打开可按页定位、存笔�
   await button(page, '插入段落与引用').click()
   await expect(page.locator('.paragraph .cite')).toContainText('第 7 页')
   await page.locator('#left .nav').filter({ hasText: '笔记' }).click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue('核对检索范围')
+  await expectNote(page, '核对检索范围')
 })
 
 test('双页文字成组撤销，右页椭圆和矩形变更沿用同一锚点', async ({ page }) => {
@@ -74,7 +75,7 @@ test('双页文字成组撤销，右页椭圆和矩形变更沿用同一锚点',
   await expect(sheet(page, 8).locator('.rd-text span').first()).toBeVisible()
   await button(page, '标注工具').click()
   await button(page, '红色').click()
-  await page.locator('.rd-book').evaluate((book) => {
+  await page.locator('.rd-row:has([aria-current=page])').evaluate((book) => {
     const left = book.querySelectorAll('.rd-sheet:first-child .rd-text span')
     const right = book.querySelectorAll('.rd-sheet:last-child .rd-text span')
     const from = left[left.length - 2].firstChild!,
@@ -117,7 +118,7 @@ test('双页文字成组撤销，右页椭圆和矩形变更沿用同一锚点',
   await expect(region).toHaveCSS('border-radius', '50%')
   await button(page, '阅读备注').click()
   await expect(pane(page)).toHaveAttribute('data-side', 'right')
-  await expect(page.locator('.rd-sheet canvas')).toHaveCount(2)
+  await expect(page.locator('.rd-row:has([aria-current=page]) canvas')).toHaveCount(2)
   await jump(page, 2)
   await pane(page).getByRole('button', { name: '编辑备注' }).click()
   await expect(dialog.getByLabel('框选预览')).toBeVisible()
@@ -153,7 +154,7 @@ test('整页备注支持窄窗浮层，分屏定位不改变原阅读位置和�
   await button(page, '阅读备注').click()
   await floating.getByText('第七页的术语待核实').click()
   await expect(page.locator('.rd-pagenum')).toHaveValue('7')
-  await page.locator('#left .nav.pin[title]').first().click()
+  await page.locator('#left [data-kind="pdf"]').first().click()
   await expect(page.locator('.rd-pagenum')).toHaveValue('2')
   await expect(pane(page)).toHaveAttribute('data-side', 'right')
 })

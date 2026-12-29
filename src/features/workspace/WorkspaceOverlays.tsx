@@ -5,9 +5,13 @@ import type { ApplySettings } from './useModelSession'
 import type { useWorkflow } from './useWorkflow'
 import { workspaceStore as store } from './useWorkspace'
 import { ResearchDialogs } from '../research/ResearchDialogs'
+import { WorkspacePermission } from '../assistant/AgentScope'
+import { ActionApproval } from '../actions/ActionApproval'
+import { modelDestination } from '../assistant/profiles'
 import { TransferDialog } from '../assistant/QuestionHandoff'
 import { ReturnAction } from './ReturnAction'
 const AnnotationUses = lazy(() => import('../annotations/AnnotationUses'))
+const Discovery = lazy(() => import('../library/Discovery').then((m) => ({ default: m.Discovery })))
 const ToolPanel = lazy(() => import('../tools/ToolPanel'))
 const InsertDialog = lazy(() => import('../writing/InsertDialog').then((m) => ({ default: m.InsertDialog })))
 const RunPreview = lazy(() => import('../experiments/RunPreview').then((m) => ({ default: m.RunPreview })))
@@ -63,6 +67,12 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
   const temporaryKey = workflow.starter ? apiKey : undefined
   return (
     <>
+      <ActionApproval projectId={project.id} models={workflow.models} />
+      <WorkspacePermission
+        agent={assistant.agent}
+        project={project.name}
+        destination={modelDestination(workspace.settings)}
+      />
       {workflow.annotationUses && (
         <Suspense fallback={null}>
           <AnnotationUses
@@ -126,8 +136,20 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             onClose={close}
           />
         )}
-        {overlay === 'backup' && <BackupDialog onClose={close} initial={workflow.archive} />}
+        {overlay === 'backup' && (
+          <BackupDialog onClose={close} initial={workflow.actionArchive ?? workflow.archive} />
+        )}
         <ResearchDialogs project={project} edit={edit} research={research} />
+        {overlay === 'discover' && (
+          <Discovery
+            {...common}
+            initial={project.question}
+            allowOnline={!!workspace.settings.allowSearch}
+            onSettings={configure}
+            retainDiscovery={workflow.discoveryTrail.retain}
+            onClose={close}
+          />
+        )}
         {overlay === 'global' && <GlobalLibrary workspace={workspace} edit={edit} go={go} onClose={close} />}
         {workflow.toolLauncher.mode && (
           <ToolPanel

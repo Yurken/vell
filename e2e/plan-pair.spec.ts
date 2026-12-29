@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const button = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
+const plans = (p: Page) => p.getByRole('region', { name: '研究计划' })
 const dialog = (p: Page, name: string) => p.getByRole('dialog', { name, exact: true })
 const discovery = (p: Page) => dialog(p, '发现文献')
 const pair = (p: Page) => dialog(p, '补充全文')
@@ -29,14 +30,14 @@ async function begin(page: Page, copies = false) {
       ])
     await expect(page.locator('.lib-entry')).toHaveCount(2)
   }
-  await nav(page, '研究计划')
+  await nav(page, '项目概览')
   for (const text of [claim, '另一个问题']) {
-    await button(page, '添加计划').click()
+    await button(plans(page), '添加计划').click()
     await page.getByLabel('计划内容').fill(text)
     await button(page, '保存计划').click()
   }
-  await page.locator('.relation-list button').filter({ hasText: claim }).click()
-  await button(page, '查找依据').click()
+  await plans(page).locator('.relation-list button').filter({ hasText: claim }).click()
+  await button(plans(page), '查找依据').click()
   await expect(discovery(page).getByLabel('检索词')).toHaveValue(claim)
 }
 async function paste(page: Page, text = source) {
@@ -57,11 +58,11 @@ async function evidence(page: Page) {
   await expect(panel.locator('.prose')).toHaveText(claim)
   await panel.getByLabel('证据关系').selectOption('反例')
   await button(panel, '保存并返回计划').click()
-  const body = page.locator('.relation-body')
+  const body = plans(page).locator('.relation-body')
   await expect(body).toContainText(claim)
   await expect(body).toContainText('反例')
   await expect(body.locator('.cite')).toHaveCount(1)
-  await expect(page.locator('.relation-list button')).toHaveCount(2)
+  await expect(plans(page).locator('.relation-list button')).toHaveCount(2)
 }
 
 test('假设查找新书目，取消或无效文件不建条目；先加入项目再补全文仍返回原假设', async ({ page }) => {
@@ -83,7 +84,7 @@ test('假设查找新书目，取消或无效文件不建条目；先加入项�
   await pair(page).getByLabel('本地 PDF').setInputFiles(pdf)
   await button(pair(page), '关联并打开').click()
   await evidence(page)
-  await expect(page.locator('.relation-body .cite')).toContainText(title)
+  await expect(plans(page).locator('.relation-body .cite')).toContainText(title)
   await nav(page, '文献库')
   await expect(page.locator('.lib-entry')).toHaveCount(1)
 })
@@ -100,8 +101,8 @@ test('项目书目不必重新检索，同名 PDF 由用户选取，重复文件
   await paste(page)
   await button(d, '加入项目 · 1').click()
   await button(d, '关闭').click()
-  await nav(page, '研究计划')
-  await button(page, '查找依据').click()
+  await nav(page, '项目概览')
+  await button(plans(page), '查找依据').click()
   await button(d, '项目文献').click()
   await d.getByLabel('筛选项目文献').fill('10.7777/method')
   await d.locator('.list-row').filter({ hasText: title }).click()
@@ -148,5 +149,5 @@ test('Crossref 重试失败后保留上次选择，可直接从新结果配对�
   await pair(page).getByLabel('本地 PDF').setInputFiles(pdf)
   await button(pair(page), '关联并打开').click()
   await evidence(page)
-  await expect(page.locator('.relation-body .cite')).toContainText('新检索条目')
+  await expect(plans(page).locator('.relation-body .cite')).toContainText('新检索条目')
 })

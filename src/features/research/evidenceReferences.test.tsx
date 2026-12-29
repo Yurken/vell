@@ -39,6 +39,20 @@ function manuscript() {
   return { p, d, snapshot }
 }
 
+it('证据列表和时间线均可按独立标题、笔记正文筛选', () => {
+  const p = createProject('笔记')
+  const note = { id: 'n', title: '复核指标', text: '样本缺失', modified: 1, source: first }
+  p.notes = [note]
+  const records = links(p)
+  const moments = timeline(p)
+  for (const term of [note.title, note.text]) {
+    expect(filterLinks(records, new Map(), term)).toMatchObject([{ detail: note.text, source: first }])
+    expect(filterTimeline(moments, term)).toMatchObject([
+      { hit: { noteId: note.id, title: note.title }, detail: note.text },
+    ])
+  }
+})
+
 it('按文件拆分同页引用，筛选保留草稿和送审稿各自的题名，补入原件后不跟随本地改名', () => {
   const { p, d, snapshot } = manuscript()
   const before = structuredClone(snapshot)

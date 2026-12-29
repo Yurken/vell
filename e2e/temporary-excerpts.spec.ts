@@ -1,4 +1,7 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Page, type Locator } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
+import { expectNote } from './noteEditor'
 import { resolve } from 'node:path'
 import type { Workspace } from '../src/shared/model'
 const file = resolve('docs/vell-research-plan.pdf')
@@ -31,18 +34,18 @@ async function inspect(page: Page) {
 }
 async function start(page: Page, model = false) {
   await page.goto('/')
+  await button(page.locator('#left'), '文献库').click()
   if (model) {
-    await button(page, '模型设置').click()
+    await openModelSettings(page)
     await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
     await page.getByLabel('模型', { exact: true }).fill('test-preview')
     await button(page, '保存设置').click()
     await page.locator('#question').fill(typed)
   }
-  await page.locator('#left').getByText('工具', { exact: true }).click()
-  await button(page, '临时阅读').click()
+  await openSkill(page, '临时阅读')
   const d = modal(page, '临时阅读')
   await d.getByLabel('选择临时 PDF').setInputFiles(file)
-  await expect(d.locator('canvas')).toBeVisible()
+  await expect(d.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   const field = d.getByLabel('页码', { exact: true })
   await field.fill('7')
   await field.press('Enter')
@@ -232,7 +235,7 @@ test('翻译仅在确认后发送选区，保留所选译文到新项目，重�
   expect(JSON.stringify(w)).not.toContain(sent[0].taskId)
   await page.reload()
   await page.locator('#left .nav').filter({ hasText: '笔记' }).click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(result)
+  await expectNote(page, result)
   await page.locator('#middle .cite').first().click()
   await expect(page.locator('#middle .rd-pagenum')).toHaveValue('7')
   await expect(page.locator('#middle .rd-marks span').first()).toBeVisible()

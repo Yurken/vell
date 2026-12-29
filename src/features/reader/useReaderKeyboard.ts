@@ -5,8 +5,7 @@ import type { FindState } from './usePdfFind'
 type KeyboardState = Pick<ReaderProps, 'page' | 'onPage' | 'zoom' | 'onZoom'> & {
   find: FindState
   count: number
-  previous?: number
-  next?: number
+  rowHeight: number
   clearSelection: () => void
   pane: React.RefObject<HTMLDivElement | null>
 }
@@ -18,8 +17,7 @@ export function useReaderKeyboard({
   onZoom,
   find,
   count,
-  previous,
-  next,
+  rowHeight,
   pane,
   clearSelection,
 }: KeyboardState) {
@@ -70,16 +68,17 @@ export function useReaderKeyboard({
       if (editable || event.shiftKey || element?.closest('[role="menu"]')) return
       switch (event.key) {
         case 'PageUp':
+        case 'PageDown': {
+          const host = pane.current
+          if (!host) return
           event.preventDefault()
-          if (previous) onPage(previous)
+          const step = Math.min(host.clientHeight * 0.9, rowHeight)
+          host.scrollTop += event.key === 'PageUp' ? -step : step
           break
+        }
         case 'ArrowLeft':
           event.preventDefault()
           if (page > 1) onPage(page - 1)
-          break
-        case 'PageDown':
-          event.preventDefault()
-          if (next) onPage(next)
           break
         case 'ArrowRight':
           event.preventDefault()
@@ -87,13 +86,13 @@ export function useReaderKeyboard({
           break
         case 'Home':
         case 'End':
-          if (!element?.closest('.rd-root')) return
+          if (!element?.closest('.rd-root') || !pane.current) return
           event.preventDefault()
-          onPage(event.key === 'Home' ? 1 : count)
+          pane.current.scrollTop = event.key === 'Home' ? 0 : pane.current.scrollHeight
           break
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [page, onPage, zoom, onZoom, find, count, previous, next, pane, clearSelection])
+  }, [page, onPage, zoom, onZoom, find, count, rowHeight, pane, clearSelection])
 }

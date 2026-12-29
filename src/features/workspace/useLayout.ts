@@ -1,43 +1,73 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Theme } from '../../shared/model'
+import { initialSidebar, type SidebarMode } from '../preferences/sidebarMode'
 import { workspaceStore } from './useWorkspace'
 
 const small = () => window.matchMedia('(max-width:1030px)').matches
 const narrow = () => window.matchMedia('(max-width:760px)').matches
-export function useLayout(theme: Theme) {
-  const [left, setLeft] = useState(!small())
+const screenSize = () => (narrow() ? 'narrow' : small() ? 'small' : 'wide')
+
+const nextMode: Record<SidebarMode, SidebarMode> = { full: 'compact', compact: 'hidden', hidden: 'full' }
+
+export function useLayout(theme: Theme, split: boolean, popup?: Window) {
+  const [size, setSize] = useState(screenSize)
+  const [preferred, setPreferred] = useState(initialSidebar)
+  const [drawer, setDrawer] = useState(false)
   const [right, setRight] = useState(!narrow())
   const [focus, setFocus] = useState(false)
   const [overlay, setOverlay] = useState<
-    'projects' | 'preferences' | 'mcp' | 'settings' | 'search' | 'global' | 'backup' | 'capture' | 'temporary'
+    | 'projects'
+    | 'preferences'
+    | 'mcp'
+    | 'settings'
+    | 'search'
+    | 'discover'
+    | 'global'
+    | 'backup'
+    | 'capture'
+    | 'temporary'
   >()
-  const before = useRef({ left, right })
-  const toggleFocus = useCallback(() => {
-    if (focus) {
-      setLeft(before.current.left)
-      setRight(before.current.right)
-    } else {
-      before.current = { left, right }
-      setLeft(false)
-      setRight(false)
-    }
-    setFocus(!focus)
-  }, [focus, left, right])
-  const showLeft = () => {
+  // A narrow window temporarily turns the full sidebar into a drawer.
+  // Focus mode and resizing never overwrite the user's preferred width.
+  let sidebar = preferred
+  if (focus) sidebar = 'hidden'
+  else if (size !== 'wide' && !drawer && preferred === 'full')
+    sidebar = size === 'narrow' || split ? 'hidden' : 'compact'
+
+  const toggleFocus = useCallback(() => setFocus((value) => !value), [])
+  const refocusToggle = useRef(false)
+  const toggleLeft = () => {
+    refocusToggle.current = !!document.activeElement?.matches('[data-sidebar-toggle="left"]:focus-visible')
+    const next = nextMode[sidebar]
     setFocus(false)
-    setLeft(true)
-    if (narrow()) setRight(false)
+    setPreferred(next)
+    setDrawer(size !== 'wide' && next === 'full')
+    if (size === 'narrow' && next === 'full') setRight(false)
   }
+  useLayoutEffect(() => {
+    if (!refocusToggle.current) return
+    refocusToggle.current = false
+    document.querySelector<HTMLButtonElement>('[data-sidebar-toggle="left"]')?.focus({ preventScroll: true })
+  }, [sidebar])
   const showRight = () => {
+    if (popup) return popup.focus()
     setFocus(false)
     setRight(true)
-    if (small()) setLeft(false)
+    setDrawer(false)
   }
   const after = useCallback(() => {
-    if (small()) setLeft(false)
+    setDrawer(false)
     if (narrow()) setRight(false)
     setOverlay(undefined)
   }, [])
+  useLayoutEffect(() => {
+    if (!popup) return
+    return () => {
+      setRight(true)
+      setFocus(false)
+      setDrawer(false)
+    }
+  }, [popup])
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme:dark)')
     const sync = () => {
@@ -51,7 +81,8 @@ export function useLayout(theme: Theme) {
     const media = ['(max-width:1030px)', '(max-width:760px)'].map((q) => matchMedia(q))
     const resize = () => {
       setFocus(false)
-      setLeft(!small())
+      setSize(screenSize())
+      setDrawer(false)
       setRight(!narrow())
     }
     media.forEach((m) => m.addEventListener('change', resize))
@@ -78,15 +109,17 @@ export function useLayout(theme: Theme) {
     return () => window.removeEventListener('keydown', handle)
   }, [after, focus, toggleFocus])
   return {
-    left,
-    right,
-    setLeft,
+    sidebar,
+    left: sidebar === 'full',
+    right: right && !focus && !popup,
+    popup,
+    narrow: size === 'narrow',
+    toggleLeft,
     setRight,
     focus,
     toggleFocus,
     overlay,
     setOverlay,
-    showLeft,
     showRight,
     after,
   }

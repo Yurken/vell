@@ -11,7 +11,7 @@ import { ReadingRemarks } from './ReadingRemarks'
 import { CaptionIndex } from './CaptionIndex'
 import { PageThumbnails } from './PageThumbnails'
 import { usePdfOutline } from './usePdfOutline'
-import { ReaderToolbar } from './ReaderToolbar'
+import { ReaderControls, ReaderToolbar } from './ReaderToolbar'
 import { usePdfDocument } from './usePdfDocument'
 import { useSpread } from './useSpread'
 import { usePdfFind } from './usePdfFind'
@@ -112,23 +112,13 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     if (props.page !== page) onPage(page)
   }, [page, props.page, onPage])
   const spread = useSpread(pdf, { ...props, page, zoom })
-  const { pane, layout, left, right, active } = spread
-  const { current } = active
-  const activate = (n: number) => {
-    if (n !== page) onPage(n)
-  }
+  const { pane, layout, current } = spread
   const study = useStudySession(props, pdf, page)
   const find = usePdfFind(pdf, page, onPage, props)
   const outline = usePdfOutline(pdf, onPage)
   const tools = useAnnotations(props, find.close)
-  const selection = useTextSelection(
-    paperId,
-    left.issue ? layout.second : layout.first,
-    activate,
-    left.issue ? right.current?.map : left.current?.map,
-    left.issue ? undefined : right.current?.map,
-  )
-  const { mark, otherMark, focus } = useReaderHighlights(spread, props, find, tools.jump)
+  const selection = useTextSelection(paperId, spread.maps, spread.activate)
+  const { mark, marks, focus } = useReaderHighlights(spread, props, find, tools.jump)
   useReaderKeyboard({
     page,
     onPage,
@@ -136,8 +126,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     onZoom,
     find,
     count: pdf.numPages,
-    previous: layout.previous,
-    next: layout.next,
+    rowHeight: spread.book.rowFor(page).height + spread.book.gap,
     pane,
     clearSelection: selection.clearSelection,
   })
@@ -162,16 +151,11 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     <section className="rd-root" aria-label="PDF 阅读器" data-find-remark={find.remark ? true : undefined}>
       <ReaderToolbar
         page={page}
-        zoom={zoom}
         onPage={onPage}
-        onZoom={onZoom}
         find={find}
         outline={outline.entries.length ? outline.show : undefined}
         clip={clip}
         quote={quote}
-        layout={layout}
-        spread={props.spread}
-        onSpread={props.onSpread}
         study={study.open}
         onReferences={props.onReferences}
         count={pdf.numPages}
@@ -181,17 +165,26 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         canAnnotate={!!props.onAnnotations}
       />
       <div ref={tools.stage} className="rd-stage">
-        <ReaderSheets
-          paperId={paperId}
-          page={page}
-          excerpts={props.excerpts}
-          spread={spread}
-          tools={tools}
-          marks={mark?.rects}
-          otherMarks={otherMark?.rects}
-          activate={activate}
-          notice={notice}
-        />
+        <div className="rd-document">
+          <ReaderSheets
+            paperId={paperId}
+            excerpts={props.excerpts}
+            spread={spread}
+            tools={tools}
+            marks={marks}
+            notice={notice}
+          />
+          <ReaderControls
+            page={page}
+            count={pdf.numPages}
+            onPage={onPage}
+            zoom={zoom}
+            onZoom={onZoom}
+            layout={layout}
+            spread={props.spread}
+            onSpread={props.onSpread}
+          />
+        </div>
         <ReadingRemarks
           page={page}
           paperId={paperId}
@@ -209,11 +202,12 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
       {tools.mode === 'figures' && <CaptionIndex pdf={pdf} paperId={paperId} tools={tools} />}
       <AnnotationDialogs
         diagram={study.diagram}
+        onMore={props.onMore}
         matrixAction={props.matrixAction}
         pdf={pdf}
         prepare={props.prepare}
         tools={tools}
-        map={current?.map}
+        map={spread.maps.get(tools.editing?.source.page ?? page)}
         onClip={onClip}
         onInsert={onInsert}
         onUses={props.onUses}

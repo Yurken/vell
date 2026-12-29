@@ -44,14 +44,13 @@ export function usePageRange(
         if (text.length > 64000 || bytes > 660000) return setStatus('所选文字过长，请缩小页码范围。')
         batch.push({
           external: true,
+          pdfPage: page,
           id: id + '-' + page,
           label: name + ' · 第 ' + page + ' 页',
           text,
           source: projectFile ? { paperId: id, page, quote: '' } : undefined,
         })
       }
-      if (!projectFile && JSON.stringify(batch.map(({ label, text }) => ({ label, text }))).length > 64000)
-        return setStatus('所选文字超过 64,000 字符，请缩小页码范围。')
       if (batch.length) add(batch)
       const empty = pages.length - batch.length
       setStatus('已选择 ' + batch.length + ' 页' + (empty ? '，跳过 ' + empty + ' 页无文字内容' : ''))

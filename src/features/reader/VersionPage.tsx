@@ -39,7 +39,7 @@ export function VersionPage({ pdf, paperId, label, focus, onPreview }: Props) {
           <span>第 {n} 页</span>
         ) : (
           <input
-            className="field"
+            className="field inline-value"
             type="number"
             aria-label={label + '页码'}
             min={1}

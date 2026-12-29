@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page } from '@playwright/test'
 import { blankPaper as pdf } from './blankPaper'
 import { readFile } from 'node:fs/promises'
@@ -5,8 +6,7 @@ import { readFile } from 'node:fs/promises'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const navigate = (page: Page, name: string) => page.locator('#left').getByText(name, { exact: true }).click()
 async function backup(page: Page) {
-  await navigate(page, '工具')
-  await button(page, '备份与恢复').click()
+  await openSkill(page, '备份与恢复')
   const download = page.waitForEvent('download')
   await button(page, '创建备份').click()
   const file = await download
@@ -31,8 +31,7 @@ test('备份带走文稿和 PDF，在独立工作区中预览、恢复并重启'
   const target = await browser.newPage()
   try {
     await target.goto(page.url())
-    await navigate(target, '工具')
-    await button(target, '备份与恢复').click()
+    await openSkill(target, '备份与恢复')
     await choose(target, contents)
     await expect(target.getByRole('dialog')).toContainText('1 篇文献 · 0 份送审 PDF')
     await expect(target.locator('#left .proj')).toHaveText('我的研究')
@@ -78,7 +77,6 @@ test('损坏备份和预览后的并发写入都不会覆盖现有数据', async
 
 test('WebDAV 按次启用，凭据不进入备份，预览后才允许恢复', async ({ page }) => {
   await page.goto('/')
-  await navigate(page, '工具')
   await page.evaluate(() => {
     let archive = '',
       attempts = 0
@@ -109,7 +107,7 @@ test('WebDAV 按次启用，凭据不进入备份，预览后才允许恢复', a
       },
     })
   })
-  await button(page, '备份与恢复').click()
+  await openSkill(page, '备份与恢复')
   const enable = page.getByLabel('本次使用 WebDAV')
   await expect(enable).not.toBeChecked()
   await enable.check()

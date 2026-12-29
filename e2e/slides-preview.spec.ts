@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
@@ -21,9 +22,8 @@ async function setup(page: Page) {
   await page.getByLabel('文稿标题').fill(title)
   await body(page).fill('仍在撰写的另一份工作稿。')
   await body(page).press('ArrowLeft')
-  await page.locator('#left .nav').filter({ hasText: '工具' }).first().click()
   const saved = await project(page)
-  await button(page, '生成 PPT').click()
+  await openSkill(page, '生成 PPT')
   await expect(selector(page)).toHaveValue(saved.draftId)
   await expect(selector(page).locator('option')).toHaveText(['阶段汇报（1）', '阶段汇报（2）'])
   await selector(page).selectOption({ label: '阶段汇报（1）' })
@@ -37,7 +37,7 @@ test('同名稿件按选择导出，预览、取消及导出不切换正在编�
   await expect(panel(page).getByText(rest, { exact: true })).toBeVisible()
   await button(page, '取消').click()
   await expect(panel(page)).toHaveCount(0)
-  await button(page, '生成 PPT').click()
+  await openSkill(page, '生成 PPT')
   await expect(selector(page)).toHaveValue(before.draftId)
   await selector(page).selectOption({ label: '阶段汇报（1）' })
   await expect(panel(page).locator('details[open]')).toHaveCount(0)

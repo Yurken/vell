@@ -20,7 +20,7 @@ export function lexical(query: string, items: Passage[]) {
   const df = new Map<string, number>()
   let length = 0
   const docs = items.map((item, index) => {
-    const text = item.material.text
+    const text = item.searchTitle ? item.searchTitle + '\n' + item.material.text : item.material.text
     const tokens = terms(text)
     const tf = new Map<string, number>()
     for (const word of tokens) if (keys.has(word)) tf.set(word, (tf.get(word) ?? 0) + 1)

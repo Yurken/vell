@@ -4,8 +4,7 @@ import type { Source } from '../../shared/model'
 // Re-read the range on demand, so the popup's last selection cannot leak to a new page.
 type Extractor = (range: Range) => Source[]
 const layers = new WeakMap<Element, Extractor>()
-export function registerSelection(first: Element, second: Element | undefined, extract: Extractor) {
-  const pages = second ? [first, second] : [first]
+export function registerSelection(pages: Element[], extract: Extractor) {
   pages.forEach((el) => layers.set(el, extract))
   return () => {
     for (const el of pages) if (layers.get(el) === extract) layers.delete(el)

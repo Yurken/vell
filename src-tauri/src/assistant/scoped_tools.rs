@@ -58,6 +58,35 @@ pub(super) fn search(
     Ok(success(Value::Array(hits).to_string(), event))
 }
 
+pub(super) fn batch(
+    request: &Value,
+    args: &Value,
+    mut event: Value,
+) -> Result<ToolResult, &'static str> {
+    let pages = request["corpus"]["pages"].as_array().ok_or(PAGE_DENIED)?;
+    let start = args["offset"]
+        .as_u64()
+        .filter(|n| *n < pages.len() as u64)
+        .ok_or(PAGE_DENIED)? as usize;
+    let count = args["count"]
+        .as_u64()
+        .filter(|n| (1..=8).contains(n))
+        .ok_or("每次只能读取 1 到 8 页。")? as usize;
+    let max = (request["contextWindow"].as_u64().unwrap_or(32768) as usize / 3).min(32000);
+    let mut end = start;
+    let mut units = 0;
+    for row in pages.iter().skip(start).take(count) {
+        let size = super::super::budget::estimate(&row.to_string());
+        if end > start && units + size > max {
+            break;
+        }
+        units += size;
+        end += 1;
+    }
+    event["pages"] = json!((start..end).collect::<Vec<_>>());
+    Ok(success(json!({"pages":&pages[start..end],"total":pages.len(),"nextOffset":(end<pages.len()).then_some(end)}).to_string(),event))
+}
+
 pub(super) fn read(
     pages: &Value,
     args: &Value,

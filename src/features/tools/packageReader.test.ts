@@ -17,10 +17,10 @@ import {
 } from './packageFormat'
 
 const archive = (data: Uint8Array) => new Blob([Uint8Array.from(data)])
-async function fixture() {
+async function fixture(extra: string[] = []) {
   const files: Record<string, Uint8Array> = {}
   const lines: string[] = []
-  for (const name of required) {
+  for (const name of [...required, ...extra]) {
     const data = strToU8('内容 ' + name + '\n' + 'A'.repeat(8192))
     files[name] = data
     lines.push((await sha256(data)) + '  ' + name + '\n')
@@ -29,6 +29,13 @@ async function fixture() {
   files[checksums] = strToU8(list)
   return { files, list }
 }
+
+it('核验英文目录下的中文文件名和文稿插图', async () => {
+  const paths = ['Papers/1-论文.pdf', 'Notes/1-摘录.md', 'Drafts/1-初稿.md', 'Drafts/figures/1-1.png']
+  const { files } = await fixture(paths)
+  const report = await checkPackage(archive(zipSync(files)))
+  expect(report.files).toEqual([...required, ...paths].map((path) => ({ path, status: '一致' })))
+})
 
 function headers(zip: Uint8Array) {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)

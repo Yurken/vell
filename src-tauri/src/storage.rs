@@ -7,15 +7,18 @@ use std::path::Path;
 use std::time::Duration;
 use tauri::State;
 
-type Db = sqlx::SqliteConnection;
 const INVALID: &str = "工作区数据不完整或校验失败。";
 const STORE: &str = "无法保存工作区。请检查磁盘空间和写入权限。";
 const CONFLICT: &str = "workspace_conflict";
+#[path = "project_folders.rs"]
+pub(crate) mod folders;
 #[path = "storage_projects.rs"]
 mod projects;
 
 pub struct Storage {
     pub(crate) db: SqlitePool,
+    pub(crate) folders: folders::ProjectFolders,
+    pub(crate) key_cipher: crate::key_cipher::KeyCipher,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -37,104 +40,48 @@ impl Storage {
             .max_connections(3)
             .connect_with(opts)
             .await?;
-        let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-        let version: i64 = sqlx::query_scalar("PRAGMA user_version")
-            .fetch_one(&mut *tx)
-            .await?;
-        match version {
-            0 => {
-                sqlx::raw_sql(include_str!("schema.sql"))
-                    .execute(&mut *tx)
-                    .await?;
-            }
-            1 | 2 => {}
-            _ => {
-                return Err(sqlx::Error::Protocol(
-                    "资料由较新的 Vell 保存，请先升级应用。".into(),
-                ))
-            }
-        }
-        if version < 2 {
-            sqlx::raw_sql(include_str!("workspace_v2.sql"))
-                .execute(&mut *tx)
-                .await?;
-            let (rev, raw): (i64, Option<String>) =
-                sqlx::query_as("SELECT revision,data FROM workspace WHERE id=1")
-                    .fetch_one(&mut *tx)
-                    .await?;
-            if let Some(raw) = raw {
-                projects::replace(&mut tx, rev, &raw)
-                    .await
-                    .map_err(sqlx::Error::Protocol)?;
-            }
-        }
-        tx.commit().await?;
-        Ok(Self { db })
+        // The local database holds credentials and grants. Only project files
+        // determine which workspace to load.
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS model_keys (
+                account TEXT PRIMARY KEY, secret BLOB
+            ) WITHOUT ROWID",
+        )
+        .execute(&db)
+        .await?;
+        let folders = folders::ProjectFolders::new(path).map_err(sqlx::Error::Protocol)?;
+        folders.bootstrap().await.map_err(sqlx::Error::Protocol)?;
+        Ok(Self {
+            db,
+            folders,
+            key_cipher: crate::key_cipher::KeyCipher::new(path),
+        })
     }
-
-    async fn load(&self) -> Result<Workspace, String> {
-        let mut tx = self.db.begin().await.map_err(|_| INVALID)?;
-        let (revision, mut data, partitioned): (i64, Option<String>, bool) =
-            sqlx::query_as("SELECT revision,data,partitioned FROM workspace WHERE id=1")
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(|_| INVALID)?;
-        if partitioned {
-            data = Some(projects::expand(&mut tx, data.as_deref().ok_or(INVALID)?).await?);
-        }
-        tx.commit().await.map_err(|_| INVALID)?;
-        Ok(Workspace { revision, data })
+    pub(crate) async fn load(&self) -> Result<Workspace, String> {
+        self.folders.load().await
     }
-
     async fn save(&self, revision: i64, data: String) -> Result<i64, String> {
-        let tx = self.db.begin().await.map_err(|_| STORE)?;
-        commit(tx, revision, &data).await
+        self.folders.save(revision, data, None).await
     }
-
     async fn delta(
         &self,
         base: i64,
         updates: Vec<projects::Delta>,
         active: Option<String>,
     ) -> Result<i64, String> {
-        let mut tx = self
-            .db
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(|_| STORE)?;
-        let next:i64=sqlx::query_scalar("UPDATE workspace SET revision=revision+1 WHERE id=1 AND revision>=? AND partitioned=1 RETURNING revision")
-            .bind(base).fetch_optional(&mut *tx).await.map_err(|_|STORE)?.ok_or(CONFLICT)?;
-        if let Some(id) = active {
-            let result=sqlx::query("UPDATE workspace SET data=json_set(data,'$.active',?) WHERE id=1 AND EXISTS(SELECT 1 FROM project_rows WHERE id=?)")
-              .bind(&id).bind(&id).execute(&mut *tx).await.map_err(|_|STORE)?;
-            if result.rows_affected() != 1 {
-                return Err(CONFLICT.into());
-            }
-        }
-        for item in updates {
-            projects::patch(&mut tx, base, next, item).await?;
-        }
-        tx.commit().await.map_err(|_| STORE)?;
-        Ok(next)
+        self.folders.delta(base, updates, active).await
     }
 }
-
 pub(crate) async fn commit(
-    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    storage: &Storage,
+    batch: folders::Batch,
     revision: i64,
     data: &str,
 ) -> Result<i64, String> {
-    let next = sqlx::query_scalar(
-        "UPDATE workspace SET revision=revision+1 WHERE id=1 AND revision=? RETURNING revision",
-    )
-    .bind(revision)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|_| STORE)?
-    .ok_or(CONFLICT)?;
-    projects::replace(&mut tx, next, data).await?;
-    tx.commit().await.map_err(|_| STORE)?;
-    Ok(next)
+    storage
+        .folders
+        .save(revision, data.into(), Some(batch))
+        .await
 }
 
 #[tauri::command]
@@ -231,19 +178,5 @@ mod tests {
             }
         );
         assert_eq!(left.save(1, "{}".into()).await, Ok(2));
-    }
-
-    #[tokio::test]
-    async fn refuses_future_schema_without_altering_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("vell.sqlite3");
-        let storage = Storage::open(&path).await.unwrap();
-        storage.save(0, "{}".into()).await.unwrap();
-        sqlx::query("PRAGMA user_version = 3")
-            .execute(&storage.db)
-            .await
-            .unwrap();
-        assert!(Storage::open(&path).await.is_err());
-        assert_eq!(storage.load().await.unwrap().revision, 1);
     }
 }

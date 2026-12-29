@@ -19,7 +19,7 @@ function TextPage({ add, bytes, ...input }: Props & { bytes: Uint8Array }) {
           type="number"
           min={1}
           max={pdf.numPages}
-          className="field"
+          className="field inline-value"
           value={page}
           onChange={(e) => {
             mark(null)

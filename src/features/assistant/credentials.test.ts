@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { clearSystemKey, credentialRequest, hasSystemKey, setSystemKey } from './credentials'
+import { credentialRequest, localCredential, syncCredentialLock } from './credentials'
 import { cleanSettings, type Config } from './profiles'
 
 const bridge = vi.hoisted(() => vi.fn())
@@ -12,62 +12,58 @@ const config: Config = {
   tools: true,
 }
 const secret = 'sample-fixture-only'
-const token = 'session-only-token'
 const endpoint = { provider: config.provider, baseUrl: config.baseUrl, model: config.model }
 
 beforeEach(() => {
-  bridge.mockReset().mockResolvedValue(token)
+  bridge.mockReset().mockResolvedValue(null)
 })
 afterEach(() => {
   vi.unstubAllGlobals()
-  clearSystemKey()
+  syncCredentialLock(Promise.resolve())
 })
 
-it('uses session keys by default, and neither workspace nor settings carry authorization', async () => {
-  await setSystemKey('session', config, secret)
-  expect(credentialRequest(config, secret)).toEqual({ apiKey: secret })
+it('设置只读写指定配置，密钥不进入工作区和助手请求', async () => {
+  await localCredential('store', config, secret)
+  expect(bridge).toHaveBeenCalledWith('model_credential', {
+    action: 'store', endpoint: { ...endpoint, legacy: false }, secret,
+  })
+  bridge.mockResolvedValueOnce(secret)
+  await expect(localCredential('load', config, undefined, true)).resolves.toBe(secret)
+  expect(bridge).toHaveBeenLastCalledWith('model_credential', {
+    action: 'load', endpoint: { ...endpoint, legacy: true },
+  })
+  const saved = { ...config, useSavedKey: true, apiKey: secret }
+  expect(JSON.stringify(cleanSettings(saved))).not.toContain(secret)
+  await expect(credentialRequest(saved, secret)).resolves.toEqual({ apiKey: '', localKey: 'saved' })
+  await localCredential('delete', config)
+  expect(bridge).toHaveBeenLastCalledWith('model_credential', {
+    action: 'delete', endpoint: { ...endpoint, legacy: false },
+  })
+})
+
+it('只有旧配置尝试迁移，匿名服务不查询密钥', async () => {
+  await expect(credentialRequest(config, '')).resolves.toEqual({ apiKey: '', localKey: 'legacy' })
+  await expect(credentialRequest({ ...config, useSavedKey: false }, '')).resolves.toEqual({ apiKey: '' })
   expect(bridge).not.toHaveBeenCalled()
-  await setSystemKey('store', config, secret)
-  expect(bridge).toHaveBeenCalledWith('model_credential', { action: 'store', endpoint, secret })
-  expect(credentialRequest(config, '')).toEqual({ apiKey: '', credentialToken: token })
-  expect(credentialRequest(config, 'temporary')).toEqual({ apiKey: 'temporary' })
-  expect(JSON.stringify(cleanSettings(config))).not.toMatch(/fixture|session-only|credential/i)
 })
 
-it('never transfers authorization to a different address, provider or model, even with the same origin', async () => {
-  await setSystemKey('use', config, '')
-  expect(bridge).toHaveBeenCalledWith('model_credential', { action: 'use', endpoint })
-  for (const changed of [
-    { model: 'other' },
-    { provider: 'responses' as const },
-    { baseUrl: config.baseUrl + '/' },
-    { baseUrl: 'https://service.invalid/v2' },
-  ]) {
-    expect(credentialRequest({ ...config, ...changed }, '')).toEqual({ apiKey: '' })
-  }
-  await setSystemKey('session', config, '')
-  expect(bridge).toHaveBeenLastCalledWith('model_credential', { action: 'revoke' })
-  expect(credentialRequest(config, '')).toEqual({ apiKey: '' })
+it('不显示桥接层返回的请求参数', async () => {
+  bridge.mockRejectedValueOnce('bridge failed ' + secret)
+  await expect(localCredential('store', config, secret)).rejects.toThrow('本机密钥操作未完成，请检查本机存储权限。')
 })
 
-it('removes only the selected system key and never prints a failed bridge payload', async () => {
-  await setSystemKey('use', config, '')
-  bridge.mockRejectedValueOnce('invoke failed: ' + secret)
-  await expect(setSystemKey('delete', config, '')).rejects.toThrow('请检查系统权限')
-  expect(hasSystemKey(config)).toBe(true)
-  bridge.mockResolvedValueOnce(null)
-  await setSystemKey('delete', config, '')
-  expect(bridge).toHaveBeenLastCalledWith('model_credential', { action: 'delete', endpoint })
-  expect(hasSystemKey(config)).toBe(false)
-})
-
-it('invalidates requests pending at lock and rejects attempts to reuse credentials under the lock', async () => {
-  const pending = setSystemKey('use', config, '')
-  clearSystemKey()
-  await expect(pending).rejects.toThrow('授权已结束')
-  expect(hasSystemKey(config)).toBe(false)
+it('等待原生解锁，锁定后不再发出已排队的请求', async () => {
+  let unlock!: () => void
+  syncCredentialLock(new Promise<void>((resolve) => {
+    unlock = resolve
+  }))
+  const pending = localCredential('load', config)
+  expect(bridge).not.toHaveBeenCalled()
+  syncCredentialLock(Promise.resolve())
+  unlock()
+  await expect(pending).rejects.toThrow('解锁')
   vi.stubGlobal('document', { documentElement: { dataset: { vellLocked: 'true' } } })
-  await expect(setSystemKey('store', config, secret)).rejects.toThrow('解锁')
-  expect(() => credentialRequest(config, secret)).toThrow('解锁')
-  expect(bridge).toHaveBeenCalledTimes(1)
+  await expect(localCredential('store', config, secret)).rejects.toThrow('解锁')
+  await expect(credentialRequest(config, secret)).rejects.toThrow('解锁')
+  expect(bridge).not.toHaveBeenCalled()
 })

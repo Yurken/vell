@@ -192,28 +192,13 @@ impl Storage {
         if expected.is_some_and(|given| given != id) {
             return Err(INTEGRITY_ERROR.into());
         }
-        // A second import is a no-op, unless we can repair bytes damaged on disk.
-        sqlx::query(
-            "INSERT INTO pdf(id, bytes) VALUES (?, ?)
-             ON CONFLICT (id) DO UPDATE SET bytes = excluded.bytes
-             WHERE pdf.bytes != excluded.bytes",
-        )
-        .bind(&id)
-        .bind(bytes)
-        .execute(&self.db)
-        .await
-        .map_err(|_| "无法保存 PDF，请检查磁盘空间。")?;
+        self.folders.store_media(&id, bytes).await?;
         Ok(id)
     }
 
     async fn get_pdf(&self, id: &str) -> Result<Vec<u8>, String> {
         check_id(id)?;
-        let bytes: Vec<u8> = sqlx::query_scalar("SELECT bytes FROM pdf WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&self.db)
-            .await
-            .map_err(|_| "无法打开 PDF。")?
-            .ok_or("未找到 PDF，请重新导入原文件。")?;
+        let bytes = self.folders.read_media(id).await?;
         if checked_digest(&bytes).as_deref() != Ok(id) {
             return Err(INTEGRITY_ERROR.into());
         }

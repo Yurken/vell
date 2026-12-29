@@ -42,6 +42,7 @@ fn tool_descriptions_match_the_per_turn_scope() {
             "inspect_selected_runs",
             "propose_draft",
             "read_selected_page",
+            "read_selected_pages",
             "search_selected_papers"
         ]
     );
@@ -104,6 +105,107 @@ fn one_valid_draft_per_request() {
     assert_eq!(first.events[1]["text"], "正文");
     assert!(uuid::Uuid::parse_str(first.events[1]["proposalId"].as_str().unwrap()).is_ok());
     rejected(draft(json!({"text":"另一份"})));
+}
+
+#[test]
+fn visual_proposals_are_opt_in_and_do_not_expand_read_permissions() {
+    let diagram = json!({"title":"xERTE","nodes":["查询","候选实体"],"edges":[{"from":1,"to":2}]});
+    let event = json!({"type":"tool","name":"propose_diagram","visual":diagram});
+    for request in [
+        json!({"tools":true}),
+        json!({"tools":true,"visualTools":false}),
+        json!({"tools":false,"visualTools":true}),
+        json!({"tools":true,"visualTools":true,"readOnly":true}),
+        json!({"tools":true,"visualTools":true,"matrix":[{"code":"E1","text":"原文"}]}),
+    ] {
+        assert!(!visual::permitted(&event, &request));
+        assert!(!allowed(&request).contains(&"propose_mindmap"));
+        rejected(invoke(
+            &request,
+            "propose_diagram",
+            diagram.clone(),
+            &mut Proposals::default(),
+        ));
+    }
+    for mut request in [
+        json!({"tools":true}),
+        json!({"tools":true,"workspace":{}}),
+        json!({"tools":true,"locationCount":1}),
+        corpus(),
+    ] {
+        let previous = allowed(&request);
+        request["visualTools"] = json!(true);
+        let mut next = allowed(&request);
+        for name in ["propose_diagram", "propose_mindmap"] {
+            assert!(next.contains(&name));
+            next.retain(|tool| *tool != name);
+        }
+        assert_eq!(next, previous);
+        assert!(visual::permitted(&event, &request));
+        assert!(!visual::permitted(
+            &json!({"type":"tool","name":"propose_diagram","visual":{}}),
+            &request
+        ));
+    }
+}
+
+#[test]
+fn invalid_visuals_are_correctable_and_each_kind_can_succeed_only_once() {
+    let request = json!({"tools":true,"visualTools":true});
+    let mut proposals = Proposals::default();
+    let mut submit = |name: &str, args: Value| invoke(&request, name, args, &mut proposals);
+    let mut diagram = json!({"title":" xERTE ","nodes":[" 查询 ","推理子图"],"edges":[{"from":1,"to":2,"label":" 扩展 "}]});
+    for (path, bad) in [
+        ("/title", json!("🦀".repeat(51))),
+        ("/title", json!("\u{feff} ")),
+        ("/nodes", json!(vec!["x"; 13])),
+        ("/nodes/0", json!("🦀".repeat(17))),
+        ("/edges", json!([])),
+        ("/edges", json!([{"from":1,"to":2},{"from":1,"to":2}])),
+        ("/edges/0/from", json!(0)),
+        ("/edges/0/to", json!(1)),
+        ("/edges/0/to", json!(3)),
+        ("/edges/0/to", json!(1.5)),
+        ("/edges/0/label", json!("长".repeat(13))),
+        ("/edges/0/label", Value::Null),
+        ("/edges/0", json!({"from":1,"to":2,"file":"PRIVATE"})),
+    ] {
+        let mut invalid = diagram.clone();
+        *invalid.pointer_mut(path).unwrap() = bad;
+        rejected(submit("propose_diagram", invalid));
+    }
+    diagram["plotId"] = json!("PRIVATE");
+    rejected(submit("propose_diagram", diagram.clone()));
+    diagram.as_object_mut().unwrap().remove("plotId");
+    let result = submit("propose_diagram", diagram.clone());
+    assert_eq!(
+        result.events,
+        [json!({"type":"tool","name":"propose_diagram","visual":{
+        "title":"xERTE","nodes":["查询","推理子图"],"edges":[{"from":1,"to":2,"label":"扩展"}]}})]
+    );
+    rejected(submit("propose_diagram", diagram));
+
+    let mut map = json!({"title":"xERTE","nodes":[]});
+    for nodes in [
+        json!([]),
+        json!([{"topic":"查询","parent":1}]),
+        json!([{"topic":"查询","parent":0},{"topic":"结果","parent":3}]),
+        json!([{"topic":"查询","parent":-1}]),
+        json!([{"topic":"查询","parent":"0"}]),
+        json!([{"topic":"查询","parent":0,"source":"PRIVATE"}]),
+        json!([{"topic":"   ","parent":0}]),
+        json!(vec![json!({"topic":"查询","parent":0}); 65]),
+    ] {
+        map["nodes"] = nodes;
+        rejected(submit("propose_mindmap", map.clone()));
+    }
+    map["nodes"] = json!([{"topic":"方法","parent":0},{"topic":"逆向更新","parent":1}]);
+    let result = submit("propose_mindmap", map.clone());
+    assert_eq!(
+        result.events,
+        [json!({"type":"tool","name":"propose_mindmap","visual":map})]
+    );
+    rejected(submit("propose_mindmap", map));
 }
 
 #[test]
@@ -218,4 +320,30 @@ fn matrix_quotes_must_match_their_own_source_and_cannot_repeat_a_cell() {
     assert_eq!(result.events[0]["row"], "E1｜方法｜研究｜对照研究");
     rejected(submit("E1", "方法", "改写研究", "对照研究"));
     assert!(!submit("E1", "结果", "另列", "对照研究").error);
+}
+
+#[test]
+fn batch_reader_only_visits_selected_rows_and_continues_at_the_first_unread_page() {
+    let mut proposed = Proposals::default();
+    let mut request = corpus();
+    request["contextWindow"] = json!(4096);
+    request["corpus"]["pages"][0]["text"] = json!("材料".repeat(700));
+    let batch =
+        |args, proposed: &mut Proposals| invoke(&request, "read_selected_pages", args, proposed);
+    for args in [
+        json!({"offset":2,"count":1}),
+        json!({"offset":0,"count":9}),
+        json!({"offset":0,"count":0}),
+        json!({"offset":1,"count":1,"path":"other"}),
+    ] {
+        rejected(batch(args, &mut proposed));
+    }
+    let first = batch(json!({"offset":0,"count":2}), &mut proposed);
+    assert_eq!(first.events[0]["pages"], json!([0]));
+    let value = serde_json::from_str::<Value>(&first.text).unwrap();
+    assert_eq!(value["nextOffset"], 1);
+    assert!(!first.text.contains("Dataset"));
+    let second = batch(json!({"offset":1,"count":2}), &mut proposed);
+    assert_eq!(second.events[0]["pages"], json!([1]));
+    assert!(serde_json::from_str::<Value>(&second.text).unwrap()["nextOffset"].is_null());
 }

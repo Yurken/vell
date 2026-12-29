@@ -38,7 +38,7 @@ test('从文稿沿标签往返，按历史回到原页，跳过弹窗和输入�
 })
 test('窄窗口按显示顺序循环，切换后标签可见，主动横滚不被正在保存的内容打断', async ({ page }) => {
   await page.goto('/')
-  for (const name of ['研究计划', '笔记', '实验', '投稿', '文献库', '证据关系', '工具', '写作'])
+  for (const name of ['绘图', '笔记', '实验', '投稿', '文献库', '证据关系', '思维导图', '写作'])
     await nav(page, name)
   await page.setViewportSize({ width: 880, height: 640 })
   await expect(selected(page)).toHaveText('未命名文稿')
@@ -65,6 +65,6 @@ test('窄窗口按显示顺序循环，切换后标签可见，主动横滚不�
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
   await expect.poll(() => tabs.evaluate((el) => el.scrollLeft)).toBe(0)
   await field.press('Control+Shift+Tab')
-  await expect(selected(page)).toHaveText('工具')
+  await expect(selected(page)).toHaveText('思维导图')
   await expect.poll(visible).toBe(true)
 })

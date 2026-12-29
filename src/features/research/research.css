@@ -23,10 +23,6 @@
 .relation-list [aria-current='true'] {
   background: var(--chosen);
 }
-.plan-actions {
-  gap: 4px;
-  margin: 10px 0 10px -7px;
-}
 .prose {
   white-space: pre-wrap;
   line-height: 1.8;

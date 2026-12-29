@@ -1,6 +1,6 @@
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useState } from 'react'
-import { Columns2, FolderTree, Search, ChevronDown, ListChecks, Trash2 } from 'lucide-react'
+import { Columns2, FolderTree, Search, ChevronDown, ListChecks, Trash2, X, LoaderCircle } from 'lucide-react'
 import { TopicTree } from './TopicTree'
 import { RemovedPapers } from './RemovedPapers'
 import { BatchDialog } from './BatchDialog'
@@ -11,9 +11,11 @@ import type { LibraryProps } from './shared'
 import { firstPage } from './pagination'
 
 type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & {
+  reading: boolean
   matches: Entry[]
   index: TopicIndex
   compare: () => void
+  clearSelection: () => void
   canCompare: boolean
   selected: Set<string>
 }
@@ -21,9 +23,11 @@ export function LibraryControls({
   project,
   edit,
   notify,
+  reading,
   matches,
   index,
   compare,
+  clearSelection,
   canCompare,
   selected,
 }: Props) {
@@ -97,7 +101,8 @@ export function LibraryControls({
           <span className="cut">{active ?? '全部主题'}</span>
           <ChevronDown />
         </button>
-        <span className="muted">{matches.length} 篇</span>
+        <span className="muted lib-total">{matches.length} 篇</span>
+        {reading && <LoaderCircle className="lib-loading" aria-label="正在本机读取 PDF 首页" role="status" />}
         {!!project.removedPapers?.length && (
           <ToolbarIcon
             label={'已移除 · ' + project.removedPapers.length}
@@ -108,20 +113,13 @@ export function LibraryControls({
           </ToolbarIcon>
         )}
         {filtered && (
-          <button className="link" onClick={() => edit(clearFilters)}>
-            清除筛选
-          </button>
+          <ToolbarIcon label="清除筛选" onClick={() => edit(clearFilters)}>
+            <X />
+          </ToolbarIcon>
         )}
         <div className="fill" />
         {!!selected.size && (
-          <button
-            className="ghost"
-            onClick={() =>
-              edit((p) => {
-                p.comparisonIds = []
-              })
-            }
-          >
+          <button className="ghost" onClick={clearSelection}>
             清除选择
           </button>
         )}

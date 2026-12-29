@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { uid } from '../../../shared/model'
-import { credentialRequest } from '../../assistant/credentials'
+import { CredentialError, credentialRequest } from '../../assistant/credentials'
 import { modelLabel, validateSettings, type Config } from '../../assistant/profiles'
 
 export type FigureModel = ReturnType<typeof figureModel>
@@ -24,6 +24,8 @@ export function figureModel(settings: Config, key: string, configure: () => void
       const cancel = () => void invoke('stop_assistant', { taskId }).catch(() => {})
       signal.addEventListener('abort', cancel, { once: true })
       try {
+        const credentials = await credentialRequest(settings, key)
+        if (signal.aborted) throw Error('已停止。')
         return await invoke<string>('start_figure_guide', {
           request: {
             taskId,
@@ -33,10 +35,12 @@ export function figureModel(settings: Config, key: string, configure: () => void
             offline,
             prompt,
             image,
-            ...credentialRequest(settings, key),
+            ...credentials,
           },
         })
       } catch (error) {
+        if (signal.aborted) throw Error('已停止。')
+        if (error instanceof CredentialError) throw error
         // Never echo an IPC diagnostic that could contain the request or credentials.
         throw Error(
           typeof error === 'string' &&

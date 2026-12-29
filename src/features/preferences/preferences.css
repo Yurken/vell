@@ -16,9 +16,9 @@ html[data-vell-locked] dialog:not(.privacy-gate) {
   padding: 30px;
   gap: 24px;
 }
-.privacy-gate .row {
+.privacy-gate .wordmark {
   font-size: 24px;
-  gap: 10px;
+  font-weight: 700;
 }
 .preferences .pref-row {
   min-height: 42px;
@@ -26,6 +26,8 @@ html[data-vell-locked] dialog:not(.privacy-gate) {
 .preferences .pref-row select {
   width: auto;
   max-width: 60%;
+  text-align: right;
+  text-align-last: right;
 }
 .preferences .pref-group {
   display: grid;
@@ -51,4 +53,35 @@ html[data-vell-locked] dialog:not(.privacy-gate) {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.shortcut-list {
+  max-height: clamp(160px, 100vh - 246px, 440px);
+  padding-inline-end: 8px;
+  font-size: 13px;
+}
+.shortcut-list section + section {
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.shortcut-list h3 {
+  margin: 0 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.shortcut-list :is(dl, dd) {
+  margin: 0;
+}
+.shortcut-list .row {
+  min-height: 30px;
+}
+.shortcut-list dt .muted {
+  margin-inline-start: 10px;
+  font-size: 12px;
+}
+.shortcut-list kbd {
+  color: var(--muted);
+  font: inherit;
+  white-space: nowrap;
 }

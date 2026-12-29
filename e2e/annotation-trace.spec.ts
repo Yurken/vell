@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 import { project } from './assistantFixture'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
@@ -13,7 +14,7 @@ async function draw(page: Page) {
   await expect(page.locator('.rd-page canvas').first()).toBeVisible()
   if (!(await button(page, '框选').isVisible())) await button(page, '标注工具').click()
   await button(page, '框选').click()
-  const sheet = await page.locator('.rd-draw').boundingBox()
+  const sheet = await page.locator('.rd-sheet[aria-current=page] .rd-draw').boundingBox()
   if (!sheet) throw Error('页面未加载')
   await page.mouse.move(sheet.x + sheet.width * 0.15, sheet.y + sheet.height * 0.17)
   await page.mouse.down()
@@ -131,9 +132,8 @@ test('标注引用逐处核对，取消保留手改，更新段落可撤销且�
 test('从笔记和写作分别核对同一标注，保留笔记历史与原始框选位置', async ({ page }) => {
   const mark = await adopt(page)
   const manual = '样本直径待核对，注意单位。'
-  const note = page.getByLabel('笔记内容')
   await go(page, '笔记')
-  await note.fill(manual)
+  await fillNote(page, manual)
   await page.locator('.nt-source .cite').click()
   await correct(page)
   await go(page, '笔记')
@@ -146,7 +146,7 @@ test('从笔记和写作分别核对同一标注，保留笔记历史与原始�
   await expect(revision).toHaveValue(corrected)
   await button(review, '更新笔记').click()
   await expect(review).toHaveCount(0)
-  await expect(note).toHaveValue(corrected)
+  await expectNote(page, corrected)
   await expect(notice).toHaveCount(0)
   const saved = await project(page)
   expect(saved.notes[0].versions?.[0]).toMatchObject({
@@ -155,17 +155,17 @@ test('从笔记和写作分别核对同一标注，保留笔记历史与原始�
   })
   expect(saved.drafts[0].blocks[0].text).toBe(original)
   await page.reload()
-  await expect(note).toHaveValue(corrected)
+  await expectNote(page, corrected)
   await expect(notice).toHaveCount(0)
   await button(page, '笔记版本').click()
   await expect(dialog(page, '笔记版本').getByLabel('版本预览')).toHaveText(manual)
   await button(dialog(page, '笔记版本'), '恢复此版本').click()
-  await expect(note).toHaveValue(manual)
+  await expectNote(page, manual)
   await notice.click()
   await expect(revision).toHaveValue(manual)
   await button(review, '保留现文并确认').click()
   await expect(review).toHaveCount(0)
-  await expect(note).toHaveValue(manual)
+  await expectNote(page, manual)
   await expect(notice).toHaveCount(0)
   await go(page, '写作')
   await button(page.locator('.paragraph'), '标注已更新').click()

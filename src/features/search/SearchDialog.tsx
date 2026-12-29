@@ -10,8 +10,8 @@ import type { Insert } from '../writing/shared'
 import { insertItem, materialForQuestion } from './transfer'
 import type { Result } from './continuation'
 import { useSearchDismiss } from './useSearchDismiss'
-import { useProjectSearch } from './useProjectSearch'
-import { SearchControls } from './SearchControls'
+import { quickDestination, useProjectSearch } from './useProjectSearch'
+import { SearchControls, SearchOptions, SearchScopes } from './SearchControls'
 import { SearchSelection } from './SearchSelection'
 import { SearchResult } from './SearchResult'
 import './search.css'
@@ -90,8 +90,12 @@ function ProjectSearch({
     }
   }
   return (
-    <Dialog title="搜索项目" onClose={cancel}>
-      <SearchControls state={state} project={p} visit={visit} searchAll={searchAll} />
+    <Dialog
+      title="搜索项目"
+      header={<SearchControls state={state} visit={visit} searchAll={searchAll} />}
+      onClose={cancel}
+    >
+      <SearchOptions state={state} project={p} />
       {!!lost && (
         <span className="muted" role="status">
           {lost} 段资料已变更或移除，请重新选择
@@ -103,6 +107,7 @@ function ProjectSearch({
           const isOpen = !!item && expanded === item.id
           return (
             <SearchResult
+              group={groupTitle(result, i, q)}
               disabled={!!row.hit.tool && unavailable(row.hit.tool, workspaceSearch.blocked)}
               key={item?.id ?? i}
               project={p}
@@ -137,7 +142,7 @@ function ProjectSearch({
         {!result.length && <p className="muted">{pending ? '正在检索…' : '未找到匹配的资料'}</p>}
       </div>
       {!!picked.length && (
-        <div className="row wrap">
+        <div className="row wrap search-actions">
           <SearchSelection project={p} picked={picked} select={select} />
           <button className="ghost" onClick={() => select([])}>
             清空选择
@@ -163,6 +168,19 @@ function ProjectSearch({
           </button>
         </div>
       )}
+      <SearchScopes state={state} />
     </Dialog>
   )
+}
+
+function searchGroup({ hit }: Result) {
+  if (hit.tool) return '内置技能'
+  if (quickDestination(hit)) return '快捷访问'
+  return hit.category === '前往' ? '项目页面' : '项目资料'
+}
+
+function groupTitle(rows: Result[], index: number, query: string) {
+  if (query.trim()) return
+  const title = searchGroup(rows[index])
+  if (!index || searchGroup(rows[index - 1]) !== title) return title
 }

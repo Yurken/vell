@@ -31,6 +31,30 @@ fn material(row: &Value) -> bool {
 fn scope(data: &Value) -> bool {
     let corpus = data.get("corpus");
     let matrix = data.get("matrix");
+    if let Some(workspace) = data.get("workspace") {
+        return data["tools"] == true
+            && corpus.is_none()
+            && matrix.is_none()
+            && data["page"].is_null()
+            && data.get("locationCount").is_none()
+            && workspace.as_object().is_some_and(|map| {
+                map.iter().all(|(k, v)| match k.as_str() {
+                    "folderToken" => v.as_str().is_some_and(|s| uuid::Uuid::parse_str(s).is_ok()),
+                    "focus" => fields(v, 2) && positive(&v["paper"]) && positive(&v["page"]),
+                    _ => false,
+                })
+            });
+    }
+    if let Some(count) = data.get("locationCount") {
+        if !matches!(count.as_u64(), Some(1..=256))
+            || data["tools"] != true
+            || !data["page"].is_null()
+            || corpus.is_some()
+            || data["mcpEnabled"] == true
+        {
+            return false;
+        }
+    }
     if corpus.is_none() && matrix.is_none() {
         return true;
     }
@@ -155,7 +179,8 @@ pub fn model_endpoint(data: &mut Value) -> Result<Url, String> {
         }
         if data["baseUrl"] != "codex://cli"
             || !(data["apiKey"].is_null() || data["apiKey"] == "")
-            || !data["credentialToken"].is_null()
+            || data.get("credentialToken").is_some()
+            || data.get("localKey").is_some()
             || !data["model"].as_str().is_some_and(codex_model)
         {
             return Err(INVALID.into());
@@ -185,7 +210,22 @@ pub(super) fn prepare(data: &mut Value) -> Result<Url, String> {
     if data.get("tools").is_none() {
         data["tools"] = json!(true);
     }
-    if !data["tools"].is_boolean() || !scope(data) {
+    if !data["tools"].is_boolean()
+        || data
+            .get("contextWindow")
+            .is_some_and(|v| !matches!(v.as_u64(), Some(4096..=2097152)))
+        || data.get("modelChanged").is_some_and(|v| !v.is_boolean())
+        || data.get("visualTools").is_some_and(|v| !v.is_boolean())
+        || data.get("actionTools").is_some_and(|v| {
+            !v.is_boolean()
+                || (v == true
+                    && (!data["workspace"].is_object()
+                        || data["tools"] != true
+                        || data["readOnly"] == true))
+        })
+        || data.get("readOnly").is_some_and(|v| !v.is_boolean())
+        || !scope(data)
+    {
         return Err(INVALID.into());
     }
     // Discard metadata not included in the original, user-visible authorization.
@@ -250,6 +290,22 @@ mod tests {
     #[test]
     fn invalid_grants_are_denied_before_connecting() {
         for patch in [
+            json!({"actionTools":true}),
+            json!({"workspace":{},"actionTools":1}),
+            json!({"workspace":{},"actionTools":true,"readOnly":true}),
+            json!({"workspace":{},"actionTools":true,"tools":false}),
+            json!({"workspace":{"path":"/"}}),
+            json!({"workspace":{"folderToken":"untrusted"}}),
+            json!({"workspace":{"focus":{"paper":"some-path","page":7}}}),
+            json!({"workspace":{"focus":{"paper":1,"page":0}}}),
+            json!({"workspace":{"focus":{"paper":1,"page":7,"text":"private"}}}),
+            json!({"workspace":{},"tools":false}),
+            json!({"workspace":{},"locationCount":1}),
+            json!({"workspace":{},"matrix":[{"code":"E1","text":"a"}]}),
+            json!({"workspace":{},"corpus":{"pages":[],"runs":[{"text":"run","label":"r"}]}}),
+            json!({"workspace":{},"page":{"number":7,"text":"a","title":"a"}}),
+            json!({"locationCount":0}),
+            json!({"locationCount":1,"mcpEnabled":true}),
             json!({"corpus":{"pages":[],"runs":[]}}),
             json!({"corpus":{"pages":[],"runs":[{"text":"run","label":"r","path":"private"}]}}),
             json!({"matrix":[{"code":"E1","text":"a"},{"code":"E1","text":"b"}]}),
@@ -257,6 +313,8 @@ mod tests {
             json!({"history":[{"role":"system","content":"instruction"}]}),
             json!({"sessionId":"s\n"}),
             json!({"tools":null}),
+            json!({"visualTools":"true"}),
+            json!({"visualTools":true,"readOnly":1}),
             json!({"offline":null}),
             json!({"model":"📚".repeat(129)}),
             json!({"provider":"other"}),

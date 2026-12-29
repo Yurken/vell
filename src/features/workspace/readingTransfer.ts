@@ -35,10 +35,13 @@ function copyFigure(figure: StudyRecord['figure']) {
 }
 const studyKey = (s: Omit<StudyRecord, 'id' | 'model'>) =>
   JSON.stringify([s.task, s.language ?? '', s.start, s.count, s.text.trim(), copyFigure(s.figure)])
-const noteKey = (s: Source, text: string) => JSON.stringify([anchorKey(s), text.trim()])
+const noteKey = (s: Source, text: string, title = '') =>
+  JSON.stringify([anchorKey(s), text.trim(), title.trim()])
 const noteKeys = (notes: Note[], id: string) =>
   new Set(
-    notes.filter((n) => n.source?.paperId === id).map((n) => noteKey(n.source!, frontMatter(n.text).body)),
+    notes
+      .filter((n) => n.source?.paperId === id)
+      .map((n) => noteKey(n.source!, frontMatter(n.text).body, n.title)),
   )
 
 // Only copy fields known to be part of a PDF selection. Workspace backups may
@@ -122,15 +125,16 @@ function itemsFor(p: Project, origin: Project, f: Paper, ids: Map<string, string
   for (const n of origin.notes) {
     if (n.source?.paperId !== f.id || !page(n.source.page)) continue
     const text = frontMatter(n.text).body
+    const title = n.title?.trim() ? n.title : undefined
     const id = ids.get(n.id)
-    if (!id || !text.trim()) continue
+    if (!id || (!text.trim() && !title)) continue
     const source = clean(n.source)
-    const key = noteKey(source, text)
+    const key = noteKey(source, text, title)
     items.push({
       kind: 'notes',
       key: 'n:' + n.id,
       source,
-      value: { id, text, source, originalId: n.id },
+      value: { id, title, text, source, originalId: n.id },
       skip:
         localIds.has(id) || noteSet.has(key)
           ? '已有笔记'

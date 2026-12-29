@@ -1,6 +1,7 @@
 import type { Project, Note, Block, Draft, Prepare, Source, WebExcerpt } from '../../shared/model'
 import { indexNotes } from '../notes/links'
 import { changeText } from '../notes/history'
+import { noteTitle } from '../notes/markdown'
 import { passageRequest } from '../writing/passage'
 import type { Hit } from '../workspace/shared'
 
@@ -32,7 +33,7 @@ export function textChoices(p: Project) {
     let value = id
     while (ids.has(value)) value = ':' + value
     ids.add(value)
-    const label = text.slice(0, 50)
+    const label = (entry.kind === 'note' ? noteTitle(entry.note) : text).slice(0, 50)
     names.set(label, (names.get(label) ?? 0) + 1)
     rows.push({ entry, value, label, group, location })
   }

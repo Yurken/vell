@@ -30,6 +30,7 @@ export function usePdfFind(
   const [raw, setRaw] = useState<FindHit[]>([])
   const [scanned, setScanned] = useState(0)
   const [cursor, select] = useState<FindCursor>()
+  const [inspectContinuation, setInspectContinuation] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [failed, setFailed] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -118,6 +119,7 @@ export function usePdfFind(
     setFailed(0)
     setStart(page)
     select(undefined)
+    setInspectContinuation(false)
     setRaw([])
     setScanned(0)
     setScanning(!!value.trim())
@@ -127,6 +129,7 @@ export function usePdfFind(
     if (!hits.length) return
     const next = (index + delta + hits.length) % hits.length
     select({ key: hitKey(hits[next]), index: next })
+    setInspectContinuation(false)
     if (index === next && hits[next].page !== page) onPage(hits[next].page)
   }
 
@@ -156,7 +159,30 @@ export function usePdfFind(
   const second = text?.continuation
   const match = second?.page === page ? second : text
   const partner = second ? (match === text ? second : text) : undefined
-  return { open, input, query, status, failed, match, partner, remark, change, show, close, step }
+  // Scrolling across a two-page result changes the active excerpt. Only an
+  // explicit request to view the other half should reposition the document.
+  function showPartner() {
+    if (!partner) return
+    setInspectContinuation(partner === second)
+    onPage(partner.page)
+  }
+  const focusMatch = !partner || match === (inspectContinuation ? second : text)
+  return {
+    open,
+    input,
+    query,
+    status,
+    failed,
+    match,
+    partner,
+    remark,
+    change,
+    show,
+    close,
+    step,
+    showPartner,
+    focusMatch,
+  }
 }
 
 export type FindState = ReturnType<typeof usePdfFind>

@@ -51,6 +51,35 @@ it('普通编辑跳过未改动的深拷贝，包含历史或书目修改时保�
   next.theme = 'dark'
   expect(workspaceDelta(w, next)).toBeUndefined()
 })
+
+it('导图随项目正文增量保存，仅切换节点不重发整图', () => {
+  const w = workspace()
+  const next = structuredClone(w)
+  const p = currentProject(next)
+  const nodes = [
+    { id: 'root', topic: '研究问题' },
+    { id: 'a', topic: '', parentId: 'root' },
+  ]
+  p.mindMaps = [{ id: 'm', updated: 1, nodes }]
+  p.mindMapId = 'm'
+  p.mindNodeId = 'root'
+  expect(workspaceDelta(w, next)?.updates).toEqual([
+    { id: p.id, fields: { mindMaps: p.mindMaps, mindMapId: 'm', mindNodeId: 'root' }, remove: [] },
+  ])
+  const selected = structuredClone(next)
+  currentProject(selected).mindNodeId = 'a'
+  expect(workspaceDelta(next, selected)?.updates).toEqual([
+    { id: p.id, fields: { mindNodeId: 'a' }, remove: [] },
+  ])
+  const styled = structuredClone(selected)
+  const map = currentProject(styled).mindMaps![0]
+  map.style = 'paper'
+  map.layout = 'down'
+  expect(workspaceDelta(selected, styled)?.updates).toEqual([
+    { id: p.id, fields: { mindMaps: [map] }, remove: [] },
+  ])
+})
+
 it('不同项目并发保存后重载最新数据，再保存设置不会覆盖另一窗口', async () => {
   const w = workspace()
   const remote = structuredClone(w)

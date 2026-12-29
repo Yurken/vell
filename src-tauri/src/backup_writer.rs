@@ -68,10 +68,9 @@ pub(super) async fn write_archive(
                     let png = images.remove(&item.id).ok_or(INVALID)?;
                     STANDARD.decode(png).map_err(|_| INVALID)?
                 }
-                _ => sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=? AND length(bytes)=?")
-                    .bind(&item.id)
-                    .bind(item.size as i64)
-                    .fetch_one(&storage.db)
+                _ => storage
+                    .folders
+                    .read_media(&item.id)
                     .await
                     .map_err(|_| "原始文件缺失或大小不符，请重新导入后备份。")?,
             };

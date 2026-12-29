@@ -32,6 +32,17 @@ test('DSH reads page seven only on demand, streams a reply and previews one draf
   assert.match(requests[2].body.messages.at(-1).content, /尚未写入/)
 })
 
+test('a model handoff keeps prior turns and adds a single notice without a synthetic user turn', async t => {
+  const { requests, run } = await fixture(t, res => sse(res, chat({ content: '继续' }, 'stop')))
+  const history = [{ role: 'user', content: '读论文' }, { role: 'assistant', content: 'xERTE' }]
+  await run({ modelChanged: true, history })
+  const { messages } = requests[0].body
+  assert.equal(messages[0].content.split('本轮已切换模型').length, 2)
+  assert.deepEqual(messages.slice(1, -1), history)
+  assert.equal(messages.at(-1).role, 'user')
+  assert.equal('modelChanged' in requests[0].body, false)
+})
+
 test('offline mode rejects a remote model before a request', { timeout: 3000 }, async t => {
   const { run } = await fixture(t)
   const events = await run({ baseUrl: 'https://example.invalid/v1' })
@@ -114,7 +125,17 @@ test('upstream authentication failure does not echo sensitive body or credential
   })
   const events = await run()
   assert.deepEqual(events.map(e => e.type), ['started', 'error'])
-  assert.match(events.at(-1).message, /401/)
+  assert.match(events.at(-1).message, /401.*未接受当前 API 密钥/)
+})
+
+test('anonymous requests explain a missing key without echoing the upstream error', { timeout: 5000 }, async t => {
+  const { run, requests } = await fixture(t, res => {
+    res.writeHead(401)
+    res.end('fixture-only-credential')
+  })
+  const events = await run({ apiKey: '' })
+  assert.equal(requests[0].headers.authorization, undefined)
+  assert.match(events.at(-1).message, /401.*未携带 API 密钥/)
 })
 
 test('Anthropic messages with tool selection, tool result and segmented text', { timeout: 5000 }, async t => {

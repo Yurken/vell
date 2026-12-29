@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Project } from '../../shared/model'
+import { noteTitle } from '../notes/markdown'
 import type { RunInput } from './shared'
 
 type Props = {
@@ -28,7 +29,7 @@ export function RunSources({ project, record, run, planning, setRun }: Props) {
             {record.source && <option value="initial">原有出处 · 第 {record.source.page} 页</option>}
             {notes.map((n) => (
               <option key={n.id} value={n.id}>
-                {n.text.slice(0, 56)} · 第 {n.source!.page} 页
+                {noteTitle(n).slice(0, 56)} · 第 {n.source!.page} 页
               </option>
             ))}
           </select>

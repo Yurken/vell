@@ -1,3 +1,4 @@
+import type { ToolAccess } from '../tools/Tools'
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { EditProject, EditWorkspace, Project, PromptTemplate, Workspace } from '../../shared/model'
@@ -12,7 +13,7 @@ type Props = {
   edit: EditProject
   workspace: Workspace
   update: EditWorkspace
-  manage: boolean
+  actions: ToolAccess
   current?: Skill
   repeat?: Skill
   onRelease: () => void
@@ -25,14 +26,14 @@ export function Templates({
   edit,
   workspace,
   update,
-  manage: initial,
+  actions,
   current,
   repeat,
   onRelease,
   onApply,
   onClose,
 }: Props) {
-  const [manage, setManage] = useState(initial)
+  const [manage, setManage] = useState(false)
   const [editing, setEditing] = useState<{ item: Skill; creating: boolean }>()
   const [selected, setSelected] = useState(current)
   const [moving, setMoving] = useState<TransferType>()
@@ -115,6 +116,11 @@ export function Templates({
       ) : (
         <TemplateList
           items={skillList(project, workspace)}
+          blocked={actions.blocked}
+          launch={(id) => {
+            onClose()
+            actions.launch(id)
+          }}
           select={setSelected}
           multiple={workspace.projects.length > 1}
           manage={manage}

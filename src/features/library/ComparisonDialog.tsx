@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Paper, Project, Source } from '../../shared/model'
+import { noteTitle } from '../notes/markdown'
 import { columns, type Extract } from './shared'
 import { CellHistory } from './CellHistory'
 import { validNoteLink } from './sourceNotes'
@@ -170,7 +171,7 @@ export function ComparisonDialog({
                 {chosen === 'restored' && <option value="restored">历史出处 · 第 {selected!.page} 页</option>}
                 {excerpts.map((note) => (
                   <option value={note.id} key={note.id}>
-                    第 {note.source.page} 页 · {(note.text || note.source.quote || '框选区域').slice(0, 55)}
+                    第 {note.source.page} 页 · {noteTitle(note).slice(0, 55)}
                   </option>
                 ))}
               </select>

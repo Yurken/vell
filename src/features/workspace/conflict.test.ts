@@ -138,7 +138,7 @@ describe('双窗口恢复', () => {
     const plan = await preview()
     expect(plan.added).toEqual([])
     a.edit((w) => {
-      w.hiddenTabs = ['plan']
+      w.hiddenTabs = ['notes']
     })
     await a.flush()
     await expect(b.resolveConflict(plan)).rejects.toThrow('workspace_conflict')

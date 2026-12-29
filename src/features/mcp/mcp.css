@@ -30,6 +30,7 @@
 }
 .mcp-fields .mcp-port {
   width: 110px;
+  text-align: right;
 }
 .mcp-fields .mcp-transport {
   width: 158px;

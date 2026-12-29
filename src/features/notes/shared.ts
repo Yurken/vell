@@ -5,6 +5,8 @@ import { noteTitle } from './markdown'
 import { keyOf, type NoteIndex } from './links'
 export { noteTitle, previewBlocks } from './markdown'
 
+export type NoteAction = (action: 'history' | 'map' | 'delete' | 'duplicate' | 'source', note: Note) => void
+
 export interface NotesProps {
   project: Project
   edit: EditProject
@@ -29,6 +31,7 @@ export function searchNotes(notes: Note[], papers: Paper[], query: string, index
     const source = note.source
     const text = keyOf(
       [
+        note.title,
         note.fileName,
         note.text,
         note.web?.title,

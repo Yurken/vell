@@ -3,13 +3,23 @@ import { BookOpen } from 'lucide-react'
 import type { Source, Project, Reference } from './model'
 import { RecoverOriginal } from '../features/library/RecoverOriginal'
 
-export function Logo() {
+export function Logo({ inline = false }: { inline?: boolean }) {
   return (
-    <svg className="vell" viewBox="0 0 32 32" fill="currentColor" aria-hidden>
+    <svg className="vell" viewBox={inline ? '0 4.5 32 23' : '0 0 32 32'} fill="currentColor" aria-hidden>
       <path d="M1.5 4.5H10L20 27.5H11.5ZM22 4.5H30.5L21.3 25.5L17.1 15.8Z" />
     </svg>
   )
 }
+
+export function Wordmark() {
+  return (
+    <span className="wordmark" role="img" aria-label="Vell">
+      <Logo inline />
+      ell
+    </span>
+  )
+}
+
 export { IconButton } from './IconButton'
 export { Dialog, CancelEdit } from './Dialog'
 export function Cite({

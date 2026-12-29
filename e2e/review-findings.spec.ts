@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
@@ -26,7 +27,7 @@ async function checks(page: Page) {
   return box
 }
 
-test('正文与实验的差异在写作、工具、投稿三处一致，均选中原始全角百分数', async ({ page }) => {
+test('正文与实验的差异在写作、聊天技能、投稿三处一致，均选中原始全角百分数', async ({ page }) => {
   await page.goto('/')
   await go(page, '实验')
   await button(page, '记录实验').click()
@@ -46,8 +47,7 @@ test('正文与实验的差异在写作、工具、投稿三处一致，均选�
   await expect(review).not.toContainText('private-config')
   await button(review, '定位段落').click()
   await selected(page, wrong)
-  await go(page, '工具')
-  await button(page, '文稿校验').click()
+  await openSkill(page, '文稿校验')
   const tool = dialog(page, '文稿校验')
   await expect(tool.getByRole('button', { name: /数值待核对/ })).toHaveCount(1)
   await tool.getByRole('button', { name: /数值待核对/ }).click()
@@ -70,8 +70,7 @@ test('文稿校验不把 F1 和参考编号算作观测数值，定位到真正�
   await page.goto('/')
   await go(page, '写作')
   await body(page).fill('F1 见文献 [1, 4-6]，方法见下文。'.repeat(5) + '这里需要 FIXME。')
-  await go(page, '工具')
-  await button(page, '文稿校验').click()
+  await openSkill(page, '文稿校验')
   const box = dialog(page, '文稿校验')
   await expect(box).not.toContainText('数字未关联来源')
   await box.getByRole('button', { name: /待补内容/ }).click()

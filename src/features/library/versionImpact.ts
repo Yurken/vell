@@ -8,6 +8,7 @@ import {
   type Snapshot,
 } from '../../shared/model'
 import { noteTitle } from '../notes/markdown'
+import { mindMapReferences } from '../mindmap/references'
 import { anchorKey } from '../reader/annotations'
 import { rangeLabel, taskLabel } from '../reader/studyRecords'
 import { blockOrigins } from '../research/timeline'
@@ -45,6 +46,7 @@ export function versionImpact(p: Project, paper: Paper) {
     add(note.source, '笔记', excerpt(noteTitle(note)), { tab: 'notes', noteId: note.id })
   }
   for (const { note } of p.deletedNotes ?? []) add(note.source, '已删除笔记', excerpt(noteTitle(note)))
+  for (const { source, hit } of mindMapReferences(p, paper.id)) add(source, hit.category, hit.title, hit)
   for (const k of keys) {
     const source = paper.evidence?.[k]
     add(source, '文献对比', columns[k] + ' · ' + excerpt(paper[k]), {
@@ -62,7 +64,7 @@ export function versionImpact(p: Project, paper: Paper) {
           row.source,
           i ? '计划版本' : '研究计划',
           excerpt(v.text),
-          i ? undefined : { tab: 'plan', planId: plan.id },
+          i ? undefined : { tab: 'home', planId: plan.id },
         )
     })
   for (const run of p.runs) add(run.source, '实验', run.name, { tab: 'experiments', runId: run.id })

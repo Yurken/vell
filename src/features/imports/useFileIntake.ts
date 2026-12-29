@@ -9,7 +9,7 @@ import { useOpenedArchive } from './useOpenedArchive'
 
 export function useFileIntake(
   workspace: Workspace,
-  { overlay, setOverlay }: ReturnType<typeof useLayout>,
+  { overlay, setOverlay, popup }: ReturnType<typeof useLayout>,
   files: ReturnType<typeof usePapers>,
   notify: (s: string) => void,
 ) {
@@ -26,6 +26,7 @@ export function useFileIntake(
   const [archive, setArchive] = useState<File | string>()
   const starter = isStarter(workspace)
   const drops = useDrops({
+    popup,
     disabled,
     notify,
     backup: preview,

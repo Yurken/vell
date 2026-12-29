@@ -123,7 +123,14 @@ function ProjectSubmission(props: SubmissionProps) {
               )}
             </div>
           )}
-          <Checklist key={'checks-' + entry.id} entry={entry} edit={edit} locked={locked} />
+          <Checklist
+            key={'checks-' + entry.id}
+            entry={entry}
+            edit={edit}
+            locked={locked}
+            focusId={start?.checkItemId}
+            clearFocus={props.clearStart}
+          />
           <ReviewPanel
             key={entry.id}
             submission={entry}

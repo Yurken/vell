@@ -31,6 +31,19 @@ describe('回答转研究计划', () => {
     expect(project.plans?.[0]).toEqual({ ...fields, done: false, id, versions: [version()] })
     expect(project.planId).toBe(id)
   })
+  it('可按渲染后的回答截取计划，恢复全文和保存校验仍使用原始 Markdown', () => {
+    const { project, message } = example()
+    message.answer = '实验建议\n\n- **核对**指标\n- 复测阈值'
+    const rendered = '实验建议\n\n核对指标\n复测阈值'
+    const excerpt = '核对指标\n复测阈值'
+    const seed = planFromAnswer(project, message, excerpt, rendered)!
+    expect(seed.text).toBe(excerpt)
+    expect(seed.answer).toBe(message.answer)
+    expect(planFromAnswer(project, message, excerpt)?.text).toBe(message.answer)
+    expect(planFromAnswer(project, message, '其他消息', rendered)?.text).toBe(message.answer)
+    message.answer = rendered
+    expect(saveAnswerPlan(project, seed, fields, version())).toBeUndefined()
+  })
   it('重复原句去重，不同页、文献和精确选区分别可选，关联关系由用户指定', () => {
     const { project, message } = example()
     const other = { ...exact, paperId: 'p2' }

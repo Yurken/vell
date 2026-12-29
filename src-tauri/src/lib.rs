@@ -10,6 +10,7 @@ mod experiment;
 mod export;
 #[cfg(test)]
 mod ipc_tests;
+mod key_cipher;
 mod local_directory;
 mod local_embeddings;
 mod mcp_client;
@@ -18,6 +19,7 @@ mod migration;
 mod ocr;
 mod pdf;
 mod presence;
+mod side_panel;
 mod storage;
 mod web_clip;
 
@@ -44,9 +46,12 @@ pub fn run() {
             app.manage(db);
             // A missing system tray should not prevent access to local projects.
             let _ = desktop::install_tray(app);
+            side_panel::create_main(app)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .on_window_event(side_panel::window_event)
+        .invoke_handler(side_panel::main_only(tauri::generate_handler![
+            side_panel::close_side_panel,
             mcp_host::mcp_listen,
             mcp_host::mcp_reply,
             mcp_host::mcp_stop,
@@ -94,6 +99,7 @@ pub fn run() {
             load_workspace,
             save_workspace,
             storage::save_workspace_delta,
+            storage::folders::open_project_folder,
             store_pdf,
             read_pdf,
             verify_pdf,
@@ -105,11 +111,16 @@ pub fn run() {
             pdf::folder::import_folder_pdf,
             pdf::folder::release_pdf_folder,
             export::export_text,
+            assistant::folder::assistant_folder,
+            assistant::folder::bind_assistant_folder,
+            assistant::folder::forget_assistant_folder,
+            assistant::workspace::assistant_workspace_reply,
+            assistant::workspace::assistant_workspace_pdf,
             assistant::start_assistant,
             assistant::codex_status,
             assistant::start_figure_guide,
             assistant::stop_assistant
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("Vell 无法启动");
 }

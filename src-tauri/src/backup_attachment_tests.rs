@@ -1,5 +1,6 @@
 use super::tests::{seed_pdf, PDF};
 use super::*;
+use crate::attachment;
 use serde_json::{json, Value};
 
 async fn assert_byte_roundtrip(path: &Path) {
@@ -7,9 +8,9 @@ async fn assert_byte_roundtrip(path: &Path) {
     let target = Storage::open(&dir.path().join("target.db")).await.unwrap();
     let raw = scan(path, None, None).await.unwrap();
     let token = format!("{:x}", Sha256::digest(raw.as_bytes()));
-    let mut tx = target.db.begin().await.unwrap();
+    let mut tx = crate::storage::folders::Batch::new().unwrap();
     scan(path, Some(&token), Some(&mut tx)).await.unwrap();
-    assert_eq!(commit(tx, 0, &raw).await.unwrap(), 1);
+    assert_eq!(commit(&target, tx, 0, &raw).await.unwrap(), 1);
     let restored = dir.path().join("restored.vell");
     write_file(&target, &raw, &restored).await.unwrap();
     assert!(fs::read(path).await.unwrap() == fs::read(&restored).await.unwrap());
@@ -20,10 +21,7 @@ pub(super) async fn seed_image(storage: &Storage) -> (Value, Value, Vec<u8>) {
     let id = format!("{:x}", Sha256::digest(&png));
     let image = json!({"id":id,"size":png.len(),"kind":"png","name":"观察结果.png"});
     let file = json!({"id":id,"size":png.len(),"kind":"png"});
-    let mut conn = storage.db.acquire().await.unwrap();
-    attachment::put_verified(&mut conn, &id, png.clone())
-        .await
-        .unwrap();
+    storage.folders.store_media(&id, png.clone()).await.unwrap();
     (image, file, png)
 }
 
@@ -166,24 +164,21 @@ async fn corrupted_image_or_workspace_conflict_rolls_back_all_files() {
     let path = dir.path().join("mix.vell");
     write_file(&source, &raw, &path).await.unwrap();
     let token = format!("{:x}", Sha256::digest(raw.as_bytes()));
-    let mut tx = target.db.begin().await.unwrap();
+    let mut tx = crate::storage::folders::Batch::new().unwrap();
     scan(&path, Some(&token), Some(&mut tx)).await.unwrap();
-    assert_eq!(commit(tx, 8, &raw).await.unwrap_err(), "workspace_conflict");
+    assert_eq!(
+        commit(&target, tx, 8, &raw).await.unwrap_err(),
+        "workspace_conflict"
+    );
     let mut bytes = fs::read(&path).await.unwrap();
     *bytes.last_mut().unwrap() ^= 1;
     fs::write(&path, bytes).await.unwrap();
-    let mut tx = target.db.begin().await.unwrap();
+    let mut tx = crate::storage::folders::Batch::new().unwrap();
     assert!(scan(&path, Some(&token), Some(&mut tx)).await.is_err());
-    tx.rollback().await.unwrap();
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pdf")
-        .fetch_one(&target.db)
-        .await
-        .unwrap();
+    drop(tx);
+    let count: i64 = target.folders.stored_ids().await.len() as i64;
     assert_eq!(count, 0);
-    let revision: i64 = sqlx::query_scalar("SELECT revision FROM workspace")
-        .fetch_one(&target.db)
-        .await
-        .unwrap();
+    let revision: i64 = target.load().await.unwrap().revision;
     assert_eq!(revision, 0);
 
     // A matching digest cannot turn mislabeled bytes into a valid PNG.
@@ -232,10 +227,7 @@ async fn manuscript_embeds_only_verified_crops_without_storing_them_or_falling_b
         png.as_slice()
     );
     assert_byte_roundtrip(&path).await;
-    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM pdf")
-        .fetch_one(&db.db)
-        .await
-        .unwrap();
+    let stored: i64 = db.folders.stored_ids().await.len() as i64;
     assert_eq!(stored, 0);
     let full = seed_pdf(&db).await;
     let raw_with_pdf=json!({"version":2,"files":[full,file],"projects":[{"papers":[full],"drafts":[{"blocks":[block]}]}]}).to_string();

@@ -1,0 +1,680 @@
+import { expect, test, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { button, project, question, send, setup } from './assistantFixture'
+import { fillNote } from './noteEditor'
+import { openModelSettings } from './openModelSettings'
+
+type Request = {
+  taskId: string
+  model: string
+  modelChanged?: boolean
+  sessionId: string
+  actionTools?: boolean
+  visualTools?: boolean
+  locationCount?: number
+  prompt: string
+  workspace?: { folderToken?: string; focus?: { paper: number; page: number } }
+  history: { content: string }[]
+}
+type Result = {
+  ok: boolean
+  result: {
+    plotId?: string
+    status?: string
+    noteId?: string
+    actions?: string[][]
+    items?: { id: string }[]
+    text?: string
+    page?: number
+  }
+}
+
+async function bridge(page: Page) {
+  await page.evaluate(
+    (pdf) => {
+      const hooks = new Map<number, (event: unknown) => void>()
+      const bindings = new Map<string, { token: string; name: string }>()
+      let index = 0
+      let receive: (value: Result) => void
+      const calls: Request[] = []
+      const results: Result[] = []
+      const save = () => sessionStorage.setItem('agent', JSON.stringify({ calls, results }))
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+        __TAURI_INTERNALS__: {
+          metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+          transformCallback(fn: (event: unknown) => void) {
+            hooks.set(++index, fn)
+            return index
+          },
+          unregisterCallback(id: number) {
+            hooks.delete(id)
+          },
+          async invoke(
+            command: string,
+            args: { request: Request; onEvent: { id: number }; projectId: string } & Result,
+          ) {
+            if (command.startsWith('plugin:event|')) return ++index
+            if (command === 'assistant_folder') return bindings.get(args.projectId)
+            if (command === 'bind_assistant_folder') {
+              const folder = { token: crypto.randomUUID(), name: '实验资料' }
+              bindings.set(args.projectId, folder)
+              return folder
+            }
+            if (command === 'forget_assistant_folder') return bindings.delete(args.projectId)
+            if (command === 'assistant_workspace_pdf')
+              return Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0)).buffer
+            if (command === 'assistant_workspace_reply') {
+              results.push(args)
+              save()
+              receive(args)
+              return
+            }
+            if (command === 'open_project_folder') {
+              sessionStorage.setItem('folder', args.projectId)
+              return { directories: ['Papers', 'Notes'], files: 2, conflicts: 0 }
+            }
+            if (command === 'export_text') {
+              const { name, text } = args as unknown as { name: string; text: string }
+              if (!name.endsWith('.svg') || !text.includes('<svg')) throw Error('不是可用的 SVG')
+              sessionStorage.setItem('exported-svg', text)
+              return true
+            }
+            if (command === 'export_package') {
+              const data = args as unknown as Uint8Array
+              if (data[0] !== 80 || data[1] !== 75 || data.length < 2000) throw Error('无效的 PPT')
+              sessionStorage.setItem('ppt-size', String(data.length))
+              return true
+            }
+            if (command !== 'start_assistant') throw Error(command)
+            const { request } = args
+            calls.push(request)
+            save()
+            const cb = hooks.get(args.onEvent.id)!
+            let seq = 0
+            const emit = (e: object) => cb({ index: seq++, message: { ...request, ...e } })
+            async function tool(name: string, params: object) {
+              const id = crypto.randomUUID()
+              const reply = await new Promise<Result>((resolve) => {
+                receive = resolve
+                emit({ type: 'workspace_call', id, name, arguments: params })
+              })
+              emit({ type: 'workspace_result', id, name, ok: reply.ok })
+              return reply
+            }
+            emit({ type: 'started' })
+            let text = '普通回复'
+            if (request.actionTools && request.prompt.startsWith('任务恢复测试')) {
+              emit({ type: 'context', used: 4800, pruned: 2 })
+              const note = await tool('run_action', { name: 'vell_save_note', args: { text: '只记录一次' } })
+              if (note.result.status === 'saved') {
+                emit({ type: 'error', message: '模拟模型中断' })
+                cb({ index: seq, end: true })
+                return
+              }
+              if (note.result.status === 'already_saved' && request.prompt.includes('上次中断'))
+                text = '已跳过重复保存'
+            }
+            if (request.actionTools && request.prompt === '查一下有哪些导图操作') {
+              const list = await tool('list_actions', { module: '导图' })
+              text = list.result.actions?.some((row) => row[0] === 'vell_create_mindmap')
+                ? '可以生成导图'
+                : '未找到导图'
+            }
+            const focus = request.workspace?.focus
+            if (request.actionTools && request.prompt === '切换到另一个模型') {
+              const name = 'vell_switch_model'
+              const catalog = await tool('list_actions', { name })
+              if (!catalog.ok) throw Error('未找到切换工具')
+              const unsafe = await tool('run_action', { name, args: { model: 'untrusted' } })
+              if (unsafe.ok) throw Error('工具不能直接指定模型')
+              const result = await tool('run_action', { name, args: {} })
+              text = result.result.status === 'scheduled' ? '已安排切换' : '已取消切换'
+            }
+            if (request.actionTools && request.prompt === '打开我的项目目录') {
+              const name = 'vell_open_project_folder'
+              await tool('list_actions', { name })
+              const unsafe = await tool('run_action', { name, args: { path: '../' } })
+              if (unsafe.ok) throw Error('越权参数未被拒绝')
+              const result = await tool('run_action', { name, args: {} })
+              text = result.result.status === 'opened' ? '项目目录已打开' : '已取消打开'
+            }
+            if (request.actionTools && request.prompt === '画图并导出') {
+              const figure = await tool('run_action', {
+                name: 'vell_create_diagram',
+                args: { title: '论文框架', nodes: ['时序查询', '子图推理'], edges: [{ from: 1, to: 2 }] },
+              })
+              const result = await tool('run_action', {
+                name: 'vell_export_visual',
+                args: { plotId: figure.result.plotId, format: 'svg' },
+              })
+              text = result.result.status === 'saved' ? '已导出框架图' : '未导出框架图'
+            }
+            if (request.actionTools && request.prompt === '做笔记并生成汇报') {
+              const catalog = await tool('list_actions', {})
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_save_note')?.[0]
+              const note = await tool('run_action', { name, args: { text: 'xERTE 通过时序注意力传播信息' } })
+              text = '已取消记录'
+              if (note.result.noteId) {
+                const read = await tool('read_project', { id: note.result.noteId })
+                const slides = await tool('run_action', {
+                  name: 'vell_generate_slides',
+                  args: { title: 'xERTE 汇报', sections: [{ heading: '核心方法', text: read.result.text }] },
+                })
+                text = slides.result.status === 'saved' ? '汇报已保存' : '未保存汇报'
+              }
+            }
+            if (request.actionTools && request.prompt === '临时看一份文本') {
+              const result = await tool('run_action', { name: 'vell_read_temporary', args: {} })
+              text = result.result.text ?? '未读取'
+            }
+            if (focus && request.prompt === '看一下这个文献') {
+              const id = 'paper:' + focus.paper
+              await tool('read_paper', { id, page: 1 })
+              const read = await tool('read_paper', { id, page: focus.page })
+              if (read.ok) text = 'xERTE 通过时序子图和注意力对候选实体排序。'
+            }
+            if (request.visualTools && request.prompt === '用绘画画此文档核心图') {
+              emit({
+                type: 'tool',
+                name: 'propose_diagram',
+                visual: {
+                  title: 'xERTE 核心图',
+                  nodes: [
+                    '查询',
+                    '先验邻居采样',
+                    '时间编码',
+                    'TRGA',
+                    '注意力剪枝',
+                    '逆向表示更新',
+                    '候选实体排序',
+                  ],
+                  edges: [
+                    { from: 1, to: 2 },
+                    { from: 1, to: 3 },
+                    { from: 2, to: 4 },
+                    { from: 3, to: 4 },
+                    { from: 4, to: 5 },
+                    { from: 5, to: 6 },
+                    { from: 6, to: 7 },
+                    { from: 5, to: 2, label: '下一步' },
+                  ],
+                },
+              })
+              text = ''
+            }
+            if (request.visualTools && request.prompt === '再整理成思维导图') {
+              emit({
+                type: 'tool',
+                name: 'propose_mindmap',
+                visual: {
+                  title: 'xERTE 论文精读',
+                  nodes: [
+                    { parent: 0, topic: '任务' },
+                    { parent: 1, topic: '未来链接预测' },
+                    { parent: 0, topic: '方法' },
+                    { parent: 3, topic: '逆向表示更新' },
+                  ],
+                },
+              })
+              text = '已整理任务和方法。'
+            }
+            if (focus && request.prompt === '这一页讲什么？') {
+              const read = await tool('read_paper', { id: 'paper:' + focus.paper, page: focus.page })
+              text = read.ok ? '已阅读第 ' + read.result.page + ' 页' : '没有查阅'
+            }
+            if (request.workspace && request.prompt === '整理我的项目') {
+              const listed = await tool('list_project', { kind: 'note' })
+              const id = listed.result.items?.[0]?.id
+              text = id ? (await tool('read_project', { id })).result.text! : '没有查阅'
+              if (listed.ok && request.workspace.folderToken) {
+                await tool('list_files', {})
+                const pdf = await tool('read_pdf_file', { path: 'papers/资料.pdf', page: 7 })
+                if (pdf.ok) text += ' · 已核对第七页'
+              }
+            }
+            if (request.locationCount && request.prompt.includes('选区位置')) {
+              const rejected = await tool('read_location', { id: 'L2' })
+              if (!rejected.ok) text = (await tool('read_location', { id: 'L1' })).result.text!
+            }
+            if (text) emit({ type: 'delta', text })
+            emit({ type: 'done' })
+            cb({ index: seq, end: true })
+          },
+        },
+      })
+    },
+    readFileSync('docs/vell-research-plan.pdf', 'base64'),
+  )
+}
+
+async function trace(page: Page) {
+  return page.evaluate(() => JSON.parse(sessionStorage.getItem('agent')!)) as Promise<{
+    calls: Request[]
+    results: Result[]
+  }>
+}
+
+async function readPreference(page: Page) {
+  await button(page, '设置').click()
+  return page.getByRole('checkbox', { name: '默认允许 Vell 助手读取项目文件' })
+}
+
+test('默认直接查阅当前项目和关联文件，关闭自动允许后立即询问并记住偏好', async ({ page }) => {
+  await setup(page, true)
+  await expect(await readPreference(page)).toBeChecked()
+  await page.keyboard.press('Escape')
+  await bridge(page)
+  await button(page, '关联项目文件夹').click()
+  await send(page, '整理我的项目')
+  const exchange = page.locator('.exchange').last()
+  await expect(exchange).toContainText('已核对第七页')
+  await expect(page.getByRole('dialog', { name: '允许远端模型查阅项目？' })).toHaveCount(0)
+  expect((await trace(page)).results.at(-1)?.result.page).toBe(7)
+  await (await readPreference(page)).uncheck()
+  await page.keyboard.press('Escape')
+  await send(page, '整理我的项目')
+  await expect(button(page, '拒绝')).toBeVisible()
+  expect((await trace(page)).calls[1].history).toEqual([])
+  await button(page, '拒绝').click()
+  await expect(exchange).toContainText('没有查阅')
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  const preference = await readPreference(page)
+  await expect(preference).not.toBeChecked()
+  await preference.check()
+  await page.keyboard.press('Escape')
+  await bridge(page)
+  await button(page, '关联项目文件夹').click()
+  await send(page, '整理我的项目')
+  await expect(exchange).toContainText('已核对第七页')
+})
+
+test('关闭自动允许后每次对话只确认一次，关闭范围后隔离历史', async ({ page }) => {
+  await setup(page, true)
+  await (await readPreference(page)).uncheck()
+  await page.keyboard.press('Escape')
+  await page.locator('.start-list').getByText('新建笔记').click()
+  await fillNote(page, '未附到问题的实验数值 89.73')
+  await bridge(page)
+  await button(page, '关联项目文件夹').click()
+  const scope = button(page, '工作范围 · 当前项目 · 实验资料')
+  await expect(scope).toBeEnabled()
+  await send(page, '整理我的项目')
+  const approval = page.getByRole('dialog', { name: '允许远端模型查阅项目？' })
+  await expect(approval).toContainText('实验资料')
+  await expect(approval).toContainText('mock.invalid')
+  const first = await trace(page)
+  expect(first.calls[0].workspace?.folderToken).toBeTruthy()
+  expect(JSON.stringify(first)).not.toContain('89.73')
+  await button(page, '本次对话允许').press('Enter')
+  const exchange = page.locator('.exchange').last()
+  await expect(exchange).toContainText('已核对第七页')
+  await expect(exchange).toContainText('89.73')
+  await exchange.getByText('工具记录 · 4').click()
+  await expect(exchange.getByText(/读取文献 · papers/)).toBeVisible()
+  const { results } = await trace(page)
+  expect(results[3].result).toMatchObject({
+    page: 7,
+    text: expect.stringContaining('按需询问时间范围或筛选标准'),
+  })
+  const saved = await project(page)
+  expect(JSON.stringify(saved)).not.toContain(first.calls[0].workspace!.folderToken)
+  expect(saved.messages[0].excludeFromHistory).toBe(true)
+  await send(page, '整理我的项目')
+  await expect(page.locator('.exchange')).toHaveCount(2)
+  await expect(exchange).toContainText('已核对第七页')
+  expect((await trace(page)).calls[1].history.at(-1)?.content).toContain('89.73')
+  await scope.press('Enter')
+  await page.getByLabel('允许 Vell 查阅当前项目').uncheck()
+  await page.keyboard.press('Escape')
+  await send(page, '普通问题')
+  await expect(exchange).toContainText('普通回复')
+  const last = (await trace(page)).calls[2]
+  expect(last.workspace).toBeUndefined()
+  expect(last.actionTools).toBeUndefined()
+  expect(last.history).toEqual([])
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await expect(button(page, '工作范围 · 不查项目')).toBeVisible()
+})
+
+test('窄窗暗色下可拒绝读取，切换项目不沿用文件夹，返回可解除关联', async ({ page }) => {
+  await setup(page, true)
+  await button(page, '暗色').click()
+  await (await readPreference(page)).press('Space')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 900, height: 630 })
+  await bridge(page)
+  await button(page, '关联项目文件夹').press('Enter')
+  await send(page, '整理我的项目')
+  await expect(button(page, '拒绝')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange')).toContainText('没有查阅')
+  expect((await trace(page)).results[0].ok).toBe(false)
+  await page.setViewportSize({ width: 1360, height: 820 })
+  await page.locator('#left .proj').click()
+  await page.getByLabel('项目名称').fill('另一项目')
+  const dialog = page.getByRole('dialog', { name: '项目', exact: true })
+  await dialog.getByRole('button', { name: '新建项目' }).click()
+  await expect(button(page, '工作范围 · 当前项目')).toBeEnabled()
+  await page.locator('#left .proj').click()
+  await dialog.getByRole('button', { name: '我的研究', exact: true }).click()
+  await button(page, '工作范围 · 当前项目 · 实验资料').click()
+  await button(page, '解除文件夹关联').press('Enter')
+  await expect(page.getByRole('dialog')).toContainText('未关联项目文件夹')
+  await page.keyboard.press('Escape')
+  await expect(button(page, '关联项目文件夹')).toBeVisible()
+})
+
+test('阅读器中直接提问会带上文献编号和当前位置，模型可自行按页查阅', async ({ page }) => {
+  await setup(page)
+  await page.getByText(/打开示例文献/).click()
+  const input = page.getByLabel('页码', { exact: true })
+  await input.fill('7')
+  await input.press('Enter')
+  const words = '按需询问时间范围或筛选标准'
+  await expect(page.locator('.rd-text span').filter({ hasText: words }).first()).toBeVisible()
+  await expect(page.locator('#right .composer input[type="checkbox"]')).toHaveCount(0)
+  await expect(button(page, '发送预览')).toHaveCount(0)
+  await expect(button(page, '工作范围 · 当前项目')).toBeVisible()
+  await bridge(page)
+  await send(page, '这一页讲什么？')
+  await expect(page.locator('.exchange')).toContainText('已阅读第 7 页')
+  const { calls, results } = await trace(page)
+  expect(calls[0].workspace).toEqual({ focus: { paper: 1, page: 7 } })
+  expect(JSON.stringify(calls[0])).not.toContain(words)
+  expect(results[0].result.text).toContain(words)
+  await expect(page.locator('#right .cite')).toContainText('第 7 页')
+})
+
+test('论文选区只传定位，工具无法扩大范围到相邻文字或整个项目', async ({ page }) => {
+  await setup(page)
+  await page.getByText(/打开示例文献/).click()
+  await page.getByLabel('页码', { exact: true }).fill('7')
+  await page.getByLabel('页码', { exact: true }).press('Enter')
+  const words = '按需询问时间范围或筛选标准，'
+  const span = page.locator('.rd-text span').filter({ hasText: words }).first()
+  await span.selectText()
+  await page.locator('.rd-popup').getByText('询问 Vell').click()
+  await bridge(page)
+  await question(page).fill('解读选区位置')
+  await expect(page.locator('#right .composer input[type="checkbox"]')).toHaveCount(0)
+  await expect(button(page, '发送预览')).toHaveCount(0)
+  await expect(button(page, '工作范围 · 仅本轮资料')).toBeVisible()
+  await button(page, '发送').click()
+  await expect(page.locator('.exchange')).toContainText(words)
+  const { calls, results } = await trace(page)
+  expect(JSON.stringify(calls[0])).not.toContain(words)
+  expect(calls[0].workspace).toBeUndefined()
+  expect(calls[0].actionTools).toBeUndefined()
+  expect(JSON.parse(calls[0].prompt.split('\n').at(-1)!)).toMatchObject([
+    { id: 'L1', page: 7, selection: true },
+  ])
+  expect(results[0].ok).toBe(false)
+  expect(results[1].result.text).toBe(await span.textContent())
+  await expect(page.locator('#right .cite')).toContainText('第 7 页')
+})
+
+test('换模型后重新核对手动读取权限，授权前不发送项目相关上下文', async ({ page }) => {
+  await setup(page, true)
+  await openModelSettings(page)
+  await page.getByLabel('模型', { exact: true }).fill('first')
+  await button(page, '保存设置').click()
+  await (await readPreference(page)).uncheck()
+  await page.keyboard.press('Escape')
+  await page.locator('.start-list').getByText('新建笔记').click()
+  await fillNote(page, '仅在授权后可见的数值 89.73')
+  await bridge(page)
+  await send(page, '整理我的项目')
+  await button(page, '本次对话允许').click()
+  await expect(page.locator('.exchange')).toContainText('89.73')
+  await page.getByRole('combobox', { name: '切换模型' }).selectOption({ label: 'local-test' })
+  await send(page, '普通问题')
+  await expect(button(page, '拒绝')).toBeVisible()
+  expect((await trace(page)).calls).toHaveLength(1)
+  await button(page, '拒绝').click()
+  await expect(page.locator('.exchange').last()).toContainText('普通回复')
+  const denied = (await trace(page)).calls[1]
+  expect(denied.workspace).toBeUndefined()
+  expect(denied.history).toEqual([])
+  await send(page, '接着说')
+  await button(page, '本次对话允许').click()
+  await expect(page.locator('.exchange').last()).toContainText('普通回复')
+  const { calls } = await trace(page)
+  expect(calls[2].sessionId).toBe(calls[0].sessionId)
+  expect(calls[2].history[1].content).toContain('89.73')
+})
+
+test('跨模型和模块追问沿用文献，确认后新建可编辑的画布和导图，新对话不带旧内容', async ({ page }) => {
+  await setup(page)
+  await openModelSettings(page)
+  await page.getByLabel('模型', { exact: true }).fill('paper-reader')
+  await button(page, '保存设置').click()
+  await page.getByText(/打开示例文献/).click()
+  const number = page.getByLabel('页码', { exact: true })
+  await number.fill('7')
+  await number.press('Enter')
+  await expect(
+    page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准' }).first(),
+  ).toBeVisible()
+  await bridge(page)
+  await send(page, '看一下这个文献')
+  await expect(page.locator('.exchange')).toContainText('xERTE 通过时序子图')
+  await page.getByRole('combobox', { name: '切换模型' }).selectOption({ label: '本地 · local-test' })
+  await page.locator('#left').getByRole('button', { name: '绘图', exact: true }).click()
+  await expect(page.getByLabel('绘图画布', { exact: true })).toBeVisible()
+  await send(page, '用绘画画此文档核心图')
+  const preview = page.getByRole('button', { name: /预览示意图/ })
+  await expect(preview).toBeVisible()
+  const [first, second] = (await trace(page)).calls
+  expect(first.model).toBe('paper-reader')
+  expect(second.model).toBe('local-test')
+  expect(second.modelChanged).toBe(true)
+  expect(second.sessionId).toBe(first.sessionId)
+  expect(second.workspace?.focus).toBeUndefined()
+  expect(second.history).toHaveLength(2)
+  expect(second.history[1].content).toContain('xERTE 通过时序子图')
+  expect(second.history[1].content).toContain('paper:1 第 1、7 页')
+  expect(JSON.stringify(second)).not.toContain('按需询问时间范围或筛选标准')
+  await preview.click()
+  const dialog = page.getByRole('dialog', { name: '预览示意图' })
+  await expect(dialog.getByRole('img', { name: 'xERTE 核心图' })).toContainText('注意力剪枝')
+  await page.keyboard.press('Escape')
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await preview.press('Enter')
+  await button(page, '新建画布并打开').press('Enter')
+  await expect(button(page, '模块 · 先验邻居采样')).toBeVisible()
+  await expect(page.locator('.diagram-overlay [data-edge]')).toHaveCount(8)
+  await button(page, '模块 · TRGA').dblclick()
+  await page.getByLabel('元素文字').fill('用户修订')
+  await page.getByLabel('元素文字').press('Tab')
+  await button(page, '暗色').click()
+  await page.setViewportSize({ width: 900, height: 650 })
+  await send(page, '再整理成思维导图')
+  await page.getByRole('button', { name: /预览思维导图/ }).press('Enter')
+  const third = (await trace(page)).calls[2]
+  expect(third.modelChanged).toBeUndefined()
+  expect(third.history.at(-1)?.content).toContain('先验邻居采样')
+  expect(JSON.stringify(third)).not.toContain('用户修订')
+  await expect(page.getByRole('dialog').locator('.me-tpc')).toHaveCount(5)
+  await page.getByText('导图大纲 · 5 个节点').click()
+  await expect(page.getByRole('dialog').locator('details')).toContainText('逆向表示更新')
+  await button(page, '新建导图并打开').click()
+  await expect(page.locator('.me-tpc')).toHaveCount(5)
+  await expect(page.locator('.me-tpc.selected .text')).toHaveText('xERTE 论文精读')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const back = page.locator('.top').getByRole('button', { name: '后退', exact: true })
+  await back.click()
+  await expect(button(page, '模块 · 用户修订')).toBeVisible()
+  await page
+    .locator('.top .tabs')
+    .getByText(/Vell 科研工作区/)
+    .click()
+  await expect(number).toHaveValue('7')
+  await page
+    .locator('.exchange')
+    .getByRole('button', { name: /打开思维导图/ })
+    .click()
+  await expect(page.locator('.me-tpc')).toHaveCount(5)
+  await back.click()
+  await expect(number).toHaveValue('7')
+  await page.getByRole('button', { name: /打开示意图/ }).click()
+  await expect(button(page, '模块 · 用户修订')).toBeVisible()
+  expect((await project(page)).plots).toHaveLength(1)
+  await button(page, '新对话').click()
+  await send(page, '重新开始')
+  await expect(page.locator('.exchange')).toContainText('普通回复')
+  expect((await trace(page)).calls.at(-1)?.history).toEqual([])
+  await project(page)
+  await page.reload()
+  await expect(button(page, '模块 · 用户修订')).toBeVisible()
+  await button(page, '对话记录').click()
+  await page.getByLabel('查找对话').fill('xERTE 论文精读')
+  await page.getByRole('dialog').getByText('看一下这个文献', { exact: true }).click()
+  await page
+    .locator('.exchange')
+    .getByRole('button', { name: /打开思维导图/ })
+    .click()
+  await expect(page.locator('.me-tpc')).toHaveCount(5)
+  await button(page, '返回当前对话').click()
+  await expect(page.locator('.exchange')).toContainText('重新开始')
+})
+
+test('助手发现操作，取消不写入，重新请求可读取刚保存的笔记并生成 PPT', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  const exchange = page.locator('.exchange').last()
+  await send(page, '做笔记并生成汇报')
+  const confirm = page.getByRole('dialog', { name: '保存笔记' })
+  await expect(confirm).toContainText('xERTE 通过时序注意力传播信息')
+  await expect(confirm.getByRole('button', { name: '取消' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(exchange).toContainText('已取消记录')
+  expect((await project(page)).notes).toHaveLength(0)
+  await button(page, '暗色').click()
+  await page.setViewportSize({ width: 900, height: 630 })
+  await send(page, '做笔记并生成汇报')
+  await confirm.getByRole('button', { name: '确认执行' }).press('Enter')
+  const ppt = page.getByRole('dialog', { name: '生成 PPT' })
+  await expect(ppt).toContainText('xERTE 通过时序注意力传播信息')
+  await ppt.getByRole('button', { name: '生成并另存为' }).click()
+  await expect(exchange).toContainText('汇报已保存')
+  expect(await page.evaluate(() => Number(sessionStorage.getItem('ppt-size')))).toBeGreaterThan(2000)
+  await page.setViewportSize({ width: 1360, height: 820 })
+  expect((await project(page)).notes[0].text).toContain('时序注意力')
+  const { calls, results } = await trace(page)
+  expect(calls[0].actionTools).toBe(true)
+  expect(results[1].result.status).toBe('cancelled')
+  expect(results.at(-1)?.result.status).toBe('saved')
+})
+
+test('临时文件只允许用户选择，读取内容不带入下一次请求', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await send(page, '临时看一份文本')
+  const dialog = page.getByRole('dialog', { name: '临时阅读文件' })
+  const allow = dialog.getByRole('button', { name: '允许读取并发送' })
+  await expect(allow).toBeDisabled()
+  await dialog.getByLabel('选择本机文件').setInputFiles({
+    name: 'private-input.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('临时文本 34651'),
+  })
+  await allow.click()
+  await expect(page.locator('.exchange').last()).toContainText('临时文本 34651')
+  await send(page, '普通问题')
+  await expect(page.locator('.exchange').last()).toContainText('普通回复')
+  const { calls, results } = await trace(page)
+  expect(calls[1].history).toEqual([])
+  expect(JSON.stringify(results)).not.toContain('private-input.txt')
+})
+
+test('无需打开编辑器即可创建并导出刚生成的示意图', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await send(page, '画图并导出')
+  await page.getByRole('dialog', { name: '新建示意图' }).getByRole('button', { name: '确认执行' }).click()
+  const dialog = page.getByRole('dialog', { name: '导出绘图或导图' })
+  await expect(dialog).toContainText('论文框架')
+  await dialog.getByRole('button', { name: '导出' }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已导出框架图')
+  expect(await page.evaluate(() => sessionStorage.getItem('exported-svg'))).toContain('子图推理')
+  expect((await project(page)).plots).toHaveLength(1)
+})
+
+test('内置助手发起切换时由用户选择模型，回复正常结束后才切换', async ({ page }) => {
+  await setup(page, true)
+  await openModelSettings(page)
+  await page.getByLabel('模型', { exact: true }).fill('other')
+  await button(page, '保存设置').click()
+  await bridge(page)
+  const dialog = page.getByRole('dialog', { name: '切换模型' })
+  const picker = page.getByRole('combobox', { name: '切换模型' })
+  await send(page, '切换到另一个模型')
+  await expect(dialog).toContainText('Vell 助手')
+  await expect(picker.locator('option:checked')).toHaveText('other')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('已取消切换')
+  await expect(picker.locator('option:checked')).toHaveText('other')
+  await send(page, '切换到另一个模型')
+  await dialog.getByLabel('目标模型').selectOption({ label: 'local-test' })
+  await dialog.getByRole('button', { name: '确认切换' }).click()
+  await expect(picker.locator('option:checked')).toHaveText('local-test')
+  const { results } = await trace(page)
+  expect(results.at(-1)?.result).toMatchObject({ status: 'scheduled' })
+  expect(JSON.stringify(results.at(-1)?.result)).not.toMatch(/local-test|mock.invalid/)
+  expect((await project(page)).messages.some((m) => m.answer === '已安排切换')).toBe(true)
+  await expect(page.locator('.exchange')).toHaveCount(2)
+  await send(page, '继续')
+  await expect(page.locator('.exchange').last()).toContainText('普通回复')
+  const { calls } = await trace(page)
+  expect(calls[2]).toMatchObject({ model: 'local-test', sessionId: calls[0].sessionId })
+  expect(calls[2].history.at(-1)?.content).toBe('已安排切换')
+})
+
+test('内置助手只能在用户确认后打开 Vell 项目目录，不接触本机路径', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  const dialog = page.getByRole('dialog', { name: '打开项目目录' })
+  const exchange = page.locator('.exchange').last()
+  await send(page, '打开我的项目目录')
+  await expect(dialog).toContainText('项目文件是原始数据')
+  await page.keyboard.press('Escape')
+  await expect(exchange).toContainText('已取消打开')
+  expect(await page.evaluate(() => sessionStorage.getItem('folder'))).toBeNull()
+  await send(page, '打开我的项目目录')
+  await dialog.getByRole('button', { name: '打开目录' }).click()
+  await expect(exchange).toContainText('项目目录已打开')
+  const saved = await project(page)
+  expect(await page.evaluate(() => sessionStorage.getItem('folder'))).toBe(saved.id)
+  const { results } = await trace(page)
+  expect(results.at(-1)?.result).toMatchObject({ directories: ['Papers', 'Notes'], status: 'opened' })
+  expect(results.at(-1)?.result).not.toHaveProperty('path')
+})
+
+test('目录查询不依赖项目授权，中断后键盘恢复且不会重复保存', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await send(page, '查一下有哪些导图操作')
+  const exchange = page.locator('.exchange').last()
+  await expect(exchange).toContainText('可以生成导图')
+  expect((await project(page)).messages[0].excludeFromHistory).toBeFalsy()
+  await send(page, '任务恢复测试')
+  await page.getByRole('dialog', { name: '保存笔记' }).getByRole('button', { name: '确认执行' }).click()
+  await expect(exchange).toContainText('模拟模型中断')
+  await expect(exchange).toContainText('保存笔记 · 已保存')
+  await exchange.locator('.task-stats summary').press('Enter')
+  await expect(exchange).toContainText('另精简 2 项')
+  await button(page, '暗色').click()
+  await page.setViewportSize({ width: 900, height: 630 })
+  await exchange.getByRole('button', { name: '继续未完成的任务' }).press('Enter')
+  await expect(question(page)).toHaveValue('任务恢复测试')
+  await question(page).press('Enter')
+  await expect(exchange).toContainText('已跳过重复保存')
+  await expect(page.getByRole('dialog', { name: '保存笔记' })).toHaveCount(0)
+  await page.setViewportSize({ width: 1360, height: 820 })
+  expect((await project(page)).notes).toHaveLength(1)
+  expect((await trace(page)).calls.at(-1)?.prompt).not.toContain('只记录一次')
+})

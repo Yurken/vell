@@ -24,7 +24,7 @@ function anchors(message: Message): Source[] {
   return result
 }
 
-export function planFromAnswer(project: Project, message: Message, selection?: string) {
+export function planFromAnswer(project: Project, message: Message, selection?: string, rendered?: string) {
   if (!completeAnswer(message) || !project.messages.includes(message)) return
   const { answer, id, sessionId } = message
   return {
@@ -32,7 +32,7 @@ export function planFromAnswer(project: Project, message: Message, selection?: s
     id,
     sessionId,
     answer,
-    text: selection?.trim() && answer.includes(selection) ? selection.trim() : answer,
+    text: selection?.trim() && (rendered ?? answer).includes(selection) ? selection.trim() : answer,
     choices: anchors(message).filter((s) => project.papers.some((p) => p.id === s.paperId)),
   }
 }

@@ -82,6 +82,12 @@ function position(p: Project, raw: Place): Recent | undefined {
       key += item.id
       detail = item.web ? '网页' : item.source ? '第 ' + item.source.page + ' 页' : ''
     }
+  } else if (tab === 'mindmap') {
+    const map = p.mindMaps?.find((item) => item.id === place.mindMapId)
+    if (!map) return
+    key += map.id
+    name = map.nodes[0].topic
+    detail = map.nodes.length + ' 个节点'
   } else if (tab === 'submission') {
     const s = p.submissions.find((s) => s.id === place.review?.submissionId)
     if (!s || p.submissions.some((other) => other.previousId === s.id)) return
@@ -89,12 +95,6 @@ function position(p: Project, raw: Place): Recent | undefined {
     name = s.venue
     const index = s.comments.findIndex((c) => c.id === place.review?.commentId)
     detail = '第 ' + (s.round ?? 1) + ' 轮 · ' + (index >= 0 ? '意见 ' + (index + 1) : s.status)
-  } else if (tab === 'plan' && place.planId) {
-    const plan = p.plans?.find((x) => x.id === place.planId)
-    if (!plan) return
-    key += plan.id
-    name = plan.versions[0].text
-    detail = plan.kind
   } else if (tab === 'matrix' || tab === 'papers') {
     detail = place.filter || p.topics?.find((t) => t.id === place.libraryTopic)?.name || ''
   } else if (tab === 'evidence') {
@@ -102,6 +102,11 @@ function position(p: Project, raw: Place): Recent | undefined {
       place.evidenceQuery || { map: '关系图', time: '时间线', list: '列表' }[place.evidenceView ?? 'list']
   } else if (tab === 'experiments') {
     detail = p.runs.length + ' 项'
+  } else if (tab === 'plots') {
+    const plot = p.plots?.find((item) => item.id === place.plotId)
+    if (!plot) return
+    key += plot.id
+    name = plot.name
   } else return
   return { key, name, kind, detail, place, reading }
 }
@@ -137,8 +142,7 @@ function* historyRows(p: Project) {
 export function projectPosition(p: Project): { label: string; place: Place } | undefined {
   const row = p.view === 'home' ? historyRows(p).next().value : position(p, currentLocation(p))
   if (!row) {
-    if (p.view === 'tools' || p.view === 'submission')
-      return { label: label(p, p.view), place: { tab: p.view } }
+    if (p.view === 'submission') return { label: label(p, p.view), place: { tab: p.view } }
     return
   }
   const { kind, detail, place } = row

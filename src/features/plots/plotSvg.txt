@@ -1,0 +1,5 @@
+title desc g path rect line circle text tspan polyline polygon ellipse image
+viewBox preserveAspectRatio width height x y x1 x2 y1 y2 dx dy cx cy r rx ry d points transform
+stroke stroke-width stroke-opacity stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit
+fill fill-opacity fill-rule opacity shape-rendering paint-order
+font-family font-size font-weight font-style text-anchor dominant-baseline alignment-baseline baseline-shift letter-spacing textLength lengthAdjust

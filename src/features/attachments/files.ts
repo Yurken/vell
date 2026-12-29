@@ -17,10 +17,15 @@ export async function importAttachment(file: File): Promise<Attachment> {
   if (!/\.(png|jpe?g)$/i.test(name)) throw Error('请选择 PNG、JPEG 或 PDF 文件。')
   if (file.size > MAX_IMAGE) throw Error('图片不能超过 16 MiB。')
   const bytes = await normalizeImage(new Uint8Array(await file.arrayBuffer()))
+  return storeRenderedPng(name.replace(/\.(png|jpe?g)$/i, '') + '.png', bytes)
+}
+
+// For PNGs rendered by our canvases. User-supplied images must first go through normalizeImage.
+export async function storeRenderedPng(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<Attachment> {
   const id = await digest(bytes)
   if (isTauri()) await invoke('store_image', bytes, { headers: { 'x-vell-id': id } })
   else await database.storePdf(id, bytes)
-  return { id, name: name.replace(/\.(png|jpe?g)$/i, '') + '.png', size: bytes.length, kind: 'png' }
+  return { id, name, size: bytes.length, kind: 'png' }
 }
 export async function readAttachment(file: Attachment): Promise<Uint8Array<ArrayBuffer>> {
   const bytes =

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { fillNote } from './noteEditor'
 const modal = (p: Page) => p.getByRole('dialog', { name: '搜索项目' })
 const click = (p: Page, title: string) => modal(p).getByRole('button', { name: title, exact: true }).click()
 async function search(p: Page, q: string) {
@@ -83,13 +84,13 @@ test('手动混合检索可找到同义表述，复用索引、失败回退，�
   await page.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
   const add = page.getByRole('button', { name: '新建笔记', exact: true })
   await add.click()
-  await page.getByLabel('笔记内容').fill('精度有提高')
+  await fillNote(page, '精度有提高')
   await add.click()
-  await page.getByLabel('笔记内容').fill('速度有变化')
+  await fillNote(page, '速度有变化')
   await embeddingBridge(page)
   await search(page, '准确率')
   await click(page, '混合检索')
-  await page.getByLabel('检索范围').selectOption('notes')
+  await page.getByLabel('检索范围').getByRole('button', { name: '笔记', exact: true }).click()
   await page.getByLabel('本机向量模型').fill('local-test')
   expect(await getRequests(page)).toHaveLength(0)
   await click(page, '运行混合检索')
@@ -110,7 +111,7 @@ test('手动混合检索可找到同义表述，复用索引、失败回退，�
   await expect(modal(page).locator('.search-entry')).toContainText('精度有提高')
   await click(page, '交给 Vell')
   await expect(page.locator('.assistant-files')).toContainText('精度有提高')
-  await expect(page.getByLabel('询问 Vell', { exact: true })).toHaveValue('精度')
+  await expect(page.getByRole('textbox', { name: '询问 Vell', exact: true })).toHaveValue('精度')
 })
 
 test('停止混合检索后丢弃在途结果，并停止发送后续段落', async ({ page }) => {
@@ -122,7 +123,7 @@ test('停止混合检索后丢弃在途结果，并停止发送后续段落', as
   await embeddingBridge(page)
   await search(page, '其他')
   await click(page, '混合检索')
-  await page.getByLabel('检索范围').selectOption('write')
+  await page.getByLabel('检索范围').getByRole('button', { name: '文稿', exact: true }).click()
   await page.getByLabel('本机向量模型').fill('delay')
   await click(page, '运行混合检索')
   await expect.poll(async () => (await getRequests(page)).length).toBe(2)

@@ -55,7 +55,7 @@ function file(name: string, pages: string[][]) {
 
 async function openReview(page: Page, pages: string[][]) {
   await fileInput(page).setInputFiles(file('revised.pdf', pages))
-  await expect(page.locator('.rd-text')).toContainText(pages[0][0])
+  await expect(page.locator('.rd-sheet[aria-current=page] .rd-text')).toContainText(pages[0][0])
   await library(page)
   await button(page, '文献查重').click()
   await button(page, '管理 PDF 版本').click()

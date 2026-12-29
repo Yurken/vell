@@ -6,6 +6,7 @@ export type Material = AssistantMaterial & {
   id: string
   memoryId?: string
   external?: boolean
+  pdfPage?: number
   oneTurn?: boolean
   // Set only on records selected from the current project's material picker.
   recordProjectId?: string

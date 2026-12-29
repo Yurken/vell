@@ -9,6 +9,8 @@ mod scoped;
 #[cfg(test)]
 #[path = "tool_tests.rs"]
 mod tests;
+#[path = "visual_tools.rs"]
+pub(super) mod visual;
 
 pub type Proposals = HashSet<String>;
 
@@ -28,13 +30,13 @@ fn success(text: impl Into<String>, event: Value) -> ToolResult {
 
 // DSH supplies definitions in name order, irrespective of registration order.
 pub fn allowed(request: &Value) -> Vec<&'static str> {
-    if request["tools"] == false {
+    if request["tools"] == false || request["readOnly"] == true {
         return vec![];
     }
     if request["matrix"].is_array() {
         return vec!["propose_matrix_patch"];
     }
-    let mut names = Vec::with_capacity(4);
+    let mut names = Vec::with_capacity(6);
     let corpus = &request["corpus"];
     if corpus["runs"]
         .as_array()
@@ -42,7 +44,11 @@ pub fn allowed(request: &Value) -> Vec<&'static str> {
     {
         names.push("inspect_selected_runs");
     }
-    names.push("propose_draft");
+    if visual::enabled(request) {
+        names.extend(["propose_diagram", "propose_draft", "propose_mindmap"]);
+    } else {
+        names.push("propose_draft");
+    }
     if request["page"].is_object() {
         names.push("read_page");
     }
@@ -50,7 +56,11 @@ pub fn allowed(request: &Value) -> Vec<&'static str> {
         .as_array()
         .is_some_and(|rows| !rows.is_empty())
     {
-        names.extend(["read_selected_page", "search_selected_papers"]);
+        names.push("read_selected_page");
+        if corpus["pages"].as_array().is_some_and(|p| p.len() > 1) {
+            names.push("read_selected_pages");
+        }
+        names.push("search_selected_papers");
     }
     names
 }
@@ -61,6 +71,7 @@ fn spec(name: &str) -> Option<(&'static str, &'static [&'static str])> {
         "propose_draft" => ("向用户展示一段待确认的文稿草案。仅当用户明确要求起草或改写时使用。此操作不会写入文稿。", &["text"]),
         "search_selected_papers" => ("在本轮勾选的文献页中按字面检索，返回至多 8 处匹配和对应页码。空字符串仅列出获授权的文献页。", &["query"]),
         "read_selected_page" => ("按检索结果返回的临时文献编号 paperId 和实际页码 page 读取本轮勾选的文字。", &["paperId","page"]),
+        "read_selected_pages" => ("按授权列表顺序批量读取多篇文献的完整页。offset 从 0 开始，count 为 1 到 8。逐页核对时使用 nextOffset 继续，返回 null 表示已到末尾。", &["offset","count"]),
         "inspect_selected_runs" => ("读取本轮勾选的实验摘要，仅含用户预览的字段。无需参数。", &[]),
         "propose_matrix_patch" => ("提交一条待用户核对的对比项。code 为 E 编号，column 为方法、数据集或结果，text 为概述，quote 为所选材料中连续原句。不会写入对比表。", &["code","column","text","quote"]),
         _ => return None,
@@ -71,10 +82,13 @@ pub fn definitions(names: &[&str]) -> Vec<Value> {
     names
         .iter()
         .filter_map(|name| {
+            if let Some(definition) = visual::definition(name) {
+                return Some(definition);
+            }
             let (description, keys) = spec(name)?;
             let mut params = json!({"type":"object","properties":{}});
             for &key in keys {
-                params["properties"][key] = if key == "page" {
+                params["properties"][key] = if matches!(key, "page" | "offset" | "count") {
                     json!({"type":"integer"})
                 } else {
                     json!({"type":"string"})
@@ -107,8 +121,11 @@ fn dispatch(
     if !allowed(request).contains(&name) {
         return Err("未授权的工具。");
     }
-    let (_, keys) = spec(name).ok_or(invalid)?;
     let args: Value = serde_json::from_str(&call.args).map_err(|_| invalid)?;
+    if matches!(name, "propose_diagram" | "propose_mindmap") {
+        return visual::propose(name, &args, proposed);
+    }
+    let (_, keys) = spec(name).ok_or(invalid)?;
     let fields = args.as_object().ok_or(invalid)?;
     if fields.len() != keys.len() {
         return Err(match name {
@@ -120,7 +137,7 @@ fn dispatch(
     }
     for &key in keys {
         let valid = match key {
-            "page" => args[key].as_f64().is_some_and(|n| n.fract() == 0.),
+            "page" | "count" | "offset" => args[key].as_f64().is_some_and(|n| n.fract() == 0.),
             _ => args[key].is_string(),
         };
         if !valid {
@@ -148,6 +165,7 @@ fn dispatch(
         }
         "inspect_selected_runs" => success(request["corpus"]["runs"].to_string(), event),
         "search_selected_papers" => scoped::search(&request["corpus"]["pages"], &args, event)?,
+        "read_selected_pages" => scoped::batch(request, &args, event)?,
         "read_selected_page" => scoped::read(&request["corpus"]["pages"], &args, event)?,
         "propose_matrix_patch" => scoped::matrix(&request["matrix"], &args, event, proposed)?,
         _ => return Err(invalid),

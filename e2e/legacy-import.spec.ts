@@ -1,4 +1,6 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { createHash } from 'node:crypto'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -144,9 +146,9 @@ async function desktopFixture(page: Page) {
 
 test('旧库先预览再导入副本，保留主题、Wiki 版本和综述，并可从历史批注继续写作', async ({ page }) => {
   await page.goto('/')
-  await nav(page, '工具')
+  await page.locator('#shell').waitFor()
   await desktopFixture(page)
-  await button(page, '备份与恢复').click()
+  await openSkill(page, '备份与恢复')
   await button(page, '选择小妍数据库').click()
   const dialog = page.getByRole('dialog', { name: '试迁移预览' })
   await expect(dialog).toContainText('0 份 PDF · 2 条候选书目')
@@ -164,9 +166,9 @@ test('旧库先预览再导入副本，保留主题、Wiki 版本和综述，并
   await page.reload()
   await nav(page, '笔记')
   await page.locator('.nt-item').filter({ hasText: '方案索引' }).click()
-  await button(page, '预览').click()
-  await page.locator('.nt-preview').getByText('细节', { exact: true }).click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(/合成实验条件/)
+  await page.getByLabel('笔记标题', { exact: true }).focus()
+  await page.locator('.nt-live .nt-wiki').filter({ hasText: '细节' }).click()
+  await expectNote(page, /合成实验条件/)
   await button(page, '笔记版本').click()
   await expect(page.getByLabel('版本预览')).toContainText('较早实验条件')
   await page.keyboard.press('Escape')

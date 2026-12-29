@@ -14,7 +14,7 @@ type Options = {
 // Message events and usage counters stay in a private project until this dialog
 // is dismissed. Only an explicit note or excerpt save can cross into a project.
 export function useTemporaryTask({ settings, apiKey, blocked }: Options) {
-  const [session, change] = useState(() => ({ ...createProject('临时提问'), assistantHistory: false }))
+  const [session, change] = useState(() => createProject('临时提问'))
   const [error, report] = useState('')
   const edit: EditProject = (apply) =>
     change((current) => {

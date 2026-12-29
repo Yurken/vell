@@ -4,6 +4,7 @@ import { libraryTools } from './library'
 import { experimentTools } from './experiments'
 import { writingTools } from './writing'
 import { submissionTools } from './submission'
+import { visualWriters } from './visuals'
 
 export const writeTools: WriteTool[] = [
   ...projectTools,
@@ -11,4 +12,5 @@ export const writeTools: WriteTool[] = [
   ...experimentTools,
   ...writingTools,
   ...submissionTools,
+  ...visualWriters,
 ]

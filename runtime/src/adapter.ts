@@ -51,6 +51,13 @@ export class VellAdapter extends LlmAdapter {
       })
       if (!response.ok) {
         await response.body?.cancel()
+        if (response.status === 401) {
+          throw new UserError(
+            apiKey
+              ? '模型服务返回 HTTP 401，服务未接受当前 API 密钥。请核对密钥与服务地址是否匹配。'
+              : '模型服务返回 HTTP 401，本次请求未携带 API 密钥。请在模型设置中填写密钥并保存。',
+          )
+        }
         if (tools && (response.status === 400 || response.status === 422)) {
           throw new UserError(
             '模型拒绝了请求，请检查接口类型和模型名称。若模型不支持工具，请使用仅文本模式。',

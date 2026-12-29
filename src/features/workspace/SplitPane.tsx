@@ -78,7 +78,7 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
   const [choosing, show] = useState(false)
   return (
     <section className="split-paper" aria-label="分屏文献">
-      <SplitDivider preferred={project.splitPercent ?? 50} left={layout.left} edit={edit} />
+      <SplitDivider preferred={project.splitPercent ?? 50} sidebar={layout.sidebar} edit={edit} />
       <div className="row split-head" {...dragRegion}>
         <ToolbarText
           aria-label="切换分屏文献"
@@ -107,7 +107,6 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
         paper={paper}
         split
         onMore={research.setSelected}
-        onText={() => {}}
         onAsk={(s) =>
           prepare({
             prompt: '解释这段原文，并说明适用条件。',

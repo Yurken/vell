@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -42,8 +43,7 @@ test('窄窗核对资料包范围，按勾选分别附标注、复现和原文�
   await form.getByLabel('中断前记录').fill('第一步临时值')
   await form.getByLabel('运行日志').fill('不会导出的日志')
   await button(page, '保存记录').click()
-  await nav(page, '工具')
-  await button(page, '导出研究资料').click()
+  await openSkill(page, '导出研究资料')
   const modal = panel(page)
   const pdfs = modal.getByLabel('附带 PDF 原件')
   const annotations = modal.getByLabel('文献标注与筛选记录')
@@ -51,7 +51,7 @@ test('窄窗核对资料包范围，按勾选分别附标注、复现和原文�
   await page.setViewportSize({ width: 390, height: 720 })
   for (const item of [pdfs, annotations, details]) await expect(item).not.toBeChecked()
   const base = await download(page)
-  expect(Object.keys(base).some((path) => path.startsWith('原文/'))).toBe(false)
+  expect(Object.keys(base).some((path) => path.startsWith('Papers/'))).toBe(false)
   const raw = Object.values(base)
     .map((bytes) => strFromU8(bytes))
     .join('\n')
@@ -67,7 +67,7 @@ test('窄窗核对资料包范围，按勾选分别附标注、复现和原文�
   await expect(modal).toContainText('中断前记录')
   expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   const withRuns = await download(page)
-  expect(Object.keys(withRuns).some((path) => path.startsWith('原文/'))).toBe(true)
+  expect(Object.keys(withRuns).some((path) => path.startsWith('Papers/'))).toBe(true)
   expect(strFromU8(withRuns['文献.json'])).not.toContain('内部评注')
   expect(JSON.parse(strFromU8(withRuns['实验.json']))[0]).toMatchObject({
     result: '第一步临时值',
@@ -76,6 +76,6 @@ test('窄窗核对资料包范围，按勾选分别附标注、复现和原文�
   })
   expect(strFromU8(withRuns['实验.json'])).not.toContain('不会导出的日志')
   await page.keyboard.press('Escape')
-  await button(page, '导出研究资料').click()
+  await openSkill(page, '导出研究资料')
   for (const item of [pdfs, annotations, details]) await expect(item).not.toBeChecked()
 })

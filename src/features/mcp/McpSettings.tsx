@@ -130,7 +130,7 @@ function Sharing({ workspace }: { workspace: Workspace }) {
           <label className="row pref-row">
             <span className="fill">本机端口</span>
             <input
-              className="field mcp-port"
+              className="field inline-value mcp-port"
               type="number"
               min="1"
               max="65535"
@@ -145,7 +145,7 @@ function Sharing({ workspace }: { workspace: Workspace }) {
           </label>
           <p className="muted">
             {write
-              ? '持有令牌的客户端可直接修改所选项目，变更立即保存。'
+              ? '持有令牌的客户端可直接修改所选项目，变更立即保存。联网、选择文件、导出和备份仍需逐次确认。'
               : '持有令牌的客户端可以读取所选项目的研究资料和 PDF 正文。'}
           </p>
           <div className="actions">

@@ -3,6 +3,8 @@
 use reqwest::Url;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+#[path = "budget.rs"]
+pub(super) mod budget;
 #[path = "decode.rs"]
 pub(super) mod decode;
 #[path = "messages.rs"]
@@ -44,7 +46,7 @@ pub(super) struct External {
     pub begin: Box<dyn Fn(Value) -> Result<Pending, String> + Send + Sync>,
 }
 pub(super) struct Pending {
-    pub approval: Value,
+    pub event: Value,
     pub response:
         std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send>>,
 }
@@ -58,7 +60,11 @@ pub(super) fn prepare(mut data: Value) -> Result<Request, String> {
     })
 }
 
-fn valid_usage(value: &Value) -> bool {
+pub(super) fn agent(request: &Value) -> bool {
+    request["workspace"].is_object() || request["locationCount"].is_number()
+}
+
+fn valid_usage(value: &Value, max: usize) -> bool {
     let Some(fields) = value.as_object() else {
         return false;
     };
@@ -70,7 +76,9 @@ fn valid_usage(value: &Value) -> bool {
     fields
         .keys()
         .all(|k| matches!(k.as_str(), "calls" | "input" | "output" | "partial"))
-        && matches!(value["calls"].as_u64(), Some(1..=6))
+        && value["calls"]
+            .as_u64()
+            .is_some_and(|n| (1..=max as u64).contains(&n))
         && (fields.contains_key("input") || fields.contains_key("output"))
         && count("input")
         && count("output")
@@ -94,8 +102,43 @@ fn verify(event: &Value, request: &Value, seq: u64) -> Result<bool, String> {
         {
             Ok(false)
         }
-        Some("proposal") if request["tools"] != false && request["matrix"].is_null() => Ok(false),
-        Some("usage") if valid_usage(&event["usage"]) => Ok(false),
+        Some("mcp_result")
+            if request["mcpEnabled"] == true
+                && request["tools"] == true
+                && event["id"].is_string()
+                && event["ok"].is_boolean() =>
+        {
+            Ok(false)
+        }
+        Some("proposal")
+            if request["tools"] != false
+                && request["readOnly"] != true
+                && request["matrix"].is_null() =>
+        {
+            Ok(false)
+        }
+        Some("workspace_call" | "workspace_result")
+            if request["tools"] == true
+                && scope::workspace_tool(&event["name"], request)
+                && event["id"].is_string()
+                && if event["type"] == "workspace_call" {
+                    event["arguments"].is_object()
+                } else {
+                    event["ok"].is_boolean()
+                } =>
+        {
+            Ok(false)
+        }
+        Some("context")
+            if event["used"].is_u64()
+                && event["pruned"].is_u64()
+                && request["contextWindow"].is_u64() =>
+        {
+            Ok(false)
+        }
+        Some("usage") if valid_usage(&event["usage"], budget::limits(request).0) => Ok(false),
+        // Opt-in desktop tools are outside the legacy adapter's ready list.
+        Some("tool") if tools::visual::permitted(event, request) => Ok(false),
         Some("tool")
             if event["name"]
                 .as_str()
@@ -128,38 +171,133 @@ async fn run(
     let mut seen = HashSet::new();
     let mut proposals = tools::Proposals::default();
     let mut history = Vec::new();
-    let mut counts = Vec::with_capacity(6);
-    for _ in 0..6 {
-        let body = messages::payload(data, &definitions, &history);
-        let mut decoder = decode::Decoder::new(provider);
-        let mut current = usage::CallUsage::new(provider);
-        let streamed = transport::stream(&client, &task.url, body, |frame| {
-            current.observe(&frame);
-            let delta = decoder.push(&frame)?;
-            if !delta.is_empty() {
-                emit(json!({"type":"delta","text":delta}))?;
+    let (rounds, limit) = budget::limits(data);
+    let mut counts = Vec::with_capacity(rounds);
+    let mut repeats = budget::Repeats::default();
+    for step in 0..rounds {
+        let closing = step + 1 == rounds || seen.len() >= limit;
+        let mut pressure = false;
+        let (mut decoder, current, streamed) = loop {
+            let (body, used, pruned) =
+                budget::payload(data, &definitions, &history, closing, pressure)?;
+            if data["contextWindow"].is_u64() {
+                emit(json!({"type":"context","used":used,"pruned":pruned}))?;
             }
-            Ok(())
-        })
-        .await;
+            let mut decoder = decode::Decoder::new(provider);
+            let mut current = usage::CallUsage::new(provider);
+            let streamed = transport::stream(&client, &task.url, body, |frame| {
+                current.observe(&frame);
+                let delta = decoder.push(&frame)?;
+                if !delta.is_empty() {
+                    emit(json!({"type":"delta","text":delta}))?;
+                }
+                Ok(())
+            })
+            .await;
+            if !pressure
+                && streamed.as_ref().err().map(String::as_str) == Some(transport::OVERFLOW)
+                && used > data["contextWindow"].as_u64().unwrap_or(32768) as usize * 3 / 5
+            {
+                pressure = true;
+                continue;
+            }
+            break (decoder, current, streamed);
+        };
         counts.push(current);
         if let Some(total) = usage::aggregate(&counts) {
             emit(json!({"type":"usage","usage":total}))?;
         }
         streamed?;
+        // A completed preview can be the entire answer. An unconfirmed
+        // tool call, truncated stream or ordinary empty answer still fails.
+        decoder.has_output =
+            proposals.contains("propose_diagram") || proposals.contains("propose_mindmap");
         // A forged tool anywhere in a response invalidates the whole batch.
-        let turn = decoder.finish(&allowed, &mut seen)?;
+        let turn =
+            decoder.finish_with_limit(if closing { &[] } else { &allowed }, &mut seen, limit)?;
         if turn.calls.is_empty() {
             return Ok(());
         }
         let mut results = Vec::with_capacity(turn.calls.len());
-        for call in &turn.calls {
+        let mut next = 0;
+        while next < turn.calls.len() {
             tokio::task::yield_now().await;
-            results.push(invoke_tool(task, call, &mut proposals, emit).await?);
+            let first = &turn.calls[next];
+            if !parallel_read(&first.name) {
+                if let Some(cached) = repeats.before(first) {
+                    results.push(cached)
+                } else {
+                    let result = invoke_tool(task, first, &mut proposals, emit).await?;
+                    repeats.after(first, &result);
+                    results.push(result);
+                }
+                next += 1;
+                continue;
+            }
+            // Dispatch to the webview together, then commit in model order. Any
+            // dependency, approval or write waits until the read group has drained.
+            let mut group = Vec::new();
+            let mut keys = HashSet::new();
+            for call in turn.calls[next..].iter().take(3) {
+                if !parallel_read(&call.name) || !keys.insert(budget::key(call)) {
+                    break;
+                }
+                let read = if let Some(hit) = repeats.before(call) {
+                    Err(hit)
+                } else {
+                    let tool = task
+                        .external
+                        .iter()
+                        .find(|t| t.definition["name"] == call.name)
+                        .ok_or("未获授权的工具。")?;
+                    let pending = (tool.begin)(
+                        serde_json::from_str(&call.args).map_err(|_| "工具参数无效。")?,
+                    )?;
+                    let id = pending.event["id"].clone();
+                    emit(pending.event)?;
+                    Ok((id, pending.response))
+                };
+                group.push((call, read))
+            }
+            next += group.len();
+            for (call, read) in group {
+                let result = match read {
+                    Err(hit) => hit,
+                    Ok((id, response)) => workspace_output(call, id, response.await?, emit)?,
+                };
+                repeats.after(call, &result);
+                results.push(result);
+            }
         }
         history.extend(messages::replay(provider, &turn, &results)?);
     }
-    Err("本次请求超过六轮，已停止调用模型。".into())
+    if agent(data) {
+        Err("已达到本次项目任务的调用上限，请缩小范围后继续。".into())
+    } else {
+        Err("本次请求超过六轮，已停止调用模型。".into())
+    }
+}
+
+fn parallel_read(name: &str) -> bool {
+    matches!(
+        name,
+        "read_location" | "read_project" | "read_paper" | "search_paper" | "search_project"
+    )
+}
+
+fn workspace_output(
+    call: &Call,
+    id: Value,
+    output: Value,
+    emit: &mut impl FnMut(Value) -> Result<(), String>,
+) -> Result<tools::ToolResult, String> {
+    let error = output["isError"] == true;
+    emit(json!({"type":"workspace_result","name":call.name,"id":id,"ok":!error}))?;
+    Ok(tools::ToolResult {
+        text: output["result"].to_string(),
+        error,
+        events: vec![],
+    })
 }
 
 pub(super) async fn invoke_tool(
@@ -173,11 +311,20 @@ pub(super) async fn invoke_tool(
         .iter()
         .find(|t| t.definition["name"] == call.name)
     {
-        let args = serde_json::from_str(&call.args).map_err(|_| "模型给出的 MCP 参数无效。")?;
+        let args = serde_json::from_str(&call.args).map_err(|_| "模型给出的工具参数无效。")?;
         let pending = (tool.begin)(args)?;
-        emit(pending.approval)?;
-        let result = pending.response.await?;
-        external_result(result)
+        let event = pending.event;
+        if event["type"] == "workspace_call" {
+            let id = event["id"].clone();
+            emit(event)?;
+            workspace_output(call, id, pending.response.await?, emit)?
+        } else {
+            let id = event["id"].clone();
+            emit(event)?;
+            let result = pending.response.await.map(external_result);
+            emit(json!({"type":"mcp_result","id":id,"ok":result.as_ref().is_ok_and(|r|!r.error)}))?;
+            result?
+        }
     } else {
         tools::run(&task.data, call, proposals)
     };
@@ -286,8 +433,11 @@ mod tests {
     }
     #[test]
     fn validates_provider_usage() {
-        assert!(valid_usage(&json!({"calls":1,"input":0,"output":12})));
-        assert!(valid_usage(&json!({"calls":2,"input":43,"partial":true})));
+        assert!(valid_usage(&json!({"calls":1,"input":0,"output":12}), 6));
+        assert!(valid_usage(
+            &json!({"calls":2,"input":43,"partial":true}),
+            6
+        ));
         for invalid in [
             json!({"calls":1}),
             json!({"calls":7,"output":1}),
@@ -295,7 +445,7 @@ mod tests {
             json!({"calls":1,"output":2.5}),
             json!({"calls":1,"output":1,"raw":"unexpected"}),
         ] {
-            assert!(!valid_usage(&invalid));
+            assert!(!valid_usage(&invalid, 6));
         }
     }
     #[test]

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 const action = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const start = async (page: Page) => {
   await page.goto('/')
@@ -24,8 +25,8 @@ test('离线摘录 HTML 只提取文字，编辑后原句可从文稿和证据�
   await content.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 5))
   await action(page, '只保留选区')
   await action(page, '存为笔记')
-  await expect(page.getByLabel('笔记内容')).toHaveValue('控制变量。')
-  await page.getByLabel('笔记内容').fill('三组实验控制相同变量。')
+  await expectNote(page, '控制变量。')
+  await fillNote(page, '三组实验控制相同变量。')
   await page.locator('.nt-editor').getByRole('button', { name: '用于文稿' }).click()
   await action(page, '插入段落与引用')
   const block = page.locator('.paragraph')

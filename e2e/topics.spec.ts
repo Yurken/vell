@@ -90,7 +90,7 @@ test('书目补配项目内已有 PDF 后保留双方主题，删除主题不删
   await page
     .locator('input[type=file][accept*="pdf" i]')
     .setInputFiles(resolve('docs/vell-research-plan.pdf'))
-  await expect(page.locator('.rd-page canvas')).toBeVisible()
+  await expect(page.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await nav(page, '文献库')
   for (const [title, topic] of [
     ['稀疏检索', '方法 / 检索'],

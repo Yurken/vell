@@ -1,4 +1,6 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { calls, project, question, send, setup, transport } from './assistantFixture'
 const modal = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const act = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
@@ -30,7 +32,7 @@ async function host(page: Page) {
 }
 const call = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('ocr') ?? 'null'))
 async function frame(page: Page) {
-  const box = await page.locator('.rd-draw').boundingBox()
+  const box = await page.locator('.rd-sheet[aria-current=page] .rd-draw').boundingBox()
   if (!box) throw Error('页面未加载')
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.18)
   await page.mouse.down()
@@ -64,7 +66,7 @@ test('截图在本机识字后可修订并追加，取消忽略迟到响应，�
   await act(page, '追加到摘录')
   await expect(page.getByLabel('摘录内容')).toHaveValue('我的备注\n\n校正后的内容')
   await act(page, '存为笔记')
-  await expect(page.getByLabel('笔记内容')).toHaveValue('我的备注\n\n校正后的内容')
+  await expectNote(page, '我的备注\n\n校正后的内容')
   await expect(page.locator('.nt-source .cite')).toBeVisible()
 })
 
@@ -96,8 +98,8 @@ test('保留原稿后可继续校正，接受后仅发送识别文字，不附�
   await send(page, '旧会话内容')
   await expect(page.getByText('合成回复 1', { exact: true })).toBeVisible()
   await question(page).fill('未发问题')
-  const scope = page.locator('#right .scope input')
-  await scope.check()
+  const scope = page.getByRole('button', { name: '工作范围 · 当前项目', exact: true })
+  await expect(scope).toBeVisible()
   await host(page)
   await act(page, '标注工具')
   await act(page, '框选')
@@ -110,7 +112,7 @@ test('保留原稿后可继续校正，接受后仅发送识别文字，不附�
   await act(page, '保留原稿')
   await expect(result).toHaveValue('局部校正')
   await expect(page.locator('#question')).toHaveValue('未发问题')
-  await expect(scope).toBeChecked()
+  await expect(scope).toBeVisible()
   await result.fill('单位修订为 300 μm')
   await editor.getByRole('button', { name: '关闭', exact: true }).click()
   await act(page, '继续编辑')
@@ -118,22 +120,24 @@ test('保留原稿后可继续校正，接受后仅发送识别文字，不附�
   await editor.getByRole('button', { name: '询问 Vell' }).click()
   await act(page, '替换草稿')
   await expect(editor).toHaveCount(0)
-  await expect(scope).not.toBeChecked()
+  await expect(page.getByRole('button', { name: '工作范围 · 仅本轮资料' })).toBeVisible()
   await expect(question(page)).toHaveValue(/解释识别文本/)
   await expect(page.locator('.assistant-files .selected-quote')).toHaveCount(1)
-  await act(page, '发送预览')
-  const preview = modal(page, '发送预览')
+  await act(page, '本次资料')
+  const preview = modal(page, '本次资料')
   await expect(preview).toContainText('单位修订为 300 μm')
   await expect(preview).toContainText('不附带历史对话')
   await expect(preview).not.toContainText(/旧会话内容|未发问题|原始识别结果/)
   expect(await calls(page)).toHaveLength(1)
+  await preview.getByRole('button', { name: '取消', exact: true }).click()
   await transport(page)
-  await act(page, '确认发送')
+  await act(page, '发送')
   await expect.poll(async () => (await calls(page)).length).toBe(2)
   const actual = (await calls(page))[1]
   expect(actual.prompt).toContain('单位修订为 300 μm')
   expect(actual.prompt).not.toMatch(/旧会话内容|未发问题|原始识别结果/)
   expect(actual.page).toBeFalsy()
+  expect(actual).not.toHaveProperty('workspace')
   expect(actual.history).toEqual([])
 })
 
@@ -165,13 +169,13 @@ test('框选识字直接存为笔记保留页码、框选区域及已输入的�
 
 test('临时识字先留在临时摘录，回看原区域后勾选保留才写入项目', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#left').getByText('工具', { exact: true }).click()
-  await act(page, '临时阅读')
+  await act(page, '文献库')
+  await openSkill(page, '临时阅读')
   const reader = modal(page, '临时阅读')
   await expect(reader).toBeVisible()
   await host(page)
   await reader.getByLabel('选择临时 PDF').setInputFiles('docs/vell-research-plan.pdf')
-  await expect(reader.locator('.rd-page canvas')).toBeVisible()
+  await expect(reader.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await act(page, '框选识字')
   await frame(page)
   const box = modal(page, '框选识字')

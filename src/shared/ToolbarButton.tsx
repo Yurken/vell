@@ -7,20 +7,36 @@ import './toolbarHint.css'
 function ToolbarHint({ anchor, text }: { anchor: HTMLButtonElement; text: string }) {
   const hint = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    if (!anchor.ownerDocument.defaultView) return
+    const { innerWidth, innerHeight } = anchor.ownerDocument.defaultView
     const node = hint.current!
     const rect = anchor.getBoundingClientRect()
-    const bottom = anchor.closest('.top, .panel-tabs, .lefttop, .split-head')?.getBoundingClientRect().bottom
+    const rail = anchor.closest('#rail')
+    if (rail && !anchor.closest('.rail-top')) {
+      const y = rect.top + (rect.height - node.offsetHeight) / 2
+      node.style.left = rail.getBoundingClientRect().right + 5 + 'px'
+      node.style.top = Math.max(8, Math.min(y, innerHeight - node.offsetHeight - 8)) + 'px'
+      return
+    }
+    const bottom = anchor
+      .closest('.top, .panel-tabs, .lefttop, .rail-top, .split-head')
+      ?.getBoundingClientRect().bottom
     const x = rect.left + (rect.width - node.offsetWidth) / 2
     const below = (bottom ?? rect.bottom) + 5
     const above = rect.top - node.offsetHeight - 5
-    node.style.left = Math.max(8, Math.min(x, window.innerWidth - node.offsetWidth - 8)) + 'px'
-    node.style.top = (below + node.offsetHeight <= window.innerHeight - 8 || above < 8 ? below : above) + 'px'
+    node.style.left = Math.max(8, Math.min(x, innerWidth - node.offsetWidth - 8)) + 'px'
+    node.style.top = (below + node.offsetHeight <= innerHeight - 8 || above < 8 ? below : above) + 'px'
   }, [anchor, text])
   return createPortal(
-    <div className="toolbar-hint" role="tooltip" ref={hint}>
+    <div
+      className="toolbar-hint"
+      data-rail={anchor.closest('#rail') ? '' : undefined}
+      role="tooltip"
+      ref={hint}
+    >
       {text}
     </div>,
-    anchor.closest('dialog[open]') ?? document.body,
+    anchor.closest('dialog[open]') ?? anchor.ownerDocument.body,
   )
 }
 

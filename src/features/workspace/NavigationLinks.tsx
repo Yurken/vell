@@ -1,28 +1,31 @@
 import {
+  PenTool,
   Columns2,
   FilePenLine,
   FileText,
+  GitFork,
   FlaskConical,
   LayoutGrid,
   Library,
-  ListTodo,
   Network,
   NotebookPen,
   Send,
-  Wrench,
 } from 'lucide-react'
 import type { Go, Project, Tab } from '../../shared/model'
+import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
 import { pages } from '../preferences/navigation'
+import type { Hit } from './find'
+import { recentItems, resolveItem } from './recentItems'
 
 const icons = {
   home: LayoutGrid,
-  plan: ListTodo,
   evidence: Network,
-  tools: Wrench,
   papers: Library,
   notes: NotebookPen,
+  mindmap: GitFork,
   write: FilePenLine,
   experiments: FlaskConical,
+  plots: PenTool,
   submission: Send,
   matrix: Columns2,
 }
@@ -32,40 +35,80 @@ export function TabIcon({ id }: { id: Tab }) {
   return <Icon className={id.startsWith('pdf:') ? 'red' : id === 'write' ? 'blue' : ''} />
 }
 
-type Props = { project: Project; hiddenTabs?: Tab[]; go: Go; shortcuts?: boolean }
+export function RecentLinks({ project, pick }: { project: Project; pick: (hit: Hit) => void }) {
+  const rows = recentItems(project).map((item) => {
+    const hit = resolveItem(project, item)
+    if (!hit) return null
+    return (
+      <ToolbarText
+        key={item.kind + ':' + item.id}
+        className="nav recent-item"
+        data-kind={item.kind}
+        title={hit.title}
+        aria-label={'打开' + hit.category + ' · ' + hit.title}
+        onClick={() => pick(hit)}
+      >
+        <TabIcon id={hit.tab} />
+        <span className="cut">{hit.title}</span>
+      </ToolbarText>
+    )
+  })
+  if (!rows.some(Boolean)) return null
+  return (
+    <nav aria-label="最近">
+      <div className="sectionTitle">最近</div>
+      {rows}
+    </nav>
+  )
+}
 
-export function NavigationLinks({ project, hiddenTabs, go, shortcuts = false }: Props) {
+type Props = { project: Project; hiddenTabs?: Tab[]; go: Go; shortcuts?: boolean; compact?: boolean }
+
+export function NavigationLinks({ project, hiddenTabs, go, shortcuts = false, compact }: Props) {
   const visible = pages.filter(
-    ([id]) =>
-      (id === 'evidence' || id === 'tools') === shortcuts && (id === 'home' || !hiddenTabs?.includes(id)),
+    ([id]) => (id === 'evidence') === shortcuts && (id === 'home' || !hiddenTabs?.includes(id)),
   )
   if (!visible.length) return null
   const counts: Partial<Record<Tab, number>> = {
     papers: project.papers.length,
     notes: project.notes.length,
+    mindmap: project.mindMaps?.length,
     experiments: project.runs.length,
+    plots: project.plots?.length,
   }
-  const current = project.view.startsWith('pdf:') ? 'papers' : project.view
+  const current = project.view === 'matrix' || project.view.startsWith('pdf:') ? 'papers' : project.view
   return (
     <nav aria-label={shortcuts ? '快捷入口' : '研究工作'} className={shortcuts ? 'nav-shortcuts' : undefined}>
-      {visible.map(([id, title]) => (
-        <button
-          key={id}
-          className="nav"
-          aria-label={title}
-          aria-description={counts[id] ? counts[id] + ' 项' : undefined}
-          aria-current={current === id ? 'page' : undefined}
-          onClick={() => go(id)}
-        >
-          <TabIcon id={id} />
-          <span>{title}</span>
-          {!!counts[id] && (
-            <span className="count" aria-hidden="true">
-              {counts[id]}
-            </span>
-          )}
-        </button>
-      ))}
+      {visible.map(([id, title]) =>
+        compact ? (
+          <ToolbarIcon
+            key={id}
+            label={title}
+            aria-description={counts[id] ? counts[id] + ' 项' : undefined}
+            aria-current={current === id ? 'page' : undefined}
+            onClick={() => go(id)}
+          >
+            <TabIcon id={id} />
+          </ToolbarIcon>
+        ) : (
+          <button
+            key={id}
+            className="nav"
+            aria-label={title}
+            aria-description={counts[id] ? counts[id] + ' 项' : undefined}
+            aria-current={current === id ? 'page' : undefined}
+            onClick={() => go(id)}
+          >
+            <TabIcon id={id} />
+            <span>{title}</span>
+            {!!counts[id] && (
+              <span className="count" aria-hidden="true">
+                {counts[id]}
+              </span>
+            )}
+          </button>
+        ),
+      )}
     </nav>
   )
 }

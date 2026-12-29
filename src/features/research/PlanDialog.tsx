@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Project, EditProject, Source, PlanItem, PlanVersion } from '../../shared/model'
 import { sameSource, savePlan } from './shared'
+import { noteTitle } from '../notes/markdown'
 
 const PlanEvidencePanel = lazy(() => import('./PlanEvidencePanel'))
 
@@ -207,7 +208,7 @@ export function PlanDialog({
           <option value="">关联摘录…</option>
           {notes.map((n) => (
             <option key={n.id} value={n.id}>
-              {(prefill ? n.source!.quote : n.text).slice(0, 60)} · 第 {n.source!.page} 页
+              {(prefill ? n.source!.quote : noteTitle(n)).slice(0, 60)} · 第 {n.source!.page} 页
             </option>
           ))}
         </select>

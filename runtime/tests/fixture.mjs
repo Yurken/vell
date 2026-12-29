@@ -50,7 +50,7 @@ export async function fixture(t, handler, native = process.env.VELL_NATIVE_TEST_
     assert.equal(done, false, 'runtime exited: ' + stderr)
     return JSON.parse(value)
   }
-  assert.deepEqual(await read(), { v: 1, type: 'ready', tools: ['read_page', 'propose_draft', 'search_selected_papers', 'read_selected_page', 'inspect_selected_runs', 'propose_matrix_patch'] })
+  assert.deepEqual(await read(), { v: 1, type: 'ready', tools: ['read_page', 'read_selected_pages', 'propose_draft', 'search_selected_papers', 'read_selected_page', 'inspect_selected_runs', 'propose_matrix_patch'] })
   function send(frame) { child.stdin.write(JSON.stringify({ ...ids, ...frame }) + '\n') }
   const events = []
   async function run(settings = {}, each = () => {}) {

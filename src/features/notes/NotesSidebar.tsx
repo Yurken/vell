@@ -1,10 +1,15 @@
+import { download } from '../../shared/files'
+import { safeName } from '../tools/shared'
+import { baseName } from './markdown'
 import { useListPosition } from './useNotePosition'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ListChecks, Search, X } from 'lucide-react'
-import { IconButton } from '../../shared/ui'
-import type { Note, Prepare, Project } from '../../shared/model'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Pin } from 'lucide-react'
+import { maxNoteTitle, type Note, type Prepare, type Project } from '../../shared/model'
+import { writeNoteTitle } from '../workspace/edits'
+import { menuEvents, type MenuAnchor } from '../../shared/ContextMenu'
+import { NoteMenu } from './NoteMenu'
 import { description, keyOf, type NoteIndex } from './links'
-import { noteTitle, toAssistant, type NotesProps } from './shared'
+import { noteTitle, noteMarkdown, toAssistant, type NoteAction, type NotesProps } from './shared'
 import { pickedNotes, notePayload } from './recovery'
 
 type Props = {
@@ -14,10 +19,14 @@ type Props = {
   matches: Note[]
   index: NoteIndex
   filter: string
+  tag: string
   setFilter: (value: string) => void
+  chosen?: Set<string>
+  setChosen: (value?: Set<string>) => void
   select: (id: string) => void
   prepare: Prepare
   onInsert: NotesProps['onInsert']
+  onAction: NoteAction
 }
 export function NotesSidebar({
   project,
@@ -26,12 +35,19 @@ export function NotesSidebar({
   matches,
   index,
   filter,
+  tag,
   setFilter,
+  chosen,
+  setChosen,
   select,
   prepare,
   onInsert,
+  onAction,
 }: Props) {
-  const [chosen, setChosen] = useState<Set<string>>()
+  const [menu, setMenu] = useState<MenuAnchor>()
+  const closeMenu = useCallback(() => setMenu(undefined), [])
+  const target = menu && index.byId.get(menu.id)
+  const [renaming, setRenaming] = useState<string>()
   const { list, save } = useListPosition(project, active, edit, filter)
   const selector = useRef(select)
   useLayoutEffect(() => {
@@ -69,49 +85,61 @@ export function NotesSidebar({
               {order.get(note.id)}
             </span>
           )}
-          <button
-            className="nt-item fill"
-            aria-current={note.id === active.id ? 'true' : undefined}
-            onClick={() => selector.current(note.id)}
-          >
-            <span className="cut">{title}</span>
-            {duplicate && <span className="cut muted">{description(note)}</span>}
-            {note.source && (
-              <span className="cut muted">
-                {paperNames.get(note.source.paperId) ?? '缺少文献'} · 第 {note.source.page} 页
+          {renaming === note.id ? (
+            <input
+              className="field nt-rename"
+              aria-label="重命名笔记"
+              autoFocus
+              maxLength={maxNoteTitle}
+              defaultValue={title.slice(0, maxNoteTitle)}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => {
+                const field = e.currentTarget
+                setRenaming(undefined)
+                if (field.value !== field.defaultValue)
+                  edit(writeNoteTitle(note.id, field.value.trim(), index))
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || !['Enter', 'Escape'].includes(e.key)) return
+                e.preventDefault()
+                e.stopPropagation()
+                const row = e.currentTarget.parentElement
+                if (e.key === 'Escape') e.currentTarget.value = e.currentTarget.defaultValue
+                e.currentTarget.blur()
+                requestAnimationFrame(() =>
+                  row?.querySelector<HTMLButtonElement>('.nt-item')?.focus({ preventScroll: true }),
+                )
+              }}
+            />
+          ) : (
+            <button
+              className="nt-item fill"
+              aria-current={note.id === active.id ? 'true' : undefined}
+              aria-haspopup="menu"
+              aria-expanded={menu?.id === note.id}
+              {...menuEvents(note.id, setMenu)}
+              onClick={() => selector.current(note.id)}
+            >
+              <span className="cut">
+                {note.pinned && <Pin aria-label="已置顶" />}
+                {title}
               </span>
-            )}
-          </button>
+              {duplicate && <span className="cut muted">{description(note)}</span>}
+              {note.source && (
+                <span className="cut muted">
+                  {paperNames.get(note.source.paperId) ?? '缺少文献'} · 第 {note.source.page} 页
+                </span>
+              )}
+            </button>
+          )}
         </div>
       )
     })
-  }, [active.id, chosen, index, matches, paperNames])
+  }, [active.id, chosen, setChosen, index, matches, paperNames, renaming, edit, menu?.id])
   const missing = picked.some((n) => n.source && !paperNames.has(n.source.paperId))
   const ready = picked.length > 0 && picked.every((n) => n.text.trim() || n.source?.quote.trim())
-  const tag = filter.startsWith('#') && index.tagCounts.has(filter.slice(1)) ? filter.slice(1) : ''
   return (
-    <div className="nt-sidebar">
-      <div className="row nt-filter">
-        <label className="row nt-search fill">
-          <Search aria-hidden />
-          <input
-            type="search"
-            className="field"
-            aria-label="搜索笔记"
-            placeholder="搜索笔记或来源"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </label>
-        {(project.notes.length > 1 || chosen) && (
-          <IconButton
-            label={chosen ? '退出多选' : '多选笔记'}
-            onClick={() => setChosen(chosen ? undefined : new Set())}
-          >
-            {chosen ? <X /> : <ListChecks />}
-          </IconButton>
-        )}
-      </div>
+    <>
       {index.tagCounts.size > 0 && (
         <select
           className="field nt-tag-filter"
@@ -155,6 +183,30 @@ export function NotesSidebar({
         {!matches.length && <div className="muted">未找到笔记</div>}
         {visible}
       </div>
-    </div>
+      {menu && target && (
+        <NoteMenu
+          anchor={menu}
+          note={target}
+          hasSource={!target.source || paperNames.has(target.source.paperId)}
+          close={closeMenu}
+          run={(action) => {
+            if (action === 'rename') setRenaming(target.id)
+            else if (action === 'pin') {
+              edit((p) => {
+                const note = p.notes.find((n) => n.id === target.id)
+                if (!note) return
+                if (note.pinned) delete note.pinned
+                else note.pinned = true
+              })
+            } else if (action === 'export') {
+              const name = baseName(target.title?.trim() || target.fileName || noteTitle(target))
+              download(safeName(name) + '.md', noteMarkdown(target, project.papers), 'text/markdown')
+            } else if (action === 'insert') {
+              onInsert({ text: target.text, source: target.source, noteId: target.id })
+            } else onAction(action, target)
+          }}
+        />
+      )}
+    </>
   )
 }

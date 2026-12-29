@@ -19,7 +19,7 @@ type State = {
 const empty: State = { papers: [], done: 0, failed: 0, running: false, reused: 0, blank: 0, limited: false }
 const maxText = 24 * 1024 ** 2
 
-async function readOriginal(id: string, signal: AbortSignal) {
+export async function readOriginal(id: string, signal: AbortSignal) {
   const version = cacheEpoch()
   const cached = await cachedPages(id)
   if (cached) return { pages: cached, reused: true }

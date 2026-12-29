@@ -27,6 +27,9 @@ mod unix {
     #[cfg(target_os = "macos")]
     const EXCLUDED: u32 = 0x8000 | 0x40000000; // UF_HIDDEN and SF_DATALESS
     impl Directory {
+        pub(crate) fn sync(&self) -> io::Result<()> {
+            self.0.sync_all()
+        }
         pub(crate) fn identity(&self) -> io::Result<String> {
             let meta = self.0.metadata()?;
             let created = meta
@@ -94,6 +97,20 @@ mod unix {
                 return Err(denied());
             }
             Ok(file)
+        }
+        pub(crate) fn publish(&self, temp: &str, name: &str, replace: bool) -> io::Result<()> {
+            if replace {
+                rustix::fs::renameat(&self.0, temp, &self.0, name)?;
+            } else {
+                // linkat refuses a pre-existing target, even if it appeared after our check.
+                rustix::fs::linkat(&self.0, temp, &self.0, name, AtFlags::empty())?;
+                self.unlink(temp)?;
+            }
+            Ok(())
+        }
+        pub(crate) fn unlink(&self, name: &str) -> io::Result<()> {
+            rustix::fs::unlinkat(&self.0, name, AtFlags::empty())?;
+            Ok(())
         }
         pub(crate) fn create(&self, name: &str) -> io::Result<File> {
             let flags =
@@ -166,6 +183,11 @@ mod windows {
                 info.ftCreationTime.dwHighDateTime,
                 info.ftCreationTime.dwLowDateTime
             ))
+        }
+        // Windows does not support FlushFileBuffers on directory handles.
+        // Staged file contents are flushed before the same-volume move.
+        pub(crate) fn sync(&self) -> io::Result<()> {
+            Ok(())
         }
         fn open(path: PathBuf, parent: Option<Arc<Self>>) -> io::Result<Self> {
             if !visible(&fs::symlink_metadata(&path)?) {
@@ -243,6 +265,35 @@ mod windows {
                 return Err(denied());
             }
             Ok(file)
+        }
+        pub(crate) fn publish(&self, temp: &str, name: &str, replace: bool) -> io::Result<()> {
+            let target = self.path.join(name);
+            let source = self.path.join(temp);
+            if replace {
+                fs::rename(source, target)
+            } else {
+                // MoveFileW refuses a pre-existing target.
+                use std::os::windows::ffi::OsStrExt;
+                let wide = |p: &Path| {
+                    p.as_os_str()
+                        .encode_wide()
+                        .chain(Some(0))
+                        .collect::<Vec<_>>()
+                };
+                let from = wide(&source);
+                let to = wide(&target);
+                // SAFETY: both paths are live, nul-terminated UTF-16 buffers.
+                if unsafe {
+                    windows_sys::Win32::Storage::FileSystem::MoveFileW(from.as_ptr(), to.as_ptr())
+                } == 0
+                {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            }
+        }
+        pub(crate) fn unlink(&self, name: &str) -> io::Result<()> {
+            fs::remove_file(self.path.join(name))
         }
         pub(crate) fn create(&self, name: &str) -> io::Result<File> {
             OpenOptions::new()

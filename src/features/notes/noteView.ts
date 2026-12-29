@@ -31,12 +31,3 @@ export function recordView(p: Project, id: string, updated: number, fields: View
   const next = clean(note, { ...savedView(p, note), ...fields })
   p.noteViews = [next, ...(p.noteViews ?? []).filter((v) => v.id !== id).slice(0, 99)]
 }
-
-export function positionOf(t: HTMLTextAreaElement) {
-  return {
-    start: t.selectionStart,
-    end: t.selectionEnd,
-    backward: t.selectionDirection === 'backward',
-    top: positive(t.scrollTop),
-  }
-}

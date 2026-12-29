@@ -1,4 +1,5 @@
 import { blockSources, type Block, type Project, type Snapshot } from '../../shared/model'
+import { mindMapReferences } from '../mindmap/references'
 import { noteTitle } from '../notes/markdown'
 import { rangeLabel } from '../reader/studyRecords'
 
@@ -27,6 +28,10 @@ export function paperImpact(project: Project, id: string) {
   add(
     '已删除笔记',
     removed.map((n) => summary(noteTitle(n))),
+  )
+  add(
+    '思维导图',
+    Array.from(mindMapReferences(project, id), ({ hit, source }) => hit.title + ' · 第 ' + source.page + ' 页'),
   )
   const currentRuns = new Map(project.runs.map((r) => [r.id, r.source?.paperId]))
 

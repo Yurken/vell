@@ -1,6 +1,41 @@
-import type { Block, Note, Project, Source } from '../../shared/model'
+import { maxNoteTitle, uid, type Block, type Note, type Project, type Source } from '../../shared/model'
 import { anchorAll, boundId, description, indexNotes, keyOf } from './links'
 import { noteTitle } from './markdown'
+
+export function duplicateNote(p: Project, id: string) {
+  const original = p.notes.find((n) => n.id === id)
+  if (!original) return
+  const index = indexNotes(p.notes)
+  anchorAll(p.notes, index)
+  const base = noteTitle(original).replace(/[\r\n]+/g, ' ')
+  let title: string
+  let number = 1
+  do {
+    const suffix = number === 1 ? ' · 副本' : ' · 副本 ' + number
+    title =
+      base
+        .slice(0, maxNoteTitle - suffix.length)
+        .replace(/[\uD800-\uDBFF]$/, '')
+        .trimEnd() + suffix
+    number++
+  } while (index.byTitle.has(keyOf(title)))
+  // Preserve the cited evidence and outbound links, with an independent history and identity.
+  const { text, source, web, annotation, wikiTargets, ambiguousLinks } = original
+  const copy: Note = {
+    id: uid(),
+    title,
+    text,
+    modified: Date.now(),
+    ...(source && { source: structuredClone(source) }),
+    ...(web && { web: structuredClone(web) }),
+    ...(annotation && { annotation: structuredClone(annotation) }),
+    ...(wikiTargets && { wikiTargets: structuredClone(wikiTargets) }),
+    ...(ambiguousLinks && { ambiguousLinks: ambiguousLinks.slice() }),
+  }
+  p.notes.unshift(copy)
+  p.noteFilter = ''
+  p.noteId = copy.id
+}
 
 export function moveToTrash(p: Project, id: string, next?: string) {
   const position = p.notes.findIndex((n) => n.id === id)

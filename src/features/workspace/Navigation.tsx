@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useMcp } from '../mcp/session'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
 import { projectNames, foldedName } from './projectNames'
@@ -6,35 +7,31 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Columns2,
-  FileText,
-  Layers,
+  LockKeyhole,
   Maximize2,
   Minimize2,
   Monitor,
   Moon,
-  PanelLeft,
-  PanelRight,
   Plus,
   Pin,
   PinOff,
   Radio,
   RotateCcw,
-  Search,
   Settings2,
   Sun,
   X,
 } from 'lucide-react'
-import { paperTab, type Project, type Tab, type Theme, type Go } from '../../shared/model'
-import { IconButton } from '../../shared/ui'
-import { label } from './shared'
-import { useTabNavigation } from './useTabNavigation'
+import type { Project, Tab, Theme, Go } from '../../shared/model'
+import { IconButton, Logo } from '../../shared/ui'
+import { tabTitle, useTabNavigation } from './useTabNavigation'
 import type { useNavigation } from './useNavigation'
 import type { SearchReturn } from './useWorkspaceSearch'
 import { ReturnAction } from './ReturnAction'
 import type { CheckReturn } from './useCheckTrail'
 import { PageTools, type ToolAccess } from '../tools/Tools'
-import { NavigationLinks, TabIcon } from './NavigationLinks'
-import { SidebarHeader } from './SidebarHeader'
+import { NavigationLinks, RecentLinks, TabIcon } from './NavigationLinks'
+import { SidebarControls, SidebarHeader } from './SidebarHeader'
+import { useLockAction } from '../preferences/LockBoundary'
 import { dragRegion } from './useWindowChrome'
 import './tabs.css'
 export { TabIcon }
@@ -42,9 +39,11 @@ export function Sidebar({
   project: p,
   projects,
   go,
+  pick,
   theme,
   setTheme,
-  collapse,
+  compact,
+  toggle,
   show,
   saveStatus,
   hiddenTabs,
@@ -52,70 +51,79 @@ export function Sidebar({
   project: Project
   projects: Project[]
   go: Go
+  pick: ReturnType<typeof useNavigation>['pick']
   theme: Theme
   setTheme: (value: Theme) => void
-  collapse: () => void
+  compact: boolean
+  toggle: () => void
   show: (kind: 'search' | 'projects' | 'settings' | 'mcp') => void
   saveStatus: string
   hiddenTabs?: Tab[]
 }) {
   const { host, remotes } = useMcp()
+  const lock = useLockAction()
   const key = foldedName(p.name)
   const displayName = projects.some((item) => item.id !== p.id && foldedName(item.name) === key)
     ? projectNames(projects).get(p.id)
     : p.name
-  const cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'
+  const header = <SidebarHeader compact={compact} toggle={toggle} search={() => show('search')} />
+  const mcp = (host || remotes.length > 0) && (
+    <ToolbarIcon
+      label={host ? 'MCP 共享中 · ' + (host.access.write ? '读写' : '只读') : 'MCP 已连接'}
+      onClick={() => show('mcp')}
+    >
+      <Radio className="blue" />
+    </ToolbarIcon>
+  )
+  if (compact)
+    return (
+      <aside id="rail" aria-label="项目导航">
+        {header}
+        <div className="rail-main scroller fill">
+          <ToolbarIcon
+            label="切换项目"
+            title={'切换项目 · ' + displayName}
+            aria-keyshortcuts="Control+Shift+K Meta+Shift+K"
+            onClick={() => show('projects')}
+          >
+            <Logo />
+          </ToolbarIcon>
+          <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} compact />
+          <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} shortcuts compact />
+        </div>
+        <div className="rail-foot">
+          {mcp}
+          {lock && (
+            <ToolbarIcon label="锁定工作区" onClick={lock}>
+              <LockKeyhole />
+            </ToolbarIcon>
+          )}
+          <ToolbarIcon label="设置" onClick={() => show('settings')}>
+            <Settings2 />
+          </ToolbarIcon>
+        </div>
+      </aside>
+    )
   return (
     <aside id="left" aria-label="项目导航">
-      <SidebarHeader collapse={collapse} />
-      <button className="nav" onClick={() => show('search')}>
-        <Search />
-        搜索<kbd className="key">{cmd} K</kbd>
-      </button>
-      <div className="sep" />
+      {header}
       <div className="scroller fill">
         <button
           className="nav proj"
-          title={'切换项目（' + cmd + ' ⇧ K）'}
+          title="切换项目"
           aria-keyshortcuts="Control+Shift+K Meta+Shift+K"
           onClick={() => show('projects')}
         >
-          <Layers />
           <span className="cut fill">{displayName}</span>
           <ChevronsUpDown />
         </button>
         <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} />
-        {p.papers.length > 0 && (
-          <>
-            <div className="sectionTitle">项目资料</div>
-            <button
-              className="nav pin"
-              aria-current={p.view === 'matrix' ? 'page' : undefined}
-              onClick={() => go('matrix')}
-            >
-              <Columns2 />
-              文献对比
-            </button>
-            {p.papers.slice(0, 5).map((f) => (
-              <button key={f.id} className="nav pin" title={f.title} onClick={() => go(paperTab(f.id))}>
-                <FileText className="red" />
-                <span className="cut">{f.title}</span>
-              </button>
-            ))}
-          </>
-        )}
+        <RecentLinks project={p} pick={pick} />
       </div>
       <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} shortcuts />
       <div className="row">
         <div className="save-state fill">{saveStatus}</div>
-        {(host || remotes.length > 0) && (
-          <ToolbarIcon
-            label={host ? 'MCP 共享中 · ' + (host.access.write ? '读写' : '只读') : 'MCP 已连接'}
-            onClick={() => show('mcp')}
-          >
-            <Radio className="blue" />
-          </ToolbarIcon>
-        )}
+        {mcp}
       </div>
       <div className="row sfoot">
         <button className="nav fill" onClick={() => show('settings')}>
@@ -148,35 +156,28 @@ export function TabBar({
   openSearch,
   focus,
   toggleFocus,
-  toggleRight,
+  rightToggle,
   onSplit,
-  right,
 }: {
   project: Project
   nav: ReturnType<typeof useNavigation> & { searchReturn?: SearchReturn; checkReturn?: CheckReturn }
   tools: ToolAccess
   openLeft?: () => void
   openSearch: () => void
-  right: boolean
+  rightToggle: ReactNode
   focus: boolean
   toggleFocus: () => void
-  toggleRight: () => void
   onSplit: () => void
 }) {
   const tabList = useTabNavigation(p, nav)
   const mac = /Mac/.test(navigator.platform)
   return (
     <header className="top row" {...dragRegion}>
-      {openLeft && (
-        <ToolbarIcon label="项目导航" onClick={openLeft}>
-          <PanelLeft />
-        </ToolbarIcon>
-      )}
+      {openLeft && <SidebarControls mode="hidden" toggle={openLeft} search={openSearch} />}
       {nav.checkReturn && <ReturnAction action={nav.checkReturn} />}
       {nav.searchReturn && <ReturnAction action={nav.searchReturn} />}
       <ToolbarIcon
         label="后退"
-        title={mac ? '后退 · ⌘ [' : '后退 · Alt ←'}
         aria-keyshortcuts={mac ? 'Meta+[' : 'Alt+ArrowLeft'}
         onClick={nav.goBack}
         disabled={!nav.back}
@@ -185,7 +186,6 @@ export function TabBar({
       </ToolbarIcon>
       <ToolbarIcon
         label="前进"
-        title={mac ? '前进 · ⌘ ]' : '前进 · Alt →'}
         aria-keyshortcuts={mac ? 'Meta+]' : 'Alt+ArrowRight'}
         onClick={nav.goForward}
         disabled={!nav.forward}
@@ -200,68 +200,71 @@ export function TabBar({
           e.currentTarget.scrollLeft += e.deltaY
         }}
       >
-        {p.tabs.map((t) => (
-          <div
-            key={t}
-            draggable
-            onDragStart={(e) => e.dataTransfer.setData('application/x-vell-tab', t)}
-            onDragOver={(e) => {
-              if (e.dataTransfer.types.includes('application/x-vell-tab')) e.preventDefault()
-            }}
-            onDrop={(e) => {
-              const from = e.dataTransfer.getData('application/x-vell-tab')
-              if (from) {
+        {p.tabs.map((t) => {
+          const title = tabTitle(p, t)
+          return (
+            <div
+              key={t}
+              draggable
+              onDragStart={(e) => e.dataTransfer.setData('application/x-vell-tab', t)}
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes('application/x-vell-tab')) e.preventDefault()
+              }}
+              onDrop={(e) => {
+                const from = e.dataTransfer.getData('application/x-vell-tab')
+                if (from) {
+                  e.preventDefault()
+                  nav.reorder(from as Tab, t)
+                }
+              }}
+              onContextMenu={(e) => {
                 e.preventDefault()
-                nav.reorder(from as Tab, t)
-              }
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              nav.pin(t)
-            }}
-            className={p.view === t ? 'tab selected' : 'tab'}
-          >
-            <ToolbarText
-              title={label(p, t)}
-              aria-current={t === p.view ? 'page' : undefined}
-              onClick={() => nav.activate(t)}
+                nav.pin(t)
+              }}
+              className={p.view === t ? 'tab selected' : 'tab'}
             >
-              <TabIcon id={t} />
-              <span className="cut">{label(p, t)}</span>
-            </ToolbarText>
-            {p.pinned?.includes(t) ? (
-              <ToolbarIcon
-                title="取消固定"
-                label={'取消固定 ' + label(p, t)}
-                className="pinned"
-                onClick={() => nav.pin(t)}
+              <ToolbarText
+                title={title}
+                aria-current={t === p.view ? 'page' : undefined}
+                onClick={() => nav.activate(t)}
               >
-                <PinOff />
-              </ToolbarIcon>
-            ) : (
-              <>
+                <TabIcon id={t} />
+                <span className="cut">{title}</span>
+              </ToolbarText>
+              {p.pinned?.includes(t) ? (
                 <ToolbarIcon
-                  title="固定标签"
-                  label={'固定 ' + label(p, t)}
-                  className="pin-tab"
+                  title="取消固定"
+                  label={'取消固定 ' + title}
+                  className="pinned"
                   onClick={() => nav.pin(t)}
                 >
-                  <Pin />
+                  <PinOff />
                 </ToolbarIcon>
-                {(p.tabs.length > 1 || t !== 'home') && (
-                  <ToolbarIcon title="关闭标签" label={'关闭 ' + label(p, t)} onClick={() => nav.close(t)}>
-                    <X />
+              ) : (
+                <>
+                  <ToolbarIcon
+                    title="固定标签"
+                    label={'固定 ' + title}
+                    className="pin-tab"
+                    onClick={() => nav.pin(t)}
+                  >
+                    <Pin />
                   </ToolbarIcon>
-                )}
-              </>
-            )}
-          </div>
-        ))}
+                  {(p.tabs.length > 1 || t !== 'home') && (
+                    <ToolbarIcon title="关闭标签" label={'关闭 ' + title} onClick={() => nav.close(t)}>
+                      <X />
+                    </ToolbarIcon>
+                  )}
+                </>
+              )}
+            </div>
+          )
+        })}
       </div>
       {p.recent?.some((t) => !p.tabs.includes(t)) && (
         <ToolbarIcon
           label="重新打开关闭的标签"
-          title={mac ? '重新打开 · ⇧ ⌘ T' : '重新打开 · Ctrl Shift T'}
+          aria-keyshortcuts="Control+Shift+T Meta+Shift+T"
           onClick={nav.reopen}
         >
           <RotateCcw />
@@ -280,9 +283,7 @@ export function TabBar({
       <ToolbarIcon label={focus ? '退出专注' : '专注模式'} onClick={toggleFocus}>
         {focus ? <Minimize2 /> : <Maximize2 />}
       </ToolbarIcon>
-      <ToolbarIcon label={right ? '收起右栏' : '打开 Vell'} onClick={toggleRight}>
-        <PanelRight />
-      </ToolbarIcon>
+      {rightToggle}
     </header>
   )
 }

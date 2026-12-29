@@ -4,7 +4,7 @@
 mod directory;
 pub use directory::*;
 #[path = "experiment_policy.rs"]
-mod policy;
+pub(crate) mod policy;
 #[cfg(test)]
 #[path = "experiment_tests.rs"]
 mod tests;
@@ -283,7 +283,7 @@ fn export_to(root: &Path, files: &[CodeFile]) -> Result<String, String> {
     Ok(name)
 }
 
-fn pick<R: tauri::Runtime>(
+pub(crate) fn pick<R: tauri::Runtime>(
     window: Window<R>,
     title: &str,
 ) -> Result<Option<std::path::PathBuf>, String> {

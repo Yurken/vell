@@ -88,11 +88,9 @@ fn original_pdf_import_and_verification_require_matching_content() {
 
     // A same-size local file under the expected key must also pass the hash check.
     let storage = app.state::<Storage>();
-    tauri::async_runtime::block_on(
-        sqlx::query("UPDATE pdf SET bytes = ? WHERE id = ?")
-            .bind(other)
-            .bind(&id)
-            .execute(&storage.db),
+    std::fs::write(
+        storage.folders.root.join("Projects/Pending").join(&id),
+        other,
     )
     .unwrap();
     assert!(verify(&id, PDF_SAMPLE.len()).is_err());
@@ -112,6 +110,7 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
             load_workspace,
             save_workspace,
             storage::save_workspace_delta,
+            storage::folders::open_project_folder,
             store_pdf,
             read_pdf,
             import_pdf
@@ -137,7 +136,7 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
         Ok(json!({"revision":1,"data":"{\"projects\":[]}","incremental":true}))
     );
 
-    let mut project = json!({"schema":1,"active":"p","projects":[{"id":"p","papers":[],
+    let mut project = json!({"schema":1,"active":"p","projects":[{"id":"p","name":"测试","papers":[],
          "drafts":[{"id":"d","blocks":[],"versions":[{"blocks":[]}]}]}]});
     assert_eq!(
         call(
@@ -197,6 +196,36 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
         panic!("Expected binary IPC response")
     };
     assert!(binary == bytes);
+    let add_paper = json!({"revision":4,"updates":[{"id":"p","fields":{
+        "papers":[{"id":id,"size":bytes.len(),"title":"文献"}]
+    },"remove":[],"view":{"positions":[{"id":id}]}}]});
+    assert_eq!(
+        call(&window, "save_workspace_delta", add_paper),
+        Ok(json!(5))
+    );
+    assert_eq!(
+        call(&window, "open_project_folder", json!({"projectId":"other"})),
+        Err(json!("当前项目已切换，请重新打开项目目录。"))
+    );
+    // A successful command already committed the project files.
+    let project_dir = std::fs::read_dir(dir.path().join("Projects"))
+        .unwrap()
+        .find(|e| e.as_ref().unwrap().path().join("Project.json").is_file())
+        .unwrap()
+        .unwrap()
+        .path();
+    let read = |section: &str, ext: &str| {
+        let file = std::fs::read_dir(project_dir.join(section))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|p| p.extension().is_some_and(|extension| extension == ext))
+            .unwrap();
+        std::fs::read(file).unwrap()
+    };
+    assert_eq!(read("Papers", "pdf"), bytes);
+    assert!(String::from_utf8(read("Drafts", "md"))
+        .unwrap()
+        .contains("正文"));
     assert!(get_ipc_response(&window, request("store_pdf", bytes)).is_err());
 }
 

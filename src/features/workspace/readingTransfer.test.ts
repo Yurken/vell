@@ -128,6 +128,8 @@ describe('explicit reading transfer', () => {
   })
   it('isolates current note bodies, mark styles, retained answers and chosen progress', async () => {
     const { target, origin, paper, note } = setup()
+    note.title = '实验结论'
+    note.pinned = true
     Object.assign(paper.annotations![0], { privateData: 'PRIVATE' })
     origin.notes.push(newNote('PRIVATE unrelated', { ...s, paperId: other }))
     paper.annotations!.push({ id: 'foreign', note: 'PRIVATE unrelated', source: { ...s, paperId: other } })
@@ -146,6 +148,7 @@ describe('explicit reading transfer', () => {
     expect(target.notes[0]).toEqual({
       id: expect.any(String),
       source: s,
+      title: '实验结论',
       text: '# 结论\n证据已核对',
       modified: expect.any(Number),
     })
@@ -155,6 +158,22 @@ describe('explicit reading transfer', () => {
     copy.studies![0].text = '改动'
     target.notes[0].source!.quote = '改动'
     expect(origin).toEqual(before)
+  })
+  it('带入同一摘录下不同标题及仅有标题的笔记，确认前改名需重新选择', async () => {
+    const { target, origin, note } = setup()
+    origin.notes.push(
+      { ...newNote(note.text, s), title: '' },
+      { ...newNote(note.text, s), title: '补充' },
+      { ...newNote('', s), title: '待复核' },
+    )
+    const review = await previewReading(target, origin, pdf)
+    const selected = new Set(review.items.filter((i) => i.kind === 'notes' && !i.skip).map((i) => i.key))
+    expect(selected.size).toBe(3)
+    note.title = '更名'
+    expect(bringReading(target, origin, review, selected)).toContain('变化')
+    delete note.title
+    expect(bringReading(target, origin, review, selected)).toMatchObject({ count: 3 })
+    expect(target.notes.map((n) => n.title)).toEqual([undefined, '补充', '待复核'])
   })
   it('never restores, adds or overwrites a file for an invalid, stale or empty selection', async () => {
     const { target, origin, paper } = setup()

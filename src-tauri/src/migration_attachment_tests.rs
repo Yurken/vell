@@ -132,10 +132,7 @@ fn ipc_defaults_to_count_only_then_allows_only_the_selected_copy() {
         assert!(row.get("attachmentId").is_none());
     }
     let store = app.state::<Storage>();
-    let count = || {
-        block_on(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM pdf").fetch_one(&store.db))
-            .unwrap()
-    };
+    let count = || block_on(store.folders.stored_ids()).len();
     assert_eq!(count(), 0);
     let runs: Vec<_> = ["a", "b"].into_iter().map(|id| {
         let files: Vec<_> = rows.iter()
@@ -157,10 +154,10 @@ fn ipc_defaults_to_count_only_then_allows_only_the_selected_copy() {
     apply["attachments"] = json!(true);
     assert_eq!(call(&window, "apply_migration", apply).unwrap(), json!(1));
     assert_eq!(count(), 3);
-    let bytes: Vec<u8> = block_on(
-        sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=?")
-            .bind(rows[3]["attachmentId"].as_str().unwrap())
-            .fetch_one(&store.db),
+    let bytes = block_on(
+        store
+            .folders
+            .read_media(rows[3]["attachmentId"].as_str().unwrap()),
     )
     .unwrap();
     assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
@@ -174,14 +171,14 @@ async fn changed_attachment_or_workspace_conflict_never_leaves_partial_imports()
     let store = Storage::open(&dir.path().join("target.sqlite"))
         .await
         .unwrap();
-    let mut tx = store.db.begin().await.unwrap();
+    let mut tx = crate::storage::folders::Batch::new().unwrap();
     let old_pdf = [PDF, b" "].concat();
     add_pdf(&mut tx, &checked_digest(&old_pdf).unwrap(), old_pdf.clone())
         .await
         .unwrap();
     let previous = r#"{"projects":[{"id":"existing"}]}"#;
     let merged = r#"{"projects":[{"id":"existing"},{"id":"new"}]}"#;
-    commit(tx, 0, previous).await.unwrap();
+    commit(&store, tx, 0, previous).await.unwrap();
     let first = inspect(&path, true, true, None).await.unwrap();
     let folder = dir.path().join(ATTACHMENTS);
     let imported = folder.join(format!("{}.pdf", id(2)));
@@ -213,15 +210,17 @@ async fn changed_attachment_or_workspace_conflict_never_leaves_partial_imports()
             .unwrap_err(),
         "workspace_conflict"
     );
-    let files: Vec<Vec<u8>> = sqlx::query_scalar("SELECT bytes FROM pdf")
-        .fetch_all(&store.db)
-        .await
-        .unwrap();
-    assert_eq!(files, [old_pdf]);
-    let row: (String, i64) = sqlx::query_as("SELECT data,revision FROM workspace")
-        .fetch_one(&store.db)
-        .await
-        .unwrap();
+    assert_eq!(store.folders.stored_ids().await.len(), 1);
+    assert_eq!(
+        store
+            .folders
+            .read_media(&checked_digest(&old_pdf).unwrap())
+            .await
+            .unwrap(),
+        old_pdf
+    );
+    let w = store.load().await.unwrap();
+    let row = (w.data.unwrap(), w.revision);
     assert_eq!(row, (previous.to_string(), 1));
     assert_eq!(
         apply(&store, &path, true, true, &current.token, 1, merged)
@@ -229,9 +228,6 @@ async fn changed_attachment_or_workspace_conflict_never_leaves_partial_imports()
             .unwrap(),
         2
     );
-    let files: i64 = sqlx::query_scalar("SELECT count(*) FROM pdf")
-        .fetch_one(&store.db)
-        .await
-        .unwrap();
+    let files: i64 = store.folders.stored_ids().await.len() as i64;
     assert_eq!(files, 4); // Existing + one common paper/PDF + two unique images.
 }

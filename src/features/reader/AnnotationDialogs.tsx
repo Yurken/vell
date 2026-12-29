@@ -2,7 +2,7 @@ import { OcrPanel } from './OcrPanel'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useState } from 'react'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { Workflow, FilePenLine, Link2, NotebookPen, Trash2 } from 'lucide-react'
+import { Workflow, Ellipsis, FilePenLine, Link2, NotebookPen, Trash2 } from 'lucide-react'
 import { Dialog, IconButton } from '../../shared/ui'
 import { AreaPreview } from './AreaPreview'
 import type { AnnotationTools } from './useAnnotations'
@@ -13,7 +13,7 @@ import { CaptionPicker } from './CaptionPicker'
 import { annotationExcerpt } from './annotationExcerpt'
 import { anchorKey } from './annotations'
 
-type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onUses' | 'prepare' | 'matrixAction'> & {
+type Context = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onUses' | 'onMore' | 'prepare' | 'matrixAction'> & {
   pdf: PDFDocumentProxy
   diagram?: (source: PdfAnnotation['source']) => void
   tools: AnnotationTools
@@ -30,6 +30,7 @@ function AnnotationEditor({
   onClip,
   onInsert,
   onUses,
+  onMore,
 }: Context & { entry: PdfAnnotation }) {
   const [note, setNote] = useState(entry.note)
   const [recognized, setRecognized] = useState<string>()
@@ -56,6 +57,10 @@ function AnnotationEditor({
     save()
     action(source, link.text, link)
   }
+  function finish() {
+    if (needsSave) save()
+    else tools.close()
+  }
   return (
     <Dialog
       title={isPage ? '第 ' + source.page + ' 页备注' : shape ? '框选标注' : '文字标注'}
@@ -76,12 +81,24 @@ function AnnotationEditor({
             label="架构图解"
             disabled={pending}
             onClick={() => {
-              if (needsSave) save()
-              else tools.close()
+              finish()
               diagram(source)
             }}
           >
             <Workflow />
+          </ToolbarIcon>
+        )}
+        {shape && onMore && (
+          <ToolbarIcon
+            label="更多选区操作"
+            title={needsSave ? '保存并处理选区' : undefined}
+            disabled={pending}
+            onClick={() => {
+              finish()
+              onMore(source)
+            }}
+          >
+            <Ellipsis />
           </ToolbarIcon>
         )}
         {saved && onUses && (
@@ -92,8 +109,7 @@ function AnnotationEditor({
               type="button"
               disabled={empty}
               onClick={() => {
-                if (needsSave) save()
-                else tools.close()
+                finish()
                 onUses(source.paperId, entry.id)
               }}
             >

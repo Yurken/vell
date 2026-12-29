@@ -40,10 +40,7 @@ async fn duplicate_imports_share_bytes_across_projects_and_restart() {
     assert_eq!(meta.id.len(), 64);
     let id = store.put_pdf(SAMPLE.into(), Some(&meta.id)).await.unwrap();
     assert_eq!(id, meta.id);
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pdf")
-        .fetch_one(&store.db)
-        .await
-        .unwrap();
+    let count: i64 = store.folders.stored_ids().await.len() as i64;
     assert_eq!(count, 1);
     store.db.close().await;
     std::fs::write(p, b"new file").unwrap();
@@ -81,10 +78,7 @@ async fn unselected_non_pdf_and_large_files_are_rejected() {
             .unwrap_err(),
         TOO_LARGE
     );
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pdf")
-        .fetch_one(&store.db)
-        .await
-        .unwrap();
+    let count: i64 = store.folders.stored_ids().await.len() as i64;
     assert_eq!(count, 0);
 }
 
@@ -114,12 +108,11 @@ async fn detects_wrong_ids_and_repairs_corruption_only_by_reimport() {
     );
     assert!(store.get_pdf(&fake_id).await.is_err());
     let id = store.put_pdf(SAMPLE.into(), None).await.unwrap();
-    sqlx::query("UPDATE pdf SET bytes = ? WHERE id = ?")
-        .bind(b"damaged".as_slice())
-        .bind(&id)
-        .execute(&store.db)
-        .await
-        .unwrap();
+    std::fs::write(
+        store.folders.root.join("Projects/Pending").join(&id),
+        b"damaged",
+    )
+    .unwrap();
     assert_eq!(store.get_pdf(&id).await.unwrap_err(), INTEGRITY_ERROR);
     store.put_pdf(SAMPLE.into(), Some(&id)).await.unwrap();
     assert_eq!(store.get_pdf(&id).await.unwrap(), SAMPLE);

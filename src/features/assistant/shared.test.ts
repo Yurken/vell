@@ -4,6 +4,8 @@ import {
   activeMaterials,
   compose,
   historyFor,
+  mixedModels,
+  requestHistory,
   projectMaterials,
   renderTemplate,
   validTemplate,
@@ -42,7 +44,7 @@ describe('助手授权范围', () => {
     expect(prompt).not.toMatch(/private|seed/)
     expect(compose('检查', [])).toBe('检查')
   })
-  it('只附带当前会话最近六轮完整、已授权的历史', () => {
+  it('只附带当前会话预算内完整、已授权的历史', () => {
     const p = createProject('研究')
     const item = { id: 'x', sessionId: p.sessionId, question: '私人内容', answer: '回答' }
     p.messages = Array.from({ length: 8 }, (_, i) => ({ ...item, id: String(i), question: String(i) }))
@@ -58,9 +60,30 @@ describe('助手授权范围', () => {
       historyFor(p)
         .filter((m) => m.role === 'user')
         .map((m) => m.content),
-    ).toEqual(['2', '3', '4', '5', '6', '7'])
+    ).toEqual(['0', '1', '2', '3', '4', '5', '6', '7'])
     p.assistantHistory = false
+    expect(historyFor(p)).toHaveLength(16)
+    p.sessionId = 'new'
     expect(historyFor(p)).toEqual([])
+  })
+  it('仅根据最近可用的回答标记模型切换，不发送来源模型配置或添加虚构消息', () => {
+    const p = createProject('研究')
+    const first = { provider: 'openai' as const, model: 'private-local-model' }
+    const next = { provider: 'responses' as const, model: 'new-model' }
+    const answer = { id: '1', sessionId: p.sessionId, question: '文献', answer: 'xERTE', ...first }
+    p.messages = [answer, { ...answer, ...next, id: '2', error: '任务已停止' }]
+    expect(requestHistory(p, first)).not.toHaveProperty('modelChanged')
+    const context = requestHistory(p, next)
+    expect(context.modelChanged).toBe(true)
+    expect(context.history).toHaveLength(2)
+    expect(JSON.stringify(context)).not.toMatch(/private-local-model|openai|new-model/)
+    expect(requestHistory(p, { ...first, provider: 'anthropic' }).modelChanged).toBe(true)
+    p.messages.push({ ...answer, id: '3', ...next, excludeFromHistory: true })
+    expect(mixedModels(p.messages)).toBe(true)
+    expect(requestHistory(p, next).modelChanged).toBe(true)
+    expect(requestHistory(p, next, new Set(['3']))).not.toHaveProperty('modelChanged')
+    p.sessionId = 'new'
+    expect(requestHistory(p, next)).toEqual({ history: [] })
   })
   it('变量按名称复用，输入值中的占位符只作普通文本', () => {
     const template = '生成{{ 语言 }}标题，使用{{语言}}。'

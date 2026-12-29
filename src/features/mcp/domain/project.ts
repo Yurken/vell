@@ -5,8 +5,9 @@ import { changeText, restoreVersion, saveVersion } from '../../notes/history'
 import { anchorAll, indexNotes } from '../../notes/links'
 import { moveToTrash, recoverNote } from '../../notes/recovery'
 import { linkPlanEvidence } from '../../research/planEvidence'
-import { savePlan } from '../../research/shared'
+import { savePlan, setPlanDone } from '../../research/shared'
 import { foldedName } from '../../workspace/projectNames'
+import { publicAddress } from '../../web/address'
 import { newNote } from '../../workspace/shared'
 import {
   check,
@@ -83,7 +84,7 @@ export const projectTools = [
       )
       p.planId = active
       const entry = old ?? p.plans![0]
-      if (a.done !== undefined) entry.done = a.done
+      if (a.done !== undefined) setPlanDone(entry, a.done)
       return { planId: entry.id, done: entry.done }
     },
   ),
@@ -109,6 +110,22 @@ export const projectTools = [
       check(!error, error || '无法关联证据')
       p.planId = active
       return { planId: plan.id, paperId: a.source.paperId }
+    },
+  ),
+  tool(
+    'capture_web',
+    '将已读网页的标题、公开网址和原文摘录保存为带出处的笔记。quote 必须是网页原文，可用 text 另写笔记。',
+    {title:text(500),url:text(2048),quote:text(40000),authors:text(1000),year:text(20),doi:text(500),text:text(250000)},
+    ['title','url','quote'],
+    (p,a)=>{
+      const url=publicAddress(a.url)
+      check(url,'请提供公开网页的 HTTPS 网址')
+      const note=newNote(a.text??a.quote)
+      note.web={id:'web-'+uid(),title:a.title,url,quote:a.quote,authors:a.authors??'',year:a.year??'',doi:a.doi??'',accessed:new Date().toLocaleDateString('sv-SE')}
+      anchorAll(p.notes)
+      p.notes.unshift(note)
+      anchorAll(p.notes)
+      return {noteId:note.id}
     },
   ),
   tool(

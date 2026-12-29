@@ -97,6 +97,9 @@ impl Reply {
 }
 
 fn turn_error(reason: &Value) -> String {
+    if let Some(message) = super::rpc::routing_error(reason) {
+        return message.into();
+    }
     let code = reason["codexErrorInfo"].as_str().unwrap_or("");
     match code {
         "usageLimitExceeded" => "本期 Codex 额度已用尽，请稍后重试或切换模型。",
@@ -118,6 +121,7 @@ pub(super) async fn receive(
 ) -> Result<String, String> {
     let mut reply = Reply::default();
     let mut seen = HashSet::new();
+    let mut repeats = native::budget::Repeats::default();
     let mut proposals = native::tools::Proposals::default();
     loop {
         let frame = rpc.next().await?;
@@ -138,7 +142,7 @@ pub(super) async fn receive(
                 || !params["namespace"].is_null()
                 || !allowed.contains(name)
                 || !params["arguments"].is_object()
-                || seen.len() >= 12
+                || seen.len() >= native::budget::limits(&task.data).1
                 || !seen.insert(call_id.to_owned())
             {
                 return Err(BLOCKED.into());
@@ -152,7 +156,13 @@ pub(super) async fn receive(
                 name: name.to_owned(),
                 args,
             };
-            let result = native::invoke_tool(task, &call, &mut proposals, emit).await?;
+            let result = if let Some(hit) = repeats.before(&call) {
+                hit
+            } else {
+                let output = native::invoke_tool(task, &call, &mut proposals, emit).await?;
+                repeats.after(&call, &output);
+                output
+            };
             rpc.respond(
                 &frame["id"],
                 json!({

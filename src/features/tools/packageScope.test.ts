@@ -136,7 +136,7 @@ for (const originals of [false, true]) {
 it('旧版附带原件参数不隐式选择标注、筛选或实验细节', async () => {
   vi.spyOn(database, 'readPdf').mockResolvedValue(pdf)
   const files = unzipSync(await exportProject(example(), true))
-  expect(Object.keys(files)).toContain('原文/1-参考文献.pdf')
+  expect(Object.keys(files)).toContain('Papers/1-参考文献.pdf')
   expect(
     Object.values(files)
       .map((bytes) => strFromU8(bytes))

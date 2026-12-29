@@ -1,18 +1,18 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 const btn = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
 const nav = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText: name }).first().click()
 test('核对更新的笔记与手改段落，确认前不改原稿，保留版本和独立撤销', async ({ page: p }) => {
   await p.goto('/')
   await nav(p, '笔记')
   await btn(p, '新建笔记').click()
-  const note = p.getByLabel('笔记内容'),
-    block = p.getByLabel('段落正文')
-  await note.fill('原始推断')
+  const block = p.getByLabel('段落正文')
+  await fillNote(p, '原始推断')
   await btn(p, '用于文稿').click()
   await btn(p, '插入段落').click()
   await block.fill('人工修订过的论述')
   await p.locator('.paragraph .block-note').click()
-  await note.fill('新的结论')
+  await fillNote(p, '新的结论')
   await btn(p, '稿件引用').click()
   const dialog = p.getByRole('dialog', { name: '稿件引用' })
   await dialog.getByRole('button', { name: /第 1 段.*笔记已更新/ }).click()
@@ -33,7 +33,7 @@ test('核对更新的笔记与手改段落，确认前不改原稿，保留版�
   await expect(block).toHaveValue('人工修订过的论述')
   await btn(p, '重做编辑').click()
   await p.locator('.paragraph .block-note').click()
-  await expect(note).toHaveValue('新的结论')
+  await expectNote(p, '新的结论')
   await btn(p, '稿件引用').click()
   await dialog.getByRole('button', { name: /笔记修订前/ }).click()
   await expect(dialog.getByLabel('修订段落')).toHaveCount(0)

@@ -3,6 +3,7 @@ import { refersToRun } from './runReferences'
 import { hasResult } from './comparisonData'
 import { pendingSupplementRun } from '../submission/supplementTrack'
 import type { Block, Project, Run } from '../../shared/model'
+import { parseDelimited } from '../../shared/delimited'
 
 export type RunInput = Omit<Run, 'id' | 'created'>
 export type RunSheet = {
@@ -35,52 +36,8 @@ export function parseRunSheet(
   text: string,
   mode: 'strict' | 'review' = 'strict',
 ): RunSheet {
-  const value = text.replace(/^\uFEFF/, '')
   const delimiter = /\.tsv$/i.test(filename) ? '\t' : ','
-  const rows: string[][] = [],
-    original: string[] = []
-  let row: string[] = [],
-    field = '',
-    quoted = false,
-    closed = false,
-    begin = 0
-  for (let i = 0; i <= value.length; i++) {
-    const c = value[i] ?? '\n'
-    if (quoted) {
-      if (c !== '"') field += c
-      else if (value[i + 1] === '"') {
-        field += c
-        i++
-      } else {
-        quoted = false
-        closed = true
-      }
-    } else if (c === delimiter || c === '\n' || c === '\r') {
-      row.push(field.trim())
-      if (row.length > 64) throw new Error('表格超过 64 列，请只保留需要对比的字段。')
-      field = ''
-      closed = false
-      if (c !== delimiter) {
-        if (row.some(Boolean)) {
-          rows.push(row)
-          original.push(value.slice(begin, i))
-          if (rows.length > 501) throw new Error('单次最多导入 500 条记录。')
-        }
-        if (c === '\r' && value[i + 1] === '\n') i++
-        row = []
-        begin = i + 1
-      }
-    } else if (closed) {
-      if (c !== ' ' && c !== '\t') throw new Error('引号后存在无效字符，请检查表格格式。')
-    } else if (c === '"' && !field) quoted = true
-    else field += c
-  }
-  if (quoted) throw new Error('引号未闭合，请检查表格格式。')
-  const headers = rows.shift()
-  if (!headers || !rows.length) throw new Error('需要表头和至少一行实验记录。')
-  if (headers.some((h) => !h || h.length > 120) || new Set(headers).size !== headers.length) {
-    throw new Error('列名应唯一且不能为空，最长 120 字。')
-  }
+  const { headers, rows, original } = parseDelimited(text, delimiter, 500)
   if (mode === 'review') return { filename, headers, rows, original }
   const badRow = rows.findIndex((r) => r.length !== headers.length)
   if (badRow >= 0) throw new Error(`第 ${badRow + 1} 条记录的列数与表头不一致。`)

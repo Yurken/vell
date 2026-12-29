@@ -19,16 +19,19 @@ export function useToolbarHint(onlyClipped: boolean) {
   }
   useEffect(() => {
     if (!target || (onlyClipped && !clipped(target))) return
-    const timer = window.setTimeout(() => {
-      if (target.isConnected) setAnchor(target)
+    const view = target.ownerDocument.defaultView
+    if (!view) return
+    const timer = view.setTimeout(() => {
+      if (target.isConnected && target.ownerDocument.defaultView === view) setAnchor(target)
     }, 480)
-    const controller = new AbortController()
+    const controller = new view.AbortController()
     const { signal } = controller
     for (const name of ['resize', 'scroll', 'keydown', 'pointerdown'])
-      window.addEventListener(name, clear, { capture: true, signal })
-    window.addEventListener('blur', clear, { signal })
+      view.addEventListener(name, clear, { capture: true, signal })
+    view.addEventListener('blur', clear, { signal })
+    window.addEventListener('vell-cover', clear)
     // A keyboard hint should not linger when the pointer moves to another tool.
-    window.addEventListener(
+    view.addEventListener(
       'pointerover',
       (e) => {
         if (!target.contains(e.target as Node)) clear()
@@ -36,7 +39,8 @@ export function useToolbarHint(onlyClipped: boolean) {
       { signal },
     )
     return () => {
-      window.clearTimeout(timer)
+      window.removeEventListener('vell-cover', clear)
+      view.clearTimeout(timer)
       controller.abort()
     }
   }, [target, onlyClipped])

@@ -9,7 +9,9 @@ test('切换项目保留修改，重复导入只建一份，搜索限定当前�
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
-  await expect(page.locator('.brand')).toHaveText('Vell')
+  const brand = page.locator('.brand').getByRole('img', { name: 'Vell' })
+  await expect(brand.locator('svg.vell')).toBeVisible()
+  await expect(brand).toHaveText('ell')
   await expect(page.locator('body')).not.toContainText(/小妍|桌宠|收集箱/)
   await page.screenshot({ path: test.info().outputPath('start.png') })
   await file.setInputFiles({
@@ -19,7 +21,7 @@ test('切换项目保留修改，重复导入只建一份，搜索限定当前�
   })
   await expect(page.locator('.toast')).toContainText('有效的 PDF')
   await page.getByText(/打开示例文献/).click()
-  await expect(page.locator('.rd-page canvas')).toBeVisible()
+  await expect(page.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await file.setInputFiles(report)
   await expect(page.locator('.toast')).toHaveText('1 篇已在项目中')
   await expect(page.locator('#left .nav[aria-current] .count')).toHaveText('1')

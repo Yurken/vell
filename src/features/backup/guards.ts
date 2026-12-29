@@ -1,8 +1,13 @@
+import { maxNoteTitle } from '../../shared/model'
 import { tabs } from '../workspace/shared'
 // Validate known fields used by renderers. Deliberately ignore unknown extension fields.
 export type Guard = (value: unknown) => boolean
 export const str: Guard = (x) => typeof x === 'string'
 export const bool: Guard = (x) => typeof x === 'boolean'
+export const noteFields = {
+  title: (x: unknown) => typeof x === 'string' && x.length <= maxNoteTitle,
+  pinned: bool,
+}
 export const number: Guard = (x) => typeof x === 'number' && Number.isFinite(x)
 export const page: Guard = (x) => typeof x === 'number' && Number.isSafeInteger(x) && x > 0
 export const object = (x: unknown): x is Record<string, unknown> =>

@@ -48,6 +48,6 @@ export function prepareConflict({
 }
 export function conflictError(e: unknown) {
   const message = e instanceof Error ? e.message : String(e)
-  if (message.includes('workspace_conflict')) return '另一窗口再次保存了更改。请重新核对。'
+  if (message.includes('workspace_conflict')) return '另一窗口或外部编辑器再次保存了更改。请重新核对。'
   return /[\u4e00-\u9fff]/.test(message) ? message : '未能处理冲突。草稿仍在本窗口，请检查本机存储后重试。'
 }

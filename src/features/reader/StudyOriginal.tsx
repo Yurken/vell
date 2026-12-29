@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { IconButton } from '../../shared/ui'
@@ -17,12 +17,11 @@ export function StudyOriginal({ pdf, page, paperId = '', onMore, focus }: Props)
   const mark = useReaderMark(ref, current?.map, { paperId, page, focus })
   // Register the PDF text layer only. The generated comparison pane cannot
   // supply a quote, even when the selection crosses the two panes.
-  const { popup, clearSelection } = useTextSelection(
-    paperId,
-    page,
-    () => undefined,
-    onMore && paperId ? current?.map : undefined,
+  const maps = useMemo(
+    () => new Map(onMore && paperId && current ? [[page, current.map]] : []),
+    [onMore, paperId, current, page],
   )
+  const { popup, clearSelection } = useTextSelection(paperId, maps)
   useLayoutEffect(() => {
     if (ref.current) {
       ref.current.scrollTop = 0

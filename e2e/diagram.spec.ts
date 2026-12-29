@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
 import { readFileSync } from 'node:fs'
 
 const button = (el: Page | Locator, name: string) => el.getByRole('button', { name, exact: true })
@@ -115,14 +116,14 @@ test('框选导入、校正、旁注、保存后可核对原页并转入笔记�
 })
 test('框选标注可直接带入图解，只发送预览图像，拒绝未提供的正文依据', async ({ page: p }) => {
   await p.goto('/')
-  await button(p, '模型设置').click()
+  await openModelSettings(p)
   await p.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await p.getByLabel('模型', { exact: true }).fill('vision-test')
   await button(p, '保存设置').click()
   await open(p)
   await button(p, '标注工具').click()
   await button(p, '框选').click()
-  await crop(p, p.locator('.rd-draw'))
+  await crop(p, p.locator('.rd-sheet[aria-current=page] .rd-draw'))
   await expect(pop(p).getByRole('button', { name: '架构图解' })).toBeVisible()
   await p.evaluate((raw) => {
     let count = 0

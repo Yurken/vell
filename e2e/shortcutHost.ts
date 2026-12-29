@@ -6,8 +6,8 @@ export const fire = (page: Page, event: string, payload?: string) =>
     event,
     payload,
   })
-export async function setupShortcut(page: Page) {
-  await page.addInitScript(() => {
+export async function setupShortcut(page: Page, { reloadWorkspace = false } = {}) {
+  await page.addInitScript((reloadWorkspace) => {
     let counter = 0
     const handlers = new Map<number, (e: Shortcut) => void>()
     const events = new Map<number, string>()
@@ -41,7 +41,7 @@ export async function setupShortcut(page: Page) {
           }
           if (cmd === 'load_workspace') {
             window.dispatchEvent(new Event('test-workspace-start'))
-            return { revision: 0, data: null }
+            return { revision: 0, data: reloadWorkspace ? sessionStorage.getItem('saved') : null }
           }
           if (cmd === 'save_workspace') {
             sessionStorage.setItem('saved', args.data)
@@ -59,6 +59,6 @@ export async function setupShortcut(page: Page) {
         },
       },
     })
-  })
+  }, reloadWorkspace)
   await page.goto('/')
 }

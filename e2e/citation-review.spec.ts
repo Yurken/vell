@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { fillNote } from './noteEditor'
 
 const button = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
 const phrase = '按需询问时间范围或筛选标准，'
@@ -20,7 +21,7 @@ async function write(page: Page, excerpt = false) {
     await text.selectText()
     await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
     await button(page, '打开笔记').click()
-    await page.getByLabel('笔记内容').fill('私有笔记，不属于原句')
+    await fillNote(page, '私有笔记，不属于原句')
   }
   await page.locator('#left').getByText('写作', { exact: true }).click()
   const body = page.getByLabel('段落正文')

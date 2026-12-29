@@ -96,10 +96,7 @@ fn scoped_ipc_accepts_a_single_entry_without_granting_file_or_folder_access() {
     .is_err());
     tauri::async_runtime::block_on(async {
         let storage = app.state::<Storage>();
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pdf")
-            .fetch_one(&storage.db)
-            .await
-            .unwrap();
+        let count: i64 = storage.folders.stored_ids().await.len() as i64;
         assert_eq!(count, 1);
         assert_eq!(storage.get_pdf(&hash).await.unwrap(), pdf);
         storage.db.close().await;

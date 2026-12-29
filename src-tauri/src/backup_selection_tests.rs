@@ -6,12 +6,7 @@ use std::collections::BTreeSet;
 async fn extra_pdf(db: &Storage, name: &str) -> Value {
     let bytes = format!("%PDF-1.7\n% {name}\nstartxref\n9\n%%EOF").into_bytes();
     let id = checked_digest(&bytes).unwrap();
-    sqlx::query("INSERT INTO pdf(id,bytes) VALUES(?,?)")
-        .bind(&id)
-        .bind(&bytes)
-        .execute(&db.db)
-        .await
-        .unwrap();
+    db.folders.store_media(&id, bytes.clone()).await.unwrap();
     json!({"id": id, "size":bytes.len()})
 }
 
@@ -53,16 +48,11 @@ async fn fixture() -> Fixture {
 }
 
 async fn stored(db: &Storage) -> BTreeSet<String> {
-    sqlx::query_scalar::<_, String>("SELECT id FROM pdf")
-        .fetch_all(&db.db)
-        .await
-        .unwrap()
-        .into_iter()
-        .collect()
+    db.folders.stored_ids().await
 }
 
 #[tokio::test]
-async fn only_the_selected_projects_originals_reach_sqlite() {
+async fn only_the_selected_projects_originals_reach_disk() {
     let f = fixture().await;
     for (indices, entries) in [
         (Some(vec![0]), vec![0, 1]),
@@ -93,10 +83,7 @@ async fn only_the_selected_projects_originals_reach_sqlite() {
             .chain([local["id"].as_str().unwrap().to_owned()])
             .collect::<BTreeSet<_>>();
         assert_eq!(stored(&db).await, expected);
-        let saved: String = sqlx::query_scalar("SELECT data FROM workspace")
-            .fetch_one(&db.db)
-            .await
-            .unwrap();
+        let saved: String = db.load().await.unwrap().data.unwrap();
         assert_eq!(saved, data);
     }
 }
@@ -133,10 +120,7 @@ async fn invalid_selections_concurrent_edits_and_unselected_damage_abort_the_ent
         .await
         .is_err());
     assert!(stored(&db).await.is_empty());
-    let version: i64 = sqlx::query_scalar("SELECT revision FROM workspace")
-        .fetch_one(&db.db)
-        .await
-        .unwrap();
+    let version: i64 = db.load().await.unwrap().revision;
     assert_eq!(version, 0);
 }
 

@@ -18,7 +18,7 @@ type Choice = {
   toggle: (item: Material) => void
 }
 
-function Excerpt({ selected, toggle, id, label, text, source, captureOrigin }: Choice & Material) {
+function Excerpt({ selected, toggle, id, label, text, source, captureOrigin, pdfPage }: Choice & Material) {
   if (!text.trim())
     return (
       <p role="status" className="muted">
@@ -38,7 +38,7 @@ function Excerpt({ selected, toggle, id, label, text, source, captureOrigin }: C
           type="checkbox"
           aria-label={label}
           checked={selected.some((item) => item.id === id)}
-          onChange={() => toggle({ id, label, text, source, captureOrigin, external: true })}
+          onChange={() => toggle({ id, label, text, source, captureOrigin, pdfPage, external: true })}
         />
         <span className="fill cut" title={label}>
           {label}
@@ -131,7 +131,7 @@ function Pages({ data, id, name, initial, projectFile, ...choice }: PdfProps) {
           <ChevronLeft />
         </IconButton>
         <input
-          className="field material-page"
+          className="field material-page inline-value"
           type="number"
           aria-label="资料页码"
           min={1}
@@ -179,6 +179,7 @@ function Pages({ data, id, name, initial, projectFile, ...choice }: PdfProps) {
           id={id + '-' + number}
           label={name + ' · 第 ' + number + ' 页'}
           text={result.text}
+          pdfPage={number}
           source={projectFile ? { paperId: id, page: number, quote: '' } : undefined}
         />
       )}

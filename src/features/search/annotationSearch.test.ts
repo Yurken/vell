@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { createProject, paperTab, type Project, type Source } from '../../shared/model'
 import { compose, materialIssue } from '../assistant/shared'
+import { locatePapers, readLocation } from '../assistant/paperLocations'
 import { createPaper, find } from '../workspace/shared'
 import { findAnnotations } from './annotationSearch'
 import { projectPassages, vectorCorpus, type Passage } from './corpus'
@@ -67,7 +68,9 @@ test('普通和跨项目检索按原文与备注分别命中，只有原文匹�
   expect(new Set(across.map((r) => r.key)).size).toBe(2)
   const selected = select(quote)
   expect(JSON.stringify([onlyQuote, across, selected, insertItem(quote)])).not.toContain('私人批注')
-  expect(compose('核查', [selected])).toContain(source.quote)
+  const { direct, locations } = locatePapers(project, [selected])
+  expect(compose('核查', direct, locations)).not.toContain(source.quote)
+  expect(readLocation(locations, { id: 'L1' }).result.text).toBe(source.quote)
   expect(compose('核查', [select(note)])).not.toContain('原句')
   expect(materialIssue(project, [selected])).toBeUndefined()
   expect(findAnnotations(a, '  ')).toEqual([])

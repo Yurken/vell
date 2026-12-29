@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { strToU8, zipSync } from 'fflate'
-import { button, calls, project, question, setup } from './assistantFixture'
+import { button, calls, project, question, reads, setup } from './assistantFixture'
 import { setupShortcut } from './shortcutHost'
 import { blankPaper } from './blankPaper'
 
@@ -87,8 +87,10 @@ test('本地 PDF 和文本可混拖，取消不改变范围，多页没有伪造
   const [request] = await calls(p)
   expect(request.prompt).toContain('新材料')
   expect(request.prompt).toContain('旧材料')
-  expect(request.prompt).toContain('文献.PDF · 第 6 页')
-  expect(request.prompt).not.toMatch(/第 7 页|按需询问时间范围或筛选标准|%PDF|空白.pdf/)
+  expect(request.locationCount).toBe(1)
+  expect(JSON.parse(request.prompt.split('\n').at(-1)!)).toEqual([{ id: 'L1', title: '文献.PDF', page: 6 }])
+  expect(request.prompt).not.toMatch(/选中原句|第 7 页|按需询问时间范围或筛选标准|%PDF|空白.pdf/)
+  expect(await reads(p)).toMatchObject([{ page: 6, text: expect.stringContaining('选中原句') }])
   const saved = await project(p)
   expect(saved.papers).toHaveLength(0)
   expect(saved.messages[0].source).toBeUndefined()
@@ -108,7 +110,7 @@ test('拖入文稿和网页只取正文，异常文件整批拒绝且不会转�
     '摘录.html': '<article>公开资料<script>secret</script></article>',
   })
   await expect(button(p, '移除 草稿.docx')).toBeVisible()
-  await button(p, '发送预览').click()
+  await button(p, '发送').click()
   await expect(p.getByRole('dialog')).toContainText('研究条件')
   await expect(p.getByRole('dialog')).toContainText('公开资料')
   await expect(p.getByRole('dialog')).not.toContainText('secret')
@@ -156,7 +158,7 @@ test('原生高分屏按对话区分流，PDF 只读预览，路径不在界面�
   await button(p, '勾选全文').click()
   await expect(materials(p)).toContainText('已选择 9 页')
   await button(p, '确认范围').click()
-  await button(p, '发送预览').click()
+  await button(p, '发送').click()
   await expect(p.getByRole('dialog')).toContainText('本地记录')
   await expect(p.getByRole('dialog')).not.toContainText('/private/testing')
   expect(await p.evaluate(() => sessionStorage.getItem('model'))).toBeNull()
@@ -210,7 +212,7 @@ test('异步拖入在锁定与新对话时撤销，解锁后可以继续添加�
   }
   await sendDrop('摘录.png')
   await expect(button(p, '移除 摘录.png · 识别文字')).toBeVisible()
-  await button(p, '发送预览').click()
+  await button(p, '发送').click()
   await expect(p.getByRole('dialog')).toContainText('本机识别文字')
   await expect(p.getByRole('dialog')).not.toContainText('过期资料')
   await expect(p.getByRole('dialog')).not.toContainText('data:image')

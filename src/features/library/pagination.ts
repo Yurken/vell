@@ -1,12 +1,15 @@
 import type { Project } from '../../shared/model'
 import type { TopicRow } from './topics'
 export const perPage = 50
+export const libraryPageSizes = [10, 20, perPage, 100]
+export const isLibraryPageSize = (size: unknown): size is number =>
+  typeof size === 'number' && libraryPageSizes.includes(size)
 
-export function pageOf<T>(items: T[], first: string | undefined, id: (item: T) => string) {
+export function pageOf<T>(items: T[], first: string | undefined, id: (item: T) => string, size = perPage) {
   const at = first ? items.findIndex((item) => id(item) === first) : 0
-  const page = Math.floor(Math.max(0, at) / perPage) + 1
-  const offset = (page - 1) * perPage
-  return { page, visible: items.slice(offset, offset + perPage) }
+  const page = Math.floor(Math.max(0, at) / size) + 1
+  const offset = (page - 1) * size
+  return { page, visible: items.slice(offset, offset + size) }
 }
 
 export function firstPage(p: Project, tab: 'papers' | 'matrix' = 'papers') {

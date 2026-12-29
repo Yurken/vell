@@ -64,6 +64,34 @@ fn rejects_entire_incomplete_or_unapproved_batch_before_recording_ids() {
 }
 
 #[test]
+fn only_a_completed_preview_allows_an_empty_final_message() {
+    for (provider, frame) in [
+        (
+            "openai",
+            json!({"choices":[{"delta":{},"finish_reason":"stop"}]}),
+        ),
+        (
+            "anthropic",
+            json!({"type":"message","content":[],"stop_reason":"end_turn"}),
+        ),
+        (
+            "responses",
+            json!({"object":"response","status":"completed","output":[]}),
+        ),
+    ] {
+        for has_output in [false, true] {
+            let mut decoder = Decoder::new(provider);
+            decoder.has_output = has_output;
+            decoder.push(&frame).unwrap();
+            assert_eq!(decoder.finish(&[], &mut HashSet::new()).is_ok(), has_output);
+        }
+    }
+    let mut decoder = chat(vec![], "length");
+    decoder.has_output = true;
+    assert!(decoder.finish(&[], &mut HashSet::new()).is_err());
+}
+
+#[test]
 fn utf16_limits_count_only_text_deltas() {
     let mut d = Decoder::new("openai");
     d.push(&json!({"choices":[{"delta":{"content":"📄".repeat(32000)}}]}))

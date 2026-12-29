@@ -264,7 +264,7 @@ header,
   isolation: isolate;
 }
 #shell.no-left {
-  grid-template-columns: 0 minmax(0, 1fr) var(--right);
+  --left: 0px;
 }
 :root {
   --surface: var(--base);
@@ -285,11 +285,7 @@ button:disabled {
 button.btn:not(.primary):hover {
   background: var(--hover);
 }
-button:focus-visible,
-input.field:focus,
-textarea.field:focus,
-select.field:focus {
-  outline: 2px solid var(--blue);
+button:focus-visible {
   outline-offset: 1px;
 }
 button svg.lucide {
@@ -342,6 +338,31 @@ h3 {
   width: 100%;
   font: inherit;
 }
+:is(input, textarea, select).field:focus {
+  outline: none;
+  border-color: var(--faint);
+}
+input.inline-value {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+input.inline-value::-webkit-inner-spin-button,
+input.inline-value::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+input.inline-value:enabled:hover {
+  box-shadow: inset 0 -1px var(--edge);
+}
+input.inline-value:enabled:focus {
+  outline: 2px solid transparent;
+  box-shadow: inset 0 -1px var(--faint);
+}
 label {
   font-size: 13px;
   color: var(--body);
@@ -352,7 +373,59 @@ label:not(.row) > .field {
 input[type='checkbox'] {
   width: 15px;
   height: 15px;
+  flex-shrink: 0;
   accent-color: var(--accent);
+  cursor: pointer;
+}
+@media (forced-colors: none) {
+  input[type='checkbox'] {
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 4px;
+    border: 1px solid color-mix(in srgb, var(--muted) 54%, var(--line));
+    background: var(--base);
+    display: inline-grid;
+    place-content: center;
+    vertical-align: -2px;
+  }
+  input[type='checkbox']:enabled:hover {
+    border-color: var(--accent);
+  }
+  input[type='checkbox']:is(:checked, :indeterminate) {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--base);
+  }
+  input[type='checkbox']:checked::after {
+    content: '';
+    width: 4px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 1.7px 1.7px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  input[type='checkbox']:indeterminate::after {
+    content: '';
+    width: 8px;
+    height: 2px;
+    background: currentColor;
+    border: none;
+    transform: none;
+  }
+  input[type='checkbox']:disabled {
+    cursor: default;
+    opacity: .45;
+  }
+  input:is([type='checkbox'], [type='radio']):focus-visible {
+    outline: 1px solid var(--muted);
+    outline-offset: 2px;
+  }
+}
+@media (forced-colors: active) {
+  :root :is(input, textarea, select, [contenteditable]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
 }
 .wrap,
 .actions {
@@ -390,39 +463,9 @@ input[type='checkbox'] {
 .list-row .muted {
   font-size: 12px;
 }
-.start-list .list-row {
-  min-height: 60px;
-  font-size: 15px;
-  gap: 16px;
-}
 .start-list svg,
 .list-row svg {
   color: var(--muted);
-}
-.start-list .example {
-  margin-top: 30px;
-  white-space: normal;
-  text-align: left;
-}
-.home {
-  max-width: 790px;
-  padding-top: clamp(40px, 8vh, 80px);
-}
-.home .pagehead {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 18px;
-}
-.home:has(.start-list) .pagehead {
-  margin-bottom: 0;
-}
-.home h2 {
-  margin-bottom: 12px;
-}
-.home-title {
-  margin: 34px 0 12px;
-}
-.home-title h2 {
-  margin: 0;
 }
 .quote {
   padding: 9px 13px;
@@ -457,15 +500,55 @@ dialog {
   padding: 0;
   color: var(--ink);
   background: var(--base);
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-  box-shadow: 0 14px 54px #12172224;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 52px #10182826, 0 2px 8px #1018280a;
 }
 dialog.compact-dialog {
   width: min(356px, 94vw);
 }
 dialog::backdrop {
-  background: rgba(23, 29, 39, 0.28);
+  background: rgb(18 22 30 / 15%);
+}
+:root[data-theme='dark'] dialog:not(.privacy-gate)::backdrop {
+  background: rgb(0 0 0 / 36%);
+}
+/* Blur a separate layer so fixed menus keep viewport coordinates. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (color: color-mix(in srgb, white, black)) {
+  dialog:has(> .modal) {
+    background: transparent;
+  }
+  dialog:has(> .modal)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--base) 87%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(120%);
+    backdrop-filter: blur(24px) saturate(120%);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  dialog:has(> .modal) {
+    background: var(--base);
+  }
+  dialog:has(> .modal)::before {
+    display: none;
+  }
+}
+.modal .list-row {
+  border-bottom: none;
+  border-radius: 9px;
+  min-height: 38px;
+  padding: 7px 10px;
+}
+.modal-head {
+  flex: none;
+}
+.modal-head > .icon:last-child {
+  margin-inline-end: -6px;
 }
 .modal {
   display: flex;
@@ -498,25 +581,35 @@ dialog::backdrop {
 .segments {
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
-  background: var(--canvas);
-  border: 1px solid var(--line);
-  border-radius: 7px;
+}
+.modal > .segments {
+  margin-inline-start: -8px;
 }
 .segments button {
+  position: relative;
   color: var(--muted);
-  font-size: 12.5px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 4px;
+  font-size: 13px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 0;
+}
+.segments button:hover {
+  background: transparent;
+  color: var(--ink);
 }
 .segments button.icon {
   width: 25px;
   padding: 0;
 }
 .segments button[aria-pressed='true'] {
-  background: var(--base);
   color: var(--ink);
+}
+.segments button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px 0;
+  height: 2px;
+  background: currentColor;
 }
 .toast,
 .drop {

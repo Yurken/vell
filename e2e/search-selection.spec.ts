@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fillNote } from './noteEditor'
 import { button, calls, project, setup } from './assistantFixture'
 
 const search = (page: Page) => page.getByRole('dialog', { name: '搜索项目' })
@@ -19,7 +20,7 @@ test('跨关键词核对完整片段，取消保留原选，确认后按调整�
   await page.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
   for (const text of [a, b, c, ...Array.from({ length: 12 }, (_, i) => '资料丙 · 更多样本 ' + i)]) {
     await button(page, '新建笔记').click()
-    await page.getByLabel('笔记内容').fill(text)
+    await fillNote(page, text)
   }
   await page.keyboard.press('Control+k')
   for (const keyword of ['资料甲', '资料乙', '资料丙']) await add(page, keyword)

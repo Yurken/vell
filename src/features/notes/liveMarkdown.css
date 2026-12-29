@@ -1,0 +1,90 @@
+.nt-live .cm-line:is(.nt-h1, .nt-h2, .nt-h3, .nt-h4, .nt-h5, .nt-h6) {
+  font-weight: 650;
+  line-height: 1.5;
+  padding-block: 0.24em 0.08em;
+  color: var(--ink);
+}
+.nt-live .nt-h1 {
+  font-size: 1.48em;
+}
+.nt-live .nt-h2 {
+  font-size: 1.27em;
+}
+.nt-live .nt-h3 {
+  font-size: 1.14em;
+}
+.nt-live .nt-h4 {
+  font-size: 1.06em;
+}
+.nt-live .nt-strong {
+  font-weight: 700;
+}
+.nt-live .nt-emphasis {
+  font-style: italic;
+}
+.nt-live .nt-del,
+.nt-live .nt-live-done {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.nt-live .nt-live-done,
+.nt-live .nt-live-info,
+.nt-live .nt-live-number {
+  color: var(--muted);
+}
+.nt-live .nt-live-mark {
+  font-weight: 400;
+  font-style: normal;
+  color: var(--faint);
+}
+.nt-live :is(.nt-wiki, .nt-live-link) {
+  color: var(--accent);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 48%, transparent);
+  text-underline-offset: 0.19em;
+  overflow-wrap: anywhere;
+}
+.nt-live .nt-live-link {
+  text-decoration-style: dotted;
+}
+.nt-live .nt-live-tag {
+  color: var(--green);
+  overflow-wrap: anywhere;
+}
+.nt-live :is(.nt-wiki, .nt-live-tag, [data-note-url]) {
+  cursor: pointer;
+}
+.nt-live .cm-line.nt-live-quote {
+  padding-inline-start: 0.9em;
+  border-inline-start: 2px solid var(--edge);
+  color: var(--body);
+}
+.nt-live .nt-inline-code,
+.nt-live .cm-line.nt-live-code {
+  background-color: var(--side);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.91em;
+  overflow-wrap: anywhere;
+}
+.nt-live .nt-inline-code {
+  border-radius: 3px;
+  padding: 0.08em 0.22em;
+}
+.nt-live .cm-line.nt-live-code {
+  padding-inline: 0.7em;
+}
+.nt-live .nt-live-rule {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  border-top: 1px solid var(--edge);
+}
+.nt-live .nt-live-bullet {
+  color: var(--muted);
+  display: inline-block;
+  text-align: center;
+  width: 0.75em;
+}
+.nt-live input.nt-live-task {
+  margin: 0;
+}

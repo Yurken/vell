@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { decodeSkills, encodeSkills, planTransfer, transfer } from './skills'
+import { decodeSkills, encodeSkills, planTransfer, transfer, usedName } from './skills'
 import { renderTemplate } from './shared'
 
 describe('文本技能迁移', () => {
   const skill = { id: 'a', name: '项目技能', text: '核对{{数据}}', locked: true }
+  it('自定义模板不能覆盖内置操作，重名导入保留为独立文本', () => {
+    const template = { ...skill, name: '导出研究资料' }
+    expect(usedName([], template)).toBe(true)
+    expect(planTransfer([template], [])).toEqual([{ item: template, name: '导出研究资料（2）' }])
+  })
   it('导出仅含正文与名称，导入生成独立编号', () => {
     const items = decodeSkills(encodeSkills([skill]))
     expect(items).toEqual([{ name: skill.name, text: skill.text }])

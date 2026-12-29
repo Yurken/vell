@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
+import { openComparison } from './openComparison'
 
 const button = (where: Page | Locator, name: string) => where.getByRole('button', { name, exact: true })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
@@ -37,7 +39,7 @@ test('原文选区直接填表，取消不写入，替换依据前确认影响�
   await button(capture, '保存').click()
   await expect(actions).toHaveCount(0)
   await expect(page.locator('.rd-pagenum')).toHaveValue('7')
-  await nav(page, '文献对比')
+  await openComparison(page)
   await button(page, '综述预览 · 1').click()
   await button(page, '创建文稿 · 1 段').click()
   const paragraph = page.locator('.paragraph').first()
@@ -64,7 +66,7 @@ test('原文选区直接填表，取消不写入，替换依据前确认影响�
   await nav(page, '写作')
   await expect(paragraph.locator('textarea')).toHaveValue('先明确时间范围。')
   await expect(paragraph.locator('.cite')).toContainText('第 7 页')
-  await nav(page, '文献对比')
+  await openComparison(page)
   await expect(page.locator('.lib-table')).toContainText('解释参数选择。')
   await expect(page.locator('.lib-source .cite')).toContainText('第 8 页')
 })
@@ -76,12 +78,12 @@ test('同源笔记只按选定的身份关联，连续核对后分别写入综�
   await clip.click()
   await nav(page, '笔记')
   const text = '范围核对要点'
-  await page.getByLabel('笔记内容').fill(text)
+  await fillNote(page, text)
   await button(page.locator('.nt-bottom'), '填入对比表').click()
   const capture = incoming(page)
   await expect(capture.getByLabel('对比内容')).toHaveValue(text)
   await button(capture, '保存').click()
-  await nav(page, '文献对比')
+  await openComparison(page)
   await button(page, '从原文提取').click()
   const extract = dialog(page, '从原文提取')
   await extract.getByRole('checkbox').first().check()
@@ -115,5 +117,5 @@ test('同源笔记只按选定的身份关联，连续核对后分别写入综�
     .last()
     .getByRole('button', { name: /^笔记 ·/ })
     .click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(first)
+  await expectNote(page, first)
 })

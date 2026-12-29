@@ -190,7 +190,7 @@ export function copies(
       name,
       sessionId: uid(),
       messages,
-      assistantHistory: false,
+      assistantHistory: undefined,
       assistantDraft: undefined,
       assistantPaused: undefined,
       assistantDraftOnly: undefined,

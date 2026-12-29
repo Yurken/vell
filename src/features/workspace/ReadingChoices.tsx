@@ -28,7 +28,11 @@ export function describe(item: ReadingItem) {
         quote: '',
       }
     case 'notes':
-      return { label: page, text: item.value.text, quote: item.source.quote }
+      return {
+        label: page,
+        text: [item.value.title?.trim(), item.value.text].filter(Boolean).join('\n'),
+        quote: item.value.title?.trim() && item.value.text === item.source.quote ? '' : item.source.quote,
+      }
   }
 }
 

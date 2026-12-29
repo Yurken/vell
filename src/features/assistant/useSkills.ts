@@ -6,7 +6,7 @@ import { skillList, type Skill } from './skills'
 type Held = { skillSession: number; id: string; scope: Skill['scope']; session: string; lastId?: string }
 
 export function useSkills(project: Project, workspace: Workspace, assistant: Assistant) {
-  const [menu, setMenu] = useState<'manage' | 'choose' | 'repeat'>()
+  const [menu, setMenu] = useState<'choose' | 'repeat'>()
   const [held, setHeld] = useState<Held>()
   const last = project.messages.at(-1)
   const active =

@@ -33,6 +33,8 @@ export function frontMatter(text: string) {
 }
 
 export function noteTitle(note: Note) {
+  const custom = note.title?.trim()
+  if (custom) return custom
   const { title, body } = frontMatter(note.text)
   const first = body.trim().split(/\r?\n/, 1)[0]
   const heading = /^#{1,6}\s+(.+)/

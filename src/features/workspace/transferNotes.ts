@@ -4,7 +4,7 @@ import { bindLink, boundId, indexNotes, keyOf, needsChoice } from '../notes/link
 import { indexTraces } from '../annotations/traceIndex'
 import { noteTitle } from '../notes/markdown'
 
-export type TransferredNote = { id: string; text: string; source: Source; originalId: string }
+export type TransferredNote = Pick<Note, 'id' | 'title' | 'text'> & { source: Source; originalId: string }
 
 // Independent local IDs also identify a previous copy after its text changes.
 // Keep source project, chat, and note IDs out of the destination workspace.
@@ -47,8 +47,9 @@ export function bringNotes(
   if (!items.length) return
   const old = indexNotes(origin.notes)
   const ids = new Map(items.map((n) => [n.originalId, n.id]))
-  const incoming = items.map(({ id, originalId, text, source }) => {
+  const incoming = items.map(({ id, originalId, title, text, source }) => {
     const note: Note = { id, text, source: structuredClone(source), modified: Date.now() }
+    if (title) note.title = title
     const original = old.byId.get(originalId)!
     const link = original.annotation
     const mark = link && selectedMarks.get(link.id)

@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import type { Legacy } from '../src/features/backup/legacyShared'
 
@@ -87,9 +88,9 @@ async function mockOldDatabase(page: Page) {
 
 test('按原投稿查历史轮次，单条复用、重开和返修均保留独立原件', async ({ page }) => {
   await page.goto('/')
-  await nav(page, '工具')
+  await page.locator('#shell').waitFor()
   await mockOldDatabase(page)
-  await button(page, '备份与恢复').click()
+  await openSkill(page, '备份与恢复')
   await button(page, '选择小妍数据库').click()
   const preview = page.getByRole('dialog', { name: '试迁移预览' })
   await expect(preview).toContainText('可导入 10 条记录')

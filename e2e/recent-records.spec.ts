@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 
 const button = (where: Page | Locator, name: string) => where.getByRole('button', { name, exact: true })
 const navigate = (page: Page, name: string) =>
@@ -8,6 +9,41 @@ const saved = (page: Page) => expect(page.locator('#left .save-state')).toHaveTe
 const runName = '分层抽样'
 const detail = (page: Page) => page.getByRole('dialog', { name: '运行记录', exact: true })
 const recent = (page: Page) => page.locator('.home-recent')
+
+test('侧栏最近只列具体资料，无 PDF 时也可切换笔记与导图，重启保留顺序', async ({ page }) => {
+  await page.goto('/')
+  const group = page.locator('#left').getByRole('navigation', { name: '最近', exact: true })
+  const items = group.getByRole('button')
+  for (const name of ['写作', '实验', '笔记']) await navigate(page, name)
+  await expect(group).toHaveCount(0)
+  for (const title of ['评测指标', '采样方法']) {
+    await button(page.locator('#middle'), '新建笔记').click()
+    await expect(items.first()).toHaveText('未命名笔记')
+    await fillNote(page, '# ' + title + '\n正文')
+  }
+  const notes = page.locator('.nt-list .nt-item')
+  await button(page, '搜索笔记').click()
+  await page.getByRole('searchbox', { name: '搜索笔记' }).fill('采样')
+  await expect(notes).toHaveCount(1)
+  await button(group, '打开笔记 · 评测指标').click()
+  await expectNote(page, '# 评测指标\n正文')
+  await expect(notes).toHaveCount(2)
+  await expect(notes.filter({ hasText: '评测指标' })).toHaveAttribute('aria-current', 'true')
+  await fillNote(page, '# 评估方案')
+  await navigate(page, '思维导图')
+  await page.getByLabel('导图名称').fill('研究框架')
+  await button(page, '新建导图').click()
+  await expect(items).toHaveText(['研究框架', '评估方案', '采样方法'])
+  await button(group, '打开笔记 · 采样方法').press('Enter')
+  await expectNote(page, '# 采样方法\n正文')
+  await saved(page)
+  await page.reload()
+  await expect(items).toHaveText(['采样方法', '研究框架', '评估方案'])
+  await button(group, '打开思维导图 · 研究框架').click()
+  await expect(page.locator('.me-tpc.selected .text')).toHaveText('研究框架')
+  await expect(items).toHaveText(['研究框架', '采样方法', '评估方案'])
+})
+
 async function record(page: Page, value: string) {
   await button(page, '记录实验').click()
   const form = page.getByRole('dialog', { name: '记录实验', exact: true })

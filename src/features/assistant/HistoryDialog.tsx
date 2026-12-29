@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Project } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
-import { conversations, shorten, summarizeUsage, usageLabel } from './shared'
+import { conversations, mixedModels, shorten, summarizeUsage, usageLabel } from './shared'
 import type { Assistant } from './useAssistant'
 
 type Props = { project: Project; assistant: Assistant; onClose: () => void }
@@ -16,9 +16,13 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
     ([, messages]) =>
       !search ||
       messages.some((m) =>
-        [m.question, m.answer, modelLabel(m), m.proposal?.text].some((text) =>
-          text?.toLowerCase().includes(search),
-        ),
+        [
+          m.question,
+          m.answer,
+          modelLabel(m),
+          m.proposal?.text,
+          ...(m.visuals ?? []).map((v) => v.input.title),
+        ].some((text) => text?.toLowerCase().includes(search)),
       ),
   )
   const totals = summarizeUsage(project.messages)
@@ -34,7 +38,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
           {target.title && <p className="quote">{target.title}</p>}
           <p>
             {target.id !== undefined ? '这段对话' : '当前项目的全部对话'}
-            、其中的建议和用量记录将被删除。已写入的段落、出处、笔记、已保留的研读和项目记忆不受影响。
+            、其中的建议和用量记录将被删除。已保存的文稿、出处、笔记、绘图、思维导图、研读和项目记忆不受影响。
           </p>
           <div className="actions">
             <button className="btn" data-focus onClick={close}>
@@ -60,7 +64,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
             className="field"
             data-focus
             aria-label="查找对话"
-            placeholder="查找问题、回复或模型"
+            placeholder="查找问题、回复、图名或模型"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -85,7 +89,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
                         {title}
                       </span>
                       <span className="cut muted">
-                        {last.model && modelLabel(last) + ' · '}
+                        {mixedModels(group) ? '多个模型 · ' : last.model && modelLabel(last) + ' · '}
                         {usageLabel(summarizeUsage(group))}
                       </span>
                     </span>

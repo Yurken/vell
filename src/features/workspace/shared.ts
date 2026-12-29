@@ -1,4 +1,5 @@
 import { rememberSplit } from './splitState'
+import { recentItems, rememberDocument, rememberItem } from './recentItems'
 import {
   currentDraft,
   paperTab,
@@ -26,8 +27,10 @@ export function currentLocation(project: Project): Location {
     spread: paper?.spread ?? false,
     offset: project.scrolls[tab] ?? 0,
     ...(tab === 'notes' && { noteId: project.noteId, noteFilter: project.noteFilter }),
+    ...(tab === 'mindmap' && { mindMapId: project.mindMapId, mindNodeId: project.mindNodeId }),
+    ...(tab === 'plots' && { plotId: project.plotId }),
     ...(tab === 'submission' && { review: project.review }),
-    ...(tab === 'plan' && { planId: project.planId ?? project.plans?.[0]?.id }),
+    ...(tab === 'home' && { planId: project.planId ?? project.plans?.[0]?.id }),
     ...(tab === 'evidence' && {
       evidenceFilter: project.evidenceFilter,
       evidenceView: project.evidenceTimeline ? 'time' : project.evidenceMap ? 'map' : 'list',
@@ -46,7 +49,18 @@ export function currentLocation(project: Project): Location {
 
 export function navigate(p: Project, dest: Location): boolean {
   const { tab, focus, returnTo } = dest
+  const previous = recentItems(p)
   let peek = dest.peek
+  if (tab === 'plots' && dest.plotId) {
+    if (!p.plots?.some((plot) => plot.id === dest.plotId)) return false
+    p.plotId = dest.plotId
+  }
+  if (tab === 'mindmap' && dest.mindMapId) {
+    const map = p.mindMaps?.find((item) => item.id === dest.mindMapId)
+    if (!map) return false
+    p.mindMapId = map.id
+    p.mindNodeId = map.nodes.find((node) => node.id === dest.mindNodeId)?.id ?? map.nodes[0].id
+  }
   if (tab.startsWith('pdf:')) {
     const paper = p.papers.find((item) => paperTab(item.id) === tab)
     if (!paper) return false
@@ -74,7 +88,7 @@ export function navigate(p: Project, dest: Location): boolean {
   }
   if (dest.noteId !== undefined) p.noteId = dest.noteId
   if (dest.noteFilter !== undefined) p.noteFilter = dest.noteFilter
-  if (tab === 'plan' && 'planId' in dest) p.planId = dest.planId
+  if (tab === 'home' && 'planId' in dest) p.planId = dest.planId
   if (tab === 'evidence' && 'evidenceFilter' in dest) p.evidenceFilter = dest.evidenceFilter
   if (dest.evidenceView) {
     p.evidenceMap = dest.evidenceView === 'map'
@@ -118,6 +132,10 @@ export function navigate(p: Project, dest: Location): boolean {
   p.returnTo = returnTo
   p.view = tab
   if (!p.tabs.includes(tab)) p.tabs = [...p.tabs, tab]
+  p.recentItems ??= previous
+  rememberDocument(p)
+  if (tab === 'write' && p.split) rememberItem(p, { kind: 'pdf', id: p.split.paperId })
+  if (dest.runId) rememberItem(p, { kind: 'run', id: dest.runId })
   return true
 }
 

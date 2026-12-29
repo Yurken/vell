@@ -90,7 +90,7 @@ export function ProfileHistory({ state, onSelect }: Props) {
       </div>
       {profiles.length > 0 && (
         <div className="row between wrap">
-          <span className="muted">配置保存在本机，密钥不会保存。</span>
+          <span className="muted">配置历史不包含密钥。</span>
           {profiles.some((item) => !item.favorite) && (
             <button className="ghost red" onClick={() => setTarget('all')}>
               清除非常用配置

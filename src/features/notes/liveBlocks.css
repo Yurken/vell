@@ -1,0 +1,50 @@
+.nt-live .cm-content.cm-lineWrapping {
+  min-width: 0;
+}
+.nt-live :is(.nt-live-table, .nt-live-equation, .nt-live-math) {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: normal;
+  cursor: text;
+  color: var(--ink);
+}
+.nt-live :is(.nt-live-table, .nt-live-equation, .nt-live-math):focus-visible {
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
+}
+.nt-live .nt-live-math {
+  display: inline-block;
+  vertical-align: middle;
+  line-height: 1.45;
+}
+.nt-live .nt-live-equation {
+  padding-block: 0.7em;
+  text-align: center;
+}
+.nt-live .nt-live-equation .katex {
+  display: inline-block;
+  min-width: min-content;
+}
+.nt-live .nt-live-table {
+  padding-block: 0.55em;
+  max-height: 420px;
+}
+.nt-live .nt-live-table table {
+  border-collapse: collapse;
+  min-width: min(100%, 350px);
+  font-size: 0.94em;
+  line-height: 1.55;
+}
+.nt-live .nt-live-table :is(th, td) {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.nt-live .nt-live-table th {
+  border-block: 1px solid var(--edge);
+  font-weight: 600;
+}
+.nt-live .nt-live-table tbody tr:last-child td {
+  border-bottom-color: var(--edge);
+}

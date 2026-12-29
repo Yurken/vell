@@ -16,6 +16,7 @@ import type { IndexedPaper } from './useFullText'
 
 export type Passage = {
   web?: WebExcerpt
+  searchTitle?: string
   id: string
   hit: Hit
   material: AssistantMaterial
@@ -34,6 +35,7 @@ export const scopes: Record<Scope, string> = {
 }
 export function within(hit: Hit, scope: Scope) {
   if (scope === 'all') return true
+  if (scope === 'plan') return hit.tab === 'home' && (!!hit.planId || hit.category === '研究问题')
   return scope === 'papers'
     ? hit.tab === 'papers' || hit.tab === 'matrix' || hit.tab.startsWith('pdf:')
     : hit.tab === scope
@@ -151,26 +153,31 @@ export function projectPassages(p: Project, scope: Scope) {
       '候选文献 · ' + c.title,
       { tab: 'papers', candidateId: c.id },
     )
-  add('question', p.question, '研究问题', { tab: 'plan' })
+  add('question', p.question, '研究问题', { tab: 'home' })
   for (const item of p.plans ?? [])
     add(
       'plan:' + item.id,
       item.versions[0].text,
       item.kind,
-      { tab: 'plan', planId: item.id },
+      { tab: 'home', planId: item.id },
       undefined,
       undefined,
       item.versions[0].sources.map((x) => x.source),
     )
-  for (const note of p.notes)
+  for (const note of p.notes) {
+    const title = note.title?.trim()
+    const first = items.length
     add(
       'note:' + note.id,
       note.text,
-      '笔记 · ' + note.text.split('\n')[0].slice(0, 38),
+      '笔记 · ' + (title || note.text.split('\n')[0]).slice(0, 38),
       { tab: 'notes', noteId: note.id },
       note.source,
       note.web,
     )
+    // Rank a title once, without changing the source text used for quotes and drafts.
+    if (title && items[first]) items[first].searchTitle = title
+  }
   for (const d of p.drafts)
     for (const [i, b] of d.blocks.entries())
       add(

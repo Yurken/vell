@@ -1,6 +1,7 @@
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { FolderInput, Files, LibraryBig, FileUp, SearchCheck } from 'lucide-react'
+import { ContextMenu, type MenuAnchor } from '../../shared/ContextMenu'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Columns2, FolderInput, Files, LibraryBig, FileUp, SearchCheck, X } from 'lucide-react'
 import { Title } from '../../shared/ui'
 import { MetadataDialog } from './LibraryDialogs'
 import { EntryRow } from './EntryRow'
@@ -13,6 +14,8 @@ import { topicIndex } from './topics'
 import { filterEntries } from './organization'
 import { versionIndex } from './merge'
 import { Pager } from './Pager'
+import { libraryPaper } from './paperPreview'
+import { initialPreviews, useLibraryPreviews } from './useLibraryPreviews'
 import { useLibraryPage } from './useLibraryPage'
 import { firstPage } from './pagination'
 import './library.css'
@@ -46,6 +49,8 @@ export function Library(props: LibraryProps) {
   } = project
   const unread = project.discoveryFeeds?.reduce((n, feed) => n + feed.unread.length, 0) ?? 0
   const [dialog, setDialog] = useState<DialogState>()
+  const [menu, setMenu] = useState<MenuAnchor>()
+  const closeMenu = useCallback(() => setMenu(undefined), [])
   const close = () => setDialog(undefined)
   useEffect(() => {
     if (!discover) return
@@ -61,31 +66,39 @@ export function Library(props: LibraryProps) {
   const items = useMemo(() => [...(candidates ?? []), ...papers], [candidates, papers])
   const index = useMemo(() => topicIndex(topics, items), [topics, items])
   const versions = useMemo(() => versionIndex({ papers, paperVersions }), [papers, paperVersions])
+  const [previews, setPreviews] = useState(initialPreviews)
+  const originals = useMemo(() => new Map(items.map((entry) => [entry.id, entry])), [items])
+  const displayed = useMemo(() => papers.map((p) => libraryPaper(p, previews.get(p.id))), [papers, previews])
   const matches = useMemo(
     () =>
       filterEntries(
-        { papers, candidates, filter, libraryTopic, libraryFilter, librarySort },
+        { papers: displayed, candidates, filter, libraryTopic, libraryFilter, librarySort },
         excerpts,
         index,
       ),
-    [papers, candidates, filter, libraryTopic, libraryFilter, librarySort, excerpts, index],
+    [displayed, candidates, filter, libraryTopic, libraryFilter, librarySort, excerpts, index],
   )
   const available = useMemo(() => matches.filter((item) => statusOf(item) !== 'excluded'), [matches])
   const { visible, host, pager } = useLibraryPage(matches, 'papers', props)
-  function toggle(id: string) {
+  const reading = useLibraryPreviews(visible, papers, project.view === 'papers', setPreviews)
+  function setSelection(ids: string[]) {
     edit((p) => {
-      const ids = effectiveSelection(p)
-      if (ids.has(id)) ids.delete(id)
-      else ids.add(id)
-      p.comparisonIds = [...ids]
+      p.comparisonIds = ids
+      firstPage(p, 'matrix')
+      if (p.libraryPage) delete p.libraryPage.left
     })
   }
+  function toggle(id: string) {
+    const ids = new Set(selected)
+    if (ids.has(id)) ids.delete(id)
+    else ids.add(id)
+    setSelection([...ids])
+  }
+  function clearSelection() {
+    setSelection([])
+  }
   function compare() {
-    if (!selected.size)
-      edit((p) => {
-        p.comparisonIds = available.map((item) => item.id)
-        firstPage(p, 'matrix')
-      })
+    if (!selected.size) setSelection(available.map((item) => item.id))
     go('matrix')
   }
   const rows = useMemo(
@@ -138,15 +151,18 @@ export function Library(props: LibraryProps) {
             matches={matches}
             index={index}
             compare={compare}
+            clearSelection={clearSelection}
             canCompare={!!(available.length || selected.size)}
             selected={selected}
+            reading={reading}
           />
           {!matches.length && <div className="empty">{items.length ? '未找到文献' : '将 PDF 拖入此处'}</div>}
-          <Pager name="文献库" {...pager} />
           {visible.map((entry) => (
             <EntryRow
               key={entry.id}
               entry={entry}
+              original={originals.get(entry.id)!}
+              pages={previews.get(entry.id)?.pages}
               notes={excerpts.get(entry.id)}
               topics={index.byEntry.get(entry.id)}
               versions={versions.get(entry.id)}
@@ -154,13 +170,26 @@ export function Library(props: LibraryProps) {
                 setDialog({ type: 'review', pair: { projectId: project.id, from: entry.id, to } })
               }
               selected={selected.has(entry.id)}
+              openMenu={selected.size > 1 && selected.has(entry.id) ? setMenu : undefined}
               controls={props}
               toggle={() => toggle(entry.id)}
-              edit={() => setDialog({ type: 'metadata', item: entry })}
-              screen={() => setDialog({ type: 'screen', item: entry })}
+              edit={() => setDialog({ type: 'metadata', item: originals.get(entry.id)! })}
+              screen={() => setDialog({ type: 'screen', item: originals.get(entry.id)! })}
               pair={pair}
             />
           ))}
+          <Pager name="文献库" {...pager} />
+          {menu && selected.size > 1 && selected.has(menu.id) && (
+            <ContextMenu
+              anchor={menu}
+              label="已选文献"
+              close={closeMenu}
+              items={[
+                { label: '对比文献', detail: selected.size + ' 篇', icon: Columns2, onSelect: compare },
+                { label: '清除选择', icon: X, onSelect: clearSelection },
+              ]}
+            />
+          )}
         </>
       )}
       <Suspense fallback={null}>

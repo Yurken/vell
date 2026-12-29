@@ -1,5 +1,6 @@
 import type { Project, Source } from '../../shared/model'
 import { columns, keys } from '../library/shared'
+import { mindMapReferences } from '../mindmap/references'
 import { noteTitle } from '../notes/markdown'
 import { blockOrigins } from '../research/timeline'
 import type { Hit } from '../workspace/shared'
@@ -32,6 +33,7 @@ export function readerReferences(project: Project, paperId: string, pageCount: n
     notes.set(note.id, note.source)
     add(note.source, note.id, { tab: 'notes', category: '笔记', title: noteTitle(note), noteId: note.id })
   }
+  for (const { source, key, hit } of mindMapReferences(project, paperId)) add(source, key, hit)
   const live = new Map(project.runs.map((run) => [run.id, run.source]))
   for (const draft of project.drafts) {
     const runs = draft.frozenRuns?.length ? new Map(live) : live
@@ -78,7 +80,7 @@ export function readerReferences(project: Project, paperId: string, pageCount: n
     if (latest)
       for (const { source } of latest.sources)
         add(source, plan.id, {
-          tab: 'plan',
+          tab: 'home',
           category: '研究计划',
           title: plan.kind + excerpt(latest.text),
           planId: plan.id,

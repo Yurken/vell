@@ -1,28 +1,48 @@
+import type { ToolAccess } from '../tools/Tools'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { dragRegion } from '../workspace/useWindowChrome'
 import { WebCitation } from '../web/WebCitation'
+import { noteTitle } from '../notes/markdown'
 import type { Hit } from '../workspace/shared'
 import { DraftSources } from '../writing/DraftSources'
-import { FilePenLine, History, NotebookText, Settings2, SquarePen } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import {
+  FilePenLine,
+  History,
+  NotebookText,
+  PanelRightClose,
+  SquareArrowOutUpRight,
+  SquarePen,
+} from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Cite } from '../../shared/ui'
 import {
   paperAt,
   type EditProject,
   type EditWorkspace,
+  type Place,
   type Project,
   type Source,
+  type Tab,
   type Workspace,
 } from '../../shared/model'
 import type { Insert } from '../writing/shared'
 import type { ChatDrop } from '../imports/useDrops'
-import type { Mode, Assistant } from './useAssistant'
+import type { Assistant } from './useAssistant'
+import type { ModelSwitch } from './useModelSwitch'
+import { panelLabels } from './panelTabs'
+import { mixedModels } from './shared'
 import { Composer } from './Composer'
 import { Exchange } from './Exchange'
 import './side.css'
+const ContextPanel = lazy(() => import('./ContextPanel'))
 const HistoryDialog = lazy(() => import('./HistoryDialog').then((m) => ({ default: m.HistoryDialog })))
 
 type Props = {
+  models: ModelSwitch
+  skills: ToolAccess
+  rightToggle: ReactNode
+  detached: boolean
+  toggleWindow: () => void
   drop: ChatDrop
   workspace: Workspace
   update: EditWorkspace
@@ -33,11 +53,16 @@ type Props = {
   onNote: (text: string, source?: Source, web?: import('../../shared/model').WebExcerpt) => void
   onInsert: (item: Insert) => void
   settings: Workspace['settings']
-  configure: () => void
   openRun: (id: string) => void
   pick: (hit: Hit) => void
+  resume: (place: Place) => void
 }
 export function SidePanel({
+  models,
+  skills,
+  rightToggle,
+  detached,
+  toggleWindow,
   drop,
   project: p,
   workspace,
@@ -48,34 +73,37 @@ export function SidePanel({
   onInsert,
   openSource,
   settings,
-  configure,
   openRun,
   pick,
+  resume,
 }: Props) {
-  const paper = paperAt(p)
-  const notes = p.notes.filter((n) => !paper || n.source?.paperId === paper.id)
+  const paper = a.mode === 'notes' && paperAt(p)
+  const notes = paper ? p.notes.filter((n) => n.source?.paperId === paper.id) : p.notes
+  const scopes: Partial<Record<Tab, string>> = {
+    notes: p.noteId,
+    mindmap: p.mindMapId,
+    write: p.draftId,
+    evidence: p.evidenceFilter,
+  }
   const [history, setHistory] = useState(false)
   const session = a.archive ?? p.sessionId
   const messages = p.messages.filter((m) => (m.sessionId ?? 'legacy') === session)
+  const mixed = mixedModels(messages)
   const log = useRef<HTMLDivElement>(null)
-  const tabs: [Mode, string][] = [
-    ['assist', 'Vell'],
-    ['notes', '摘录'],
-    ['sources', '来源'],
-  ]
+  const drag = detached ? {} : dragRegion
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [messages.length, a.running?.answer, a.mode, session])
+  }, [messages.length, a.running?.answer, a.running?.tools?.length, a.progress, a.mode, session])
   return (
     <aside id="right" aria-label="Vell 与资料" data-chat-drop={a.mode === 'assist' ? '' : undefined}>
-      <nav className="panel-tabs" {...dragRegion}>
-        {tabs.map(([value, label]) => (
+      <nav className="panel-tabs" aria-label="右栏功能" {...drag}>
+        {a.tabs.map((value) => (
           <button key={value} aria-pressed={a.mode === value} onClick={() => a.setMode(value)}>
-            {label}
+            {panelLabels[value]}
           </button>
         ))}
-        <div className="fill" {...dragRegion} />
-        <div className="row assistant-actions" {...dragRegion}>
+        <div className="fill" {...drag} />
+        <div className="row assistant-actions" {...drag}>
           {a.mode === 'assist' && (
             <>
               <ToolbarIcon label="对话记录" disabled={!!a.running} onClick={() => setHistory(true)}>
@@ -86,23 +114,25 @@ export function SidePanel({
               </ToolbarIcon>
             </>
           )}
-          <ToolbarIcon label="模型设置" onClick={configure}>
-            <Settings2 />
+          <ToolbarIcon label={detached ? '收回右栏' : '独立窗口'} onClick={toggleWindow}>
+            {detached ? <PanelRightClose /> : <SquareArrowOutUpRight />}
           </ToolbarIcon>
+          {rightToggle}
         </div>
       </nav>
       {a.mode === 'notes' && (
-        <div className="scroller side-list">
+        <div key={p.view} className="scroller side-list">
           {notes.length === 0 && <p className="muted">暂无摘录</p>}
           {notes.map((n) => (
             <div key={n.id} className="side-note stack">
+              {n.title?.trim() && <strong className="cut">{n.title}</strong>}
               <p>{n.text || n.source?.quote}</p>
               {n.web && <WebCitation source={n.web} />}
               {n.source && <Cite project={p} source={n.source} onOpen={openSource} />}
               <div className="row reply-actions" role="group" aria-label="摘录操作">
                 <ToolbarIcon
                   label="打开笔记"
-                  onClick={() => pick({ tab: 'notes', title: n.text, category: '笔记', noteId: n.id })}
+                  onClick={() => pick({ tab: 'notes', title: noteTitle(n), category: '笔记', noteId: n.id })}
                 >
                   <NotebookText />
                 </ToolbarIcon>
@@ -120,21 +150,34 @@ export function SidePanel({
         </div>
       )}
       {a.mode === 'sources' && (
-        <DraftSources project={p} edit={edit} openRun={openRun} openSource={openSource} pick={pick} />
+        <DraftSources
+          key={p.draftId}
+          project={p}
+          edit={edit}
+          openRun={openRun}
+          openSource={openSource}
+          pick={pick}
+        />
+      )}
+      {a.mode !== 'assist' && a.mode !== 'notes' && a.mode !== 'sources' && (
+        <Suspense fallback={null}>
+          <ContextPanel
+            key={[p.id, p.view, a.mode, scopes[p.view]].join(':')}
+            mode={a.mode}
+            project={p}
+            openSource={openSource}
+            pick={pick}
+            resume={resume}
+          />
+        </Suspense>
       )}
       {a.mode === 'assist' && (
         <>
           <div className="scroller fill side-list" ref={log}>
-            {!messages.length && !a.ready && (
-              <button className="btn" onClick={configure}>
-                <Settings2 />
-                连接模型
-              </button>
-            )}
-
             {messages.map((m) => (
               <Exchange
                 key={m.id}
+                showModel={mixed || (!!m.busy && !!models.next)}
                 message={m}
                 pick={pick}
                 project={p}
@@ -155,6 +198,8 @@ export function SidePanel({
             </div>
           ) : (
             <Composer
+              models={models}
+              actions={skills}
               key={p.sessionId}
               drop={drop}
               workspace={workspace}
@@ -163,7 +208,6 @@ export function SidePanel({
               edit={edit}
               assistant={a}
               settings={settings}
-              configure={configure}
             />
           )}
           {history && (

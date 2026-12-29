@@ -4,11 +4,21 @@ use reqwest::{header, redirect, Client, Response, Url};
 use serde_json::Value;
 use std::time::Duration;
 
+pub(super) const OVERFLOW: &str = "材料超出模型上下文，请核对模型容量或缩小范围。";
 const FAILED: &str = "无法读取模型响应，请检查服务地址和接口类型。";
 const MALFORMED: &str = "模型返回的内容不完整或格式不受支持。";
+const NO_KEY: &str =
+    "模型服务返回 HTTP 401，本次请求未携带 API 密钥。请在模型设置中填写密钥并保存。";
+const KEY_REJECTED: &str =
+    "模型服务返回 HTTP 401，服务未接受当前 API 密钥。请核对密钥与服务地址是否匹配。";
 const MAX_RESPONSE: usize = 2_000_000;
 
-pub fn client(request: &Value) -> Result<Client, String> {
+pub struct ModelClient {
+    http: Client,
+    unauthorized: &'static str,
+}
+
+pub fn client(request: &Value) -> Result<ModelClient, String> {
     let mut headers = header::HeaderMap::new();
     headers.insert(
         header::CONTENT_TYPE,
@@ -29,7 +39,7 @@ pub fn client(request: &Value) -> Result<Client, String> {
             header::HeaderValue::from_static("2023-06-01"),
         );
     }
-    if let Some(key) = request["apiKey"].as_str().filter(|k| !k.is_empty()) {
+    let unauthorized = if let Some(key) = request["apiKey"].as_str().filter(|k| !k.is_empty()) {
         let (name, value) = if anthropic {
             ("x-api-key", key.to_owned())
         } else {
@@ -39,7 +49,10 @@ pub fn client(request: &Value) -> Result<Client, String> {
             header::HeaderValue::from_str(&value).map_err(|_| "请检查模型密钥格式。")?;
         header.set_sensitive(true);
         headers.insert(name, header);
-    }
+        KEY_REJECTED
+    } else {
+        NO_KEY
+    };
     Client::builder()
         .no_proxy()
         .redirect(redirect::Policy::none())
@@ -47,6 +60,7 @@ pub fn client(request: &Value) -> Result<Client, String> {
         .default_headers(headers)
         .timeout(Duration::from_secs(120))
         .build()
+        .map(|http| ModelClient { http, unauthorized })
         .map_err(|_| FAILED.into())
 }
 
@@ -60,31 +74,73 @@ fn failure(e: reqwest::Error) -> String {
 }
 
 pub async fn stream(
-    client: &Client,
+    client: &ModelClient,
     url: &Url,
     body: Value,
     mut on_frame: impl FnMut(Value) -> Result<(), String>,
 ) -> Result<(), String> {
     let tools = body.get("tools").is_some();
-    let mut request = client.post(url.clone());
+    let mut request = client.http.post(url.clone());
     let single = body["stream"] == false;
     if single {
         request = request
             .header(header::ACCEPT, "application/json")
             .timeout(Duration::from_secs(300));
     }
-    let response = request
-        .body(serde_json::to_vec(&body).map_err(|_| FAILED)?)
-        .send()
-        .await
-        .map_err(failure)?;
+    // Only retry explicit transient HTTP refusals, before consuming any stream.
+    let mut request = request.body(serde_json::to_vec(&body).map_err(|_| FAILED)?);
+    let mut retries = 0;
+    let mut response = loop {
+        let retry = request.try_clone();
+        let res = request.send().await.map_err(failure)?;
+        if single || !matches!(res.status().as_u16(), 429 | 502 | 503 | 504) || retries >= 2 {
+            break res;
+        }
+        let Some(next) = retry else { break res };
+        let delay = res
+            .headers()
+            .get(header::RETRY_AFTER)
+            .and_then(|h| h.to_str().ok()?.parse::<u64>().ok())
+            .unwrap_or(1 << retries);
+        if delay > 10 {
+            break res;
+        }
+        drop(res);
+        tokio::time::sleep(Duration::from_secs(delay)).await;
+        retries += 1;
+        request = next;
+    };
     let status = response.status();
     if !status.is_success() {
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(client.unauthorized.into());
+        }
         if single && matches!(status.as_u16(), 400 | 413 | 422) {
             return Err(format!(
                 "模型服务返回 HTTP {}，请确认模型支持图片，或缩小图解范围。",
                 status.as_u16()
             ));
+        }
+        if matches!(status.as_u16(), 400 | 413 | 422) {
+            let bytes = response.chunk().await.ok().flatten().unwrap_or_default();
+            let detail =
+                String::from_utf8_lossy(&bytes[..bytes.len().min(8192)]).to_ascii_lowercase();
+            if status.as_u16() == 413
+                || [
+                    "context_length_exceeded",
+                    "maximum context length",
+                    "context window",
+                    "too many tokens",
+                    "prompt is too long",
+                ]
+                .iter()
+                .any(|key| detail.contains(key))
+            {
+                return Err(OVERFLOW.into());
+            }
+        }
+        if status.as_u16() == 429 {
+            return Err("模型请求过于频繁，请稍后再试。".into());
         }
         if tools && matches!(status.as_u16(), 400 | 422) {
             return Err(
@@ -179,6 +235,23 @@ fn line(raw: &[u8], send: &mut impl FnMut(Value) -> Result<(), String>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unauthorized_message_tracks_the_authentication_header_without_echoing_keys() {
+        for provider in ["openai", "responses", "anthropic"] {
+            for key in [None, Some(""), Some("fixture-only")] {
+                let request = serde_json::json!({"provider": provider, "apiKey": key});
+                let message = client(&request).unwrap().unauthorized;
+                assert!(message.contains("HTTP 401"));
+                assert!(!message.contains("fixture-only"));
+                if key.unwrap_or_default().is_empty() {
+                    assert!(message.contains("未携带 API 密钥"));
+                } else {
+                    assert!(message.contains("未接受当前 API 密钥"));
+                }
+            }
+        }
+    }
+
     #[test]
     fn fragmented_chinese_stream_skips_comments_and_ends_without_waiting_for_connection_close() {
         let source =

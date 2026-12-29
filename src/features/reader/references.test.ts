@@ -63,7 +63,7 @@ describe('PDF 引用位置', () => {
     const rows = readerReferences(p, 'a', 9)
     expect(rows.map((item) => item.hit.title)).toEqual(['假设 · 新计划', '目标笔记', '方法 · 方法一'])
     expect(rows.map((item) => item.hit)).toMatchObject([
-      { tab: 'plan', planId: 'q' },
+      { tab: 'home', planId: 'q' },
       { tab: 'notes', noteId: p.notes[0].id },
       { tab: 'matrix', matrixCell: { paperId: 'a', field: 'method' }, source: a },
     ])

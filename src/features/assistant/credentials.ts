@@ -1,70 +1,58 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import type { Config } from './profiles'
+import type { Config, ModelEndpoint } from './profiles'
 
-export type KeyMode = 'session' | 'store' | 'use' | 'delete'
-type Grant = Pick<Config, 'baseUrl' | 'provider' | 'model'> & { token: string }
+export const desktopKeys = isTauri()
+export class CredentialError extends Error {}
 
-let active: Grant | undefined
-let generation = 0
-
-function covered() {
-  return typeof document !== 'undefined' && document.documentElement.dataset.vellLocked === 'true'
+let ready = Promise.resolve()
+export function syncCredentialLock(update: Promise<void>) {
+  ready = update
+  void update.catch(() => {})
 }
 
-export function hasSystemKey({ provider, baseUrl, model }: Config) {
-  return (
-    provider !== 'codex' &&
-    !!active &&
-    !covered() &&
-    active.provider === provider &&
-    active.baseUrl === baseUrl &&
-    active.model === model
-  )
-}
-
-// Only the native process resolves this opaque, per-session grant.
-export function credentialRequest(settings: Config, apiKey: string) {
-  if (covered()) throw Error('请先解锁工作区。')
-  if (settings.provider === 'codex') return { apiKey: '' }
-  if (!apiKey && hasSystemKey(settings)) return { apiKey: '', credentialToken: active!.token }
-  return { apiKey }
-}
-
-export function clearSystemKey() {
-  generation++
-  if (!active) return
-  active = undefined
-  void invoke('model_credential', { action: 'revoke' }).catch(() => {})
-}
-
-export async function setSystemKey(mode: KeyMode, config: Config, key: string) {
-  if (covered()) throw Error('请先解锁工作区。')
-  if (mode === 'session') {
-    clearSystemKey()
-    return
-  }
-  if (config.provider === 'codex') throw Error('请在 Codex CLI 中管理登录。')
-  if (!isTauri()) throw Error('请使用桌面版管理系统密钥。')
-  if (mode === 'use' && hasSystemKey(config)) return
-  const { baseUrl, provider, model } = config
-  const endpoint = { provider, baseUrl, model }
-  const ticket = ++generation
-  let token: string | null
+async function requireUnlocked() {
+  const current = ready
   try {
-    token = await invoke<string | null>('model_credential', {
-      action: mode,
-      endpoint,
-      ...(mode === 'store' ? { secret: key } : {}),
+    await current
+  } catch {
+    throw new CredentialError('无法确认工作区解锁状态，请重新打开 Vell。')
+  }
+  if (
+    ready !== current ||
+    (typeof document !== 'undefined' && document.documentElement.dataset.vellLocked === 'true')
+  )
+    throw new CredentialError('请先解锁工作区。')
+}
+
+// Only the settings dialog loads the editable value. Model calls resolve it in Rust.
+export async function localCredential(
+  action: 'load' | 'store' | 'delete',
+  { provider, baseUrl, model }: ModelEndpoint,
+  secret?: string,
+  legacy = false,
+) {
+  if (!desktopKeys || provider === 'codex') throw new CredentialError('此配置不使用本机密钥。')
+  await requireUnlocked()
+  try {
+    return await invoke<string | null>('model_credential', {
+      action,
+      endpoint: { provider, baseUrl, model, legacy },
+      ...(action === 'store' ? { secret } : {}),
     })
   } catch (problem) {
-    // Never display a bridge failure that may embed serialized arguments.
-    throw Error(
-      typeof problem === 'string' && /^系统密钥[\u4e00-\u9fff。，]+$/.test(problem)
+    // IPC diagnostics can include serialized arguments.
+    throw new CredentialError(
+      typeof problem === 'string' && /^(本机|旧版)密钥[\u4e00-\u9fff。，]+$/.test(problem)
         ? problem
-        : '系统密钥操作未完成，请检查系统权限。',
+        : '本机密钥操作未完成，请检查本机存储权限。',
     )
   }
-  if (ticket !== generation || covered()) throw Error('本次授权已结束，请重新设置。')
-  if (mode !== 'delete' && !token) throw Error('系统密钥未授权，请重试。')
-  active = mode === 'delete' ? undefined : { ...endpoint, token: token! }
+}
+
+export async function credentialRequest(settings: Config, apiKey: string) {
+  await requireUnlocked()
+  if (settings.provider === 'codex') return { apiKey: '' }
+  if (!desktopKeys) return { apiKey }
+  if (settings.useSavedKey === false) return { apiKey: '' }
+  return { apiKey: '', localKey: settings.useSavedKey ? 'saved' : 'legacy' }
 }

@@ -1,11 +1,11 @@
 //! Opt-in, read-only inspection of a closed Xiaoyan library. No discovery of user directories.
+use crate::storage::folders::Batch;
 use crate::{
-    backup::{add_pdf, commit, selected, CHANGED, STORE},
+    backup::{add_pdf, commit, selected, CHANGED},
     storage::Storage,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use sqlx::{Sqlite, Transaction};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -37,7 +37,7 @@ async fn inspect(
     path: &Path,
     pdfs: bool,
     attachments: bool,
-    mut target: Option<&mut Transaction<'_, Sqlite>>,
+    mut target: Option<&mut Batch>,
 ) -> Result<Legacy, String> {
     let mut data = rows::read(path, attachments).await?;
     let parent = path.parent().ok_or(INVALID)?;
@@ -129,11 +129,12 @@ async fn apply(
     revision: i64,
     data: &str,
 ) -> Result<i64, String> {
-    let mut tx = storage.db.begin().await.map_err(|_| STORE)?;
+    let mut tx = Batch::new()?;
     if inspect(path, pdfs, attachments, Some(&mut tx)).await?.token != token {
         return Err(CHANGED.into());
     }
-    commit(tx, revision, data).await
+    let next = commit(storage, tx, revision, data).await?;
+    Ok(next)
 }
 
 #[cfg(test)]

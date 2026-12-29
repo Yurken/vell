@@ -68,7 +68,7 @@ describe('研究日程', () => {
       review: { submissionId: 'new' },
       category: '投稿 · 第 2 轮 · 返修',
     })
-    expect(rows[1].hit).toMatchObject({ tab: 'plan', planId: 'today' })
+    expect(rows[1].hit).toMatchObject({ tab: 'home', planId: 'today' })
     expect(rows[1].key).not.toBe(rows[0].key)
     expect(p).toEqual(before)
   })

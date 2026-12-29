@@ -31,14 +31,7 @@ pub(super) fn prepare(mut data: Value) -> Result<Figure, String> {
         _ => return Err(BAD_IMAGE.into()),
     };
     let allowed = [
-        "taskId",
-        "provider",
-        "baseUrl",
-        "model",
-        "offline",
-        "prompt",
-        "apiKey",
-        "credentialToken",
+        "taskId", "provider", "baseUrl", "model", "offline", "prompt", "apiKey", "localKey",
     ];
     if data
         .as_object()

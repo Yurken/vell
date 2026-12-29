@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
 
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
 const modal = (p: Page) => p.getByRole('dialog', { name: '发现文献' })
@@ -143,7 +144,7 @@ test('撤回联网授权仍能查看缓存，临时检索勾选后再关注也�
   await button(page, '关注检索').click()
   await expect(modal(page).getByRole('checkbox', { name: '主题乙论文' })).toBeChecked()
   await modal(page).getByRole('button', { name: '关闭' }).click()
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await page.getByLabel('允许手动联网检索文献').uncheck()
   await button(page, '保存设置').click()
   await save(page)

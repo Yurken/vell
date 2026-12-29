@@ -1,9 +1,74 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { openSkill } from './openSkill'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const prompt = (page: Page) => page.getByLabel('询问 Vell', { exact: true })
-const manage = (page: Page) => button(page, '提示模板').click()
+async function manage(page: Page) {
+  await button(page, '技能').click()
+  await button(page, '管理技能').click()
+}
+
+test('未连接模型也能在聊天中打开内置技能，关闭弹窗后保留问题草稿和原页面', async ({ page }) => {
+  await page.goto('/')
+  await prompt(page).fill('保留我的问题草稿')
+  const dialogs = new Map([
+    ['论文检索', '发现文献'],
+    ['全部文献', '全部项目的文献'],
+  ])
+  for (const name of [
+    '论文检索', 'GitHub 项目', '刊会查询', '专利检索',
+    '学术翻译', 'Markdown 整理', '文稿校验', '生成 PPT',
+    '快速摘录', '临时阅读', '全部文献', '导出研究资料', '核对资料包', '备份与恢复',
+  ]) {
+    await openSkill(page, name)
+    const panel = page.getByRole('dialog', { name: dialogs.get(name) ?? name, exact: true })
+    await expect(panel).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(prompt(page)).toHaveValue('保留我的问题草稿')
+    await expect(page.locator('.tabs .tab')).toHaveText(['项目概览'])
+  }
+  await openSkill(page, '绘图')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.tabs .tab.selected')).toHaveText('绘图')
+  await expect(prompt(page)).toHaveValue('保留我的问题草稿')
+  await expect(page.locator('#right .exchange')).toHaveCount(0)
+})
+
+test('聊天提到技能时提供手动入口，点击前不执行，点击后不发送草稿', async ({ page }) => {
+  await page.goto('/')
+  const text = '帮我根据这份文稿生成 PPT'
+  await prompt(page).fill(text)
+  const slides = page.getByRole('dialog', { name: '生成 PPT' })
+  await expect(slides).toHaveCount(0)
+  await button(page, '使用技能 · 生成 PPT').click()
+  await expect(slides).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(prompt(page)).toHaveValue(text)
+  await expect(page.locator('#right .exchange')).toHaveCount(0)
+})
+
+test('斜杠技能支持键盘搜索和按范围筛选，科研友链已移除', async ({ page }) => {
+  await page.goto('/')
+  await prompt(page).press('/')
+  const picker = page.getByRole('dialog', { name: '选择技能' })
+  const input = picker.getByRole('searchbox')
+  await expect(input).toBeFocused()
+  await expect(picker.getByText('科研友链')).toHaveCount(0)
+  await picker.getByRole('button', { name: '当前项目', exact: true }).click()
+  await expect(picker.getByText('没有匹配的技能')).toBeVisible()
+  await picker.getByRole('button', { name: '内置', exact: true }).click()
+  await input.fill('生成ｐｐｔ')
+  await input.press('ArrowDown')
+  await expect(picker.getByRole('button', { name: '生成 PPT' })).toHaveAttribute('aria-current', 'location')
+  await input.press('Enter')
+  await expect(page.getByRole('dialog', { name: '生成 PPT' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(prompt(page)).toHaveValue('')
+})
+
 async function add(page: Page, name: string, text: string, global = false) {
   await button(page, '新建模板').click()
   await page.getByLabel('模板名称').fill(name)

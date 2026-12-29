@@ -5,13 +5,13 @@ const labels = {
   home: '项目概览',
   papers: '文献库',
   notes: '笔记',
+  mindmap: '思维导图',
   write: '写作',
   experiments: '实验',
+  plots: '绘图',
   submission: '投稿',
   matrix: '文献对比',
-  plan: '研究计划',
   evidence: '证据关系',
-  tools: '工具',
 }
 export const tabs = Object.keys(labels) as (keyof typeof labels)[]
 export function label(p: Project, tab: Tab): string {
@@ -27,6 +27,7 @@ export type Hit = {
   attachmentId?: string
   venue?: import('../venues/types').Venue
   submissionField?: keyof import('../../shared/model').SubmissionMaterials
+  checkItemId?: string
   matrixCell?: import('../../shared/model').Block['matrixCell']
   title: string
   category: string
@@ -34,6 +35,9 @@ export type Hit = {
   source?: Source
   draftId?: string
   noteId?: string
+  plotId?: string
+  mindMapId?: string
+  mindNodeId?: string
   runId?: string
   fromRunId?: string
   submittedBlockId?: string
@@ -106,13 +110,35 @@ export function find(p: Project, query: string): Hit[] {
       })
   }
   for (const n of p.notes) {
-    if (includes([n.text, n.source?.quote, n.web?.title, n.web?.url, n.web?.quote].join(' ')))
+    const title = n.title?.trim()
+    if (
+      (title && includes(title)) ||
+      includes([n.text, n.source?.quote, n.web?.title, n.web?.url, n.web?.quote].join(' '))
+    )
       hits.push({
-        title: n.text || n.source?.quote || '空白笔记',
+        title: title || n.text || n.source?.quote || '空白笔记',
         tab: 'notes',
         category: '笔记',
         noteId: n.id,
       })
+  }
+  for (const map of p.mindMaps ?? []) {
+    for (const node of map.nodes) {
+      if (!q && node.parentId) continue
+      const text = [node.topic, node.content?.note, node.content?.tags?.join(' '), node.branch?.summary]
+      if (!includes(text.join(' '))) continue
+      hits.push({
+        title: node.topic,
+        category: node.parentId ? '思维导图 · ' + map.nodes[0].topic.slice(0, 60) : '思维导图',
+        tab: 'mindmap',
+        mindMapId: map.id,
+        mindNodeId: node.id,
+      })
+    }
+  }
+  for (const plot of p.plots ?? []) {
+    if (includes(plot.name))
+      hits.push({ title: plot.name, tab: 'plots', category: '绘图', plotId: plot.id })
   }
   for (const d of p.drafts) {
     if (includes(d.title)) hits.push({ title: d.title, category: '文稿', tab: 'write', draftId: d.id })
@@ -141,9 +167,10 @@ export function find(p: Project, query: string): Hit[] {
         })
       }
   }
+  if (p.question && includes(p.question)) hits.push({ title: p.question, tab: 'home', category: '研究问题' })
   for (const item of p.plans ?? []) {
     const text = item.versions[0].text
-    if (includes(text)) hits.push({ title: text, tab: 'plan', category: item.kind, planId: item.id })
+    if (includes(text)) hits.push({ title: text, tab: 'home', category: item.kind, planId: item.id })
   }
   const names = duplicateRunNames(p.runs)
   for (const r of p.runs) {

@@ -1,4 +1,5 @@
 import type { Note } from '../../shared/model'
+import { noteTitle } from '../notes/markdown'
 
 type Props = {
   notes?: Note[]
@@ -24,7 +25,7 @@ export function SourceNotePicker({ notes, noteId, label = '关联笔记', change
       )}
       {notes?.map((note, i) => (
         <option key={note.id} value={note.id} title={note.text}>
-          笔记 {i + 1} · {note.text.trim().slice(0, 72) || '未命名笔记'}
+          笔记 {i + 1} · {noteTitle(note).slice(0, 72)}
         </option>
       ))}
     </select>

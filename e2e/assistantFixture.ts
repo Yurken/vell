@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
 import type { Project, Workspace } from '../src/shared/model'
 
 type Request = {
@@ -7,11 +8,56 @@ type Request = {
   taskId: string
   history: { content: string }[]
   page?: unknown
+  locationCount?: number
 }
+
+export type PaperRequest = Pick<Request, 'taskId' | 'locationCount'>
+type PageRead = { id: string; page: number; text: string }
+type ToolReply = { taskId: string; id: string; ok: boolean; result: PageRead }
+
+declare global {
+  interface Window {
+    paperReads: {
+      reply: (data: unknown) => void
+      run: (request: PaperRequest, emit: (event: object) => void) => Promise<PageRead[]>
+    }
+  }
+}
+
+// The mock host must receive the selected text through a round trip, just as
+// the native tool does. Merely offering a location never counts as reading it.
+export async function mockPaperReads(page: Page) {
+  await page.evaluate(() => {
+    let receive: (reply: ToolReply) => void
+    window.paperReads = {
+      reply: (data) => receive(data as ToolReply),
+      async run({ taskId, locationCount = 0 }, emit) {
+        const pages = []
+        for (let i = 1; i <= locationCount; i++) {
+          const id = 'read-' + i
+          const location = 'L' + i
+          const name = 'read_location'
+          const reply = await new Promise<ToolReply>((resolve) => {
+            receive = resolve
+            emit({ type: 'workspace_call', id, name, arguments: { id: location } })
+          })
+          if (!reply.ok || reply.id !== id || reply.taskId !== taskId || reply.result.id !== location)
+            throw Error('未收到对应位置的正文')
+          pages.push(reply.result)
+          emit({ type: 'workspace_result', id, name, ok: true })
+        }
+        return pages
+      },
+    }
+  })
+}
+
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 export const question = (page: Page) => page.getByRole('textbox', { name: '询问 Vell', exact: true })
 export const calls = (page: Page) =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem('assistant-calls') ?? '[]') as Request[])
+export const reads = (page: Page) =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem('assistant-reads') ?? '[]') as PageRead[])
 export async function project(page: Page) {
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
   return page.evaluate(
@@ -33,7 +79,7 @@ export async function project(page: Page) {
 
 export async function setup(page: Page, remote = false, failAt?: number) {
   await page.goto('/')
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   if (remote) await page.getByLabel('仅连接本机模型').uncheck()
   await page.getByLabel('服务地址').fill(remote ? 'https://mock.invalid/v1' : 'http://127.0.0.1:11434/v1')
   await page.getByLabel('模型', { exact: true }).fill('local-test')
@@ -42,6 +88,7 @@ export async function setup(page: Page, remote = false, failAt?: number) {
 }
 
 export async function transport(page: Page, failAt?: number) {
+  await mockPaperReads(page)
   await page.evaluate((failAt) => {
     const hooks = new Map<number, (event: unknown) => void>()
     let id = 0
@@ -56,6 +103,7 @@ export async function transport(page: Page, failAt?: number) {
           hooks.delete(id)
         },
         async invoke(name: string, args: { request: Request; onEvent: { id: number } }) {
+          if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
           if (name !== 'start_assistant') throw Error(name)
           const { request } = args
           const calls = JSON.parse(sessionStorage.getItem('assistant-calls') ?? '[]') as Request[]
@@ -72,7 +120,8 @@ export async function transport(page: Page, failAt?: number) {
             cb({ index, end: true })
             return
           }
-          if (request.page) emit({ type: 'tool', name: 'read_page' })
+          const pages = await window.paperReads.run(request, emit)
+          sessionStorage.setItem('assistant-reads', JSON.stringify(pages))
           emit({ type: 'delta', text: '合成回复 ' + calls.length })
           if (request.prompt !== '未报告') {
             emit({ type: 'usage', usage: { calls: 1, input: 9, output: 0 } })

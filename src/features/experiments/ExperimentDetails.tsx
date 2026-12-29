@@ -132,7 +132,7 @@ export function ExperimentDetails({
               if (pick) {
                 close()
                 pick({
-                  tab: 'plan',
+                  tab: 'home',
                   planId: plan.id,
                   fromRunId: run.id,
                   category: plan.kind,
@@ -144,7 +144,7 @@ export function ExperimentDetails({
                 p.planId = plan.id
               })
               close()
-              go('plan')
+              go('home')
             }}
           >
             打开研究计划

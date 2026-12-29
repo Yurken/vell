@@ -10,16 +10,17 @@ const PlanMaterials = lazy(() => import('./PlanMaterials').then((m) => ({ defaul
 type Props = {
   project: Project
   message: Message
-  answer: RefObject<HTMLParagraphElement | null>
+  answer: RefObject<HTMLDivElement | null>
   edit: EditProject
   pick: (hit: Hit) => void
 }
 
-function selectedText(answer: HTMLParagraphElement | null) {
-  const selection = window.getSelection()
+function selectedText(answer: HTMLDivElement | null) {
+  const selection = answer?.ownerDocument.getSelection()
   if (!answer || !selection || selection.isCollapsed || selection.rangeCount !== 1) return
-  const range = selection.getRangeAt(0)
-  if (answer.contains(range.startContainer) && answer.contains(range.endContainer)) return range.toString()
+  if (!answer.contains(selection.getRangeAt(0).commonAncestorContainer)) return
+  // Selection preserves line breaks between rendered paragraphs and list items.
+  return { text: selection.toString().trim(), rendered: answer.innerText }
 }
 
 export function PlanAction({ project, message, answer, edit, pick }: Props) {
@@ -30,7 +31,10 @@ export function PlanAction({ project, message, answer, edit, pick }: Props) {
       <ToolbarIcon
         label="加入研究计划"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => show(planFromAnswer(project, message, selectedText(answer.current)))}
+        onClick={() => {
+          const selected = selectedText(answer.current)
+          show(planFromAnswer(project, message, selected?.text, selected?.rendered))
+        }}
       >
         <ListPlus />
       </ToolbarIcon>
@@ -55,7 +59,7 @@ export function PlanAction({ project, message, answer, edit, pick }: Props) {
                 planId = saveAnswerPlan(p, draft, fields, version)
               })
               if (!planId) return false
-              pick({ tab: 'plan', planId, category: '研究计划', title: version.text })
+              pick({ tab: 'home', planId, category: '研究计划', title: version.text })
               return true
             },
           }}

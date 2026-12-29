@@ -1,0 +1,23 @@
+.action-fields {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.action-fields > div {
+  display: grid;
+  grid-template-columns: minmax(72px, 24%) 1fr;
+  padding: 8px 0;
+  gap: 12px;
+  border-top: 1px solid var(--edge);
+}
+.action-fields dd {
+  margin: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.action-fields dt {
+  font-size: 12px;
+}
+.action-fields + input[type='file'] {
+  max-width: 100%;
+}

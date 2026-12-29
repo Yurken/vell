@@ -39,19 +39,23 @@ describe('PDF page pairs', () => {
     }
     const left = layer('Methods at the end')
     const right = layer('of page eight.')
+    const maps = new Map([
+      [8, right],
+      [7, left],
+    ])
     const range = document.createRange()
     range.setStart(left.runs[0].node, 8)
     range.setEnd(right.runs[0].node, 7)
-    expect(selectionSources('id', 7, left, range, right)).toEqual([
+    expect(selectionSources('id', maps, range)).toEqual([
       { paperId: 'id', page: 7, quote: 'at the end', start: 8, end: 18 },
       { paperId: 'id', page: 8, quote: 'of page', start: 0, end: 7 },
     ])
     range.setStart(right.runs[0].node, 3)
-    expect(selectionSources('id', 7, left, range, right)).toEqual([
+    expect(selectionSources('id', maps, range)).toEqual([
       { paperId: 'id', page: 8, quote: 'page', start: 3, end: 7 },
     ])
     range.selectNodeContents(pane)
-    expect(selectionSources('id', 7, left, range, right)).toEqual([])
+    expect(selectionSources('id', maps, range)).toEqual([])
   })
 })
 

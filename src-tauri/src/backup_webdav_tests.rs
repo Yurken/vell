@@ -138,7 +138,7 @@ async fn roundtrip(include_image: bool) {
         assert_eq!(manifest, raw);
         let token = format!("{:x}", Sha256::digest(manifest.as_bytes()));
         let archive = dav.download(&key).await.unwrap();
-        let mut tx = target.db.begin().await.unwrap();
+        let mut tx = crate::storage::folders::Batch::new().unwrap();
         scan(
             &archive.path().join("copy.vell"),
             Some(&token),
@@ -146,17 +146,17 @@ async fn roundtrip(include_image: bool) {
         )
         .await
         .unwrap();
-        assert_eq!(commit(tx, 0, &manifest).await.unwrap(), 1);
-        let bytes: Vec<u8> = sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=?")
-            .bind(file["id"].as_str().unwrap())
-            .fetch_one(&target.db)
+        assert_eq!(commit(&target, tx, 0, &manifest).await.unwrap(), 1);
+        let bytes = target
+            .folders
+            .read_media(file["id"].as_str().unwrap())
             .await
             .unwrap();
         assert_eq!(bytes, PDF);
         if include_image {
-            let restored: Vec<u8> = sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=?")
-                .bind(format!("{:x}", Sha256::digest(&png)))
-                .fetch_one(&target.db)
+            let restored = target
+                .folders
+                .read_media(&format!("{:x}", Sha256::digest(&png)))
                 .await
                 .unwrap();
             assert_eq!(restored, png);

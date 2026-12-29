@@ -56,7 +56,7 @@ function known(path: string) {
   return (
     required.includes(path) ||
     path === '文献归类.json' ||
-    /^(?:原文\/[1-9]\d*-[^/]+\.pdf|笔记\/[1-9]\d*-[^/]+\.md|文稿\/[1-9]\d*-[^/]+\.(?:tex|md|bib)|文稿\/[1-9]\d*-[^/]+-出处\.json|文稿\/figures\/[1-9]\d*-[1-9]\d*\.png)$/u.test(
+    /^(?:Papers\/[1-9]\d*-[^/]+\.pdf|Notes\/[1-9]\d*-[^/]+\.md|Drafts\/[1-9]\d*-[^/]+\.(?:tex|md|bib)|Drafts\/[1-9]\d*-[^/]+-出处\.json|Drafts\/figures\/[1-9]\d*-[1-9]\d*\.png)$/u.test(
       path,
     )
   )

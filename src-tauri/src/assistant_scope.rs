@@ -1,13 +1,33 @@
 //! Match a tool event to this request before forwarding it to the UI.
 use serde_json::Value;
-pub(crate) const NAMES: [&str; 6] = [
+pub(crate) const NAMES: [&str; 7] = [
     "read_page",
+    "read_selected_pages",
     "propose_draft",
     "search_selected_papers",
     "read_selected_page",
     "inspect_selected_runs",
     "propose_matrix_patch",
 ];
+
+pub(super) fn workspace_tool(name: &Value, request: &Value) -> bool {
+    match name.as_str() {
+        Some("list_actions" | "run_action") => {
+            request["workspace"].is_object()
+                && request["actionTools"] == true
+                && request["tools"] == true
+                && request["readOnly"] != true
+        }
+        Some("read_location") => request["locationCount"].is_number(),
+        Some(
+            "list_project" | "search_project" | "read_project" | "search_paper" | "read_paper",
+        ) => request["workspace"].is_object(),
+        Some("list_files" | "search_files" | "read_file" | "read_pdf_file") => {
+            request["workspace"]["folderToken"].is_string()
+        }
+        _ => false,
+    }
+}
 
 pub(super) fn permitted(event: &Value, request: &Value) -> bool {
     if request["tools"] == false {
@@ -38,7 +58,7 @@ pub(super) fn permitted(event: &Value, request: &Value) -> bool {
         Some("read_page") => request["page"].is_object(),
         Some("propose_draft") => true,
         Some("inspect_selected_runs") => corpus["runs"].as_array().is_some_and(|r| !r.is_empty()),
-        Some("search_selected_papers" | "read_selected_page") => {
+        Some("search_selected_papers" | "read_selected_page" | "read_selected_pages") => {
             let Some(pages) = corpus["pages"].as_array().filter(|v| !v.is_empty()) else {
                 return false;
             };
@@ -47,6 +67,12 @@ pub(super) fn permitted(event: &Value, request: &Value) -> bool {
             };
             let valid_count = if event["name"] == "read_selected_page" {
                 ids.len() == 1
+            } else if event["name"] == "read_selected_pages" {
+                pages.len() > 1
+                    && (1..=8).contains(&ids.len())
+                    && ids
+                        .windows(2)
+                        .all(|w| w[0].as_u64().and_then(|n| n.checked_add(1)) == w[1].as_u64())
             } else {
                 ids.len() <= 8
             };

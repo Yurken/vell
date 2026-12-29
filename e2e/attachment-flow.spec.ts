@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
@@ -50,8 +51,7 @@ test('实验图入稿可回查，解除后备份仍携带稿件图片，恢复�
   await p.keyboard.press('Escape')
   await nav(p, '写作')
   await expect(figure(p)).toBeVisible()
-  await nav(p, '工具')
-  await button(p, '备份与恢复').click()
+  await openSkill(p, '备份与恢复')
   const buffer = await download(p, '创建备份')
   const data = JSON.parse(buffer.subarray(43, 43 + buffer.readUInt32LE(7)).toString())
   expect(data.version).toBe(2)
@@ -60,8 +60,7 @@ test('实验图入稿可回查，解除后备份仍携带稿件图片，恢复�
   const target = await browser.newPage()
   try {
     await target.goto(p.url())
-    await nav(target, '工具')
-    await button(target, '备份与恢复').click()
+    await openSkill(target, '备份与恢复')
     await target
       .getByLabel('选择备份文件')
       .setInputFiles({ name: 'draft.vell', mimeType: 'application/octet-stream', buffer })

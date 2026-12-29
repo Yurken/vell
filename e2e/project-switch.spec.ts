@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 
 const picker = (page: Page) => page.getByRole('dialog', { name: '项目', exact: true })
 const active = (page: Page) => page.locator('#left .proj')
@@ -26,7 +27,7 @@ test('同名项目支持键盘筛选，切换保留各自的视图和正文，�
   await create(page, name)
   await expect(active(page)).toHaveText(name + '（1）')
   await page.getByText('新建笔记', { exact: true }).click()
-  await page.getByLabel('笔记内容', { exact: true }).fill('另一份私有笔记')
+  await fillNote(page, '另一份私有笔记')
   await switcher(page)
   const dialog = picker(page)
   const search = dialog.getByRole('searchbox')
@@ -47,7 +48,7 @@ test('同名项目支持键盘筛选，切换保留各自的视图和正文，�
   const results = page.getByRole('dialog', { name: '搜索全部项目' })
   await expect(results).toContainText(name + '（2）')
   await results.getByRole('button', { name: /我的研究（1）/ }).click()
-  await expect(page.getByLabel('笔记内容', { exact: true })).toHaveValue('另一份私有笔记')
+  await expectNote(page, '另一份私有笔记')
   await page.getByRole('button', { name: '返回原项目', exact: true }).click()
   await expect(results).toBeVisible()
   await page.keyboard.press('Escape')

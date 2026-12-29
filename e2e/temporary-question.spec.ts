@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { button, calls, project, question, setup } from './assistantFixture'
 
 const dialog = (p: Page, name: string) => p.getByRole('dialog', { name, exact: true })
@@ -42,13 +43,13 @@ test('首页仅临时提问，按所见发送，回答带回编辑窗后明确�
   await dialog(page, '快速摘录').getByLabel('保存到项目').selectOption({ value: '' })
   await page.getByLabel('新项目名称').fill('阅读札记')
   await button(page, '存为笔记').click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(/合成回复 1/)
+  await expectNote(page, /合成回复 1/)
   const saved = await project(page)
   expect(saved.name).toBe('阅读札记')
   expect(saved.messages).toEqual([])
   expect(saved.notes).toHaveLength(1)
   await page.reload()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(/手动摘录的论文摘要/)
+  await expectNote(page, /手动摘录的论文摘要/)
 })
 
 test('临时提问失败可修改后重试，选择放弃后只回到原摘录，不存入对话', async ({ page }) => {

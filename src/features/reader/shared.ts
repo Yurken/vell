@@ -26,7 +26,7 @@ export interface ReaderProps {
   scroll?: number
   onPage: (page: number) => void
   onZoom: (zoom: number) => void
-  onScrollChange?: (fraction: number) => void
+  onScrollChange: (page: number, fraction: number) => void
   onClip: (source: Source, text?: string, link?: AnnotationLink) => void
   annotations?: PdfAnnotation[]
   remarkSide?: Paper['remarkSide']
@@ -38,7 +38,6 @@ export interface ReaderProps {
   onAsk: (source: Source) => void
   onInsert: ReaderProps['onClip']
   onUses?: (paperId: string, id: string) => void
-  onText: (text: string) => void
   onBack?: () => void
   onReferences?: (page: number, count: number) => void
   backLabel?: string

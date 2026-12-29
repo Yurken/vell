@@ -1,12 +1,30 @@
 //! Rust → loopback model. All inputs and credentials are synthetic.
 use super::native::{execute, prepare, Request};
+use crate::{mcp_client::ClientState, storage::Storage};
 use serde_json::{json, Value};
 use std::{cell::RefCell, time::Duration};
+use tauri::{
+    ipc::Channel,
+    test::{mock_builder, mock_context, noop_assets, MockRuntime},
+    App, Manager,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
     time::timeout,
 };
+
+async fn desktop(dir: &tempfile::TempDir) -> App<MockRuntime> {
+    let storage = Storage::open(&dir.path().join("vell.sqlite3"))
+        .await
+        .unwrap();
+    mock_builder()
+        .manage(super::AssistantState::default())
+        .manage(ClientState::default())
+        .manage(storage)
+        .build(mock_context(noop_assets()))
+        .unwrap()
+}
 
 fn start(listener: &TcpListener) -> Request {
     let request = json!({
@@ -30,16 +48,23 @@ async fn read_chat(listener: &TcpListener, stream: bool) -> (TcpStream, Value) {
     reader.read_line(&mut line).await.unwrap();
     assert!(line.starts_with("POST /v1/chat/completions "));
     let mut length = None;
+    let mut authorized = false;
     loop {
         line.clear();
         assert!(reader.read_line(&mut line).await.unwrap() > 0);
         if line == "\r\n" {
             break;
         }
-        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+        let (name, value) = line.split_once(':').unwrap();
+        if name.eq_ignore_ascii_case("content-length") {
             length = Some(value.trim().parse::<usize>().unwrap());
+        } else if name.eq_ignore_ascii_case("authorization") {
+            assert!(!authorized);
+            assert_eq!(value.trim(), "Bearer fixture-only");
+            authorized = true;
         }
     }
+    assert!(authorized);
     let mut body = vec![0; length.unwrap()];
     reader.read_exact(&mut body).await.unwrap();
     let request: Value = serde_json::from_slice(&body).unwrap();
@@ -49,22 +74,106 @@ async fn read_chat(listener: &TcpListener, stream: bool) -> (TcpStream, Value) {
         assert_eq!(request["stream_options"]["include_usage"], true);
     }
     assert!(!request.to_string().contains("fixture-only"));
+    assert!(request.get("localKey").is_none());
     (reader.into_inner(), request)
+}
+
+async fn figure_reply(socket: &mut TcpStream, message: Value, reason: &str) {
+    let answer = json!({"choices":[{"message":message,"finish_reason":reason}]});
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{answer}"
+    );
+    socket.write_all(response.as_bytes()).await.unwrap();
+    socket.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a loopback socket"]
+async fn chat_and_figure_reuse_saved_key_after_restart_and_unlock() {
+    use super::{start_assistant, start_figure_guide};
+    use crate::credentials::{model_credential, set_unlocked, Action};
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut request = start(&listener).data;
+    request["apiKey"] = json!("");
+    request["localKey"] = json!("saved");
+    let endpoint = json!({
+        "provider": request["provider"], "baseUrl": request["baseUrl"], "model": request["model"]
+    });
+    {
+        let app = desktop(&dir).await;
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        set_unlocked(true);
+        model_credential(
+            main.as_ref().window(),
+            app.state(),
+            Action::Store,
+            serde_json::from_value(endpoint).unwrap(),
+            Some("fixture-only".into()),
+        )
+        .await
+        .unwrap();
+        set_unlocked(false);
+        app.state::<Storage>().db.close().await;
+    }
+
+    let app = desktop(&dir).await;
+    let chat = || {
+        start_assistant(
+            app.state(),
+            app.state(),
+            app.state(),
+            request.clone(),
+            Channel::new(|body| {
+                let event: Value = body.deserialize().unwrap();
+                assert!(!event.to_string().contains("fixture-only"));
+                Ok(())
+            }),
+        )
+    };
+    let png = STANDARD.encode(crate::attachment::tests::sample());
+    let figure = json!({
+        "provider": request["provider"], "baseUrl": request["baseUrl"], "model": request["model"],
+        "taskId": "figure", "offline": true, "apiKey": "", "localKey": "saved",
+        "prompt": "解读选区", "image": format!("data:image/png;base64,{png}")
+    });
+    timeout(Duration::from_secs(10), async {
+        assert!(chat().await.is_err());
+        set_unlocked(true);
+        let model = async {
+            let (mut socket, _) = read_request(&listener).await;
+            reply(&mut socket, &[(json!({"content":"ok"}), Some("stop"))]).await;
+        };
+        let (result, ()) = tokio::join!(chat(), model);
+        result.unwrap();
+
+        set_unlocked(false);
+        set_unlocked(true);
+        let model = async {
+            let (mut socket, _) = read_chat(&listener, false).await;
+            figure_reply(&mut socket, json!({"content":"图解数据"}), "stop").await;
+        };
+        let run = start_figure_guide(app.state(), app.state(), figure);
+        let (result, ()) = tokio::join!(run, model);
+        assert_eq!(result.unwrap(), "图解数据");
+    })
+    .await
+    .unwrap();
+    set_unlocked(false);
+    app.state::<Storage>().db.close().await;
 }
 
 #[tokio::test]
 #[ignore = "requires a loopback socket"]
 async fn figure_command_is_single_turn_and_cancellable() {
-    use super::{start_figure_guide, stop_assistant, AssistantState};
+    use super::{start_figure_guide, stop_assistant};
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use tauri::{
-        test::{mock_builder, mock_context, noop_assets},
-        Manager,
-    };
-    let app = mock_builder()
-        .manage(AssistantState::default())
-        .build(mock_context(noop_assets()))
-        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let app = desktop(&dir).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let png = STANDARD.encode(crate::attachment::tests::sample());
     let request = json!({
@@ -73,7 +182,7 @@ async fn figure_command_is_single_turn_and_cancellable() {
         "apiKey":"fixture-only", "prompt":"解读选区", "image":format!("data:image/png;base64,{png}")
     });
     timeout(Duration::from_secs(10), async {
-        let run = || start_figure_guide(app.state(), request.clone());
+        let run = || start_figure_guide(app.state(), app.state(), request.clone());
         let cancel = async {
             let (mut socket, _) = read_chat(&listener, false).await;
             stop_assistant(app.state(), "other".into()).unwrap();
@@ -85,8 +194,16 @@ async fn figure_command_is_single_turn_and_cancellable() {
         assert_eq!(result, Err("任务已停止".into()));
         for (message, reason, success) in [
             (json!({"content":"图解数据"}), "stop", true),
-            (json!({"content":[{"type":"text","text":"图解"},{"text":"数据"}]}), "stop", true),
-            (json!({"content":[{"type":"image_url","text":"图解数据"}]}), "stop", false),
+            (
+                json!({"content":[{"type":"text","text":"图解"},{"text":"数据"}]}),
+                "stop",
+                true,
+            ),
+            (
+                json!({"content":[{"type":"image_url","text":"图解数据"}]}),
+                "stop",
+                false,
+            ),
             (json!({"content":"仅部分输出"}), "length", false),
             (json!({"content":"fixture-only"}), "stop", false),
             (tool("x", "read_page", json!({})), "tool_calls", false),
@@ -98,11 +215,7 @@ async fn figure_command_is_single_turn_and_cancellable() {
                 let content = &body["messages"][0]["content"];
                 assert_eq!(content[0]["text"], request["prompt"]);
                 assert_eq!(content[1]["image_url"]["url"], request["image"]);
-                let answer = json!({"choices":[{"message":message,"finish_reason":reason}]});
-                socket.write_all(format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{answer}"
-                ).as_bytes()).await.unwrap();
-                socket.shutdown().await.unwrap();
+                figure_reply(&mut socket, message, reason).await;
             };
             let (result, ()) = tokio::join!(run(), model);
             if success {
@@ -111,7 +224,9 @@ async fn figure_command_is_single_turn_and_cancellable() {
                 assert!(!result.unwrap_err().contains("fixture-only"));
             }
         }
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 fn tool(id: &str, name: &str, args: Value) -> Value {
@@ -225,6 +340,77 @@ async fn page_read_and_draft_proposal() {
 
 #[tokio::test]
 #[ignore = "requires a loopback socket"]
+async fn paper_follow_up_can_finish_with_just_a_diagram_preview() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = desktop(&dir).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut request = start(&listener).data;
+    request.as_object_mut().unwrap().remove("page");
+    request["workspace"] = json!({});
+    request["visualTools"] = json!(true);
+    request["history"] = json!([
+        {"role":"user","content":"看一下这个文献"},
+        {"role":"assistant","content":"当前文献 xERTE，研究时态知识图谱预测。"}
+    ]);
+    request["prompt"] = json!("用绘画画此文档核心图");
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        tx.send(body.deserialize().unwrap()).unwrap();
+        Ok(())
+    });
+    let assistant = super::start_assistant(app.state(), app.state(), app.state(), request, channel);
+    let diagram = json!({"title":"xERTE","nodes":["查询","子图推理","预测"],
+        "edges":[{"from":1,"to":2},{"from":2,"to":3}]});
+    let model = async {
+        let (mut socket, first) = read_request(&listener).await;
+        for name in ["read_paper", "propose_diagram", "propose_mindmap"] {
+            assert!(first["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["function"]["name"] == name));
+        }
+        assert_eq!(
+            first["messages"][2]["content"],
+            "当前文献 xERTE，研究时态知识图谱预测。"
+        );
+        assert_eq!(first["messages"][3]["content"], "用绘画画此文档核心图");
+        reply(
+            &mut socket,
+            &[(
+                tool("viz", "propose_diagram", diagram.clone()),
+                Some("tool_calls"),
+            )],
+        )
+        .await;
+        let (mut socket, second) = read_request(&listener).await;
+        let result = second["messages"].as_array().unwrap().last().unwrap();
+        assert_eq!(result["tool_call_id"], "viz");
+        assert!(result["content"].as_str().unwrap().contains("尚未写入"));
+        reply(&mut socket, &[(json!({}), Some("stop"))]).await;
+    };
+    timeout(Duration::from_secs(10), async {
+        let (result, ()) = tokio::join!(assistant, model);
+        result.unwrap();
+    })
+    .await
+    .unwrap();
+    let mut types = vec![];
+    while let Some(event) = rx.recv().await {
+        if event["type"] == "tool" {
+            assert_eq!(event["name"], "propose_diagram");
+            assert_eq!(event["visual"], diagram);
+        }
+        if event["type"] != "usage" {
+            types.push(event["type"].clone());
+        }
+    }
+    assert_eq!(types, ["started", "tool", "done"]);
+    app.state::<Storage>().db.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires a loopback socket"]
 async fn cancelling_host_disconnects_inflight_provider() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let request = start(&listener);
@@ -267,19 +453,11 @@ async fn cancelling_host_disconnects_inflight_provider() {
 #[tokio::test]
 #[ignore = "requires a loopback socket"]
 async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
-    use super::{start_assistant, stop_assistant, AssistantState};
+    use super::{start_assistant, stop_assistant};
     use std::sync::{Arc, Mutex};
-    use tauri::{
-        ipc::Channel,
-        test::{mock_builder, mock_context, noop_assets},
-        Manager,
-    };
 
-    let app = mock_builder()
-        .manage(AssistantState::default())
-        .manage(crate::mcp_client::ClientState::default())
-        .build(mock_context(noop_assets()))
-        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let app = desktop(&dir).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let request = start(&listener).data;
     let events = Arc::new(Mutex::new(Vec::<Value>::new()));
@@ -299,15 +477,20 @@ async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
             Ok(())
         })
     };
-    let host = start_assistant(app.state(), app.state(), request.clone(), receive());
+    let run = || {
+        start_assistant(
+            app.state(),
+            app.state(),
+            app.state(),
+            request.clone(),
+            receive(),
+        )
+    };
+    let host = run();
     let interrupt = async {
         signal.notified().await;
         stop_assistant(app.state(), "wrong".into()).unwrap();
-        assert!(
-            start_assistant(app.state(), app.state(), request.clone(), receive())
-                .await
-                .is_err()
-        );
+        assert!(run().await.is_err());
         stop_assistant(app.state(), "t".into()).unwrap();
     };
     let provider = async {
@@ -318,7 +501,7 @@ async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
     timeout(Duration::from_secs(10), async {
         let (result, _, _) = tokio::join!(host, interrupt, provider);
         assert_eq!(result, Err("任务已停止".into()));
-        let next = start_assistant(app.state(), app.state(), request.clone(), receive());
+        let next = run();
         let (result, _) = tokio::join!(next, three_steps(&listener));
         result.unwrap();
     })
@@ -334,18 +517,10 @@ async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
 #[tokio::test]
 #[ignore = "requires a loopback socket and the frontend's Node test runtime"]
 async fn mcp_approval_binds_the_model_request_to_the_allowed_stdio_tool() {
-    use super::{attach_tools, start_assistant, AssistantState};
-    use crate::mcp_client::{mcp_allow, mcp_approve, mcp_connect, mcp_disconnect, ClientState};
-    use tauri::{
-        ipc::Channel,
-        test::{mock_builder, mock_context, noop_assets},
-        Manager,
-    };
-    let app = mock_builder()
-        .manage(AssistantState::default())
-        .manage(ClientState::default())
-        .build(mock_context(noop_assets()))
-        .unwrap();
+    use super::{attach_tools, start_assistant};
+    use crate::mcp_client::{mcp_allow, mcp_approve, mcp_connect, mcp_disconnect};
+    let dir = tempfile::tempdir().unwrap();
+    let app = desktop(&dir).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let script = r#"
         require('readline').createInterface({input:process.stdin}).on('line',line=>{
@@ -385,7 +560,7 @@ async fn mcp_approval_binds_the_model_request_to_the_allowed_stdio_tool() {
     });
     let mut request = start(&listener).data;
     request["mcpEnabled"] = json!(true);
-    let assistant = start_assistant(app.state(), app.state(), request, channel);
+    let assistant = start_assistant(app.state(), app.state(), app.state(), request, channel);
     let model = async {
         let (mut socket, first) = read_request(&listener).await;
         let payload = first.to_string();
@@ -431,4 +606,263 @@ async fn mcp_approval_binds_the_model_request_to_the_allowed_stdio_tool() {
     .await
     .unwrap();
     mcp_disconnect(app.state(), None).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a loopback socket"]
+async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scoped() {
+    use super::{folder::assistant_folder, start_assistant, workspace::assistant_workspace_reply};
+    use crate::experiment::LocalDirectory;
+    use uuid::Uuid;
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = desktop(&dir).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let project = Uuid::new_v4().to_string();
+    let root = dir.path().join("private-workspace-root");
+    std::fs::create_dir(&root).unwrap();
+    let file = format!("{}.csv", Uuid::new_v4());
+    let content = "seed,score\n42,0.9837";
+    std::fs::write(root.join(&file), content).unwrap();
+    let binding = LocalDirectory::selected(&root).unwrap();
+    assert!(assistant_folder(app.state(), project.clone())
+        .await
+        .unwrap()
+        .is_none());
+    super::folder::save(&app.state::<Storage>().db, &project, &binding)
+        .await
+        .unwrap();
+
+    // Reuse the same project, session and task ID. Only the first turn grants
+    // the project and its folder. Neither request includes a file name or body.
+    let mut stale = String::new();
+    for isolated in [false, true] {
+        let mut request = start(&listener).data;
+        request.as_object_mut().unwrap().remove("page");
+        request["projectId"] = json!(project);
+        if isolated {
+            request["locationCount"] = json!(1);
+            request["prompt"] = json!("只看所选位置 L1。");
+        } else {
+            request["workspace"] = json!({"folderToken":binding.binding});
+            request["prompt"] = json!("根据项目笔记核对实验结果。");
+            request["actionTools"] = json!(true);
+        }
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        let channel = Channel::new(move |body| {
+            tx.send(body.deserialize().unwrap()).unwrap();
+            Ok(())
+        });
+        let assistant = start_assistant(app.state(), app.state(), app.state(), request, channel);
+        let model = async {
+            let (mut socket, first) = read_request(&listener).await;
+            let allowed = |name: &str| {
+                first["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["function"]["name"] == name)
+            };
+            assert_eq!(allowed("read_location"), isolated);
+            for name in [
+                "list_project",
+                "read_project",
+                "list_files",
+                "read_file",
+                "list_actions",
+                "run_action",
+            ] {
+                assert_eq!(allowed(name), !isolated);
+            }
+            let check = |body: &Value| {
+                let raw = body.to_string();
+                for private in [
+                    &project,
+                    &binding.binding,
+                    &binding.identity,
+                    "private-workspace-root",
+                ] {
+                    assert!(!raw.contains(private));
+                }
+                if isolated {
+                    assert!(!raw.contains(&file));
+                    assert!(!raw.contains("0.9837"));
+                }
+                assert!(!raw.contains("Sample size: 32"));
+            };
+            check(&first);
+            assert!(!first.to_string().contains(&file));
+            assert!(!first.to_string().contains("0.9837"));
+            let mut step = if isolated {
+                ("read_location", json!({"id":"L1"}))
+            } else {
+                ("list_project", json!({"kind":"note"}))
+            };
+            loop {
+                let (name, args) = step;
+                reply(
+                    &mut socket,
+                    &[(tool(name, name, args.clone()), Some("tool_calls"))],
+                )
+                .await;
+                let event = loop {
+                    let event = rx.recv().await.unwrap();
+                    assert_ne!(event["type"], "error", "{event}");
+                    if event["type"] == "workspace_call" {
+                        break event;
+                    }
+                };
+                assert_eq!(event["projectId"], project);
+                assert_eq!(event["name"], name);
+                assert_eq!(event["arguments"], args);
+                let id = event["id"].as_str().unwrap();
+                let respond = |task: &str, ticket: &str, result: Value| {
+                    assistant_workspace_reply(app.state(), task.into(), ticket.into(), true, result)
+                };
+                assert!(respond("other", id, Value::Null).await.is_err());
+                assert!(respond("t", &stale, Value::Null).await.is_err());
+                let result = match name {
+                    "list_actions" => json!({"actions":[["vell_save_note","保存笔记","text"]]}),
+                    "run_action" => json!({"status":"saved","noteId":"note:2"}),
+                    "list_project" => json!({"items":[{"id":"note:1","title":"实验设计"}]}),
+                    "read_project" => json!({"text":"指标记录在项目目录的 CSV 中"}),
+                    "read_location" => json!({"id":"L1","text":"选定段落"}),
+                    _ => Value::Null,
+                };
+                respond("t", id, result).await.unwrap();
+                assert!(respond("t", id, Value::Null).await.is_err());
+                stale = id.to_owned();
+                let event = rx.recv().await.unwrap();
+                assert_eq!(event["type"], "workspace_result");
+                assert_eq!(event["name"], name);
+                assert_eq!(event["id"], id);
+                assert_eq!(event["ok"], true);
+                assert!(event.get("result").is_none());
+
+                let body;
+                (socket, body) = read_request(&listener).await;
+                check(&body);
+                let last = body["messages"].as_array().unwrap().last().unwrap();
+                assert_eq!(last["tool_call_id"], name);
+                let output: Value =
+                    serde_json::from_str(last["content"].as_str().unwrap()).unwrap();
+                step = match name {
+                    "list_project" => ("read_project", json!({"id":output["items"][0]["id"]})),
+                    "read_project" => {
+                        assert_eq!(output["text"], "指标记录在项目目录的 CSV 中");
+                        ("list_files", json!({}))
+                    }
+                    "list_files" => {
+                        assert_eq!(output["entries"][0]["path"], file);
+                        assert!(!body.to_string().contains("0.9837"));
+                        ("read_file", json!({"path":output["entries"][0]["path"]}))
+                    }
+                    "read_file" => {
+                        assert_eq!(output["text"], content);
+                        ("list_actions", json!({}))
+                    }
+                    "list_actions" => (
+                        "run_action",
+                        json!({"name":output["actions"][0][0],"args":{"text":"已核对"}}),
+                    ),
+                    "run_action" => {
+                        assert_eq!(output["noteId"], "note:2");
+                        assert_eq!(output["status"], "saved");
+                        break;
+                    }
+                    "read_location" => {
+                        assert_eq!(output["text"], "选定段落");
+                        break;
+                    }
+                    _ => unreachable!(),
+                };
+            }
+            reply(
+                &mut socket,
+                &[(json!({"content":"核对完成"}), Some("stop"))],
+            )
+            .await;
+            while let Some(event) = rx.recv().await {
+                assert_ne!(event["type"], "error", "{event}");
+                if event["type"] == "done" {
+                    return;
+                }
+            }
+            panic!("missing terminal event");
+        };
+        timeout(Duration::from_secs(10), async {
+            let (result, ()) = tokio::join!(assistant, model);
+            result.unwrap();
+        })
+        .await
+        .unwrap();
+    }
+    app.state::<Storage>().db.close().await;
+}
+
+#[tokio::test]
+async fn workspace_pdf_ticket_is_single_use_and_bound_to_the_active_task() {
+    use super::{folder, workspace, AssistantState};
+    use crate::experiment::LocalDirectory;
+    use tauri::ipc::{InvokeResponseBody, IpcResponse};
+    use uuid::Uuid;
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = desktop(&dir).await;
+    let state = app.state::<AssistantState>();
+    let storage = app.state::<Storage>();
+    let project = Uuid::new_v4().to_string();
+    let root = dir.path().join("project");
+    std::fs::create_dir(&root).unwrap();
+    let bytes = b"%PDF-1.7\nlocal-only\nstartxref\n0\n%%EOF";
+    std::fs::write(root.join("paper.pdf"), bytes).unwrap();
+    let grant = LocalDirectory::selected(&root).unwrap();
+    folder::save(&storage.db, &project, &grant).await.unwrap();
+
+    // Issue real tool tickets without starting a model or opening a socket.
+    let (lease, _stop) = state.begin("t").unwrap();
+    let mut task = prepare(json!({
+        "v":1, "type":"start", "attempt":1, "projectId":project, "sessionId":"a", "taskId":"t",
+        "offline":true, "model":"local-test", "baseUrl":"http://127.0.0.1/v1",
+        "prompt":"核对论文结论", "workspace":{"folderToken":grant.binding}
+    }))
+    .unwrap();
+    workspace::attach(&mut task, &state, &storage.db).unwrap();
+    let tool = task
+        .external
+        .iter()
+        .find(|tool| tool.definition["name"] == "read_pdf_file")
+        .unwrap();
+    let issue = || (tool.begin)(json!({"path":"paper.pdf","page":1})).unwrap();
+    let read = |task: &str, id: &str| {
+        workspace::assistant_workspace_pdf(app.state(), app.state(), task.into(), id.into())
+    };
+    let pending = issue();
+    let id = pending.event["id"].as_str().unwrap();
+    assert!(read("other", id).await.is_err());
+    assert!(read("t", "wrong-ticket").await.is_err());
+    let response = read("t", id).await.unwrap().body().unwrap();
+    assert!(matches!(response, InvokeResponseBody::Raw(data) if data == bytes));
+    assert!(read("t", id).await.is_err());
+
+    // The ticket is spent while the tool is still waiting for PDF.js text.
+    let page = json!({"page":1,"text":"提取的正文"});
+    workspace::assistant_workspace_reply(app.state(), "t".into(), id.into(), true, page.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        pending.response.await.unwrap(),
+        json!({"result":page,"isError":false})
+    );
+
+    // Even an unspent ticket must expire on exit, including when the next task
+    // reuses the previous identifier.
+    let unused = issue();
+    let stale = unused.event["id"].as_str().unwrap();
+    assert_ne!(stale, id);
+    drop(lease);
+    assert!(read("t", stale).await.is_err());
+    let (_next, _stop) = state.begin("t").unwrap();
+    assert!(read("t", stale).await.is_err());
+    storage.db.close().await;
 }

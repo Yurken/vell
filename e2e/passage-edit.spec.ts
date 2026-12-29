@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const body = (page: Page) => page.getByLabel('段落正文')
 const requests = (page: Page) =>
@@ -12,7 +13,7 @@ async function highlight(area: Locator, offset: number, length: number) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await page.getByLabel('模型', { exact: true }).fill('writing-test')
   await button(page, '保存设置').click()

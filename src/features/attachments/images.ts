@@ -1,8 +1,8 @@
 export const MAX_IMAGE = 16 * 1024 ** 2
 const PNG = [137, 80, 78, 71, 13, 10, 26, 10]
 const invalid = '图片无效，请选择 PNG 或 JPEG 文件。'
-function check(width: number, height: number) {
-  if (!width || !height) throw Error(invalid)
+export function checkImageSize(width: number, height: number) {
+  if (!(width > 0 && height > 0)) throw Error(invalid)
   if (width > 8192 || height > 8192 || width * height > 16_000_000)
     throw Error('图片像素过多，最长边不能超过 8192 像素，总像素不能超过 1600 万。')
   return { width, height }
@@ -16,7 +16,7 @@ export function dimensions(bytes: Uint8Array) {
   if (PNG.every((v, i) => v === bytes[i])) {
     if (bytes.length < 45 || view.getUint32(8) !== 13 || view.getUint32(12) !== 0x49484452)
       throw Error(invalid)
-    return { format: 'png', ...check(view.getUint32(16), view.getUint32(20)) }
+    return { format: 'png', ...checkImageSize(view.getUint32(16), view.getUint32(20)) }
   }
   if (bytes[0] !== 255 || bytes[1] !== 216) throw Error(invalid)
   // Bound the frame before asking the browser to allocate the decoded image.
@@ -28,7 +28,7 @@ export function dimensions(bytes: Uint8Array) {
     const n = view.getUint16(i)
     if (n < 2 || i + n > bytes.length) break
     if (tag >= 192 && tag <= 194 && n >= 8)
-      return { format: 'jpeg', ...check(view.getUint16(i + 5), view.getUint16(i + 3)) }
+      return { format: 'jpeg', ...checkImageSize(view.getUint16(i + 5), view.getUint16(i + 3)) }
     i += n
   }
   throw Error(invalid)
@@ -67,6 +67,34 @@ export function pngSize(bytes: Uint8Array) {
   throw Error(invalid)
 }
 
+// Canvas encoders may omit the resolution or write a fixed screen density.
+// Use one physical-size chunk before the first IDAT, keeping the pixels intact.
+export function pngWithDensity(bytes: Uint8Array<ArrayBuffer>, dpi: 300 | 600) {
+  pngSize(bytes)
+  const source = viewOf(bytes)
+  const output = new Uint8Array(bytes.length + 21)
+  const view = viewOf(output)
+  output.set(bytes.subarray(0, 33)) // Signature + IHDR.
+  view.setUint32(33, 9)
+  view.setUint32(37, 0x70485973) // pHYs
+  const perMetre = Math.round(dpi / 0.0254)
+  view.setUint32(41, perMetre)
+  view.setUint32(45, perMetre)
+  output[49] = 1
+  view.setUint32(50, checksum(output, 37, 50))
+  let offset = 54
+  for (let i = 33; i < bytes.length; ) {
+    const next = i + 12 + source.getUint32(i)
+    if (source.getUint32(i + 4) !== 0x70485973) {
+      output.set(bytes.subarray(i, next), offset)
+      offset += next - i
+    }
+    i = next
+  }
+  if (offset > MAX_IMAGE) throw Error('图片超过 16 MiB，请降低分辨率。')
+  return offset === output.length ? output : output.slice(0, offset)
+}
+
 // Remove optional chunks such as text and EXIF when material leaves the project.
 export function renderedPng(bytes: Uint8Array<ArrayBuffer>) {
   const view = viewOf(bytes)
@@ -99,7 +127,7 @@ export async function normalizeImage(bytes: Uint8Array<ArrayBuffer>) {
   })
   const canvas = document.createElement('canvas')
   try {
-    check(bitmap.width, bitmap.height)
+    checkImageSize(bitmap.width, bitmap.height)
     canvas.width = bitmap.width
     canvas.height = bitmap.height
     const context = canvas.getContext('2d')

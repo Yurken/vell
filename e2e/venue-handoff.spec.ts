@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { project } from './assistantFixture'
 
@@ -25,10 +26,9 @@ test('从刊会比较回看原投稿轮次，后退再开目录接着比较', as
   await button(page, '开始下一轮').click()
   await expect(entry.locator('option:checked')).toHaveText(/第 2 轮/)
   await saveEntry(page, 'Journal Beta')
-  await side(page, '工具')
-  await button(page, '刊会查询').click()
+  await openSkill(page, '刊会查询')
   await dialog(page, '刊会查询').getByLabel('关键词').fill('Journal')
-  await button(page, '刊会目录').click()
+  await button(dialog(page, '刊会查询'), '刊会目录').click()
   const directory = dialog(page, '刊会目录')
   const search = directory.getByLabel('搜索刊会')
   await expect(search).toHaveValue('Journal')
@@ -45,8 +45,8 @@ test('从刊会比较回看原投稿轮次，后退再开目录接着比较', as
   await expect(entry.locator('option')).toHaveCount(3)
   await button(page, '后退').click()
   await expect(directory).toHaveCount(0)
-  await button(page, '刊会查询').click()
-  await button(page, '刊会目录').click()
+  await openSkill(page, '刊会查询')
+  await button(dialog(page, '刊会查询'), '刊会目录').click()
   await expect(original).toBeFocused()
   await button(compare, '关闭').click()
   await expect(search).toHaveValue('Beta')
@@ -57,7 +57,7 @@ test('从刊会比较回看原投稿轮次，后退再开目录接着比较', as
 test('从投稿目录核对项目推荐的本地 PDF，重开回到原条目，主动关闭清空筛选', async ({ page }) => {
   await page.goto('/')
   await page.getByText(/打开示例文献/).click()
-  const pdf = page.locator('.rd-page canvas')
+  const pdf = page.locator('.rd-sheet[aria-current=page] canvas')
   await expect(pdf).toBeVisible()
   const active = (await project(page)).view
   await side(page, '文献库')

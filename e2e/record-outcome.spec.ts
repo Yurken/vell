@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test'
 const button = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
+const plans = (p: Page) => p.getByRole('region', { name: '研究计划' })
 const dialog = (p: Page, name: string) => p.getByRole('dialog', { name, exact: true })
 const target = (p: Page) => dialog(p, '登记结果')
 const detail = (p: Page) => dialog(p, '运行记录')
@@ -10,11 +11,11 @@ const measured = name + ' · 第 1 次'
 const home = (p: Page) => nav(p, '项目概览')
 async function createPlan(p: Page) {
   await p.goto('/')
-  await nav(p, '研究计划')
-  await button(p, '添加计划').click()
+  await home(p)
+  await button(plans(p), '添加计划').click()
   await p.getByLabel('计划内容').fill('比较两种划分方式的影响')
   await button(p, '保存计划').click()
-  await button(p, '记录实验').click()
+  await button(plans(p), '记录实验').click()
   const form = dialog(p, '记录实验')
   await form.getByLabel('实验名称').fill(name)
   await form.getByLabel('实验状态').selectOption('计划中')
@@ -26,7 +27,7 @@ async function createPlan(p: Page) {
   await form.getByLabel('论文报告值').fill('准确率 = 80%')
   await form.getByLabel('运行日志').fill('计划中的内部提醒')
   await button(form, '保存记录').click()
-  await expect(button(p, '实验 · ' + name)).toBeVisible()
+  await expect(button(plans(p), '实验 · ' + name)).toBeVisible()
 }
 test('概览待登记进入预填实验，原计划和结果独立，实测可入稿并反查，重启后继续原假设', async ({ page: p }) => {
   await createPlan(p)
@@ -70,8 +71,8 @@ test('概览待登记进入预填实验，原计划和结果独立，实测可�
   await expect(p.locator('.home-title').getByText('待核对')).toHaveCount(0)
   await expect(p.locator('.save-state')).toHaveText('已保存到本机')
   await p.reload()
-  await nav(p, '研究计划')
-  await button(p, '实验 · ' + measured).click()
+  await home(p)
+  await button(plans(p), '实验 · ' + measured).click()
   await expect(detail(p)).toContainText(result)
   await expect(detail(p)).toContainText('比较两种划分方式的影响')
 })

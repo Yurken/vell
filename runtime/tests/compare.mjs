@@ -3,6 +3,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 const configs = [
   [
+    'model-change',
+    {
+      modelChanged: true,
+      history: [
+        { role: 'user', content: '查阅论文' },
+        { role: 'assistant', content: '已核对方法部分' },
+      ],
+    },
+  ],
+  [
     'page',
     {
       history: [
@@ -32,6 +42,7 @@ const configs = [
     'propose_matrix_patch',
     { code: 'E1', column: '方法', text: '对照', quote: '对照实验' },
   ],
+  ['batch', {page:null,corpus:{pages:[{paperId:'P1',page:4,label:'文献',text:'方法'},{paperId:'P1',page:7,label:'文献',text:'验证'}],runs:[]}},'read_selected_pages',{offset:0,count:2}],
   ['text', { tools: false }],
   ['denied', {}, 'read_page', { path: 'elsewhere' }],
 ]
@@ -76,7 +87,7 @@ async function capture(provider, settings, name, args, native) {
     )
     const events = await test.run({ provider, ...settings })
     for (const e of events) delete e.proposalId
-    assert.equal(events.at(-1).type, 'done')
+    assert.equal(events.at(-1).type, 'done',JSON.stringify(events))
     return { events, requests: test.requests.map(({ url, body }) => ({ url, body })) }
   } finally {
     for (const f of clean) f()

@@ -1,13 +1,15 @@
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileUp, LoaderCircle, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ArchiveRestore, FileUp, ListChecks, LoaderCircle, Plus, Search, X } from 'lucide-react'
 import type { Note } from '../../shared/model'
 import { Dialog, Title } from '../../shared/ui'
 import { editFilter } from '../workspace/edits'
 import { newNote } from '../workspace/shared'
-import { noteTitle, searchNotes, type NotesProps } from './shared'
+import { AddToMindMap } from '../mindmap/AddToMindMap'
+import { noteTitle, searchNotes, type NotesProps, type NoteAction } from './shared'
+import { NoteHistory } from './NoteHistory'
 import { DeleteNote, DeletedNotes } from './NoteRecovery'
-import { moveToTrash, recoverNote } from './recovery'
+import { duplicateNote, moveToTrash, recoverNote } from './recovery'
 import { anchorAll, bindLink, boundId, indexNotes, keyOf } from './links'
 import { NoteEditor } from './NoteEditor'
 import { ChooseNote } from './NoteLinks'
@@ -19,18 +21,37 @@ export function Notes(props: NotesProps) {
   const { project, edit, noteId, setNoteId, notify, pick, prepare } = props
   const { notes, papers, noteFilter: filter = '' } = project
   const [trash, setTrash] = useState<{ target?: string }>()
-  const [deleting, setDeleting] = useState<Note>()
+  const [dialog, setDialog] = useState<{ kind: 'delete' | 'history' | 'map'; id: string }>()
   const [created, setCreated] = useState<string>()
   const [link, setLink] = useState<{ title: string; targets: Note[] }>()
+  const [chosen, setChosen] = useState<Set<string>>()
+  const [searching, setSearching] = useState(false)
+  const [tools, setTools] = useState<HTMLDivElement | null>(null)
+  const searchButton = useId()
   const editor = useRef<HTMLDivElement>(null)
   const index = useMemo(() => indexNotes(notes), [notes])
-  const matches = useMemo(() => searchNotes(notes, papers, filter, index), [notes, papers, filter, index])
+  const tag = filter.startsWith('#') && index.tagCounts.has(filter.slice(1)) ? filter.slice(1) : ''
+  // Restored text filters must stay visible. A selected tag already has its own control.
+  const searchOpen = searching || (!!filter && !tag)
+  const matches = useMemo(() => {
+    const found = searchNotes(notes, papers, filter, index)
+    return found.some((n) => n.pinned)
+      ? [...found.filter((n) => n.pinned), ...found.filter((n) => !n.pinned)]
+      : found
+  }, [notes, papers, filter, index])
+  const target = dialog && index.byId.get(dialog.id)
+  const closeDialog = () => setDialog(undefined)
   const active = (noteId ? index.byId.get(noteId) : undefined) ?? matches[0] ?? notes[0]
   useEffect(() => {
     if (active && noteId !== active.id) setNoteId(active.id)
   }, [noteId, active, setNoteId])
   function setFilter(value: string) {
     edit(editFilter(value))
+  }
+  function closeSearch() {
+    if (filter) setFilter('')
+    setSearching(false)
+    document.getElementById(searchButton)?.focus({ preventScroll: true })
   }
   function scroll() {
     requestAnimationFrame(() => editor.current?.scrollIntoView({ block: 'nearest' }))
@@ -51,6 +72,15 @@ export function Notes(props: NotesProps) {
     })
     setCreated(note.id)
     scroll()
+  }
+  const onAction: NoteAction = (action, note) => {
+    if (action === 'source') {
+      if (note.source) props.openSource(note.source)
+    } else if (action === 'duplicate') {
+      edit((p) => duplicateNote(p, note.id))
+      setCreated(undefined)
+      scroll()
+    } else setDialog({ kind: action, id: note.id })
   }
   function visit(target: Note) {
     if (target.id === active.id) return
@@ -89,7 +119,11 @@ export function Notes(props: NotesProps) {
     edit((p) => {
       moveToTrash(p, target.id, adjacent?.id)
     })
-    setDeleting(undefined)
+    if (notes.length === 1) {
+      setChosen(undefined)
+      setSearching(false)
+    }
+    closeDialog()
     notify('已移至已删除笔记')
   }
   function restore(id: string) {
@@ -109,11 +143,30 @@ export function Notes(props: NotesProps) {
       <Title
         actions={
           <>
+            {active && <div className="row nt-tools" ref={setTools} />}
             {!!project.deletedNotes?.length && (
               <ToolbarIcon label="已删除笔记" onClick={() => setTrash({})}>
-                <Trash2 />
+                <ArchiveRestore />
               </ToolbarIcon>
             )}
+            {(notes.length > 1 || chosen) && (
+              <ToolbarIcon
+                label={chosen ? '退出多选' : '多选笔记'}
+                onClick={() => setChosen(chosen ? undefined : new Set())}
+              >
+                {chosen ? <X /> : <ListChecks />}
+              </ToolbarIcon>
+            )}
+            <ToolbarIcon
+              id={searchButton}
+              label={searchOpen ? '收起搜索' : '搜索笔记'}
+              className={searchOpen ? 'on' : undefined}
+              aria-expanded={searchOpen}
+              disabled={!active}
+              onClick={() => (searchOpen ? closeSearch() : setSearching(true))}
+            >
+              <Search />
+            </ToolbarIcon>
             <input
               hidden
               multiple
@@ -146,30 +199,54 @@ export function Notes(props: NotesProps) {
         <div className="empty">暂无笔记</div>
       ) : (
         <div className="nt-layout">
-          <NotesSidebar
-            key={project.id}
-            edit={edit}
-            project={project}
-            active={active}
-            matches={matches}
-            index={index}
-            filter={filter}
-            setFilter={setFilter}
-            select={select}
-            prepare={prepare}
-            onInsert={props.onInsert}
-          />
+          <div className="nt-sidebar">
+            {searchOpen && (
+              <input
+                type="search"
+                className="field nt-search"
+                aria-label="搜索笔记"
+                placeholder="搜索笔记或来源"
+                autoFocus={searching}
+                value={filter}
+                onFocus={() => setSearching(true)}
+                onChange={(e) => setFilter(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  closeSearch()
+                }}
+              />
+            )}
+            <NotesSidebar
+              edit={edit}
+              project={project}
+              active={active}
+              matches={matches}
+              index={index}
+              filter={filter}
+              tag={tag}
+              setFilter={setFilter}
+              chosen={chosen}
+              setChosen={setChosen}
+              select={select}
+              prepare={prepare}
+              onInsert={props.onInsert}
+              onAction={onAction}
+            />
+          </div>
           <div ref={editor} className="nt-main">
             <NoteEditor
               {...props}
               key={JSON.stringify([project.id, active.id])}
               note={active}
+              tools={tools}
               focus={created === active.id}
               index={index}
               tag={(name) => setFilter('#' + name)}
               follow={follow}
               visit={visit}
-              onDelete={() => setDeleting(active)}
+              onAction={onAction}
             />
           </div>
         </div>
@@ -195,12 +272,27 @@ export function Notes(props: NotesProps) {
             </div>
           </Dialog>
         ))}
-      {deleting && (
+      {target && dialog?.kind === 'map' && (
+        <AddToMindMap
+          project={project}
+          edit={edit}
+          note={target}
+          onClose={closeDialog}
+          onAdded={(hit) => {
+            closeDialog()
+            pick(hit)
+          }}
+        />
+      )}
+      {target && dialog?.kind === 'history' && (
+        <NoteHistory note={target} edit={edit} notify={notify} close={closeDialog} />
+      )}
+      {target && dialog?.kind === 'delete' && (
         <DeleteNote
           project={project}
-          note={deleting}
-          close={() => setDeleting(undefined)}
-          confirm={() => confirmDelete(deleting)}
+          note={target}
+          close={closeDialog}
+          confirm={() => confirmDelete(target)}
         />
       )}
       {trash && (

@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openModelSettings as open } from './openModelSettings'
 import type { Workspace } from '../src/shared/model'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const open = (page: Page) => button(page, '模型设置').click()
 const save = (page: Page) => button(page, '保存设置').click()
 const key = (page: Page) => page.getByLabel('API 密钥', { exact: true })
 const address = (page: Page) => page.getByLabel('服务地址', { exact: true })
@@ -58,6 +58,7 @@ async function mock(page: Page) {
               apiKey: string
               baseUrl: string
               prompt: string
+              modelChanged?: boolean
             }
             onEvent: { id: number }
           },
@@ -66,12 +67,18 @@ async function mock(page: Page) {
           const { taskId, sessionId, projectId, apiKey, history, prompt, baseUrl } = args.request
           calls.push({ baseUrl, hasCredential: !!apiKey, history: history.length })
           sessionStorage.setItem('safe-summary', JSON.stringify(calls))
+          sessionStorage.setItem('handoff', String(args.request.modelChanged === true))
           const callback = hooks.get(args.onEvent.id)!
           let index = 0
           const emit = (event: object) =>
             callback({ index: index++, message: { taskId, sessionId, projectId, ...event } })
           emit({ type: 'started' })
           emit({ type: 'delta', text: '本机模拟' + calls.length })
+          if (prompt === '慢速回复') {
+            await new Promise<void>((resolve) =>
+              window.addEventListener('finish-reply', () => resolve(), { once: true }),
+            )
+          }
           if (prompt !== '无数据')
             emit({
               type: 'usage',
@@ -103,8 +110,119 @@ async function firstModel(page: Page) {
   await save(page)
 }
 
+test('生成时可改选或撤销下轮模型，本轮保持原模型，交接只出现一次', async ({ page }) => {
+  await firstModel(page)
+  for (const name of ['model-b', 'model-c']) {
+    await open(page)
+    await model(page).fill(name)
+    await save(page)
+  }
+  await mock(page)
+  await send(page, '慢速回复')
+  const picker = page.getByRole('combobox', { name: '切换模型' })
+  const label = picker.locator('option:checked')
+  const choose = async (name: string) => {
+    await picker.click()
+    await page.getByRole('listbox').getByRole('option', { name, exact: true }).click()
+  }
+  await expect(page.locator('.exchange')).toContainText('本机模拟1')
+  await question(page).fill('接着分析')
+  await choose('本地 · model-a')
+  await expect(label).toHaveText('下轮 · 本地 · model-a')
+  await expect(page.locator('.answer-model')).toHaveText('model-c')
+  await choose('撤销切换')
+  await expect(label).toHaveText('本地 · model-c')
+  await choose('本地 · model-a')
+  await choose('本地 · model-b')
+  await expect(label).toHaveText('下轮 · 本地 · model-b')
+  await expect(button(page, '停止')).toBeVisible()
+  await expect(question(page)).toHaveValue('接着分析')
+  expect((await persisted(page)).settings.model).toBe('model-c')
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-reply')))
+  await expect(label).toHaveText('本地 · model-b')
+  await expect(page.locator('.exchange')).toHaveCount(1)
+  await question(page).press('Enter')
+  await expect(page.locator('.exchange').last()).toContainText('本机模拟2')
+  await expect(page.locator('.answer-model')).toHaveText(['model-c', 'model-b'])
+  const handoff = () => page.evaluate(() => sessionStorage.getItem('handoff'))
+  expect(await handoff()).toBe('true')
+  await send(page, '继续')
+  await expect(page.locator('.exchange').last()).toContainText('本机模拟3')
+  expect(await handoff()).toBe('false')
+  const saved = (await persisted(page)).projects[0]
+  expect(saved.messages.map((m) => m.model)).toEqual(['model-c', 'model-b', 'model-b'])
+  expect(saved.messages.every((m) => m.sessionId === saved.sessionId)).toBe(true)
+})
+
+test('直接切换常用和最近模型保留当前上下文和草稿，主动新建对话后清空上下文', async ({ page }) => {
+  await firstModel(page)
+  const picker = page.getByRole('combobox', { name: '切换模型' })
+  const menu = page.getByRole('listbox', { name: '切换模型选项' })
+  const label = picker.locator('option:checked')
+  await picker.click()
+  await menu.getByRole('option', { name: '管理模型…' }).click()
+  await page.getByLabel('仅连接本机模型').uncheck()
+  await address(page).fill(remote)
+  await model(page).fill('model-b')
+  await key(page).fill('only-for-b')
+  await save(page)
+  await mock(page)
+  await send(page, '旧对话')
+  await expect(page.locator('.exchange').last()).toContainText('本机模拟1')
+  await question(page).fill('未发出的问题')
+  await picker.click()
+  await expect(menu.locator('.select-group')).toHaveText(['常用', '最近使用'])
+  await menu.getByRole('option', { name: '本地 · model-a' }).click()
+  await expect(label).toHaveText('本地 · model-a')
+  await expect(page.locator('.exchange')).toContainText('本机模拟1')
+  await expect(question(page)).toHaveValue('未发出的问题')
+  await expect(question(page)).toBeFocused()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.setViewportSize({ width: 1050, height: 640 })
+  await button(page, '暗色').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await picker.press('Enter')
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await picker.press('Escape')
+  await expect(menu).toBeHidden()
+  await picker.press('ArrowDown')
+  await picker.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '切换模型' })
+  await expect(dialog).toContainText(remote)
+  await page.keyboard.press('Escape')
+  await expect(label).toHaveText('本地 · model-a')
+  await question(page).press('Enter')
+  await expect(page.locator('.exchange').last()).toContainText('本机模拟2')
+  await picker.click()
+  await menu.getByRole('option', { name: 'model-b' }).click()
+  await button(page, '允许并切换').click()
+  await expect(label).toHaveText('model-b')
+  await expect(question(page)).toBeFocused()
+  await expect(page.locator('.exchange')).toHaveCount(2)
+  await send(page, '接着上文回答')
+  await expect(page.locator('.exchange').last()).toContainText('本机模拟3')
+  const saved = await persisted(page)
+  expect(saved.settings).toMatchObject({ model: 'model-b', offline: false, baseUrl: remote })
+  const current = saved.projects[0]
+  expect(current.messages.map((m) => m.model)).toEqual(['model-b', 'model-a', 'model-b'])
+  expect(current.messages.every((m) => m.sessionId === current.sessionId)).toBe(true)
+  await button(page, '新对话').click()
+  await expect(page.locator('.exchange')).toHaveCount(0)
+  await send(page, '从头开始')
+  await expect(page.locator('.exchange')).toContainText('本机模拟4')
+  const calls = await page.evaluate(() => JSON.parse(sessionStorage.getItem('safe-summary')!))
+  expect(calls).toEqual([
+    { baseUrl: remote, hasCredential: true, history: 0 },
+    { baseUrl: local, hasCredential: false, history: 2 },
+    { baseUrl: remote, hasCredential: false, history: 4 },
+    { baseUrl: remote, hasCredential: false, history: 0 },
+  ])
+})
+
 test('切换地址和接口清空密钥，切回不复用，常用历史与检索权限相互独立', async ({ page }) => {
   await firstModel(page)
+  const label = page.locator('.composer .model option:checked')
+  await expect(label).toHaveText('本地 · model-a')
   const first = await persisted(page)
   expect(first.modelProfiles).toHaveLength(1)
   expect(JSON.stringify(first)).not.toContain(secret)
@@ -124,6 +242,8 @@ test('切换地址和接口清空密钥，切回不复用，常用历史与检�
   await page.getByLabel('仅连接本机模型').uncheck()
   await page.getByLabel('允许手动联网检索文献').check()
   await save(page)
+  await expect(label).toHaveText('model-b')
+  await expect(page.locator('.composer .model')).toHaveAttribute('title', 'model-b · ' + remote)
   await send(page, '无数据')
   await open(page)
   await key(page).fill('temporary-only')
@@ -133,12 +253,13 @@ test('切换地址和接口清空密钥，切回不复用，常用历史与检�
   await expect(page.getByLabel('仅连接本机模型')).toBeChecked()
   await expect(page.getByLabel('允许手动联网检索文献')).toBeChecked()
   await save(page)
+  await expect(label).toHaveText('本地 · model-a')
   await send(page, '部分')
   const calls = await page.evaluate(() => JSON.parse(sessionStorage.getItem('safe-summary')!))
   expect(calls).toEqual([
     { baseUrl: local, hasCredential: true, history: 0 },
-    { baseUrl: remote, hasCredential: false, history: 0 },
-    { baseUrl: local, hasCredential: false, history: 0 },
+    { baseUrl: remote, hasCredential: false, history: 2 },
+    { baseUrl: local, hasCredential: false, history: 4 },
   ])
   const data = await persisted(page)
   expect(JSON.stringify(data)).not.toMatch(/temporary-only|synthetic-only|apiKey/)

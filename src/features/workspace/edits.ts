@@ -1,10 +1,10 @@
-import type { EditProject, Project, Tab, Message, Paper, Draft } from '../../shared/model'
+import type { EditProject, Project, Tab, Message, Paper, Draft, MindMap } from '../../shared/model'
 import { rememberRun } from './recentRuns'
 import { recordView } from '../notes/noteView'
 import type { NoteView } from '../../shared/model'
 import { changeText } from '../notes/history'
 import { noteTitle } from '../notes/markdown'
-import type { NoteIndex } from '../notes/links'
+import { anchorAll, type NoteIndex } from '../notes/links'
 import { navigate, remember, travel, type Location } from './shared'
 import { markTyping } from '../writing/history'
 
@@ -26,9 +26,31 @@ export const selectNote = (id?: string) =>
   local((p) => {
     p.noteId = id
   })
+export const editResearchQuestion = (text: string) =>
+  local((p) => {
+    p.question = text
+  })
+export const selectMindNode = (mapId: string, nodeId?: string) =>
+  local((p) => {
+    if (p.view !== 'mindmap' || (p.mindMapId && p.mindMapId !== mapId)) return
+    p.mindMapId = mapId
+    p.mindNodeId = nodeId
+  })
+export const writeMindMap = (map: MindMap) =>
+  local((p) => {
+    p.mindMaps = p.mindMaps?.map((previous) => (previous.id === map.id ? map : previous))
+  })
+export const writePlot = (plot: NonNullable<Project['plots']>[number]) =>
+  local((p) => {
+    p.plots = p.plots?.map((item) => (item.id === plot.id ? plot : item))
+  })
 export const setLibraryPage = (tab: 'papers' | 'matrix', id: string | undefined, left?: number) =>
   local((p) => {
     p.libraryPage = { ...p.libraryPage, [tab]: id, ...(left === undefined ? {} : { left }) }
+  })
+export const setLibraryPageSize = (size: number, papers: string) =>
+  local((p) => {
+    p.libraryPage = { ...p.libraryPage, size, papers }
   })
 export const changeLocation = (to: Location, from: Location) =>
   local((p) => {
@@ -82,8 +104,35 @@ export const readerPosition = (id: string, split: boolean, fields: Position) =>
     if (fields.page) delete p.focus
   })
 
-// Renaming a note can also update backlinks. Isolate every note whose
-// bindings might change, while sharing unrelated notes and their versions.
+// Link changes replace their arrays, so isolating the note itself is enough.
+// Keep potentially large version histories shared while typing a title.
+function isolateNotes(p: Project, id: string, index?: NoteIndex) {
+  p.notes = p.notes.map((n) => {
+    if (n.id === id) return { ...n }
+    if (!index) return n
+    const links = index.parsed.get(n.id)?.links
+    if (!n.wikiTargets && !n.ambiguousLinks && links?.length === 0) return n
+    return { ...n }
+  })
+}
+
+export const writeNoteTitle = (id: string, title: string, previous?: NoteIndex) =>
+  local((p) => {
+    const target = p.notes.find((n) => n.id === id)
+    if (!target || (target.title ?? '') === title) return
+    isolateNotes(p, id, previous)
+    if (previous) anchorAll(p.notes, previous)
+    const note = p.notes.find((n) => n.id === id)!
+    if (title) note.title = title
+    else delete note.title
+    note.modified = Date.now()
+    // A title edit doesn't invalidate the cursor or scroll position in the body.
+    if (p.noteViews)
+      p.noteViews = p.noteViews.map((v) =>
+        v.id === id && v.modified === target.modified ? { ...v, modified: note.modified } : v,
+      )
+  })
+
 export const writeNote = (
   id: string,
   text: string,
@@ -96,13 +145,7 @@ export const writeNote = (
     const target = p.notes.find((n) => n.id === id)
     if (!target) return
     const rename = noteTitle(target) !== noteTitle({ ...target, text })
-    p.notes = p.notes.map((n) => {
-      if (n === target) return structuredClone(n)
-      if (!rename) return n
-      const links = index.parsed.get(n.id)?.links
-      if (!n.wikiTargets && !n.ambiguousLinks && links?.length === 0) return n
-      return structuredClone(n)
-    })
+    isolateNotes(p, id, rename ? index : undefined)
     changeText(p, id, text, index, keep, binding)
     if (position) recordView(p, id, p.notes.find((n) => n.id === id)!.modified, position)
   })

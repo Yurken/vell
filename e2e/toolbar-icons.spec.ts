@@ -34,14 +34,17 @@ test('各科研页面标题旁的操作只显示图标，保留功能名称和�
   await nav(page, '暗色')
   for (const [name, labels] of Object.entries({
     文献库: ['全库文献', '发现文献', '导入文件夹', '导入 PDF'],
-    笔记: ['导入 Markdown', '新建笔记'],
-    研究计划: ['日程', '添加计划'],
+    笔记: ['搜索笔记', '导入 Markdown', '新建笔记'],
+    研究计划: ['检索文献', '请 Vell 分析', '日程', '添加计划'],
     实验: ['代码快照', '粘贴实验表格', '导入日志', '记录实验'],
     投稿: ['刊会目录', '新建投稿'],
     证据关系: ['列表', '关系图', '时间线'],
   })) {
-    await nav(page, name)
-    const controls = page.getByRole('group', { name: name + '操作' })
+    const plan = name === '研究计划'
+    await nav(page, plan ? '项目概览' : name)
+    const scope = plan ? page.getByRole('region', { name }) : page
+    if (plan) await expect(scope.getByRole('heading', { name, level: 2 })).toBeVisible()
+    const controls = scope.getByRole('group', { name: name + '操作' })
     const buttons = controls.getByRole('button')
     await expect(buttons).toHaveText(labels.map(() => ''))
     await expect(controls.locator('button > svg')).toHaveCount(labels.length)
@@ -56,10 +59,27 @@ test('各科研页面标题旁的操作只显示图标，保留功能名称和�
   )
 })
 
-test('窄窗阅读时摘录、引用和标注工具均可直接使用', async ({ page }) => {
+test('窄窗阅读时翻页与缩放透明悬浮在右下角，摘录、引用和标注保留在顶栏', async ({ page }) => {
   await page.goto('/')
   await page.getByText(/打开示例文献/).click()
   await page.setViewportSize({ width: 900, height: 600 })
+  const controls = page.getByRole('group', { name: '翻页与缩放' })
+  await expect(controls).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(controls.getByLabel('页码', { exact: true })).toBeInViewport()
+  for (const name of ['上一页', '下一页', '双页阅读', '缩小', '放大']) {
+    await expect(controls.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  }
+  const pane = (await page.locator('.rd-pane').boundingBox())!
+  const bar = (await controls.boundingBox())!
+  const right = pane.x + pane.width - (bar.x + bar.width)
+  const bottom = pane.y + pane.height - (bar.y + bar.height)
+  for (const inset of [right, bottom]) {
+    expect(inset).toBeGreaterThanOrEqual(0)
+    expect(inset).toBeLessThanOrEqual(24)
+  }
+  const zoomIn = controls.getByRole('button', { name: '放大', exact: true })
+  await zoomIn.hover()
+  await expect(zoomIn).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   const reader = page.locator('.rd-toolbar')
   await expect(reader.getByRole('button', { name: '摘录到笔记' })).toBeInViewport({ ratio: 1 })
   await expect(reader.getByRole('button', { name: '引用原文' })).toHaveText('')

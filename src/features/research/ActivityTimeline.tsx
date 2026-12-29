@@ -5,8 +5,11 @@ import type { Hit } from '../workspace/shared'
 import { anchorKey } from '../reader/annotations'
 import { DraftVersions } from '../writing/DraftVersions'
 import type { Moment } from './timeline'
+import { PlanVersions } from './PlanVersions'
 
+export type Journey = { limit: number; more: () => void }
 type Props = {
+  overview?: Journey
   project: Project
   rows: Moment[]
   edit: EditProject
@@ -56,38 +59,75 @@ function MomentSources({
   )
 }
 
-export function Timeline({ project, rows, edit, pick, openSource }: Props) {
+function Summary({ row, open }: { row: Moment; open: () => void }) {
+  const { at, hit } = row
+  const title = hit.title
+    .trim()
+    .split(/\r?\n/, 1)[0]
+    .replace(/^#{1,6}\s+/, '')
+  return (
+    <button className="journey-entry" onClick={open}>
+      {at ? <time dateTime={new Date(at).toISOString()}>{hours(at)}</time> : <span />}
+      <span className="journey-event">
+        <span className="muted cut">{hit.category}</span>
+        <span className="cut">{title || '查看记录'}</span>
+      </span>
+    </button>
+  )
+}
+
+export function Timeline({ project, rows, edit, pick, openSource, overview }: Props) {
   const [viewing, select] = useState<Moment>()
-  const [count, show] = useState(60)
+  const [limit, show] = useState(60)
+  const count = overview?.limit ?? limit
+  const plan = project.plans?.find((x) => x.id === viewing?.hit.planId)
   const draft = project.drafts.find((d) => d.id === viewing?.hit.draftId)
   return (
-    <div className="evidence-time">
+    <div className={overview ? 'journey' : 'evidence-time'}>
       {rows.slice(0, count).map((row, i) => {
         const { at, hit } = row
         const today = day(at)
+        const open = () => (row.version || row.planRevision ? select(row) : pick(hit))
         return (
           <div key={i}>
             {(!i || day(rows[i - 1].at) !== today) && <h3>{today}</h3>}
-            <div className="moment">
-              {at ? <time dateTime={new Date(at).toISOString()}>{hours(at)}</time> : <span />}
-              <div>
-                <span className="muted">{hit.category}</span>
-                <button className="link" onClick={() => (row.version ? select(row) : pick(hit))}>
-                  {hit.title || '查看记录'}
-                </button>
-                {row.detail && <p>{row.detail}</p>}
-                <MomentSources project={project} row={row} openSource={openSource} />
+            {overview ? (
+              <Summary row={row} open={open} />
+            ) : (
+              <div className="moment">
+                {at ? <time dateTime={new Date(at).toISOString()}>{hours(at)}</time> : <span />}
+                <div>
+                  <span className="muted">{hit.category}</span>
+                  <button className="link" onClick={open}>
+                    {hit.title || '查看记录'}
+                  </button>
+                  {row.detail && <p>{row.detail}</p>}
+                  <MomentSources project={project} row={row} openSource={openSource} />
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )
       })}
       {rows.length > count && (
-        <button className="ghost" onClick={() => show(count + 60)}>
+        <button className="ghost" onClick={overview?.more ?? (() => show(count + 60))}>
           显示更早的活动
         </button>
       )}
-      {!rows.length && <p className="muted">没有匹配的活动</p>}
+      {!rows.length && <p className="muted">{overview ? '暂无研究记录' : '没有匹配的活动'}</p>}
+      {plan && viewing?.planRevision && (
+        <PlanVersions
+          project={project}
+          plan={plan}
+          revision={viewing.planRevision}
+          openSource={openSource}
+          close={() => select(undefined)}
+          openPlan={() => {
+            select(undefined)
+            pick(viewing.hit)
+          }}
+        />
+      )}
       {draft && viewing?.version && (
         <DraftVersions
           project={project}

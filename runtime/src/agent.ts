@@ -36,6 +36,14 @@ export async function run(request: Start, emit: Emit, signal: AbortSignal) {
               : request.page
                 ? '已附一页资料，如需文献依据，请用 read_page 读取并标注来源。'
                 : '本次未附原文。',
+        ...(request.modelChanged && request.history?.length
+          ? ['本轮已切换模型。请延续当前对话，上一轮回答由其他模型生成。可用工具与授权以本轮为准。']
+          : []),
+        ...((request.corpus?.pages.length ?? 0) > 1
+          ? [
+              '需要完整阅读时使用 read_selected_pages 批量逐页查阅，跟随 nextOffset 续读，分批提炼页码与证据。搜索摘要不算全文，报告实际覆盖范围，节选不能当作完整页。',
+            ]
+          : []),
       ].join('\n'),
     })
     await ctx.plugin(ToolRuntime)

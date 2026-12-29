@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 
 const button = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
+const plans = (p: Page) => p.getByRole('region', { name: '研究计划' })
 const modal = (p: Page, name: string) => p.getByRole('dialog', { name, exact: true })
 const guard = (p: Page) => modal(p, '放弃未保存的更改？')
 const nav = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText: name }).first().click()
@@ -35,8 +36,8 @@ test('实验参数误按 Escape 可原位续写，重复按键不触发丢弃，
   await expect(modal(p, '运行记录')).toContainText('参数一和参数三')
 })
 test('取消、关闭和背景点击遵循同一规则，改回初始值直接关闭', async ({ page: p }) => {
-  await nav(p, '研究计划')
-  await button(p, '添加计划').click()
+  await nav(p, '项目概览')
+  await button(plans(p), '添加计划').click()
   const dialog = modal(p, '添加计划')
   const text = dialog.getByRole('textbox', { name: '计划内容' })
   await text.fill('初始方案')
@@ -50,12 +51,12 @@ test('取消、关闭和背景点击遵循同一规则，改回初始值直接�
   await text.fill('')
   await button(dialog, '取消').click()
   await expect(p.getByRole('dialog')).toHaveCount(0)
-  await button(p, '添加计划').click()
+  await button(plans(p), '添加计划').click()
   await text.fill('应被丢弃')
   await button(dialog, '取消').click()
   await button(guard(p), '放弃更改').click()
   await expect(p.getByRole('dialog')).toHaveCount(0)
-  await button(p, '添加计划').click()
+  await button(plans(p), '添加计划').click()
   await expect(text).toHaveValue('')
   await escape(p)
   await expect(p.getByRole('dialog')).toHaveCount(0)
@@ -163,7 +164,7 @@ test('嵌套的刊会和投稿都有编辑时，退出先保护顶层，明确�
 })
 
 test('打开计划表单期间可以按 Escape 取消，加载完成不会重新打开或丢失已有内容', async ({ page: p }) => {
-  await nav(p, '研究计划')
+  await nav(p, '项目概览')
   let release!: () => void
   const ready = new Promise<void>((resolve) => {
     release = resolve
@@ -173,14 +174,14 @@ test('打开计划表单期间可以按 Escape 取消，加载完成不会重新
     await route.continue()
   })
   try {
-    await button(p, '添加计划').click()
+    await button(plans(p), '添加计划').click()
     await expect(modal(p, '研究计划').getByRole('status')).toBeVisible()
     await escape(p)
     await expect(p.getByRole('dialog')).toHaveCount(0)
   } finally {
     release()
   }
-  await button(p, '添加计划').click()
+  await button(plans(p), '添加计划').click()
   const text = modal(p, '添加计划').getByLabel('计划内容')
   await expect(text).toBeFocused()
   await text.fill('确认原文范围')

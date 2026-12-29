@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 import { button, calls, setup, question } from './assistantFixture'
 const dialog = (p: Page) => p.getByRole('dialog', { name: '本次资料', exact: true })
 const side = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText: name }).first().click()
@@ -61,7 +62,7 @@ test('长列表从预览返回保留搜索、键盘定位、滚动和勾选框�
       buffer: Buffer.from('# 录入记录 ' + i + '\n资料正文 ' + i),
     })),
   )
-  await expect(page.getByLabel('笔记内容', { exact: true })).toHaveValue(/资料正文/)
+  await expectNote(page, /资料正文/)
   await vell(page)
   await button(page, '本次资料').click()
   const field = input(page)
@@ -104,13 +105,12 @@ test('长列表从预览返回保留搜索、键盘定位、滚动和勾选框�
 test('已变更资料仍需明确勾选，取消续选保留旧冲突，确认后只发新内容', async ({ page }) => {
   await setup(page)
   await page.locator('.start-list').getByText('新建笔记').click()
-  const note = page.getByLabel('笔记内容', { exact: true })
-  await note.fill('旧版材料')
+  await fillNote(page, '旧版材料')
   await vell(page)
   await button(page, '本次资料').click()
   await input(page).press('Enter')
   await button(page, '确认范围').click()
-  await note.fill('重新核对的材料')
+  await fillNote(page, '重新核对的材料')
   for (const action of ['取消', '确认范围']) {
     await button(page, '本次资料').click()
     await expect(button(page, '确认范围')).toBeDisabled()

@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { question, send, setup } from './assistantFixture'
 
 async function expectIconRow(group: Locator, labels: string[]) {
@@ -39,7 +40,7 @@ test('窄窗中回复与摘录均为等宽图标，悬停可辨认，键盘可�
   const note = page.getByRole('group', { name: '摘录操作' })
   await expectIconRow(note, ['打开笔记', '用于文稿'])
   await note.getByRole('button', { name: '打开笔记' }).click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue('合成回复 1')
+  await expectNote(page, '合成回复 1')
 })
 
 test('失败回复只保留重试图标，点击后恢复问题', async ({ page }) => {

@@ -9,26 +9,98 @@ import type { useProjectSearch } from './useProjectSearch'
 
 export function SearchControls({
   state,
-  project: p,
   visit,
   searchAll,
 }: {
   state: ReturnType<typeof useProjectSearch>
-  project: Project
   visit: (row: Result) => void
   searchAll?: (q: string) => void
 }) {
+  const { q, setQ, advanced, configure, hybrid, reset, startOver, dirty, input } = state
+  return (
+    <div className="row search-controls fill">
+      <input
+        className="fill"
+        type="search"
+        aria-label="搜索项目内容"
+        {...state.inputProps}
+        data-focus
+        ref={input}
+        maxLength={500}
+        value={q}
+        placeholder="搜索项目内容或前往页面"
+        onChange={(e) => {
+          setQ(e.target.value)
+          reset()
+        }}
+        onKeyDown={(e) => {
+          if (!hybrid.pending) state.navigate(e, visit)
+        }}
+      />
+      {searchAll && (
+        <button
+          className="ghost"
+          disabled={hybrid.pending}
+          onClick={() => {
+            state.save()
+            searchAll(q)
+          }}
+        >
+          全部项目
+        </button>
+      )}
+      <IconButton
+        label="混合检索"
+        aria-pressed={advanced}
+        onClick={() => {
+          configure(!advanced)
+          reset()
+        }}
+      >
+        <SlidersHorizontal />
+      </IconButton>
+      {dirty && (
+        <IconButton label="清空搜索" onClick={startOver}>
+          <RotateCcw />
+        </IconButton>
+      )}
+    </div>
+  )
+}
+
+type State = ReturnType<typeof useProjectSearch>
+
+export function SearchScopes({ state }: { state: State }) {
+  return (
+    <div className="search-scopes" role="group" aria-label="检索范围">
+      {(Object.keys(scopes) as Scope[]).map((id) => (
+        <button
+          key={id}
+          aria-pressed={state.scope === id}
+          onClick={() => {
+            if (id !== state.scope) {
+              state.setScope(id)
+              state.reset()
+              state.scan.resume()
+            }
+            state.input.current?.focus()
+          }}
+        >
+          {scopes[id]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function SearchOptions({ state, project: p }: { state: State; project: Project }) {
   const {
     q,
-    setQ,
-    scope,
-    setScope,
     include,
     setInclude,
     selected,
     setSelected,
     advanced,
-    configure,
     clear,
     confirmClear,
     hybrid,
@@ -39,76 +111,10 @@ export function SearchControls({
     corpus,
     ready,
     reset,
-    startOver,
-    dirty,
-    input,
     select,
   } = state
   return (
     <>
-      <div className="row search-controls">
-        <input
-          className="field fill"
-          type="search"
-          aria-label="搜索项目内容"
-          {...state.inputProps}
-          data-focus
-          ref={input}
-          maxLength={500}
-          value={q}
-          placeholder="搜索项目内容或前往页面"
-          onChange={(e) => {
-            setQ(e.target.value)
-            reset()
-          }}
-          onKeyDown={(e) => {
-            if (!hybrid.pending) state.navigate(e, visit)
-          }}
-        />
-        <select
-          className="field"
-          aria-label="检索范围"
-          value={scope}
-          onChange={(e) => {
-            setScope(e.target.value as Scope)
-            reset()
-            scan.resume()
-          }}
-        >
-          {Object.entries(scopes).map(([id, label]) => (
-            <option value={id} key={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-        {searchAll && (
-          <button
-            className="ghost"
-            disabled={hybrid.pending}
-            onClick={() => {
-              state.save()
-              searchAll(q)
-            }}
-          >
-            全部项目
-          </button>
-        )}
-        <IconButton
-          label="混合检索"
-          aria-pressed={advanced}
-          onClick={() => {
-            configure(!advanced)
-            reset()
-          }}
-        >
-          <SlidersHorizontal />
-        </IconButton>
-        {dirty && (
-          <IconButton label="清空搜索" onClick={startOver}>
-            <RotateCcw />
-          </IconButton>
-        )}
-      </div>
       {state.invalid && (
         <span className="muted" role="status">
           原结果已失效，请重新选择。

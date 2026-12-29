@@ -1,141 +1,228 @@
 use super::*;
 use serde_json::json;
-use std::cell::{Cell, RefCell};
+use std::sync::Arc;
 
 const KEY: &str = "test-fixture-only";
-#[derive(Default)]
-struct Fake<'a> {
-    value: RefCell<Option<(String, String)>>,
-    reads: Cell<usize>,
-    on_read: Option<&'a dyn Fn()>,
+
+async fn fixture() -> (tempfile::TempDir, Storage, Access) {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::open(&dir.path().join("vell.sqlite3"))
+        .await
+        .unwrap();
+    let access = Access::default();
+    access.set_unlocked(true);
+    (dir, storage, access)
 }
-impl Vault for Fake<'_> {
-    fn read(&self, account: &str) -> Result<String, String> {
-        self.reads.set(self.reads.get() + 1);
-        if let Some(action) = self.on_read {
-            action();
-        }
-        self.value
-            .borrow()
-            .as_ref()
-            .filter(|(name, _)| name == account)
-            .map(|(_, text)| text.clone())
-            .ok_or_else(|| MISSING.into())
-    }
-    fn store(&self, account: &str, secret: &str) -> Result<(), String> {
-        self.value
-            .replace(Some((account.to_string(), secret.to_string())));
-        Ok(())
-    }
-    fn delete(&self, account: &str) -> Result<(), String> {
-        if !self
-            .value
-            .borrow()
-            .as_ref()
-            .is_some_and(|(name, _)| name == account)
-        {
-            return Err(MISSING.into());
-        }
-        self.value.replace(None);
-        Ok(())
-    }
-}
-fn endpoint() -> Endpoint {
+
+fn endpoint(legacy: bool) -> Endpoint {
     Endpoint {
         provider: "openai".into(),
         base_url: "https://example.invalid/v1".into(),
         model: "test-model".into(),
+        legacy,
     }
 }
-fn unlocked() -> Mutex<Session> {
-    Mutex::new(Session {
-        unlocked: true,
-        ..Default::default()
-    })
-}
-fn request(token: &str) -> Value {
-    json!({"baseUrl":endpoint().base_url,"provider":endpoint().provider,"model":endpoint().model,"apiKey":"","credentialToken":token})
-}
-fn save(session: &Mutex<Session>, vault: &impl Vault) -> String {
-    configure(session, vault, Action::Store, endpoint(), Some(KEY.into()))
-        .unwrap()
-        .unwrap()
+
+fn request(mode: &str) -> Value {
+    let config = endpoint(false);
+    json!({"provider":config.provider,"model":config.model,"baseUrl":config.base_url,"apiKey":"","localKey":mode})
 }
 
-#[test]
-fn opt_in_grant_is_exact_and_not_forwarded() {
-    let session = unlocked();
-    let vault = Fake::default();
-    let token = save(&session, &vault);
-    assert!(!token.contains(KEY));
-    let mut plain = json!({"apiKey":"transient"});
-    attach(&session, &vault, &mut plain).unwrap();
-    assert_eq!(plain["apiKey"], "transient");
+fn no_import(_: &str) -> Result<Option<String>, String> {
+    panic!("unexpected access to a legacy system credential")
+}
+
+#[tokio::test]
+async fn encrypted_keys_survive_restart_and_are_only_used_for_the_exact_profile() {
+    let (dir, storage, access) = fixture().await;
+    assert_eq!(
+        access
+            .configure(&storage, Action::Load, endpoint(false), None, no_import)
+            .await,
+        Ok(None)
+    );
+    assert_eq!(
+        access
+            .configure(
+                &storage,
+                Action::Store,
+                endpoint(false),
+                Some(KEY.into()),
+                no_import
+            )
+            .await,
+        Ok(None)
+    );
+    let account = endpoint(false).account().unwrap();
+    let bytes = stored(&storage, &account).await.unwrap().unwrap().unwrap();
+    assert!(!bytes.windows(KEY.len()).any(|s| s == KEY.as_bytes()));
+    for name in ["vell.sqlite3", "vell.sqlite3-wal"] {
+        let data = std::fs::read(dir.path().join(name)).unwrap();
+        assert!(!data.windows(KEY.len()).any(|s| s == KEY.as_bytes()));
+    }
+    storage.db.close().await;
+    let reopened = Storage::open(&dir.path().join("vell.sqlite3"))
+        .await
+        .unwrap();
+    assert_eq!(
+        access
+            .configure(&reopened, Action::Load, endpoint(false), None, no_import)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(KEY)
+    );
+    let mut task = request("saved");
+    access
+        .attach(&reopened, &mut task, no_import)
+        .await
+        .unwrap();
+    assert_eq!(task["apiKey"], KEY);
+    assert!(task.get("localKey").is_none());
     for (field, value) in [
         ("baseUrl", "https://example.invalid/v1/"),
         ("baseUrl", "https://example.invalid.other/v1"),
         ("provider", "responses"),
         ("model", "test-model-2"),
-        ("credentialToken", "unknown"),
-        ("apiKey", "explicit"),
     ] {
-        let mut input = request(&token);
-        input[field] = json!(value);
-        assert!(attach(&session, &vault, &mut input).is_err());
+        let mut other = request("saved");
+        other[field] = json!(value);
+        assert_eq!(
+            access.attach(&reopened, &mut other, no_import).await,
+            Err(MISSING.into())
+        );
+        assert_eq!(other["apiKey"], "");
     }
-    assert_eq!(vault.reads.get(), 0);
-    let mut input = request(&token);
-    attach(&session, &vault, &mut input).unwrap();
-    assert!(input.get("credentialToken").is_none());
-    assert_eq!(input["apiKey"], KEY);
 }
 
-#[test]
-fn restarting_requires_consent_and_changed_or_removed_credentials_are_rejected() {
-    let vault = Fake::default();
-    let token = save(&unlocked(), &vault);
-    let session = unlocked();
-    assert!(attach(&session, &vault, &mut request(&token)).is_err());
-    assert_eq!(vault.reads.get(), 0);
-    let grant = configure(&session, &vault, Action::Use, endpoint(), None)
-        .unwrap()
-        .unwrap();
-    attach(&session, &vault, &mut request(&grant)).unwrap();
-    vault
-        .store(&endpoint().account().unwrap(), "changed-fixture")
-        .unwrap();
-    assert!(attach(&session, &vault, &mut request(&grant)).is_err());
-    assert!(
-        configure(&session, &vault, Action::Delete, endpoint(), None)
-            .unwrap()
-            .is_none()
-    );
-    assert!(vault.value.borrow().is_none());
-    assert!(attach(&session, &vault, &mut request(&grant)).is_err());
-    assert!(configure(&session, &vault, Action::Use, endpoint(), None).is_err());
-}
-
-#[test]
-fn lock_or_revoke_during_native_prompt_never_returns_a_grant_or_attaches_a_key() {
-    let session = unlocked();
-    let invalidate = || session.lock().unwrap().clear();
-    let vault = Fake {
-        on_read: Some(&invalidate),
-        ..Default::default()
+#[tokio::test]
+async fn import_legacy_only_once_and_do_not_revive_a_cleared_key() {
+    let (_dir, storage, access) = fixture().await;
+    let import = |account: &str| {
+        assert_eq!(account, endpoint(false).account().unwrap());
+        Ok(Some(KEY.to_owned()))
     };
-    let mut input = request(&save(&session, &vault));
-    assert!(attach(&session, &vault, &mut input).is_err());
-    assert_eq!(input["apiKey"], "");
-    assert!(configure(&session, &vault, Action::Use, endpoint(), None).is_err());
-    session.lock().unwrap().unlocked = false;
-    assert!(configure(&session, &vault, Action::Delete, endpoint(), None).is_err());
-    assert!(vault.value.borrow().is_some());
+    let mut task = request("legacy");
+    let (load, attach) = tokio::join!(
+        access.configure(&storage, Action::Load, endpoint(true), None, import),
+        access.attach(&storage, &mut task, no_import)
+    );
+    assert_eq!(load.unwrap().as_deref(), Some(KEY));
+    attach.unwrap();
+    assert_eq!(task["apiKey"], KEY);
+    assert_eq!(
+        access
+            .configure(&storage, Action::Delete, endpoint(true), None, no_import)
+            .await,
+        Ok(None)
+    );
+    assert_eq!(
+        access
+            .configure(&storage, Action::Load, endpoint(true), None, no_import)
+            .await,
+        Ok(None)
+    );
+    let mut empty = request("legacy");
+    access
+        .attach(&storage, &mut empty, no_import)
+        .await
+        .unwrap();
+    assert_eq!(empty["apiKey"], "");
+    assert_eq!(
+        access
+            .attach(&storage, &mut request("saved"), no_import)
+            .await,
+        Err(MISSING.into())
+    );
 }
 
-#[test]
-fn validates_storage_inputs_without_disclosing_secrets() {
-    let session = unlocked();
-    let vault = Fake::default();
+#[tokio::test]
+async fn missing_legacy_entry_is_cached_but_read_errors_are_not_silenced() {
+    let (_dir, storage, access) = fixture().await;
+    let mut task = request("legacy");
+    assert_eq!(
+        access
+            .attach(&storage, &mut task, |_| Err(FAILED.into()))
+            .await,
+        Err(FAILED.into())
+    );
+    assert_eq!(task["apiKey"], "");
+    assert_eq!(
+        access
+            .configure(&storage, Action::Load, endpoint(true), None, |_| Ok(None))
+            .await,
+        Ok(None)
+    );
+    access
+        .attach(&storage, &mut request("legacy"), no_import)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn lock_during_a_legacy_prompt_invalidates_the_read_even_after_unlock() {
+    let (_dir, storage, access) = fixture().await;
+    let access = Arc::new(access);
+    let during_prompt = access.clone();
+    let mut task = request("legacy");
+    let result = access
+        .attach(&storage, &mut task, move |_| {
+            during_prompt.set_unlocked(false);
+            during_prompt.set_unlocked(true);
+            Ok(Some(KEY.into()))
+        })
+        .await;
+    assert_eq!(result, Err(DENIED.into()));
+    assert_eq!(task["apiKey"], "");
+    assert_eq!(
+        stored(&storage, &endpoint(true).account().unwrap())
+            .await
+            .unwrap(),
+        None
+    );
+    access.set_unlocked(false);
+    for action in [Action::Store, Action::Load, Action::Delete] {
+        assert_eq!(
+            access
+                .configure(&storage, action, endpoint(true), None, no_import)
+                .await,
+            Err(DENIED.into())
+        );
+    }
+}
+
+#[tokio::test]
+async fn no_implicit_lookup_or_mixed_credential_sources() {
+    let (_dir, storage, access) = fixture().await;
+    access.set_unlocked(false);
+    for task in [
+        json!({"apiKey":"temporary"}),
+        json!({"apiKey":""}),
+        json!({"provider":"codex"}),
+    ] {
+        let mut copy = task.clone();
+        access.attach(&storage, &mut copy, no_import).await.unwrap();
+        assert_eq!(copy, task);
+    }
+    access.set_unlocked(true);
+    for (field, value) in [
+        ("credentialToken", "old-token"),
+        ("localKey", "invalid"),
+        ("apiKey", "explicit"),
+        ("provider", "codex"),
+    ] {
+        let mut task = request("saved");
+        task[field] = json!(value);
+        assert_eq!(
+            access.attach(&storage, &mut task, no_import).await,
+            Err(INVALID.into())
+        );
+    }
+}
+
+#[tokio::test]
+async fn validates_storage_inputs_without_disclosing_secrets() {
+    let (_dir, storage, access) = fixture().await;
     for url in [
         "http://service.invalid",
         "https://u:p@host.invalid",
@@ -145,9 +232,12 @@ fn validates_storage_inputs_without_disclosing_secrets() {
     ] {
         let config = Endpoint {
             base_url: url.into(),
-            ..endpoint()
+            ..endpoint(false)
         };
-        let err = configure(&session, &vault, Action::Store, config, Some(KEY.into())).unwrap_err();
+        let err = access
+            .configure(&storage, Action::Store, config, Some(KEY.into()), no_import)
+            .await
+            .unwrap_err();
         assert!(!err.contains(KEY));
     }
     for key in [
@@ -155,8 +245,21 @@ fn validates_storage_inputs_without_disclosing_secrets() {
         "invalid\nheader".into(),
         "x".repeat(MAX_BYTES + 1),
     ] {
-        assert!(configure(&session, &vault, Action::Store, endpoint(), Some(key)).is_err());
+        assert!(access
+            .configure(
+                &storage,
+                Action::Store,
+                endpoint(false),
+                Some(key),
+                no_import
+            )
+            .await
+            .is_err());
     }
-    assert!(vault.value.borrow().is_none());
-    assert_eq!(vault.reads.get(), 0);
+    assert_eq!(
+        stored(&storage, &endpoint(false).account().unwrap())
+            .await
+            .unwrap(),
+        None
+    );
 }

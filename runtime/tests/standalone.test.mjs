@@ -18,5 +18,5 @@ test('runtime starts with no access to a workspace or external commands', async 
     cwd, input: '', encoding: 'utf8', timeout: 5000,
     env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
   })
-  assert.deepEqual(JSON.parse(output), { v: 1, type: 'ready', tools: ['read_page', 'propose_draft', 'search_selected_papers', 'read_selected_page', 'inspect_selected_runs', 'propose_matrix_patch'] })
+  assert.deepEqual(JSON.parse(output), { v: 1, type: 'ready', tools: ['read_page', 'read_selected_pages', 'propose_draft', 'search_selected_papers', 'read_selected_page', 'inspect_selected_runs', 'propose_matrix_patch'] })
 })

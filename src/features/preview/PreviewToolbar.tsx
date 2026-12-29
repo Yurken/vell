@@ -19,7 +19,7 @@ export function PreviewToolbar({ page, zoom, total, move, setZoom, find }: Props
             <ChevronUp />
           </IconButton>
           <input
-            className="rd-pagenum"
+            className="rd-pagenum inline-value"
             inputMode="numeric"
             aria-label="页码"
             key={page}
@@ -41,13 +41,17 @@ export function PreviewToolbar({ page, zoom, total, move, setZoom, find }: Props
           </IconButton>
         </div>
         <div>
-          <IconButton label="缩小" disabled={zoom <= 50} onClick={() => setZoom(zoom - 10)}>
+          <IconButton label="缩小" disabled={zoom <= 50} onClick={() => setZoom(Math.max(50, zoom - 10))}>
             <Minus />
           </IconButton>
-          <button className="rd-scale" title="适合窗口宽度" onClick={() => setZoom(100)}>
+          <button
+            className="rd-scale"
+            title="适合窗口宽度"
+            onClick={() => setZoom(100)}
+          >
             {zoom}%
           </button>
-          <IconButton label="放大" disabled={zoom >= 300} onClick={() => setZoom(zoom + 10)}>
+          <IconButton label="放大" disabled={zoom >= 300} onClick={() => setZoom(Math.min(300, zoom + 10))}>
             <Plus />
           </IconButton>
         </div>

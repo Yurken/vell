@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { blankPaper } from './blankPaper'
@@ -7,9 +8,6 @@ const checkbox = (p: Locator, name: string) => p.getByRole('checkbox', { name, e
 const group = (p: Page, name: string) => p.getByRole('group', { name, exact: true })
 const create = (p: Page) => button(p, '创建备份')
 const apply = (p: Page) => button(p, '确认恢复为副本')
-async function tools(page: Page) {
-  await page.locator('#left .nav').filter({ hasText: '工具' }).first().click()
-}
 async function addPaper(p: Page, tag: string) {
   await p
     .locator('input[accept*="pdf"]')
@@ -56,8 +54,7 @@ test('项目备份与恢复分开选择，未选文献既不导出也不落库',
   await addPaper(page, 'paper-a')
   await createProject(page)
   await addPaper(page, 'private-b')
-  await tools(page)
-  await button(page, '备份与恢复').click()
+  await openSkill(page, '备份与恢复')
   const scope = group(page, '备份项目')
   await button(scope, '取消全选').click()
   await expect(create(page)).toBeDisabled()
@@ -84,8 +81,7 @@ test('项目备份与恢复分开选择，未选文献既不导出也不落库',
   const target = await browser.newPage()
   try {
     await target.goto(page.url())
-    await tools(target)
-    await button(target, '备份与恢复').click()
+    await openSkill(target, '备份与恢复')
     await choose(target, all.raw)
     const restore = group(target, '恢复项目')
     await checkbox(restore, '仅限本机').uncheck()
@@ -108,7 +104,6 @@ test('项目备份与恢复分开选择，未选文献既不导出也不落库',
 test('WebDAV 上传沿用勾选，空选时仍能查看备份并按原项目序号恢复', async ({ page }) => {
   await page.goto('/')
   await createProject(page)
-  await tools(page)
   await page.evaluate(() => {
     let archive = ''
     const name = '1800000000000-' + 'b'.repeat(64) + '.vell'
@@ -139,7 +134,7 @@ test('WebDAV 上传沿用勾选，空选时仍能查看备份并按原项目序�
       },
     })
   })
-  await button(page, '备份与恢复').click()
+  await openSkill(page, '备份与恢复')
   const scope = group(page, '备份项目')
   await page.getByLabel('本次使用 WebDAV').check()
   await page.getByLabel('HTTPS 目录').fill('https://fixture.invalid/dav/')

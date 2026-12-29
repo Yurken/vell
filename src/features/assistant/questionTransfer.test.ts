@@ -14,9 +14,9 @@ import { historyFor } from './shared'
 
 it('失败或停止的仅本轮问题再次填入时仍隔离旧对话，普通同会话问题不受影响', () => {
   const p = createProject('重试')
-  p.assistantHistory = true
   const saved = { id: uid(), sessionId: p.sessionId, question: '普通问题', answer: '旧对话' }
   p.messages.push(saved)
+  expect(historyFor(p)).toHaveLength(2)
   expect(isIsolatedMessage({ ...saved, error: '停止' })).toBe(false)
   for (const state of [
     { unsent: true },
@@ -32,7 +32,6 @@ it('失败或停止的仅本轮问题再次填入时仍隔离旧对话，普通�
       changeQuestion(p, questionState(p), { action: 'replace', prompt: message.question, isolated }),
     ).toBe(true)
     expect(historyFor(p)).toEqual([])
-    expect(p.assistantHistory).toBe(true)
   }
 })
 
@@ -94,10 +93,9 @@ it('旧确认不能跨项目、跨模型会话或覆盖已修改的问题', () =
   }
 })
 
-it('恢复后的问题即使继续编辑或重启，也不会附带旧对话，普通问题偏好不变', () => {
+it('恢复后的问题即使继续编辑或重启也保留隔离，普通问题自动衔接', () => {
   const workspace = emptyWorkspace()
   const p = currentProject(workspace)
-  p.assistantHistory = true
   p.messages = [
     { id: uid(), sessionId: p.sessionId, question: '上次请求', answer: '旧工具结果', tools: ['read_page'] },
   ]
@@ -109,7 +107,6 @@ it('恢复后的问题即使继续编辑或重启，也不会附带旧对话，�
   expect(restored.assistantDraft).toBe('补充问题')
   expect(restored.assistantPaused).toBeUndefined()
   expect(historyFor(restored)).toEqual([])
-  expect(restored.assistantHistory).toBe(true)
   expect(changeQuestion(restored, questionState(restored), { action: 'replace', prompt: '新请求' })).toBe(
     true,
   )
@@ -135,7 +132,6 @@ it('冲突副本把两条未发问题放入旧会话，保留本机草稿，手�
   expect(copy.assistantPaused).toBeUndefined()
   expect(copy.assistantDraftOnly).toBeUndefined()
   expect(plan.next.projects[0].assistantDraft).toBe('已在另一窗口修改')
-  copy.assistantHistory = true
   expect(
     changeQuestion(copy, questionState(copy), {
       action: 'replace',

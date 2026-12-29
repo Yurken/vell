@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
+import { openComparison } from './openComparison'
 
 const ris = [
   'TY  - RPRT',
@@ -49,7 +50,7 @@ test('本地书目去重、筛选与排除原因能跨重启保留', async ({ pa
   await importRis(page)
   await expect(page.locator('.lib-entry').first()).toContainText('仅摘要')
   await expect(page.locator('.lib-entry').last()).toContainText('仅书目')
-  await page.locator('.lib-entry').last().getByText('待筛选').click()
+  await page.locator('.lib-entry').last().getByRole('button', { name: '待筛选' }).click()
   await button(page, '排除').click()
   await expect(button(page, '保存筛选')).toBeDisabled()
   await page.getByLabel('排除理由').fill('研究范围不符')
@@ -74,7 +75,7 @@ test('补配 PDF 后从两条已核对结论写入带原文的综述，可一次
   await importRis(page)
   const library = page.locator('.lib-root')
   const first = page.locator('.lib-entry').first()
-  await first.getByText('待筛选').click()
+  await first.getByRole('button', { name: '待筛选' }).click()
   await button(page, '纳入').click()
   await button(page, '保存筛选').click()
   await first.getByRole('checkbox').check()
@@ -90,7 +91,7 @@ test('补配 PDF 后从两条已核对结论写入带原文的综述，可一次
   await num.press('Enter')
   await reader.locator('.rd-text span').filter({ hasText: quote }).selectText()
   await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
-  await nav(page, '文献对比')
+  await openComparison(page)
   for (const [field, text] of [
     ['方法', '先明确时间范围。'],
     ['结果', '按筛选标准保留候选。'],
@@ -123,7 +124,7 @@ test('补配 PDF 后从两条已核对结论写入带原文的综述，可一次
   await button(page, '撤销插入').click()
   await expect(paragraphs.locator('.cite')).toHaveCount(0)
   await paragraphs.first().locator('textarea').fill('现稿正文。')
-  await nav(page, '文献对比')
+  await openComparison(page)
   await button(page, '综述预览 · 2').click()
   await expect(preview.getByLabel('第 1 段')).toHaveValue('手工调整后的段落。')
   await button(page, '加入现稿').click()

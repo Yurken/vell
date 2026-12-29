@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { resolve } from 'node:path'
+import { openComparison } from './openComparison'
 
 const button = (context: Page | Locator, name: string) => context.getByRole('button', { name, exact: true })
 const nav = (page: Page, name: string) => page.locator('#left .nav').filter({ hasText: name }).first().click()
@@ -31,7 +32,7 @@ test.beforeEach(async ({ page }) => {
     await page.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
     await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
   }
-  await nav(page, '文献对比')
+  await openComparison(page)
   for (const field of ['方法', '结果']) {
     await edit(page, field)
     await choose(page, 2, field)
@@ -133,7 +134,7 @@ test('只记页码的阅读备注能进对比表和回跳，不能直接选入�
   const text = '查阅本页实验环境'
   await page.getByLabel('备注', { exact: true }).fill(text)
   await button(page, '存为笔记').click()
-  await nav(page, '文献对比')
+  await openComparison(page)
   await edit(page, '数据集')
   const modal = cell(page, '数据集')
   await choose(page, 1, '数据集')

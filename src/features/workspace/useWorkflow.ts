@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { resumable } from '../assistant/checkpoints'
 import { figureModel } from '../reader/guide/request'
 import { useProjectSwitch } from './useProjectSwitch'
 import { useToolLauncher } from '../tools/useToolLauncher'
+import { registerLauncher, type PanelRequest } from '../actions/approval'
 import { useCheckTrail } from './useCheckTrail'
 import { useNavigation } from './useNavigation'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
@@ -14,9 +16,16 @@ import { useWritingHandoff } from './useWritingHandoff'
 import { useDiscoveryTrail } from './useDiscoveryTrail'
 import { useResearch } from '../research/useResearch'
 import { useAssistant } from '../assistant/useAssistant'
+import { useModelSwitch } from '../assistant/useModelSwitch'
+import type { ApplySettings } from './useModelSession'
 import report from '../../../docs/vell-research-plan.pdf?url'
 import { currentProject, type Prepare, paperAt, type EditProject, type Workspace } from '../../shared/model'
-export function useWorkflow(workspace: Workspace, apiKey: string) {
+export function useWorkflow(
+  workspace: Workspace,
+  apiKey: string,
+  applySettings: ApplySettings,
+  popup?: Window,
+) {
   const project = currentProject(workspace)
   const projectId = project.id
   const edit: EditProject = useCallback((change) => store.editProject(projectId, change), [projectId])
@@ -27,7 +36,10 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     setToast(s)
     timer.current = window.setTimeout(() => setToast(''), 3400)
   }, [])
-  const layout = useLayout(workspace.theme)
+  const splitPaper = project.papers.find((f) => f.id === project.split?.paperId)
+  const split =
+    project.view === 'write' && project.split && splitPaper ? { ...splitPaper, ...project.split } : undefined
+  const layout = useLayout(workspace.theme, !!split, popup)
   const { overlay, setOverlay } = layout
   const captureSeed = useCapture(
     !!workspace.desktopShortcut,
@@ -42,8 +54,6 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   const files = usePapers(project, edit, go, notify)
   const { dropped, archive, starter, drops, clearFiles } = useFileIntake(workspace, layout, files, notify)
   const paper = paperAt(project)
-  const [pageText, setText] = useState<{ key: string; text: string }>()
-  const key = paper?.id + ':' + paper?.page
   function openSettings(page: 'preferences' | 'settings' | 'mcp') {
     if (project.messages.some((m) => m.busy)) {
       notify('请先停止当前任务，再更改模型设置')
@@ -53,15 +63,8 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   }
   const configure = () => openSettings('settings')
   const preferences = (mcp = false) => openSettings(mcp ? 'mcp' : 'preferences')
-  const assistant = useAssistant(
-    project,
-    edit,
-    workspace.settings,
-    apiKey,
-    pageText?.key === key ? pageText.text : '',
-    configure,
-    notify,
-  )
+  const assistant = useAssistant(project, edit, workspace, apiKey, configure, notify)
+  const models = useModelSwitch(workspace, apiKey, applySettings, configure, notify)
   const projectSwitch = useProjectSwitch(
     project,
     files.busy || !!assistant.running,
@@ -72,18 +75,16 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   const workspaceSearch = useWorkspaceSearch(
     workspace,
     files.busy || !!assistant.running,
-    (hit) => (hit.tab === 'home' ? layout.after() : nav.pick(hit)),
+    (hit) => (hit.category === '项目' ? layout.after() : nav.pick(hit)),
     () => setOverlay('search'),
     nav.closeRun,
     notify,
   )
-  const splitPaper = project.papers.find((f) => f.id === project.split?.paperId)
-  const split =
-    project.view === 'write' && project.split && splitPaper ? { ...splitPaper, ...project.split } : undefined
-  const showRight = () => {
-    if (split) nav.suspendSplit()
+  const suspendSplit = !!split && !popup
+  const showRight = useCallback(() => {
+    if (suspendSplit) nav.suspendSplit()
     layout.showRight()
-  }
+  }, [suspendSplit, nav, layout])
   const prepare: Prepare = (input) => {
     if (input.onAccepted) {
       assistant.prepare({
@@ -100,9 +101,33 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   }
   const discoveryTrail = useDiscoveryTrail(project, go)
   const research = useResearch(edit, go, notify, prepare)
-  const toolLauncher = useToolLauncher(files.busy || !!assistant.running, layout, checks.controls, () =>
-    research.discover(project.question),
+  const toolLauncher = useToolLauncher(files.busy || !!assistant.running, layout, checks.controls, go)
+  const [actionArchive, setActionArchive] = useState<File>()
+  const [panel, queuePanel] = useState<PanelRequest>()
+  useLayoutEffect(
+    () =>
+      registerLauncher((item) => {
+        if (item.projectId !== projectId || store.get().data?.active !== projectId)
+          throw Error('当前项目已切换。')
+        if (panel) throw Error('已有技能等待打开，请先完成当前操作。')
+        queuePanel(item)
+      }),
+    [projectId, panel],
   )
+  useLayoutEffect(() => {
+    if (!panel || toolLauncher.blocked) return
+    queuePanel(undefined)
+    if (panel.projectId !== projectId || document.documentElement.dataset.vellLocked) return
+    if (panel.id === 'resume-task') {
+      const message = project.messages.find((m) => m.id === panel.messageId)
+      if (!message || !resumable(project, message)) return notify('任务已变化，请重新选择。')
+      assistant.retry(message)
+      showRight()
+      return
+    }
+    setActionArchive(panel.file)
+    toolLauncher.launch(panel.id)
+  }, [panel, toolLauncher, projectId, project, assistant, notify, showRight])
   const writing = useWritingHandoff({ project, edit, nav, layout, assistant, notify })
   const scroll = useRef<HTMLDivElement>(null)
   const view = project.view
@@ -141,10 +166,12 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     closeSubmitted: nav.closeSubmitted,
   }
   const close = () => {
+    setActionArchive(undefined)
     clearFiles()
     setOverlay(undefined)
   }
   return {
+    actionArchive,
     common,
     toolLauncher,
     ...writing,
@@ -168,11 +195,10 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     openSource,
     files,
     paper,
-    key,
-    setText,
     configure,
     preferences,
     assistant,
+    models,
     split,
     showRight,
     prepare,

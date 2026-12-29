@@ -1,0 +1,2232 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<title>Vell — 让研究有据可查。</title>
+<meta name="description" content="面向 macOS 与 Windows 的本机科研工作区。在同一项目内衔接文献精读、架构图解、笔记、思维导图、实验台账、科研绘图与 TeX 写作。">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%231e222b'/%3E%3Cpath fill='%23fff' d='M4 6.5H11L19 25.5H12ZM21 6.5H28L20.3 23.6L17 16Z'/%3E%3C/svg%3E">
+<script>
+(function () {
+  document.documentElement.classList.add('js');
+  var theme = 'dark';
+  try {
+    var saved = localStorage.getItem('vell.site.theme.v2');
+    if (saved === 'light' || saved === 'dark') theme = saved;
+  } catch (e) {}
+  document.documentElement.dataset.theme = theme;
+})();
+</script>
+<style>
+/* =========================================================================
+   DESIGN TOKENS — Basalt Dark & Archival Paper Light (Tinted Vell Neutrals)
+   ========================================================================= */
+:root,
+:root[data-theme='dark'] {
+  --bg: #101216;
+  --bg-elev: #181b21;
+  --bg-card: #1b1f26;
+  --bg-card-hover: #20252e;
+  --bg-mat: #23314d;
+  --ring: rgba(255, 255, 255, 0.06);
+  --ring-strong: rgba(255, 255, 255, 0.12);
+  --divider: #252a33;
+
+  /* App Window Tokens (exact Vell dark palette) */
+  --app-base: #191c21;
+  --app-side: #14171b;
+  --app-canvas: #0e1014;
+  --app-paper: #20242b;
+  --app-line: #2a2f37;
+  --app-edge: #373d47;
+  --app-hover: #242931;
+  --app-chosen: #2c323c;
+
+  /* Typography & Semantic Accents */
+  --ink: #f0f2f6;
+  --normal: #e2e6ee;
+  --muted: #a6afbd;
+  --faint: #7b8494;
+  --brand-btn: #3461d1;
+  --brand-btn-hover: #4370e0;
+  --accent: #8eb2ff;
+  --accent-hover: #b2cbff;
+  --soft: #23314c;
+  --mark: #5d4e28;
+  --mark-ink: #f5ecd3;
+  --green: #74c7a5;
+  --green-soft: #1b3129;
+  --amber: #e3b973;
+  --amber-soft: #332a1b;
+  --red: #ef8f85;
+  --red-soft: #372322;
+  --graph: #95a0b2;
+  --shadow-window: 0 32px 80px -20px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-tile: 0 24px 56px -16px rgba(0, 0, 0, 0.65);
+  --scrim: rgba(7, 9, 13, 0.62);
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #fbfcfd;
+  --bg-elev: #f3f5f8;
+  --bg-card: #f4f6f9;
+  --bg-card-hover: #eef1f6;
+  --bg-mat: #dfe8fb;
+  --ring: rgba(24, 29, 38, 0.07);
+  --ring-strong: rgba(24, 29, 38, 0.13);
+  --divider: #e4e7ed;
+
+  /* App Window Tokens (exact Vell light palette) */
+  --app-base: #ffffff;
+  --app-side: #f7f8fa;
+  --app-canvas: #eff1f5;
+  --app-paper: #ffffff;
+  --app-line: #e4e6eb;
+  --app-edge: #d6dae2;
+  --app-hover: #eceff4;
+  --app-chosen: #e4e8ef;
+
+  /* Typography & Semantic Accents */
+  --ink: #171b22;
+  --normal: #2d333d;
+  --muted: #5e6775;
+  --faint: #7d8694;
+  --brand-btn: #2d59c8;
+  --brand-btn-hover: #244db5;
+  --accent: #2d59c8;
+  --accent-hover: #1e44a8;
+  --soft: #eaf1ff;
+  --mark: #ffedac;
+  --mark-ink: #171b22;
+  --green: #247353;
+  --green-soft: #e9f6f0;
+  --amber: #8c5c16;
+  --amber-soft: #fbf3e4;
+  --red: #b34d44;
+  --red-soft: #fbeeed;
+  --graph: #7f8ea3;
+  --shadow-window: 0 28px 72px -24px rgba(20, 26, 38, 0.16), 0 0 0 1px rgba(24, 29, 38, 0.1);
+  --shadow-tile: 0 20px 48px -18px rgba(20, 26, 38, 0.12);
+  --scrim: rgba(16, 20, 28, 0.28);
+  color-scheme: light;
+}
+
+:root {
+  --font: 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
+  --roman: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Times New Roman', 'Songti SC', 'SimSun', serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --container: 1120px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+h1, h2, h3, h4, p, dl, dt, dd, figure, blockquote, ul, ol, pre { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 6px;
+}
+button:disabled { opacity: 0.36; cursor: default; pointer-events: none; }
+[hidden] { display: none !important; }
+
+/* Strict Focus Policy (.impeccable.md):
+   ZERO blue ring, double outline, or glow shadow on any input or container. */
+:focus { outline: none; }
+:is(a, button, [role="button"], [role="tab"], [tabindex]):focus-visible {
+  outline: 1.5px solid var(--muted);
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+input, textarea, [contenteditable] {
+  outline: none !important;
+  box-shadow: none !important;
+}
+input:focus, input:focus-visible,
+textarea:focus, textarea:focus-visible,
+[contenteditable]:focus, [contenteditable]:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+::selection { background: var(--mark); color: var(--mark-ink); }
+
+svg.ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg.ic-sm { width: 14px; height: 14px; }
+svg.ic-lg { width: 20px; height: 20px; }
+
+/* Official Vell Wordmark */
+.wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  color: var(--ink);
+  flex: none;
+}
+.wordmark svg.vell-glyph {
+  width: 1em;
+  height: 0.71875em;
+  margin-inline-end: -0.175em;
+  fill: currentColor;
+  flex: none;
+}
+
+/* Unified Tooltip (no keyboard combo badges, no native title duplicates) */
+[data-tip] { position: relative; }
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  padding: 4px 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 150;
+  transition: opacity 0.14s var(--ease);
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after { opacity: 1; }
+.tip-down[data-tip]::after { bottom: auto; top: calc(100% + 7px); }
+.tip-right[data-tip]::after {
+  left: calc(100% + 8px);
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.skip-link {
+  position: fixed;
+  left: 16px;
+  top: -56px;
+  z-index: 300;
+  background: var(--ink);
+  color: var(--bg);
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  transition: top 0.18s var(--ease);
+}
+.skip-link:focus { top: 12px; }
+
+.container {
+  width: var(--container);
+  max-width: 90%;
+  margin-inline: auto;
+}
+
+/* =========================================================================
+   1. HEADER — 90px transparent at top, 60px crisp surface when scrolled
+   ========================================================================= */
+.site-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 88px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  background-color: transparent;
+  border-bottom: 1px solid transparent;
+  transition: height 0.22s var(--ease), background-color 0.22s var(--ease), border-color 0.22s var(--ease);
+}
+.site-header.scrolled {
+  height: 60px;
+  background-color: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom-color: var(--divider);
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 14px;
+}
+.brand-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--bg);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.brand-badge svg { width: 15px; height: 15px; fill: currentColor; }
+.brand-name {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nav-link {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: color 0.15s, background-color 0.15s;
+}
+.nav-link:hover {
+  color: var(--ink);
+  background: var(--bg-elev);
+}
+
+.nav-spacer { flex: 1; }
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pill-ctl {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--ring-strong);
+  transition: color 0.15s, background-color 0.15s;
+}
+.pill-ctl:hover {
+  color: var(--ink);
+  background: var(--bg-elev);
+}
+.icon-ctl {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--muted);
+  transition: color 0.15s, background-color 0.15s;
+}
+.icon-ctl:hover {
+  color: var(--ink);
+  background: var(--bg-elev);
+}
+
+/* =========================================================================
+   2. HERO — 60px Headline, 34px Muted Lead, Single Confident CTA, Pure Air
+   ========================================================================= */
+.hero-wrap {
+  position: relative;
+  padding-top: 152px;
+  padding-bottom: 64px;
+}
+.hero-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 46% at 64% 38%, color-mix(in srgb, var(--brand-btn) 11%, transparent), transparent 100%);
+}
+.hero-copy {
+  position: relative;
+  max-width: 680px;
+  margin-bottom: 64px;
+}
+.hero-title {
+  font-size: clamp(2.5rem, 5.2vw, 3.75rem); /* 60px */
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+  color: var(--ink);
+  margin-bottom: 28px;
+}
+.hero-sub {
+  font-size: clamp(1.45rem, 2.7vw, 2.15rem); /* ~34.4px */
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+  font-weight: 450;
+  color: var(--muted);
+  max-width: 560px;
+  margin-bottom: 32px;
+}
+.hero-cta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+.btn-hero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 15px 26px;
+  border-radius: 8px;
+  background: var(--brand-btn);
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.2;
+  transition: background-color 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.btn-hero:hover { background: var(--brand-btn-hover); }
+.btn-hero:active { transform: translateY(0.5px); }
+
+.accent-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 500;
+  transition: color 0.15s;
+}
+.accent-link:hover { color: var(--accent-hover); }
+
+/* =========================================================================
+   HERO DESKTOP APP SHOWCASE — Serene, Flat 2D, 1120px Architectural Frame
+   ========================================================================= */
+.app-showcase {
+  position: relative;
+  border-radius: 11px;
+  background: var(--app-base);
+  box-shadow: var(--shadow-window);
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: appwin;
+}
+
+/* Authentic Vell Topbar */
+.app-topbar {
+  height: 44px;
+  background: var(--app-side);
+  border-bottom: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 14px;
+  font-size: 12.5px;
+  user-select: none;
+}
+.app-dots {
+  display: inline-flex;
+  gap: 7px;
+  margin-right: 10px;
+  flex: none;
+}
+.app-dots span {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.app-dots .d-r { background: #ed6a5e; }
+.app-dots .d-y { background: #f4bf4f; }
+.app-dots .d-g { background: #61c554; }
+:root[data-theme='dark'] .app-dots span { opacity: 0.78; }
+
+.app-ic-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+  transition: background-color 0.14s, color 0.14s;
+}
+.app-ic-btn:hover,
+.app-ic-btn.on {
+  background: var(--app-hover);
+  color: var(--ink);
+}
+.app-vr {
+  width: 1px;
+  height: 15px;
+  background: var(--app-line);
+  margin: 0 4px;
+  flex: none;
+}
+
+.app-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 1px;
+}
+.app-tabs::-webkit-scrollbar { display: none; }
+.app-tab {
+  position: relative;
+  height: 100%;
+  padding: 0 13px;
+  border-radius: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  gap: 7px;
+  flex: none;
+}
+.app-tab:hover { background: var(--app-hover); color: var(--ink); }
+.app-tab.active {
+  background: var(--app-base);
+  color: var(--ink);
+  font-weight: 550;
+}
+.app-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 0;
+  height: 2px;
+  background: var(--ink);
+}
+.app-tab .ic-pdf { color: var(--red); }
+.app-tab .ic-tex { color: var(--accent); }
+
+.app-return-crumb {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  flex: none;
+}
+
+.app-mob-switch {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--app-side);
+  border-bottom: 1px solid var(--app-line);
+  font-size: 12px;
+}
+
+.app-grid {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr) 316px;
+  height: 586px;
+  background: var(--app-base);
+}
+.app-showcase[data-sidebar="compact"] .app-grid { grid-template-columns: 46px minmax(0, 1fr) 316px; }
+.app-showcase[data-sidebar="hidden"] .app-grid { grid-template-columns: 0px minmax(0, 1fr) 316px; }
+.app-showcase[data-right="closed"] .app-grid { grid-template-columns: 204px minmax(0, 1fr) 0px; }
+.app-showcase[data-sidebar="compact"][data-right="closed"] .app-grid { grid-template-columns: 46px minmax(0, 1fr) 0px; }
+.app-showcase[data-sidebar="hidden"][data-right="closed"] .app-grid,
+.app-showcase[data-focus="true"] .app-grid { grid-template-columns: 0px minmax(0, 1fr) 0px; }
+
+/* App Left Sidebar */
+.app-left {
+  background: var(--app-side);
+  border-right: 1px solid var(--app-line);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.app-showcase[data-sidebar="hidden"] .app-left,
+.app-showcase[data-focus="true"] .app-left { display: none; }
+.app-showcase[data-sidebar="compact"] .app-left {
+  padding: 10px 0;
+  align-items: center;
+  overflow: visible;
+}
+
+.app-proj-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 11px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--app-line);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.app-proj-head svg.ic { color: var(--accent); }
+
+.app-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+.app-nav-item {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  justify-content: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--normal);
+  border-radius: 6px;
+}
+.app-nav-item svg.ic { color: var(--muted); }
+.app-nav-item:hover { background: var(--app-hover); color: var(--ink); }
+.app-nav-item[aria-current="page"] {
+  background: var(--app-chosen);
+  color: var(--ink);
+  font-weight: 550;
+}
+.app-nav-item[aria-current="page"] svg.ic { color: var(--ink); }
+.app-nav-cnt {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.app-showcase[data-sidebar="compact"] .app-proj-head {
+  padding: 2px 0 10px;
+  width: 32px;
+  justify-content: center;
+}
+.app-showcase[data-sidebar="compact"] .app-proj-head span,
+.app-showcase[data-sidebar="compact"] .app-nav-item span { display: none; }
+.app-showcase[data-sidebar="compact"] .app-nav-item {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* App Center Reader / Editor */
+.app-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.app-subbar {
+  height: 38px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--app-line);
+  background: var(--app-base);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
+}
+.app-subbar-l, .app-subbar-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.app-btn-sm {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--app-edge);
+  background: var(--app-base);
+  color: var(--normal);
+}
+.app-btn-sm:hover { background: var(--app-hover); color: var(--ink); }
+.app-btn-sm.primary {
+  background: var(--ink);
+  color: var(--app-base);
+  border-color: var(--ink);
+}
+.app-btn-sm.primary:hover { opacity: 0.88; }
+
+.app-canvas {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  background: var(--app-canvas);
+  padding: 22px 24px 32px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-edge) transparent;
+}
+.app-canvas.flat {
+  background: var(--app-base);
+  padding: 24px 28px 32px;
+}
+
+/* Pure Academic Paper Sheet (matches prototype/dark.png & light.png) */
+.paper-sheet {
+  max-width: 630px;
+  margin: 0 auto;
+  background: var(--app-paper);
+  border: 1px solid var(--app-line);
+  padding: 32px 38px;
+  font-family: var(--roman);
+  color: var(--ink);
+}
+.paper-runhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--app-line);
+  margin-bottom: 20px;
+}
+.paper-h2 {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  margin-bottom: 12px;
+}
+.paper-p {
+  font-size: 15px;
+  line-height: 1.66;
+  color: var(--normal);
+  text-align: justify;
+}
+.paper-p + .paper-p { margin-top: 12px; }
+.paper-mark {
+  background: var(--mark);
+  color: var(--mark-ink);
+  padding: 1px 2px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.paper-mark.inactive {
+  background: transparent;
+  color: inherit;
+}
+.paper-mark.flash {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.paper-fig {
+  margin: 18px 0 14px;
+}
+.paper-fig svg { width: 100%; height: auto; display: block; }
+.paper-cap {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.paper-cap strong { color: var(--normal); }
+
+/* App Right Assistant */
+.app-right {
+  border-left: 1px solid var(--app-line);
+  background: var(--app-base);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.app-showcase[data-right="closed"] .app-right,
+.app-showcase[data-focus="true"] .app-right { display: none; }
+
+.app-rbar {
+  height: 38px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: none;
+}
+.app-rtab {
+  position: relative;
+  height: 100%;
+  border-radius: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.app-rtab:hover { color: var(--ink); }
+.app-rtab[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.app-rtab[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--ink);
+}
+
+.app-chat {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 18px;
+  font-size: 13px;
+  line-height: 1.74;
+  color: var(--normal);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.chat-ask {
+  align-self: flex-end;
+  max-width: 90%;
+  padding: 8px 13px;
+  border-radius: 12px 12px 3px 12px;
+  background: var(--app-hover);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.chat-ans p + p { margin-top: 8px; }
+.chat-ans strong { color: var(--ink); font-weight: 600; }
+.chat-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 550;
+}
+.chat-src:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+
+.app-composer {
+  padding: 10px 14px 14px;
+  background: var(--app-base);
+}
+.composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.composer-chip {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 13px;
+  border: 1px solid var(--app-line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.composer-chip:hover,
+.composer-chip[aria-pressed="true"] {
+  background: var(--app-hover);
+  color: var(--ink);
+  border-color: var(--app-edge);
+}
+.composer-box {
+  border: 1px solid var(--app-edge);
+  border-radius: 11px;
+  padding: 9px 11px;
+  background: var(--app-base);
+  transition: border-color 0.14s;
+}
+.composer-box:focus-within {
+  border-color: var(--faint);
+}
+.composer-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--app-side);
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.composer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.composer-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.composer-row input::placeholder { color: var(--faint); }
+.composer-send {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--app-base);
+  flex: none;
+}
+
+/* =========================================================================
+   3. MANIFESTO & ICON SQUIRCLE — Generous Breathing Room, 24px Statements
+   ========================================================================= */
+.sec-manifesto {
+  padding-top: 120px;
+  padding-bottom: 112px;
+}
+.manifesto-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: 64px;
+  align-items: center;
+}
+.manifesto-list {
+  display: flex;
+  flex-direction: column;
+}
+.manifesto-item {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--divider);
+  font-size: clamp(1.15rem, 1.75vw, 1.42rem); /* ~22.7px */
+  line-height: 1.52;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+}
+.manifesto-item:first-child { padding-top: 0; }
+.manifesto-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.manifesto-item strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.emblem-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.emblem-tile {
+  width: 236px;
+  height: 236px;
+  border-radius: 21%;
+  background: linear-gradient(160deg, var(--bg-card-hover) 0%, var(--bg-card) 100%);
+  box-shadow: var(--shadow-tile), inset 0 0 0 1px var(--ring-strong);
+  display: grid;
+  place-items: center;
+  margin-bottom: 24px;
+  transition: transform 0.28s var(--ease);
+}
+.emblem-tile:hover { transform: translateY(-3px); }
+.emblem-tile svg {
+  width: 112px;
+  height: 112px;
+  color: var(--ink);
+}
+.emblem-wordmark {
+  font-size: 28px;
+  margin-bottom: 6px;
+}
+.emblem-sub {
+  font-size: 17px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+/* =========================================================================
+   SHARED SECTION TYPOGRAPHY — 56px-60px Display Headings + 23px Calm Intro
+   ========================================================================= */
+.sec-block {
+  padding-top: 128px;
+  padding-bottom: 112px;
+}
+.sec-intro {
+  max-width: 660px;
+  margin-bottom: 56px;
+}
+.sec-title {
+  font-size: clamp(2.25rem, 4.6vw, 3.5rem); /* 56px */
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+  color: var(--ink);
+  margin-bottom: 22px;
+}
+.sec-desc {
+  font-size: clamp(1.18rem, 1.8vw, 1.45rem); /* ~23px */
+  line-height: 1.46;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+}
+
+/* =========================================================================
+   4. 2x2 TALL FEATURE BENTO CARDS (Obsidian "激发灵感。" Rhythm)
+   ========================================================================= */
+.bento-2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.bento-card {
+  background: var(--bg-card);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--ring);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 512px;
+  overflow: hidden;
+  transition: box-shadow 0.2s var(--ease);
+}
+.bento-card:hover {
+  box-shadow: inset 0 0 0 1px var(--ring-strong);
+}
+.bento-copy {
+  padding: 34px 34px 22px;
+}
+.bento-h3 {
+  font-size: 23px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+.bento-p {
+  font-size: 17px;
+  line-height: 1.58;
+  color: var(--muted);
+}
+
+/* Embedded Interactive Vignettes inside the 4 Cards */
+.bento-stage {
+  margin: 0 22px 22px;
+  border-radius: 9px;
+  background: var(--app-base);
+  border: 1px solid var(--app-line);
+  overflow: hidden;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.stage-head {
+  height: 36px;
+  padding: 0 12px;
+  background: var(--app-side);
+  border-bottom: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  flex: none;
+}
+.stage-body {
+  padding: 15px 16px;
+  flex: 1;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.seg-mini {
+  display: inline-flex;
+  gap: 2px;
+}
+.seg-mini button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.seg-mini button:hover { color: var(--ink); background: var(--app-hover); }
+.seg-mini button[aria-pressed="true"],
+.seg-mini button[aria-selected="true"] {
+  background: var(--app-chosen);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.cite-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin: 0 2px;
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.diff-del {
+  background: var(--red-soft);
+  color: var(--red);
+  text-decoration: line-through;
+  padding: 0 3px;
+  border-radius: 2px;
+}
+.diff-add {
+  background: var(--green-soft);
+  color: var(--green);
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 550;
+  background: var(--app-hover);
+  color: var(--normal);
+  white-space: nowrap;
+}
+.badge-green { background: var(--green-soft); color: var(--green); }
+.badge-amber { background: var(--amber-soft); color: var(--amber); }
+.badge-red { background: var(--red-soft); color: var(--red); }
+.badge-blue { background: var(--soft); color: var(--accent); }
+
+/* Architecture Diagram interactive blocks inside Card 2 */
+.fg-row {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+  flex: 1;
+}
+.fg-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.fg-step-btn {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--app-line);
+  background: var(--app-side);
+  font-size: 12px;
+  color: var(--normal);
+  text-align: left;
+}
+.fg-step-btn:hover { border-color: var(--app-edge); color: var(--ink); }
+.fg-step-btn.active {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 550;
+}
+.fg-calc-panel {
+  border: 1px solid var(--app-line);
+  border-radius: 6px;
+  padding: 10px 11px;
+  background: var(--app-side);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fg-input-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.fg-input-pair label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.fg-input-pair input {
+  height: 27px;
+  padding: 0 7px;
+  border: 1px solid var(--app-edge);
+  border-radius: 4px;
+  background: var(--app-base);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+.fg-input-pair input:focus { border-color: var(--faint); }
+
+/* Mini Matrix Table inside Card 3 */
+.mini-mx {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.mini-mx th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--app-line);
+}
+.mini-mx td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--app-line);
+  color: var(--normal);
+}
+.mini-mx tr:last-child td { border-bottom: 0; }
+.dashed-btn {
+  border-bottom: 1px dashed var(--graph);
+  border-radius: 0;
+  padding-bottom: 1px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.dashed-btn:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* =========================================================================
+   5. INTERACTIVE 3-TAB GLIDER SHOWCASE (Obsidian "安全同步。" Structure)
+   ========================================================================= */
+.sync-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  gap: 56px;
+  align-items: center;
+}
+.glider-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 34px;
+}
+.glider-tab {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 11px;
+  text-align: left;
+  white-space: normal;
+  background: transparent;
+  transition: background-color 0.2s var(--ease);
+}
+.glider-tab:hover {
+  background: color-mix(in srgb, var(--bg-card) 65%, transparent);
+}
+.glider-tab[aria-selected="true"] {
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+.glider-ic {
+  color: var(--accent);
+  margin-top: 3px;
+  flex: none;
+}
+.glider-text {
+  font-size: 17.5px;
+  line-height: 1.52;
+  color: var(--muted);
+}
+.glider-text strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.showcase-mat {
+  background: var(--bg-mat);
+  border-radius: 24px;
+  padding: clamp(22px, 3.2vw, 38px);
+  min-height: 496px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 1px var(--ring-strong);
+}
+.mat-window {
+  width: 100%;
+  background: var(--app-base);
+  border-radius: 12px;
+  border: 1px solid var(--app-edge);
+  overflow: hidden;
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.45);
+}
+.mat-win-bar {
+  height: 38px;
+  padding: 0 14px;
+  background: var(--app-side);
+  border-bottom: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mat-win-body {
+  padding: 18px 20px;
+  font-size: 13px;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+/* =========================================================================
+   6. OPEN & CONTROLLED — 3 Borderless Columns + Wide Console Showcase
+   ========================================================================= */
+.cols-3-plain {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 44px;
+  margin-bottom: 52px;
+}
+.plain-col h3 {
+  font-size: 19px;
+  font-weight: 620;
+  color: var(--ink);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.plain-col h3 svg.ic { color: var(--accent); }
+.plain-col p {
+  font-size: 16.5px;
+  line-height: 1.62;
+  color: var(--muted);
+}
+
+.wide-console {
+  border-radius: 14px;
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px var(--ring-strong);
+  overflow: hidden;
+}
+.console-top {
+  height: 44px;
+  padding: 0 18px;
+  background: var(--app-side);
+  border-bottom: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.console-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+}
+.console-pane {
+  padding: 24px 26px;
+}
+.console-pane + .console-pane {
+  border-left: 1px solid var(--app-line);
+  background: var(--app-base);
+}
+.code-pre {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--app-side);
+  border: 1px solid var(--app-line);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.72;
+  color: var(--normal);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+/* =========================================================================
+   7. FINAL CENTERED CTA & 3 COMMUNITY / RESOURCE CARDS
+   ========================================================================= */
+.sec-closing {
+  padding-top: 140px;
+  padding-bottom: 112px;
+}
+.closing-center {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 88px;
+}
+.closing-title {
+  font-size: clamp(2.35rem, 4.8vw, 3.65rem);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+  color: var(--ink);
+  margin-bottom: 30px;
+}
+.dl-platforms {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.dl-platforms a,
+.dl-platforms button {
+  color: var(--muted);
+  font-size: 14px;
+  transition: color 0.15s;
+}
+.dl-platforms a:hover,
+.dl-platforms button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+.build-drawer {
+  max-width: 540px;
+  margin: 20px auto 0;
+  text-align: left;
+  border-radius: 10px;
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px var(--ring-strong);
+  padding: 14px 16px;
+}
+
+.cards-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.entry-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 26px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  transition: background-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+.entry-card:hover {
+  background: var(--bg-card-hover);
+  box-shadow: inset 0 0 0 1px var(--ring-strong);
+}
+.entry-card-title {
+  font-size: 18px;
+  font-weight: 620;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.entry-card-title svg.ic { color: var(--muted); transition: transform 0.18s var(--ease), color 0.18s; }
+.entry-card:hover .entry-card-title svg.ic { transform: translate(2px, -2px); color: var(--accent); }
+.entry-card p {
+  font-size: 15px;
+  line-height: 1.62;
+  color: var(--muted);
+}
+
+/* =========================================================================
+   8. SPACIOUS FOOTER (Obsidian 2-Zone Colophon)
+   ========================================================================= */
+.site-footer {
+  padding-top: 88px;
+  padding-bottom: 112px;
+  border-top: 1px solid var(--divider);
+}
+.footer-layout {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 48px;
+  flex-wrap: wrap;
+}
+.footer-brand-col {
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.footer-dir {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(120px, 160px));
+  gap: 36px;
+}
+.footer-dir h4 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 14px;
+}
+.footer-dir ul {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.footer-dir a:hover { color: var(--ink); }
+
+/* =========================================================================
+   IN-APP SEARCH MODAL (.impeccable.md)
+   ========================================================================= */
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(12vh, 96px) 16px 24px;
+}
+.search-modal {
+  width: min(560px, 100%);
+  background: var(--app-base);
+  border: 1px solid var(--app-edge);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 74vh;
+}
+.search-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--app-line);
+}
+.search-head input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.search-head input::placeholder { color: var(--faint); }
+.search-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+.search-grp {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--faint);
+  padding: 8px 10px 4px;
+}
+.search-row {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  color: var(--normal);
+  text-align: left;
+}
+.search-row:hover,
+.search-row.active {
+  background: var(--app-hover);
+  color: var(--ink);
+}
+.search-foot {
+  padding: 8px 12px;
+  background: var(--app-side);
+  border-top: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toast-root {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 260;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.45);
+}
+.toast button {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* =========================================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================================= */
+@container appwin (max-width: 940px) {
+  .app-grid { grid-template-columns: 46px minmax(0, 1fr) 280px; }
+  .app-showcase[data-sidebar="full"] .app-left { padding: 10px 0; align-items: center; }
+  .app-showcase[data-sidebar="full"] .app-proj-head { width: 32px; padding: 2px 0 10px; justify-content: center; }
+  .app-showcase[data-sidebar="full"] .app-proj-head span,
+  .app-showcase[data-sidebar="full"] .app-nav-item span { display: none; }
+  .app-showcase[data-sidebar="full"] .app-nav-item { width: 32px; height: 32px; padding: 0; justify-content: center; }
+}
+
+@container appwin (max-width: 700px) {
+  .app-mob-switch { display: flex; }
+  .app-grid,
+  .app-showcase[data-sidebar="compact"] .app-grid,
+  .app-showcase[data-sidebar="hidden"] .app-grid {
+    grid-template-columns: 42px minmax(0, 1fr) !important;
+    height: 520px;
+  }
+  .app-showcase[data-focus="true"] .app-grid {
+    grid-template-columns: 0px minmax(0, 1fr) !important;
+  }
+  .app-showcase[data-mpane="doc"] .app-right { display: none !important; }
+  .app-showcase[data-mpane="chat"] .app-center { display: none !important; }
+  .app-showcase[data-mpane="chat"] .app-right { display: flex !important; border-left: 0; }
+}
+
+@media (max-width: 980px) {
+  .manifesto-grid,
+  .bento-2x2,
+  .sync-grid,
+  .console-grid {
+    grid-template-columns: 1fr;
+  }
+  .bento-card { min-height: 0; }
+  .console-pane + .console-pane {
+    border-left: 0;
+    border-top: 1px solid var(--app-line);
+  }
+  .cols-3-plain,
+  .cards-3 {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
+
+@media (max-width: 780px) {
+  .site-header { height: 64px; }
+  .nav-links { display: none; }
+  .hero-wrap { padding-top: 112px; }
+  .sec-block, .sec-manifesto, .sec-closing { padding-top: 84px; padding-bottom: 76px; }
+  .fg-row { grid-template-columns: 1fr; }
+  .footer-dir { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .app-dots, .hide-xs { display: none; }
+  .app-canvas { padding: 12px 10px 20px; }
+  .paper-sheet { padding: 18px 16px; }
+  .bento-copy { padding: 24px 22px 16px; }
+  .bento-stage { margin: 0 14px 14px; }
+  .hero-cta-row { gap: 16px; }
+  .btn-hero { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- Lucide Vector Sprite (1.65 stroke) -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+    <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
+    <symbol id="i-minimize" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10M7 17 17 7"/></symbol>
+    <symbol id="i-corner-up-left" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/></symbol>
+    <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></symbol>
+    <symbol id="i-file-pen" viewBox="0 0 24 24"><path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2"/><path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 18h1"/></symbol>
+    <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4M2 6h4M2 10h4M2 14h4M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></symbol>
+    <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3"/></symbol>
+    <symbol id="i-flask" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094M8.5 2h7"/></symbol>
+    <symbol id="i-pen-tool" viewBox="0 0 24 24"><path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"/><path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"/><path d="m2.3 2.3 7.286 7.286"/><circle cx="11" cy="11" r="2"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="10" height="10" rx="1"/></symbol>
+  </defs>
+</svg>
+
+<a class="skip-link" href="#main">跳到主要内容</a>
+
+<!-- =========================================================================
+     HEADER (Obsidian structure: Brand + Left Links | Spacer | Quiet Controls)
+     ========================================================================= -->
+<header class="site-header" id="site-header">
+  <div class="container nav-inner">
+    <a class="brand-link" href="#top" aria-label="Vell 首页">
+      <span class="brand-badge" aria-hidden="true">
+        <svg viewBox="0 4.5 32 23"><path d="M1.5 4.5H10L20 27.5H11.5ZM22 4.5H30.5L21.3 25.5L17.1 15.8Z"/></svg>
+      </span>
+      <span class="brand-name">Vell</span>
+    </a>
+
+    <nav class="nav-links" aria-label="主导航">
+      <a class="nav-link" href="#download">下载</a>
+      <a class="nav-link" href="#features">核心功能</a>
+      <a class="nav-link" href="#traceability">退修溯源</a>
+      <a class="nav-link" href="#open-mcp">本机与 MCP</a>
+      <a class="nav-link" href="../prototype/vell.html">交互原型</a>
+    </nav>
+
+    <div class="nav-spacer"></div>
+
+    <div class="nav-right">
+      <button class="icon-ctl tip-down" id="nav-search-btn" type="button" aria-label="搜索项目与功能" aria-keyshortcuts="Meta+K Control+K" data-tip="搜索">
+        <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+      </button>
+      <button class="pill-ctl" id="theme-btn" type="button" aria-label="切换亮暗外观">
+        <svg class="ic ic-sm" id="ic-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+        <svg class="ic ic-sm" id="ic-moon" aria-hidden="true" hidden><use href="#i-moon"/></svg>
+        <span id="theme-label">浅色</span>
+      </button>
+      <a class="nav-link hide-xs" href="https://github.com/Yurken/vell" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- =========================================================================
+     ACT 1 — HERO + SERENE 3-PANE DESKTOP WINDOW
+     ========================================================================= -->
+<section class="hero-wrap" id="top">
+  <div class="container">
+    <div class="hero-copy">
+      <h1 class="hero-title">让研究有据可查。</h1>
+      <p class="hero-sub">面向 macOS 与 Windows 的本机科研工作区。</p>
+      <div class="hero-cta-row">
+        <a class="btn-hero" id="hero-dl-btn" href="#download">获取 Vell macOS</a>
+        <a class="accent-link" href="../prototype/vell.html">在线体验原型</a>
+        <a class="nav-link" href="#download" style="font-size:16px;padding-inline:4px">更多平台</a>
+      </div>
+    </div>
+
+    <!-- Clean, Uncluttered, Interactive Vell Desktop Window -->
+    <div class="app-showcase" id="app-win" data-sidebar="full" data-right="open" data-focus="false" data-mpane="doc" role="region" aria-label="Vell 桌面工作区预览">
+      <div class="app-topbar">
+        <div class="app-dots" aria-hidden="true">
+          <span class="d-r"></span><span class="d-y"></span><span class="d-g"></span>
+        </div>
+
+        <!-- .impeccable.md: 搜索只保留图标，放在侧栏开关左侧 -->
+        <button class="app-ic-btn tip-down" id="app-search-btn" type="button" aria-label="搜索当前项目" data-tip="搜索">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
+        </button>
+        <button class="app-ic-btn tip-down" id="app-side-btn" type="button" aria-label="切换侧栏形态" data-tip="切换为单列图标">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-panel-left"/></svg>
+        </button>
+        <span class="app-vr" aria-hidden="true"></span>
+        <button class="app-ic-btn tip-down" id="app-back-btn" type="button" aria-label="后退" data-tip="后退" disabled>
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg>
+        </button>
+        <button class="app-ic-btn tip-down" id="app-fwd-btn" type="button" aria-label="前进" data-tip="前进" disabled>
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </button>
+
+        <div class="app-tabs" id="app-tabs" role="tablist" aria-label="打开的文档标签"></div>
+
+        <button class="app-return-crumb" id="app-return-btn" type="button" hidden>
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-corner-up-left"/></svg>
+          <span id="app-return-txt">返回文稿</span>
+        </button>
+
+        <button class="app-ic-btn tip-down" id="app-focus-btn" type="button" aria-label="专注模式" aria-pressed="false" data-tip="专注模式">
+          <svg class="ic ic-sm" id="ic-max" aria-hidden="true"><use href="#i-maximize"/></svg>
+          <svg class="ic ic-sm" id="ic-min" aria-hidden="true" hidden><use href="#i-minimize"/></svg>
+        </button>
+        <button class="app-ic-btn tip-down on" id="app-right-btn" type="button" aria-label="切换右侧助手面板" aria-pressed="true" data-tip="收起右栏">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-panel-right"/></svg>
+        </button>
+      </div>
+
+      <div class="app-mob-switch">
+        <div class="seg-mini" role="tablist" aria-label="窄窗口视图切换">
+          <button type="button" role="tab" data-mpane-btn="doc" aria-selected="true">文档区</button>
+          <button type="button" role="tab" data-mpane-btn="chat" aria-selected="false">Vell 助手</button>
+        </div>
+        <span id="app-mob-title" style="color:var(--muted)">Retrieval Depth.pdf</span>
+      </div>
+
+      <div class="app-grid">
+        <aside class="app-left" aria-label="项目模块导航">
+          <div class="app-proj-head">
+            <svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg>
+            <span>检索增强生成</span>
+          </div>
+          <nav class="app-nav" id="app-nav" aria-label="模块列表"></nav>
+        </aside>
+
+        <div class="app-center">
+          <div class="app-subbar">
+            <div class="app-subbar-l" id="app-sub-l">
+              <span>第 <strong style="color:var(--ink)">7</strong> / 8 页</span>
+              <span class="hide-xs">·</span>
+              <span class="hide-xs">100%</span>
+            </div>
+            <div class="app-subbar-r" id="app-sub-r">
+              <button class="app-btn-sm" type="button" data-app-act="go-diagram">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="#i-scan"/></svg>架构图解
+              </button>
+              <button class="app-btn-sm" type="button" data-app-act="use-in-tex">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="#i-file-pen"/></svg>引用原文
+              </button>
+            </div>
+          </div>
+
+          <div class="app-canvas" id="app-stage"></div>
+        </div>
+
+        <aside class="app-right" aria-label="Vell 助手">
+          <div class="app-rbar" role="tablist" aria-label="右栏面板">
+            <button class="app-rtab" type="button" role="tab" data-rtab="vell" aria-selected="true">Vell</button>
+            <button class="app-rtab" type="button" role="tab" data-rtab="annots" aria-selected="false">批注</button>
+            <button class="app-rtab" type="button" role="tab" data-rtab="outline" aria-selected="false">大纲</button>
+          </div>
+
+          <div class="app-chat" id="app-chat" aria-live="polite"></div>
+
+          <div class="app-composer" id="app-composer">
+            <div class="composer-chips">
+              <button class="composer-chip" type="button" data-ask-key="peak" aria-pressed="true">多检索段落会更准吗？</button>
+              <button class="composer-chip" type="button" data-ask-key="runs" aria-pressed="false">对照本机实验</button>
+              <button class="composer-chip" type="button" data-ask-key="limit" aria-pressed="false">能否跨领域外推？</button>
+            </div>
+            <form class="composer-box" id="app-ask-form">
+              <div class="composer-scope">
+                <svg class="ic ic-sm" style="width:12px;height:12px" aria-hidden="true"><use href="#i-book-open"/></svg>
+                <span>当前文献 · 第 7 页</span>
+              </div>
+              <div class="composer-row">
+                <input type="text" id="app-ask-input" placeholder="询问 Vell…" aria-label="询问 Vell" autocomplete="off">
+                <button class="composer-send" type="submit" aria-label="发送">
+                  <svg class="ic ic-sm" style="width:13px;height:13px" aria-hidden="true"><use href="#i-arrow-up"/></svg>
+                </button>
+              </div>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     ACT 2 — MANIFESTO & ICON SQUIRCLE (Obsidian "你的想法属于你。" Rhythm)
+     ========================================================================= -->
+<section class="sec-manifesto" aria-label="产品设计原则">
+  <div class="container manifesto-grid">
+    <div class="manifesto-list">
+      <p class="manifesto-item">
+        <strong>你的资料属于你。</strong>项目数据以真实文件保存在本机目录中，SQLite 项目索引随时可从原件完整重建。即使离线或不配置任何模型，也能完整阅读、摘录与写作。
+      </p>
+      <p class="manifesto-item">
+        <strong>每一处结论皆可回溯。</strong>从正文引文一键回到原论文页码与原句，从审稿意见直达当时的实验运行、代码版本与冻结送审稿。
+      </p>
+      <p class="manifesto-item">
+        <strong>研究判断由你主导。</strong>清楚区分原文、模型建议与你的手工记录。不同统计口径绝不强行排名，未经你确认绝不改写文稿正文。
+      </p>
+    </div>
+
+    <div class="emblem-col">
+      <div class="emblem-tile" aria-hidden="true">
+        <svg viewBox="0 4.5 32 23" fill="currentColor">
+          <path d="M1.5 4.5H10L20 27.5H11.5ZM22 4.5H30.5L21.3 25.5L17.1 15.8Z"/>
+        </svg>
+      </div>
+      <span class="wordmark emblem-wordmark" role="img" aria-label="Vell">
+        <svg class="vell-glyph" viewBox="0 4.5 32 23" aria-hidden="true"><path d="M1.5 4.5H10L20 27.5H11.5ZM22 4.5H30.5L21.3 25.5L17.1 15.8Z"/></svg>ell
+      </span>
+      <p class="emblem-sub">本机优先，开源免费。</p>
+      <a class="accent-link" href="#download" style="font-size:17px">立即下载</a>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     ACT 3 — 2x2 TALL FEATURE CARDS ("贯通研究全程。")
+     ========================================================================= -->
+<section class="sec-block" id="features" aria-labelledby="h2-features">
+  <div class="container">
+    <div class="sec-intro">
+      <h2 class="sec-title" id="h2-features">贯通研究全程。</h2>
+      <p class="sec-desc">从精读第一篇文献到完成退修回复，在同一项目内衔接原页、图解、笔记与文稿，无需在碎片工具之间反复复制粘贴。</p>
+    </div>
+
+    <div class="bento-2x2">
+      <!-- Card 1: Reading & TeX Writing -->
+      <article class="bento-card">
+        <div class="bento-copy">
+          <h3 class="bento-h3">阅读与写作</h3>
+          <p class="bento-p">从原页选句带入 TeX 正文，原生支持公式、编号引用与三线表。外部编辑器修改导出的 TeX 后，可按段落逐条确认回导。</p>
+        </div>
+        <div class="bento-stage">
+          <div class="stage-head">
+            <span>相关工作.tex · §2</span>
+            <div class="seg-mini" role="tablist" aria-label="切换写作与回导视图">
+              <button type="button" role="tab" data-c1-tab="cite" aria-selected="true">正文与三线表</button>
+              <button type="button" role="tab" data-c1-tab="diff" aria-selected="false">外部 TeX 回导</button>
+            </div>
+          </div>
+          <div class="stage-body" id="c1-body"></div>
+        </div>
+      </article>
+
+      <!-- Card 2: Architecture Diagram (PaperScope) -->
+      <article class="bento-card">
+        <div class="bento-copy">
+          <h3 class="bento-h3">架构图解</h3>
+          <p class="bento-p">在 PDF 中框选方法结构图，原图模块与数学公式双向定位。无需联网即可在本机修改输入张量，逐步验证推导并记入旁注。</p>
+        </div>
+        <div class="bento-stage">
+          <div class="stage-head">
+            <span>Figure 2 · 双阶段重排架构</span>
+            <span class="badge badge-blue">本机张量试算</span>
+          </div>
+          <div class="stage-body">
+            <div class="fg-row">
+              <div class="fg-stack" role="group" aria-label="选择架构模块">
+                <button class="fg-step-btn active" type="button" data-fg-step="embed">
+                  <span>1. 缩放词嵌入</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">√d · E</span>
+                </button>
+                <button class="fg-step-btn" type="button" data-fg-step="pos">
+                  <span>2. 叠加位置编码</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">E + P</span>
+                </button>
+                <button class="fg-step-btn" type="button" data-fg-step="topk">
+                  <span>3. 交叉注意力截断</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">Top-k</span>
+                </button>
+              </div>
+              <div class="fg-calc-panel">
+                <div style="font-family:var(--roman);font-size:13.5px;color:var(--ink)" id="fg-eq">E_scaled = A[0,0] × √d_model</div>
+                <div class="fg-input-pair">
+                  <label><span id="fg-l1">A[0,0]</span><input type="number" id="fg-v1" value="0.85" step="0.05"></label>
+                  <label><span id="fg-l2">√d_model</span><input type="number" id="fg-v2" value="8" step="1"></label>
+                </div>
+                <div style="font-family:var(--mono);font-size:11.5px;color:var(--accent)" id="fg-res" aria-live="polite">= 6.80（幅值放大）</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Card 3: Literature Comparison -->
+      <article class="bento-card">
+        <div class="bento-copy">
+          <h3 class="bento-h3">文献对比</h3>
+          <p class="bento-p">对比表每个单元格均关联支持原句与页码。自动识别「仅有摘要」与评价口径差异，重新生成综述草稿时保留你的手改内容。</p>
+        </div>
+        <div class="bento-stage">
+          <div class="stage-head">
+            <span>实验条件对比 · 3 篇文献</span>
+            <span class="badge badge-amber">含不同口径 · 不强排</span>
+          </div>
+          <div class="stage-body" id="c3-body"></div>
+        </div>
+      </article>
+
+      <!-- Card 4: Scientific Plotting & Mind Map -->
+      <article class="bento-card">
+        <div class="bento-copy">
+          <h3 class="bento-h3">绘图与导图</h3>
+          <p class="bento-p">从实验指标直接生成单栏 85 mm 或双栏 180 mm 的出版级 SVG 插图；用 16 套风格思维导图梳理文献脉络并一键演示放映。</p>
+        </div>
+        <div class="bento-stage">
+          <div class="stage-head">
+            <div class="seg-mini" role="tablist" aria-label="切换科研绘图与思维导图">
+              <button type="button" role="tab" data-c4-tab="plot" aria-selected="true">科研绘图 (85 / 180 mm)</button>
+              <button type="button" role="tab" data-c4-tab="map" aria-selected="false">思维导图</button>
+            </div>
+            <button class="app-btn-sm" id="c4-action-btn" type="button" style="height:23px;font-size:11px;padding:0 8px">切换 85 mm</button>
+          </div>
+          <div class="stage-body" id="c4-body" style="padding:10px 14px"></div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     ACT 4 — SLIDING 3-TAB SHOWCASE ("经得起审稿追问。")
+     ========================================================================= -->
+<section class="sec-block" id="traceability" aria-labelledby="h2-trace">
+  <div class="container sync-grid">
+    <div>
+      <h2 class="sec-title" id="h2-trace">经得起审稿追问。</h2>
+      <p class="sec-desc">锁定送审当时的完整现场，让每一次实验运行与每一条退修回复都有据可依。</p>
+
+      <div class="glider-tabs" role="tablist" aria-label="实验与返修溯源">
+        <button class="glider-tab" type="button" role="tab" data-gtab="runs" aria-selected="true">
+          <span class="glider-ic"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-flask"/></svg></span>
+          <span class="glider-text"><strong>实验台账。</strong>记录运行参数、随机种子与代码修订，严格区分「已完成」与「仅生成脚本」。</span>
+        </button>
+
+        <button class="glider-tab" type="button" role="tab" data-gtab="frozen" aria-selected="false">
+          <span class="glider-ic"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-lock"/></svg></span>
+          <span class="glider-text"><strong>送审快照。</strong>送审当日冻结 TeX 源稿、书目、插图与 PDF，数月后返修仍能精确比对差异。</span>
+        </button>
+
+        <button class="glider-tab" type="button" role="tab" data-gtab="reply" aria-selected="false">
+          <span class="glider-ic"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-network"/></svg></span>
+          <span class="glider-text"><strong>证据闭环。</strong>从审稿意见 R2.1 直达复测记录 #043 与原页图 3，核对无误后再标记已处理。</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="showcase-mat">
+      <div class="mat-window" id="glider-stage" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     ACT 5 — UNIFIED ASSISTANT & BIDIRECTIONAL MCP ("开放，且受你节制。")
+     ========================================================================= -->
+<section class="sec-block" id="open-mcp" aria-labelledby="h2-open">
+  <div class="container">
+    <div class="sec-intro">
+      <h2 class="sec-title" id="h2-open">开放，且受你节制。</h2>
+      <p class="sec-desc">各模块共用同一个 Vell 助手与上下文。自由接入本地模型或 Codex CLI，通过双向 MCP 与外部科研工具安全协同。</p>
+    </div>
+
+    <div class="cols-3-plain">
+      <div class="plain-col">
+        <h3><svg class="ic ic-lg" aria-hidden="true"><use href="#i-cpu"/></svg>Codex CLI 与本地模型</h3>
+        <p>桌面端由 Rust 原生驱动模型协议，支持复用 Codex CLI 隔离会话，或开启「仅连接本机模型」阻断一切外网请求。密钥加密保存，备份自动剔除。</p>
+      </div>
+      <div class="plain-col">
+        <h3><svg class="ic ic-lg" aria-hidden="true"><use href="#i-shield"/></svg>双向 MCP 权限边界</h3>
+        <p>对外可按只读或读写范围向本机客户端开放最多 65 个科研工具；对内调用任何外部 MCP 服务前均展示参数明细，逐次由你确认。</p>
+      </div>
+      <div class="plain-col">
+        <h3><svg class="ic ic-lg" aria-hidden="true"><use href="#i-book-open"/></svg>按页限定本轮材料</h3>
+        <p>将文件拖入对话即可勾选单页或页码范围作为本轮材料，不自动混入文献库；输入 <code style="font-family:var(--mono)">/</code> 即可唤起学术翻译、文稿校验与汇报提纲技能。</p>
+      </div>
+    </div>
+
+    <div class="wide-console" aria-label="模型协议与双向 MCP 交互演示">
+      <div class="console-top">
+        <span>Vell 权限与连接控制台 · 本机环回监听 127.0.0.1</span>
+        <div class="seg-mini" role="tablist" aria-label="切换模型接入协议">
+          <button type="button" role="tab" data-proto-btn="codex" aria-selected="true">Codex CLI 隔离会话</button>
+          <button type="button" role="tab" data-proto-btn="local" aria-selected="false">仅连接本机模型</button>
+          <button type="button" role="tab" data-proto-btn="mcp-out" aria-selected="false">对外共享 65 个工具</button>
+        </div>
+      </div>
+      <div class="console-grid">
+        <div class="console-pane" id="console-left"></div>
+        <div class="console-pane" id="console-right"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     ACT 6 — FINAL CENTERED CTA & 3 ENTRY CARDS ("从手头的论文开始。")
+     ========================================================================= -->
+<section class="sec-closing" id="download" aria-labelledby="h2-closing">
+  <div class="container">
+    <div class="closing-center">
+      <h2 class="closing-title" id="h2-closing">从手头的论文开始。</h2>
+      <div>
+        <a class="btn-hero" href="https://github.com/Yurken/vell/releases" target="_blank" rel="noopener">获取 Vell 0.40.0</a>
+      </div>
+      <div class="dl-platforms">
+        <a href="https://github.com/Yurken/vell/releases" target="_blank" rel="noopener">macOS (Apple Silicon)</a>
+        <span>·</span>
+        <a href="https://github.com/Yurken/vell/releases" target="_blank" rel="noopener">Windows x64 (离线版 / 精简版)</a>
+        <span>·</span>
+        <button type="button" id="toggle-build-btn">从源码构建</button>
+      </div>
+
+      <div class="build-drawer" id="build-drawer" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px">
+          <span>Node.js ≥ 22.19 · pnpm 9 · Rust stable (Tauri 2)</span>
+          <button class="app-btn-sm" id="copy-build-btn" type="button" style="height:24px;font-size:11.5px">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#i-copy"/></svg><span id="copy-build-txt">复制</span>
+          </button>
+        </div>
+        <pre class="code-pre" style="margin-top:0">git clone https://github.com/Yurken/vell.git
+cd vell && pnpm install && pnpm desktop</pre>
+      </div>
+    </div>
+
+    <div class="cards-3">
+      <a class="entry-card" href="../prototype/vell.html">
+        <div class="entry-card-title">
+          <span>在线交互原型</span>
+          <svg class="ic" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>
+        </div>
+        <p>免安装、零模型配置，直接在浏览器中体验从第 7 页摘录、文献对比到退修回复的完整流程。</p>
+      </a>
+
+      <a class="entry-card" href="../docs/research-plan.md">
+        <div class="entry-card-title">
+          <span>产品调研与规划</span>
+          <svg class="ic" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>
+        </div>
+        <p>阅读调研报告，了解 Vell 对科研上下文断裂的实测观察、同类软件取舍与下一步验证问题。</p>
+      </a>
+
+      <a class="entry-card" href="https://github.com/Yurken/vell" target="_blank" rel="noopener">
+        <div class="entry-card-title">
+          <span>GitHub 开源仓库</span>
+          <svg class="ic" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>
+        </div>
+        <p>查看 Rust、Tauri 2 与 React 源代码，核对安装包 SHA256 校验值，或在 Issues 中提交反馈。</p>
+      </a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- =========================================================================
+     SPACIOUS 2-ZONE FOOTER
+     ========================================================================= -->
+<footer class="site-footer">
+  <div class="container footer-layout">
+    <div class="footer-brand-col">
+      <a class="brand-link" href="#top" aria-label="Vell 返回顶部">
+        <span class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 4.5 32 23"><path d="M1.5 4.5H10L20 27.5H11.5ZM22 4.5H30.5L21.3 25.5L17.1 15.8Z"/></svg>
+        </span>
+        <span class="brand-name">Vell</span>
+      </a>
+      <p style="font-size:14px;color:var(--muted);line-height:1.65">面向 macOS 与 Windows 的本机科研工作区。产品与统一助手均名为 Vell。</p>
+      <button class="pill-ctl" id="footer-theme-btn" type="button">切换亮暗外观</button>
+      <span style="font-size:12.5px;color:var(--faint)">© 2026 Vell · 版本 0.40.0</span>
+    </div>
+
+    <div class="footer-dir">
+      <div>
+        <h4>开始使用</h4>
+        <ul>
+          <li><a href="#download">下载桌面版</a></li>
+          <li><a href="../prototype/vell.html">浏览器原型</a></li>
+          <li><a href="https://github.com/Yurken/vell/releases" target="_blank" rel="noopener">发布与校验</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>核心能力</h4>
+        <ul>
+          <li><a href="#top">阅读工作区</a></li>
+          <li><a href="#features">架构图解与写作</a></li>
+          <li><a href="#traceability">实验与送审快照</a></li>
+          <li><a href="#open-mcp">双向 MCP</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>文档与开源</h4>
+        <ul>
+          <li><a href="../docs/research-plan.md">调研报告</a></li>
+          <li><a href="https://github.com/Yurken/vell" target="_blank" rel="noopener">GitHub 源码</a></li>
+          <li><a href="https://github.com/Yurken/vell/issues" target="_blank" rel="noopener">问题反馈</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- =========================================================================
+     VELL IN-APP SEARCH DIALOG
+     ========================================================================= -->
+<div class="modal-scrim" id="search-scrim" hidden>
+  <div class="search-modal" role="dialog" aria-modal="true" aria-label="搜索项目与功能">
+    <div class="search-head">
+      <svg class="ic" style="color:var(--muted)" aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="text" id="search-input" placeholder="搜索文献、实验记录或官网模块…" aria-label="搜索关键词" autocomplete="off">
+      <button class="app-ic-btn" id="search-close" type="button" aria-label="关闭搜索">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="search-list" id="search-list" role="listbox" aria-label="搜索结果"></div>
+    <div class="search-foot">
+      <div class="seg-mini" role="group" aria-label="检索范围">
+        <button type="button" class="s-scope" data-scope="all" aria-pressed="true">全部</button>
+        <button type="button" class="s-scope" data-scope="project" aria-pressed="false">工作区示例</button>
+        <button type="button" class="s-scope" data-scope="features" aria-pressed="false">产品能力</button>
+      </div>
+      <span style="font-size:11.5px;color:var(--faint)">方向键选择 · 回车跳转</span>
+    </div>
+  </div>
+</div>
+
+<div class="toast-root" id="toast-root" aria-live="polite" aria-atomic="true"></div>

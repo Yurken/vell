@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { project } from './assistantFixture'
 
@@ -20,8 +21,8 @@ test.beforeEach(async ({ page }) => {
     }
   })
   await page.goto('/')
-  await page.locator('#left .nav').filter({ hasText: '工具' }).click()
-  await button(page, 'GitHub 项目').click()
+  await button(page.locator('#left'), '实验').click()
+  await openSkill(page, 'GitHub 项目')
 })
 
 test('粘贴仓库地址筹备实验，登记实测后同名记录可区分，重启能回查规范仓库', async ({ page: p }) => {
@@ -39,7 +40,7 @@ test('粘贴仓库地址筹备实验，登记实测后同名记录可区分，�
   expect(first.runs).toHaveLength(1)
   expect(first.runs[0]).toMatchObject({ repository: url, name: slug, status: '计划中' })
   expect(JSON.stringify(first)).not.toContain('private-link')
-  await button(p, 'GitHub 项目').click()
+  await openSkill(p, 'GitHub 项目')
   await input(p).fill(slug.toLowerCase())
   await expect(github(p)).not.toContainText('private-log')
   await github(p)
@@ -57,7 +58,7 @@ test('粘贴仓库地址筹备实验，登记实测后同名记录可区分，�
   const saved = await project(p)
   expect(saved.runs[0]).toMatchObject({ repository: url, result: '实际 74%', previousId: first.runs[0].id })
   await p.reload()
-  await button(p, 'GitHub 项目').click()
+  await openSkill(p, 'GitHub 项目')
   await expect(button(github(p), '筹备实验')).toHaveCount(1)
   await expect(github(p).getByRole('button', { name: /第 1 次.*计划中/ })).toBeVisible()
   await github(p)
@@ -89,7 +90,7 @@ test('无效地址不能转为搜索或记录，取消不建实验，检索词�
   await expect(form(p).getByLabel('代码仓库或目录')).toHaveValue(url)
   await button(form(p), '取消').click()
   expect((await project(p)).runs).toEqual([])
-  await button(p, 'GitHub 项目').click()
+  await openSkill(p, 'GitHub 项目')
   await input(p).fill('科研 数据')
   expect(await opened(p)).toBeUndefined()
   await button(github(p), '搜索 GitHub').click()

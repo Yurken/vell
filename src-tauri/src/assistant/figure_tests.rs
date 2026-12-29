@@ -19,6 +19,7 @@ fn rejects_unapproved_data_and_invalid_destinations() {
         "matrix",
         "mcpEnabled",
         "tools",
+        "credentialToken",
         "previous_response_id",
     ] {
         let mut input = request();

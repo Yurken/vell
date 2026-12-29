@@ -1,11 +1,18 @@
 import { useState } from 'react'
-import { Copy, Lock, LockOpen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, Lock, LockOpen, NotebookTabs, Pencil, Plus, Trash2 } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
 import { uid, type PromptTemplate } from '../../shared/model'
+import { useSearchCursor } from '../search/useSearchCursor'
+import { matchingActions, unavailable, type ActionSkill } from '../tools/catalog'
+import { ToolIcon, type ToolAccess } from '../tools/Tools'
 import { scopes, type Destination, type Skill } from './skills'
 import type { TransferType } from './SkillTransfer'
 
-type Props = {
+type Row = Skill | ActionSkill
+const rowKey = (item: Row) =>
+  'template' in item ? item.scope + ':' + item.template.id : 'action:' + item.id
+
+type Props = ToolAccess & {
   items: Skill[]
   manage: boolean
   setManage: (value: boolean) => void
@@ -19,6 +26,8 @@ type Props = {
 
 export function TemplateList({
   items,
+  launch,
+  blocked,
   manage,
   setManage,
   select,
@@ -31,12 +40,25 @@ export function TemplateList({
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('全部')
   const [deleting, setDeleting] = useState<string>()
-  const visible = items.filter(
+  const templates = items.filter(
     ({ scope, template }) =>
       (manage || !template.disabled) &&
       (filter === '全部' || scope === filter) &&
       (template.name + '\n' + template.text).toLowerCase().includes(query.toLowerCase().trim()),
   )
+  const actions = filter === '全部' || filter === '内置' ? matchingActions(query) : []
+  const visible: Row[] = [
+    ...templates.filter((item) => item.scope !== '内置'),
+    ...actions,
+    ...templates.filter((item) => item.scope === '内置'),
+  ]
+  const disabled = (row: Row) =>
+    'template' in row ? !!row.template.disabled : unavailable(row.id, blocked)
+  const cursor = useSearchCursor(visible, undefined, rowKey, disabled, false)
+  function choose(row: Row) {
+    if ('template' in row) select(row)
+    else launch(row.id)
+  }
   return (
     <>
       <div className="row">
@@ -44,11 +66,14 @@ export function TemplateList({
           type="search"
           className="field fill"
           data-focus
-          aria-label="搜索模板"
-          placeholder="搜索名称或正文"
+          aria-label="搜索技能"
+          placeholder="搜索技能或模板内容"
+          {...cursor.inputProps}
+          onKeyDown={(event) => cursor.navigate(event, choose)}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
+            cursor.resetCursor()
             setDeleting(undefined)
           }}
         />
@@ -82,6 +107,7 @@ export function TemplateList({
               aria-pressed={scope === filter}
               onClick={() => {
                 setFilter(scope)
+                cursor.resetCursor()
                 setDeleting(undefined)
               }}
             >
@@ -101,22 +127,42 @@ export function TemplateList({
           </button>
         )}
       </div>
-      <div className="scroller results">
-        {visible.length === 0 && <p className="muted">没有匹配的模板</p>}
-        {visible.map((item) => {
+      <div className="scroller results" id={cursor.listId} ref={cursor.list}>
+        {visible.length === 0 && <p className="muted">没有匹配的技能</p>}
+        {visible.map((item, index) => {
+          const id = cursor.rowId(index)
+          const current = cursor.activeIndex === index ? 'location' : undefined
+          if (!('template' in item))
+            return (
+              <button
+                key={rowKey(item)}
+                id={id}
+                className="list-row template-entry"
+                aria-label={item.name}
+                aria-current={current}
+                aria-description={disabled(item) ? '当前任务结束后可用' : item.group}
+                disabled={disabled(item)}
+                onClick={() => choose(item)}
+              >
+                <ToolIcon id={item.id} />
+                <span className="cut fill">{item.name}</span>
+                <span className="muted">内置 · {item.group}</span>
+              </button>
+            )
           const { scope, template } = item
-          const key = scope + template.id
+          const key = rowKey(item)
           return (
-            <div key={key} className="list-row template-entry">
+            <div key={key} className="list-row template-entry" id={id} aria-current={current}>
               <button
                 className="fill"
                 title={template.text}
                 disabled={template.disabled}
                 onClick={() => select(item)}
               >
+                <NotebookTabs />
                 <span className="cut">{template.name}</span>
               </button>
-              <span className="muted">{scope}</span>
+              <span className="muted">{scope === '内置' ? '内置 · 模板' : scope}</span>
               {manage && (
                 <>
                   <IconButton

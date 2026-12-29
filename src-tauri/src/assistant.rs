@@ -1,4 +1,4 @@
-//! Tauri owns cancellation and session credentials. The task itself is fully native.
+//! Tauri owns cancellation and local credentials. The task itself is fully native.
 use crate::mcp_client::ClientState;
 use serde_json::Value;
 use std::{sync::Mutex, time::Duration};
@@ -11,15 +11,20 @@ mod codex;
 mod codex_process;
 #[path = "assistant/figure.rs"]
 mod figure;
+#[path = "assistant/folder.rs"]
+pub(crate) mod folder;
 #[cfg(test)]
 #[path = "assistant_integration.rs"]
 mod integration;
 #[path = "assistant/native.rs"]
 mod native;
+#[path = "assistant/workspace.rs"]
+pub(crate) mod workspace;
 
 struct Active {
     id: String,
     stop: Option<oneshot::Sender<()>>,
+    reads: workspace::Reads,
 }
 #[derive(Default)]
 pub struct AssistantState(Mutex<Option<Active>>);
@@ -42,6 +47,7 @@ impl AssistantState {
         *active = Some(Active {
             id: id.to_owned(),
             stop: Some(tx),
+            reads: workspace::Reads::default(),
         });
         Ok((Lease(&self.0), rx))
     }
@@ -66,26 +72,28 @@ pub async fn codex_status() -> Result<Value, String> {
 pub async fn start_assistant(
     state: State<'_, AssistantState>,
     clients: State<'_, ClientState>,
+    storage: State<'_, crate::storage::Storage>,
     request: Value,
     on_event: Channel<Value>,
 ) -> Result<(), String> {
     let mut task = native::prepare(request)?;
     let (_lease, mut receiver) =
         state.begin(task.data["taskId"].as_str().ok_or("缺少任务标识")?)?;
-    let cli = task.data["provider"] == "codex";
-    if !cli {
-        crate::credentials::attach_credential(&mut task.data)?;
-    }
+    workspace::attach(&mut task, &state, &storage.db)?;
     attach_tools(&mut task, clients.inner())?;
     let send = |e| on_event.send(e).map_err(|_| "窗口已关闭".to_string());
-    if cli {
+    if task.data["provider"] == "codex" {
         return codex::chat(&task, send, &mut receiver).await;
     }
-    let execution = native::execute(&task, send);
+    let seconds = if native::agent(&task.data) { 300 } else { 180 };
+    let execution = async {
+        crate::credentials::attach_credential(&storage, &mut task.data).await?;
+        native::execute(&task, send).await
+    };
     tokio::select! {
         biased;
         _=&mut receiver=>Err("任务已停止".into()),
-        result=timeout(Duration::from_secs(180),execution)=>result.unwrap_or_else(|_| Err("等待模型超时".into())),
+        result=timeout(Duration::from_secs(seconds),execution)=>result.unwrap_or_else(|_| Err("等待模型超时".into())),
     }
 }
 
@@ -105,7 +113,7 @@ fn attach_tools(task: &mut native::Request, clients: &ClientState) -> Result<(),
             begin: Box::new(move |args| {
                 let pending = client.request(&grant, args)?;
                 Ok(native::Pending {
-                    approval: pending.event.clone(),
+                    event: pending.event.clone(),
                     response: Box::pin(pending.execute()),
                 })
             }),
@@ -115,10 +123,11 @@ fn attach_tools(task: &mut native::Request, clients: &ClientState) -> Result<(),
 }
 
 // A figure is never added to a conversation. Share only the assistant's
-// cancellation slot and the grant for the selected model.
+// cancellation slot and the selected model's credentials.
 #[tauri::command]
 pub async fn start_figure_guide(
     state: State<'_, AssistantState>,
+    storage: State<'_, crate::storage::Storage>,
     request: Value,
 ) -> Result<String, String> {
     let mut task = figure::prepare(request)?;
@@ -129,7 +138,7 @@ pub async fn start_figure_guide(
         if task.data["provider"] == "codex" {
             return codex::figure(&task.data, &task.uri).await;
         }
-        crate::credentials::attach_credential(&mut task.data)?;
+        crate::credentials::attach_credential(&storage, &mut task.data).await?;
         task.execute().await
     };
     tokio::select! {

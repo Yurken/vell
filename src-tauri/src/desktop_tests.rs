@@ -53,7 +53,7 @@ fn loading_and_locked_capture_only_reveal_the_window() {
         assert_eq!(state.resolve(Action::Capture), Some(Action::Show));
         assert_eq!(state.resolve(Action::Lock), None);
         assert_eq!(state.resolve(Action::Quit), Some(Action::Quit));
-        assert_eq!(state.capture_label(), "快速摘录");
+        assert!(!state.can_capture());
     }
 }
 
@@ -65,11 +65,11 @@ fn turning_off_the_shortcut_keeps_manual_capture_available() {
             shortcut: true,
         };
         assert_eq!(state.resolve(Action::Shortcut), Some(Action::Capture));
-        assert_ne!(state.capture_label(), "快速摘录");
+        assert!(state.can_capture());
         state.shortcut = false;
         assert_eq!(state.resolve(Action::Shortcut), None);
         assert_eq!(state.resolve(Action::Capture), Some(Action::Capture));
-        assert_eq!(state.capture_label(), "快速摘录");
+        assert!(state.can_capture());
     }
 }
 

@@ -13,6 +13,7 @@ import {
 import { Title } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { visitRun } from '../workspace/edits'
+import { isLatestRun } from '../workspace/recentRuns'
 import { ExperimentDetails } from './ExperimentDetails'
 import { SupplementPanel } from './SupplementPanel'
 import { useSupplement } from './useSupplement'
@@ -46,11 +47,12 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
   const setIds = (next: string[]) =>
     edit((p) => {
       p.compareRuns = next
+      if (next.length < 2) delete p.compareMetric
     })
   const [detailId, showDetail] = useState('')
   function setDetailId(id: string) {
     showDetail(id)
-    if (id && project.recentRunIds?.[0] !== id) edit(visitRun(id))
+    if (id && !isLatestRun(project, id)) edit(visitRun(id))
   }
   const supplement = useSupplement(project, edit, go)
   const [snapshots, setSnapshots] = useState(false)
@@ -118,6 +120,10 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
       {selected.length >= 2 && (
         <Comparison
           runs={selected}
+          selected={project.compareMetric}
+          edit={edit}
+          go={go}
+          notify={notify}
           clear={() => setIds([])}
           prepare={prepare}
           insert={() => setInserting(true)}

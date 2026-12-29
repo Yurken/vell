@@ -68,6 +68,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('资料包索引和文件名优先采用笔记标题，保留 Markdown 正文', async () => {
+  const project = fixture()
+  project.notes[0].title = '方法复核'
+  project.notes[0].fileName = '本机文件名.md'
+  const files = unzipSync(await exportProject(project, false))
+  const index = strFromU8(files['README.md'])
+  expect(index).toContain('[方法复核](./Notes/1-方法复核.md)')
+  expect(index).not.toContain('本机文件名')
+  expect(strFromU8(files['Notes/1-方法复核.md'])).toContain(project.notes[0].text)
+})
+
 it('用相对路径把文献页码、笔记、计划、实验和稿件连起来，列出未绑定出处', async () => {
   const read = vi.spyOn(database, 'readPdf').mockResolvedValue(bytes)
   const p = fixture()
@@ -76,14 +87,14 @@ it('用相对路径把文献页码、笔记、计划、实验和稿件连起来�
   const files = unzipSync(zip)
   const text = strFromU8(files['README.md'])
   expect(text).toContain('本包未附 PDF 原件')
-  expect(text).not.toContain('./原文/')
-  expect(text).toContain('[笔记 2](./笔记/2-导论.md)')
+  expect(text).not.toContain('./Papers/')
+  expect(text).toContain('[笔记 2](./Notes/2-导论.md)')
   expect(text).toContain('支持 文献 1，第 3 页')
   expect(text).toContain('结果 · 文献 1，第 3 页')
   expect(text).toContain('第 4 段 · 对照表 · 文献 1 · 结果')
   expect(text).toContain('复现 · 计划 1 · 文献 1，第 3 页')
-  expect(text).toContain('[逐段出处](./文稿/1-交付稿-出处.json)')
-  expect(text).toContain('第 1 段 · 文献 1，第 3 页 · [笔记 1](./笔记/1-方法.md) · 实验 1\n')
+  expect(text).toContain('[逐段出处](./Drafts/1-交付稿-出处.json)')
+  expect(text).toContain('第 1 段 · 文献 1，第 3 页 · [笔记 1](./Notes/1-方法.md) · 实验 1\n')
   expect(text).toContain('未确定笔记链接「待补」')
   expect(text).toContain('第 2 段 · 含数字，未关联出处')
   for (const missing of ['缺少原文', '缺少关联实验', '缺少关联笔记'])
@@ -106,7 +117,7 @@ it('附带选中的 PDF，逐项与标准 SHA256SUMS 独立比对，每个索引
   expect(read).toHaveBeenCalledOnce()
   const files = unzipSync(zip)
   const index = strFromU8(files['README.md'])
-  expect(index).toContain('./原文/1-病例%20%28A%29%231.pdf#page=3')
+  expect(index).toContain('./Papers/1-病例%20%28A%29%231.pdf#page=3')
   expect(index).not.toMatch(/!\[|https:|<script>/)
   expect(files[JSON.parse(strFromU8(files['文献.json']))[0].file]).toEqual(bytes)
   for (const link of index.matchAll(/\]\(\.\/([^#)]+)(?:#page=\d+)?\)/g)) {

@@ -11,6 +11,13 @@ import { blockOrigins, draftRunOrigins } from './timeline'
 import { frozenReferences } from './evidenceReferences'
 import type { Hit } from '../workspace/shared'
 
+export function setPlanDone(item: PlanItem, done: boolean) {
+  if (item.done === done) return
+  item.done = done
+  if (done) item.completedAt = Date.now()
+  else delete item.completedAt
+}
+
 export function savePlan(
   p: Project,
   fields: Pick<PlanItem, 'kind' | 'date'>,
@@ -66,12 +73,19 @@ export function links(p: Project): Link[] {
       add(
         plan.kind + ' · ' + entry.kind,
         plan.versions[0].text,
-        { tab: 'plan', planId: plan.id },
+        { tab: 'home', planId: plan.id },
         entry.source,
       )
   for (const note of p.notes)
     if (note.source || note.web)
-      add('笔记', note.text, { tab: 'notes', noteId: note.id }, note.source, false, note.web)
+      add(
+        note.title?.trim() ? '笔记 · ' + note.title : '笔记',
+        note.text,
+        { tab: 'notes', noteId: note.id },
+        note.source,
+        false,
+        note.web,
+      )
   for (const paper of p.papers)
     for (const k of ['method', 'dataset', 'result'] as const) {
       const source = paper.evidence?.[k]

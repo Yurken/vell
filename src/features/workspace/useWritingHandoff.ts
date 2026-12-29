@@ -50,8 +50,10 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
       p.noteFilter = ''
     })
     if (stay) {
-      assistant.setMode('notes')
-      layout.showRight()
+      if (assistant.tabs.includes('notes')) {
+        assistant.setMode('notes')
+        layout.showRight()
+      }
       notify('已存为笔记')
     } else go('notes')
   }

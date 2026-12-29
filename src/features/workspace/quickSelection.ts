@@ -1,4 +1,5 @@
 import type { AssistantMaterial } from '../../shared/model'
+import type { MarkdownHost } from '../notes/useMarkdownEditor'
 import { readerSelection } from '../reader/selectionBridge'
 
 export type QuickSelection = { items: AssistantMaterial[]; external?: boolean }
@@ -12,7 +13,15 @@ export function selectedText(): QuickSelection | undefined {
     // An input owns the selection. Never reuse a stale PDF selection behind it.
     return
   }
-  if (el instanceof HTMLElement && el.isContentEditable) return
+  if (el instanceof HTMLElement && el.isContentEditable) {
+    const view = el.closest<MarkdownHost>('.nt-text')?.editorView
+    if (view?.contentDOM === el && el.dataset.capture) {
+      const { from, to } = view.state.selection.main
+      const text = view.state.sliceDoc(from, to).trim()
+      if (text) return { items: [{ label: el.dataset.capture, text }] }
+    }
+    return
+  }
   const sources = readerSelection(window.getSelection())
   if (sources.length)
     return {

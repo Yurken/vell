@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
+import { openComparison } from './openComparison'
 
 const button = (root: Locator | Page, name: string) => root.getByRole('button', { name, exact: true })
 const modal = (page: Page, name = '从原文提取') => page.getByRole('dialog', { name, exact: true })
 const question = (page: Page) => page.getByLabel('询问 Vell', { exact: true })
-const nav = (page: Page, title: string) =>
-  page.locator('#left .nav').filter({ hasText: title }).first().click()
 const first = '按需询问时间范围或筛选标准，'
 const second = '为什么选这个参数？'
 const saved = (page: Page) => expect(page.locator('#left .save-state')).toHaveText('已保存到本机')
@@ -24,7 +24,7 @@ async function openPair(page: Page) {
       },
     ])
   await expect(page.locator('.lib-entry')).toHaveCount(2)
-  await nav(page, '文献对比')
+  await openComparison(page)
   await button(page, '从原文提取').click()
   const capture = modal(page)
   await button(capture, '按页选择').click()
@@ -77,7 +77,7 @@ test('多篇选材按文献保留页码，支持对照定位，取消交接后�
   await expect(button(capture, '交给 Vell')).toBeDisabled()
 })
 
-type Request = { prompt: string; tools: boolean; history: unknown[]; page?: unknown }
+type Request = { prompt: string; tools: boolean; history: unknown[]; page?: unknown; locationCount?: number }
 const calls = (page: Page) =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem('matrix-resume') ?? '[]') as Request[])
 async function failRequests(page: Page) {
@@ -99,9 +99,9 @@ async function failRequests(page: Page) {
     })
   })
 }
-test('失败消息重启后仍可重选，重发只包含再次确认的单篇原句，历史、工具和原问题均隔离', async ({ page }) => {
+test('失败消息重启后仍可重选，重发只包含再次确认的单篇原句位置，历史和原问题均隔离', async ({ page }) => {
   await page.goto('/')
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await page.getByLabel('模型', { exact: true }).fill('test-local')
   await button(page, '保存设置').click()
@@ -128,11 +128,21 @@ test('失败消息重启后仍可重选，重发只包含再次确认的单篇�
   await expect(page.getByRole('button', { name: '重新选材', exact: true })).toHaveCount(2)
   const requests = await calls(page)
   expect(requests).toHaveLength(2)
-  expect(requests[0].prompt).toContain(first)
-  expect(requests[1].prompt).toContain(second)
-  expect(requests[1].prompt).not.toContain(first)
+  expect(requests[0].locationCount).toBe(2)
+  expect(requests[1].locationCount).toBe(1)
+  expect(JSON.parse(requests[0].prompt.split('\n').at(-1)!)).toMatchObject([
+    { id: 'L1', code: 'E1', title: '文献 1', page: 7, selection: true },
+    { id: 'L2', code: 'E2', title: '文献 2', page: 8, selection: true },
+  ])
+  expect(JSON.parse(requests[1].prompt.split('\n').at(-1)!)).toMatchObject([
+    { id: 'L1', code: 'E1', title: '文献 1', page: 8, selection: true },
+  ])
+  expect(JSON.stringify(requests)).not.toContain(first)
+  expect(JSON.stringify(requests)).not.toContain(second)
   expect(requests[1].prompt).not.toMatch(/来源甲|来源乙|paperId/)
-  expect(requests[1].tools).toBe(false)
+  expect(requests[1].tools).toBe(true)
+  expect(requests[1]).not.toHaveProperty('matrix')
+  expect(requests[1]).not.toHaveProperty('mcpEnabled')
   expect(requests[1].history).toEqual([])
   expect(requests[1].page).toBeUndefined()
 })

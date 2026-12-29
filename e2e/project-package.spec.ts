@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
@@ -14,14 +15,13 @@ test('在本机核对资料包，报告缺失、变更与未列文件，保留�
   await page.getByText('开始写作').click()
   await page.getByLabel('文稿标题').fill('交付稿')
   await page.getByLabel('段落正文').fill('样本量为 32。')
-  await nav('工具')
-  await tool('导出研究资料').click()
+  await openSkill(page, '导出研究资料')
   const [file] = await Promise.all([page.waitForEvent('download'), tool('导出 ZIP').click()])
   const original = await readFile(await file.path())
   const contents = unzipSync(original)
   expect(strFromU8(contents['README.md'])).toContain('待核对')
   await page.keyboard.press('Escape')
-  await tool('核对资料包').click()
+  await openSkill(page, '核对资料包')
   const dialog = page.getByRole('dialog', { name: '核对资料包' })
   const check = (buffer: Buffer) =>
     dialog.getByLabel('资料包 ZIP').setInputFiles({ name: '本地.zip', mimeType: 'application/zip', buffer })
@@ -30,13 +30,13 @@ test('在本机核对资料包，报告缺失、变更与未列文件，保留�
   await dialog.getByText('清单 SHA-256').click()
   await expect(dialog.locator('code')).toHaveText(/^[0-9a-f]{64}$/)
   delete contents['实验.json']
-  contents['文稿/1-交付稿.md'] = strToU8('![标签](https://untrusted.invalid/load)')
+  contents['Drafts/1-交付稿.md'] = strToU8('![标签](https://untrusted.invalid/load)')
   contents['未导入.html'] = strToU8('<img src="https://untrusted.invalid/image">')
   await check(Buffer.from(zipSync(contents)))
   await expect(dialog.getByRole('status')).toHaveText('发现 3 项异常')
   for (const [name, state] of [
     ['实验.json', '缺失'],
-    ['文稿/1-交付稿.md', '已变更'],
+    ['Drafts/1-交付稿.md', '已变更'],
     ['未导入.html', '清单外'],
   ]) {
     await expect(dialog.locator('.package-results .row').filter({ hasText: name })).toContainText(state)

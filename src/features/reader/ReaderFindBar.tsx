@@ -36,7 +36,7 @@ export function ReaderFindBar({ find, page, onPage, edit }: Props) {
         <button
           type="button"
           className="ghost"
-          onClick={() => find.partner && onPage(find.partner.page)}
+          onClick={find.showPartner}
           aria-label={'查看跨页匹配 · 第 ' + find.partner.page + ' 页'}
         >
           第 {find.partner.page} 页

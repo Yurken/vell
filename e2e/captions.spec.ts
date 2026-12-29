@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog', { name: '框选标注' })
@@ -65,7 +66,7 @@ async function draw(page: Page, n: number) {
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.locator('input[type=file][accept*="pdf" i]').setInputFiles(fixture())
-  await expect(page.locator('.rd-page canvas')).toBeVisible()
+  await expect(page.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
 })
 
 test('候选题注仅供核对，双页框选图表后经笔记、文稿和刷新仍定位整图和文字', async ({ page }) => {
@@ -91,7 +92,7 @@ test('候选题注仅供核对，双页框选图表后经笔记、文稿和刷�
   await button(page, '存为笔记').click()
   await expect(page.locator('.rd-area')).toHaveCount(1)
   await page.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(caption + '\n\n检查对照组')
+  await expectNote(page, caption + '\n\n检查对照组')
   await button(page, '查看原图').click()
   await expect(page.locator('.nt-source img')).toBeVisible()
   await page.locator('.nt-source .cite').click()
@@ -154,7 +155,7 @@ test('人工选句可关联未编号题注，改配与解除不会覆盖既有�
   await expect(dialog(page).getByLabel('备注', { exact: true })).toHaveValue('')
   await page.keyboard.press('Escape')
   await page.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(manual)
+  await expectNote(page, manual)
   await page.locator('.nt-source .cite').click()
   await expect(page.locator('.rd-marks span')).toHaveCount(2)
 })

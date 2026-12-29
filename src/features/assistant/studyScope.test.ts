@@ -4,6 +4,7 @@ import { studyMaterials, studyPrompt } from '../reader/study'
 import { createPaper } from '../workspace/shared'
 import { compose, historyFor, type Material } from './shared'
 import { keepStudy, studyForRequest, studyPreview } from './studyScope'
+import { locatePapers } from './paperLocations'
 
 function example() {
   const project = createProject('研读')
@@ -32,12 +33,15 @@ function example() {
 }
 
 describe('研读授权仅适用于原始预览', () => {
-  it('只传问题、标签和正文，不附本地标识，后续对话不复用研读', () => {
+  it('只传问题和文献位置，不附原文和本地标识，后续对话不复用研读', () => {
     const { items, prompt, request, target, project } = example()
     expect(request()).toEqual(target)
-    const sent = compose(prompt, items)
-    expect(sent).toContain('原文七')
-    expect(sent).not.toMatch(/private-id|paperId|study|source|language/)
+    const { direct, locations } = locatePapers(project, items)
+    const sent = compose(prompt, direct, locations)
+    expect(sent).toContain('read_location')
+    expect(JSON.parse(sent.split('\n').at(-1)!)).toMatchObject([{ page: 7 }, { page: 8 }])
+    expect(sent).not.toMatch(/原文七|原文八|private-id|paperId|study|source|language/)
+    expect(compose(prompt, direct, locations, false)).not.toMatch(/原文七|原文八|read_location/)
     expect(historyFor(project)).toEqual([])
   })
   it('不混用其他次研读、自改问题、其他附件或当前页', () => {

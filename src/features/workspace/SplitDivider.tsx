@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
 import { splitFraction } from './splitState'
 import type { EditProject } from '../../shared/model'
+import type { SidebarMode } from '../preferences/sidebarMode'
 
-type Props = { preferred: number; left: boolean; edit: EditProject }
+type Props = { preferred: number; sidebar: SidebarMode; edit: EditProject }
 type Size = { end: number; available: number }
-export function SplitDivider({ preferred, left, edit }: Props) {
+export function SplitDivider({ preferred, sidebar, edit }: Props) {
   const handle = useRef<HTMLDivElement>(null)
   const [size, resize] = useState<Size>({ end: 0, available: 0 })
   const [dragging, drag] = useState<number>()
@@ -21,9 +22,10 @@ export function SplitDivider({ preferred, left, edit }: Props) {
     }
     const observer = new ResizeObserver(measure)
     observer.observe(root)
+    observer.observe(editor)
     measure()
     return () => observer.disconnect()
-  }, [left])
+  }, [sidebar])
   useLayoutEffect(() => {
     const root = handle.current?.closest<HTMLElement>('#shell')
     if (!root || !size.available) return

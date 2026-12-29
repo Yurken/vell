@@ -15,6 +15,7 @@ export function CancelEdit() {
 
 type Props = {
   title: string
+  header?: ReactNode
   children: ReactNode
   onClose: () => void
   draft?: unknown
@@ -23,7 +24,7 @@ type Props = {
   compact?: boolean
 }
 
-export function Dialog({ title, children, onClose, draft, baseline, compact, actions }: Props) {
+export function Dialog({ title, header, children, onClose, draft, baseline, compact, actions }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const backdrop = useRef(false)
   const { confirm, dismiss, resume, lastField } = useDialogDraft(draft, baseline, onClose)
@@ -67,8 +68,8 @@ export function Dialog({ title, children, onClose, draft, baseline, compact, act
       }}
     >
       <div className="modal">
-        <div className="row">
-          <h2 className="fill">{title}</h2>
+        <div className="row modal-head">
+          {header ?? <h2 className="fill">{title}</h2>}
           {actions}
           <IconButton label="关闭" onClick={dismiss}>
             <X />

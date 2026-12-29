@@ -12,6 +12,11 @@ fn pattern(source: &str) -> Regex {
 
 pub(super) fn component(name: &str) -> bool {
     static NAME: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[\p{L}\p{M}\p{N}_@+(). -]+$"));
+    name.len() <= 120 && NAME.is_match(name) && permitted_name(name)
+}
+
+// Each caller also restricts the characters and length of a single path component.
+pub(crate) fn permitted_name(name: &str) -> bool {
     static RESERVED: LazyLock<Regex> =
         LazyLock::new(|| pattern(r"(?i)^(?:aux|nul|prn|con|(?:lpt|com)[0-9¹²³]) *(?:\.|$)"));
     static SENSITIVE: LazyLock<Regex> = LazyLock::new(|| {
@@ -20,11 +25,9 @@ pub(super) fn component(name: &str) -> bool {
         )
     });
     !name.is_empty()
-        && name.len() <= 120
         && name.trim() == name
         && !name.starts_with('.')
         && !name.ends_with('.')
-        && NAME.is_match(name)
         && !RESERVED.is_match(name)
         && !SENSITIVE.is_match(name)
         && !matches!(
@@ -68,21 +71,27 @@ pub(super) fn valid_path(path: &str) -> bool {
 }
 
 pub(super) fn safe_text(text: &str) -> bool {
-    // Conservative content screening for common credential formats. The picker
-    // also explicitly asks users to exclude other private or sensitive text.
+    text.len() <= FILE_LIMIT && safe_content(text)
+}
+
+pub(crate) fn safe_content(text: &str) -> bool {
+    // Keep the Unicode word boundary separate. Including it in the full
+    // expression forces a slow fallback for every non-ASCII document.
+    static AUTH: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?i)\b(?:bearer|basic)\s+[a-z0-9+/_\-]{8,}"));
     static SECRET: LazyLock<Regex> = LazyLock::new(|| {
         pattern(concat!(
             r#"(?i)(?:password|passwd|passphrase|pwd|secret|token|api[_. -]?key|access[_. -]?key(?:_id)?|private[_. -]?key|client-key-data|authorization|cookie|connectionstring|密钥|密码|口令)["']?\s*[:=]"#,
-            r#"|\b(?:bearer|basic)\s+[a-z0-9+/_\-]{8,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"#,
+            r#"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"#,
             r#"|[a-z][a-z0-9+.-]*://[^\s/@]+:[^\s/@]+@|(?:AKIA|ASIA)[A-Z0-9]{16}"#,
             r#"|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|hf_|AIza)[a-z0-9_\-]{12,}"#,
             r#"|eyJ[a-z0-9_\-]{8,}\.[a-z0-9_\-]{8,}\.[a-z0-9_\-]{8,}"#,
         ))
     });
-    text.len() <= FILE_LIMIT
-        && !text
-            .chars()
-            .any(|c| c == '\u{fffd}' || (c.is_control() && !matches!(c, '\n' | '\r' | '\t')))
+    !text
+        .chars()
+        .any(|c| c == '\u{fffd}' || (c.is_control() && !matches!(c, '\n' | '\r' | '\t')))
+        && !AUTH.is_match(text)
         && !SECRET.is_match(text)
 }
 

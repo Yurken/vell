@@ -1,8 +1,9 @@
-import { ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
 import type { AnnotationLink, Project, Source, WebExcerpt } from '../../shared/model'
 import { IconButton } from '../../shared/ui'
 import { duplicateRunNames } from '../experiments/runNames'
 import { hasResult } from '../experiments/comparisonData'
+import { ToolIcon } from '../tools/Tools'
 import { TabIcon } from '../workspace/Navigation'
 import type { Insert } from '../writing/shared'
 import type { Passage } from './corpus'
@@ -12,6 +13,7 @@ import { insertItem } from './transfer'
 import type { Result } from './continuation'
 
 type Props = {
+  group?: string
   disabled?: boolean
   rowId: string
   row: Result
@@ -32,6 +34,7 @@ type Props = {
 }
 
 export function SearchResult({
+  group,
   row,
   rowId,
   disabled,
@@ -68,15 +71,20 @@ export function SearchResult({
       id={rowId}
       aria-current={current ? 'location' : undefined}
     >
+      {group && <div className="search-heading">{group}</div>}
       <div className="row">
         <button className="list-row fill" onClick={pick} disabled={disabled}>
-          {hit.annotationId && hit.source?.rect ? (
+          {hit.tool ? (
+            <ToolIcon id={hit.tool} />
+          ) : hit.annotationId && hit.source?.rect ? (
             <RegionIcon area={hit.source.rect} />
           ) : (
             <TabIcon id={hit.tab} />
           )}
           <span className="cut fill">{hit.title}</span>
-          {hit.annotationId ? (
+          {category === '前往' ? (
+            <ArrowUpRight role="img" aria-label="前往" className="search-go" />
+          ) : hit.annotationId ? (
             <AnnotationLabel category={category} match={match} />
           ) : (
             <span className="muted cut" title={category}>

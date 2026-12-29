@@ -1,65 +1,10 @@
-import { useState, type Ref } from 'react'
+import { useState } from 'react'
 import type { Note } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { boundId, description, keyOf, needsChoice, type NoteIndex } from './links'
-import { inline, noteTitle, previewBlocks } from './markdown'
+import { noteTitle } from './markdown'
 
 type Handlers = { follow: (title: string) => void; tag: (tag: string) => void }
-export function Preview({
-  text,
-  follow,
-  tag,
-  viewport,
-  scroll,
-}: Handlers & { text: string; viewport?: Ref<HTMLDivElement>; scroll?: (top: number) => void }) {
-  return (
-    <div className="nt-preview" ref={viewport} onScroll={(e) => scroll?.(e.currentTarget.scrollTop)}>
-      {previewBlocks(text).map(({ kind, level, text }, i) => {
-        if (kind === 'code')
-          return (
-            <pre key={i}>
-              <code>{text}</code>
-            </pre>
-          )
-        const body = inline(text).map((token, n) => {
-          if (token.kind === 'link' && token.title)
-            return (
-              <button className="nt-ref" title={token.title} key={n} onClick={() => follow(token.title!)}>
-                {token.value}
-              </button>
-            )
-          if (token.kind === 'tag')
-            return (
-              <button className="nt-ref" key={n} onClick={() => tag(token.value)}>
-                #{token.value}
-              </button>
-            )
-          if (token.kind === 'code') return <code key={n}>{token.value}</code>
-          return token.value
-        })
-        switch (kind) {
-          case 'heading':
-            return (
-              <div key={i} role="heading" aria-level={level}>
-                {body}
-              </div>
-            )
-          case 'list':
-            return (
-              <div className="nt-bullet" key={i}>
-                {body}
-              </div>
-            )
-          case 'quote':
-            return <blockquote key={i}>{body}</blockquote>
-          default:
-            return <p key={i}>{body}</p>
-        }
-      })}
-      {!text.trim() && <span className="muted">空白笔记</span>}
-    </div>
-  )
-}
 
 export function Relations({
   note,

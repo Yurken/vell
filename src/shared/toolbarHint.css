@@ -28,6 +28,14 @@ button.icon[data-tool]:disabled {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.toolbar-hint[data-rail] {
+  background: var(--cta);
+  color: var(--on);
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 4px 14px #10182820;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   button[data-tool][aria-busy='true'] > svg {

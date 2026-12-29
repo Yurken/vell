@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { inspect, download, options } from './manuscriptFile'
 import { strFromU8, unzipSync } from 'fflate'
 import { button, project } from './assistantFixture'
@@ -25,7 +26,7 @@ test('不带整篇 PDF 也能把框选图和书目交到另一工作区，改写
   await p.getByLabel('截图标题').fill('观测点地图')
   await p.getByLabel('摘录内容').fill('图 1　北区三处采样点')
   await click(p, '存为笔记')
-  await expect(p.getByLabel('笔记内容')).toHaveValue('图 1　北区三处采样点')
+  await expectNote(p, '图 1　北区三处采样点')
   await click(p, '用于文稿')
   await click(p, '插入段落与引用')
   await p.getByLabel('文稿标题').fill('采样说明')

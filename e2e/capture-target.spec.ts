@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { button, project } from './assistantFixture'
 
 const active = (p: Page) => p.locator('#left .proj')
@@ -27,7 +28,7 @@ test('默认当前项目，同名目标按编号选择并定位新笔记，原�
   await expect(modal.getByRole('button', { name: '询问 Vell' })).toHaveCount(0)
   await expect(modal.getByRole('button', { name: '用于文稿' })).toHaveCount(0)
   await button(page, '存为笔记').click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue('只存入最初的项目')
+  await expectNote(page, '只存入最初的项目')
   expect((await project(page)).id).toBe(first.id)
   await button(page, '后退').click()
   await expect(page.getByLabel('段落正文')).toHaveValue('当前稿件')
@@ -78,7 +79,7 @@ test('新项目截图只在写库成功后定位，失败保留文字、图片�
   expect(failed.papers).toEqual([])
   await button(page, '存为笔记').click()
   await expect(active(page)).toHaveText('图像组')
-  await expect(page.getByLabel('笔记内容')).toHaveValue('对照组截图')
+  await expectNote(page, '对照组截图')
   const after = await project(page)
   expect(after.notes).toHaveLength(1)
   expect(after.papers).toHaveLength(1)
@@ -110,7 +111,7 @@ test('网页摘录沿用目标项目，关闭前可保留编辑，保存后仍�
   await expect(web.getByLabel('网页正文')).toHaveValue('保留原网页备注')
   await button(page, '存为笔记').click()
   await expect(active(page)).toHaveText('网页资料')
-  await expect(page.getByLabel('笔记内容')).toHaveValue('保留原网页备注')
+  await expectNote(page, '保留原网页备注')
   expect((await project(page)).notes[0].web).toMatchObject({
     title: '论文附录',
     url: 'https://journal.example/resources',

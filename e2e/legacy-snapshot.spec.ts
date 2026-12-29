@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page } from '@playwright/test'
 import type { Legacy } from '../src/features/backup/legacyShared'
 import { mockLegacyAttachments } from './legacyAttachmentMock'
@@ -6,7 +7,6 @@ const nav = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText:
 
 test('快照附件迁移后按原记录插图和回查，未关联项留在旧库', async ({ page: p }) => {
   await p.goto('/')
-  await nav(p, '工具')
   await mockLegacyAttachments(p, (image): Legacy['rows'] => ({
     experiment_records: [
       { id: 'base', title: '训练', result: '主实验结果' },
@@ -35,7 +35,7 @@ test('快照附件迁移后按原记录插图和回查，未关联项留在旧�
       },
     ],
   }))
-  await btn(p, '备份与恢复').click()
+  await openSkill(p, '备份与恢复')
   await p.getByLabel(/experiment_attachments/).check()
   await btn(p, '选择小妍数据库').click()
   await p.getByText('实验附件 · 可导入 2 / 4').click()

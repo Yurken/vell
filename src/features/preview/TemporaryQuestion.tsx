@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Prepare, Workspace } from '../../shared/model'
+import { AnswerMarkdown } from '../assistant/AnswerMarkdown'
 import { modelDestination } from '../assistant/profiles'
 import { compose } from '../assistant/shared'
 import { useTemporaryTask } from './useTemporaryTask'
@@ -80,7 +81,11 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
           <span className="muted">仅发送以上内容。临时问答不写入项目。</span>
         </div>
       )}
-      {reply?.answer && !error && <div className="scroller temp-result temp-readable">{reply.answer}</div>}
+      {reply?.answer && !error && (
+        <div className="scroller temp-result temp-readable">
+          <AnswerMarkdown text={reply.answer} />
+        </div>
+      )}
       {(warning || error) && <span role="alert">{warning || error}</span>}
       <div className="actions">
         {running ? (

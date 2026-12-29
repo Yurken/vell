@@ -14,7 +14,7 @@ export const validStudyRange = (start: number, count: number, total = Number.MAX
 export function studyPrompt(task: Task, language: string) {
   switch (task) {
     case '精读':
-      return '精读所附原文，概括研究问题、论证思路和关键证据。逐项标明 PDF 页码，区分作者的结论和你的分析，说明仍待验证的假设。'
+      return '精读指定页的原文，概括研究问题、论证思路和关键证据。逐项标明 PDF 页码，区分作者的结论和你的分析，说明仍待验证的假设。'
     case '翻译':
       return (
         '按 PDF 页码逐段翻译为' +
@@ -23,7 +23,7 @@ export function studyPrompt(task: Task, language: string) {
         '按材料顺序逐页输出，每页译文前单独一行写【第 n 页】，将 n 替换为 PDF 实际页码。每页只标一次，第一处页码前不加说明。'
       )
     case '复现提纲':
-      return '根据所附原文列出实验复现提纲，涵盖数据、环境、步骤、参数、对照和评价指标。逐项标明 PDF 页码，原文未说明的条件单列为待确认项。'
+      return '根据指定页的原文列出实验复现提纲，涵盖数据、环境、步骤、参数、对照和评价指标。逐项标明 PDF 页码，原文未说明的条件单列为待确认项。'
   }
 }
 

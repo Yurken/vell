@@ -1,5 +1,6 @@
 import { type Workspace, type Project, type EditWorkspace, type EditProject } from '../../shared/model'
 import { baseForEdit } from './edits'
+import { trackRecentChanges } from './recentItems'
 import { DraftHistory } from '../writing/history'
 import { updateDraftTimes } from '../research/timeline'
 import { refreshReviews } from '../submission/reviewState'
@@ -76,14 +77,15 @@ export class WorkspaceStore {
   }
   private trackChanges(previous: Project, next: Project) {
     if (
-      previous.drafts === next.drafts &&
-      previous.runs === next.runs &&
-      previous.submissions === next.submissions
-    )
-      return
-    refreshReviews(previous, next)
-    this.draftHistory.reconcileRuns(previous, next)
-    updateDraftTimes(previous, next, (old, d) => this.draftHistory.track(previous, next, old, d))
+      previous.drafts !== next.drafts ||
+      previous.runs !== next.runs ||
+      previous.submissions !== next.submissions
+    ) {
+      refreshReviews(previous, next)
+      this.draftHistory.reconcileRuns(previous, next)
+      updateDraftTimes(previous, next, (old, d) => this.draftHistory.track(previous, next, old, d))
+    }
+    trackRecentChanges(previous, next)
   }
   // Typing and reader scrolling never need to copy unrelated projects.
   editProject = (id: string, change: Parameters<EditProject>[0]) => {
@@ -144,7 +146,7 @@ export class WorkspaceStore {
           data: this.state.data,
           status: conflict ? 'conflict' : 'error',
           error: conflict
-            ? '另一窗口已修改工作区。本窗口的更改尚未保存。'
+            ? '另一窗口或外部编辑器已修改工作区。本窗口的更改尚未保存。'
             : '无法保存。请检查可用空间和写入权限。',
         })
         return false
@@ -153,6 +155,13 @@ export class WorkspaceStore {
     this.publish({ data: this.state.data, status: 'ready' })
     return true
   }
+  // The very first default project exists in memory until its first edit.
+  // Opening its directory is also a request to persist that initial project.
+  async persistProject() {
+    if (!this.version && this.state.status === 'ready' && this.state.data) this.markPending(this.state.data)
+    return this.flush()
+  }
+
   flush = async (): Promise<boolean> => {
     if (!this.state.data || this.state.status === 'conflict') return false
     // A concurrent caller may already have taken the next edit and cleared pending.
@@ -210,7 +219,7 @@ export class WorkspaceStore {
               status: 'conflict',
               error: persisted
                 ? '保存期间目标项目已变化，请核对两个版本。'
-                : '另一窗口已修改工作区。本窗口的更改尚未保存。',
+                : '另一窗口或外部编辑器已修改工作区。本窗口的更改尚未保存。',
             })
             return false
           }

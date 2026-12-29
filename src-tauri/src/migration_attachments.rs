@@ -1,6 +1,7 @@
 //! The legacy path identifies a managed name only. Never enumerate folders,
 //! follow the old absolute path, or expose a path to the renderer.
 use super::{files, Legacy, Record, ATTACHMENTS};
+use crate::storage::folders::Batch;
 use crate::{
     attachment::{verified_png, MAX_PNG},
     backup::add_blob,
@@ -8,7 +9,6 @@ use crate::{
     pdf::checked_digest,
 };
 use sha2::{Digest, Sha256};
-use sqlx::{Sqlite, Transaction};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, Read},
@@ -202,7 +202,7 @@ async fn load(
 pub(super) async fn inspect(
     parent: &Path,
     data: &mut Legacy,
-    mut target: Option<&mut Transaction<'_, Sqlite>>,
+    mut target: Option<&mut Batch>,
     stored: &mut BTreeSet<String>,
     token: &mut Sha256,
 ) -> Result<(), String> {

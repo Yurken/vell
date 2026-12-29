@@ -29,7 +29,7 @@ async function render(mark: PdfAnnotation, mode: 'new' | 'saved' | 'list') {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
   root = createRoot(host)
-  const actions = { onClip: vi.fn(), onInsert: vi.fn(), onUses: vi.fn() }
+  const actions = { onClip: vi.fn(), onInsert: vi.fn(), onUses: vi.fn(), onMore: vi.fn() }
   const save = vi.fn()
   const close = vi.fn()
   const tools = {
@@ -66,6 +66,14 @@ it('识字时不允许查看引用，完成后先保存校正文字再打开该�
   expect(f.save).toHaveBeenCalledWith({ ...entry, note: '样本量\n\n校正值 123' })
   expect(f.onUses).toHaveBeenCalledWith('p', 'a')
   expect(f.save.mock.invocationCallOrder[0]).toBeLessThan(f.onUses.mock.invocationCallOrder[0])
+})
+
+it('从新框选进入更多选区操作时保留区域，未改动时不额外创建标注', async () => {
+  const f = await render({ id: 'a', source: frame, note: '' }, 'new')
+  await f.click('更多选区操作')
+  expect(f.save).not.toHaveBeenCalled()
+  expect(f.close).toHaveBeenCalledOnce()
+  expect(f.onMore).toHaveBeenCalledWith(frame)
 })
 
 it('只解除题注也要保存后查看引用，原框和备注保留', async () => {

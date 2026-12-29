@@ -10,29 +10,31 @@ export function useReaderHighlights(
   find: FindState,
   jump?: Source,
 ) {
-  const { active, pane, settled, layout, left, right } = spread
+  const { pane, page, maps } = spread
   const { paperId } = reader
-  const page = active.page
-  const other = page === layout.first ? right : left
   const anchor = find.remark?.annotation.source
   const focus = anchor ?? (find.match ? undefined : (reader.focus ?? jump))
   // A frame can also have a caption. When the remark matched, mark just
   // the frame. Keep the caption intact for the annotation editor.
   const point = anchor?.rect ? { paperId, page: anchor.page, rect: anchor.rect, quote: '' } : focus
+  const target = find.match?.page ?? point?.page ?? page
   const mark = useReaderMark(
     pane,
-    settled ? active.current?.map : undefined,
-    { paperId, page, focus: point },
+    maps.get(target),
+    { paperId, page: target, focus: point },
     find.match,
-    true,
+    target === page && find.focusMatch,
     jump,
   )
-  const otherMark = useReaderMark(
+  const other = find.partner?.page
+  const partner = useReaderMark(
     pane,
-    settled ? other.current?.map : undefined,
-    { paperId, page: other.page, focus: anchor && point },
-    find.match?.page === page ? find.partner : undefined,
+    other ? maps.get(other) : undefined,
+    { paperId, page: other ?? page },
+    find.partner,
     false,
   )
-  return { mark, otherMark, focus }
+  const marks = new Map([[target, mark?.rects]])
+  if (other) marks.set(other, partner?.rects)
+  return { mark: target === page ? mark : null, marks, focus }
 }

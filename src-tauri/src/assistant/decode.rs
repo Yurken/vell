@@ -34,6 +34,7 @@ fn index(value: &Value, key: &str) -> Result<Option<u64>, String> {
 
 pub struct Decoder {
     provider: String,
+    pub(super) has_output: bool,
     stop: String,
     text: String,
     units: usize,
@@ -47,6 +48,7 @@ impl Decoder {
     pub fn new(provider: &str) -> Self {
         Self {
             provider: provider.into(),
+            has_output: false,
             stop: String::new(),
             text: String::new(),
             units: 0,
@@ -234,7 +236,15 @@ impl Decoder {
         Ok(text)
     }
 
-    pub fn finish(mut self, allowed: &[&str], seen: &mut HashSet<String>) -> Result<Turn, String> {
+    pub fn finish(self, allowed: &[&str], seen: &mut HashSet<String>) -> Result<Turn, String> {
+        self.finish_with_limit(allowed, seen, 12)
+    }
+    pub fn finish_with_limit(
+        mut self,
+        allowed: &[&str],
+        seen: &mut HashSet<String>,
+        limit: usize,
+    ) -> Result<Turn, String> {
         let mut replay = Vec::new();
         if self.provider == "responses" {
             replay = self.responses.finish()?;
@@ -260,7 +270,7 @@ impl Decoder {
             }
             .into();
         }
-        if seen.len() + self.calls.len() > 12 {
+        if seen.len() + self.calls.len() > limit {
             return Err(LIMIT.into());
         }
         match self.stop.as_str() {
@@ -269,7 +279,7 @@ impl Decoder {
             }
             "tool_calls" | "tool_use" if !self.calls.is_empty() => {}
             "end_turn" | "stop" | "stop_sequence"
-                if self.calls.is_empty() && !self.text.trim().is_empty() => {}
+                if self.calls.is_empty() && (self.has_output || !self.text.trim().is_empty()) => {}
             _ => return Err(malformed()),
         }
         let mut ids = HashSet::new();

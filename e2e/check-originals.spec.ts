@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { createProject } from '../src/shared/model'
@@ -48,8 +49,7 @@ async function addSecond(p: Page, list: Locator) {
 
 test('文稿校验返回同段同名同页第二篇，补入后聚焦该篇仍需补充的书目', async ({ page: p }) => {
   await openCopy(p)
-  await go(p, '工具')
-  await button(p, '文稿校验').click()
+  await openSkill(p, '文稿校验')
   const list = dialog(p, '文稿校验')
   await expect(missing(list)).toHaveCount(3)
   await missing(list).nth(1).click()

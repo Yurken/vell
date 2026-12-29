@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fillNote } from './noteEditor'
 import { button, calls, project, question, setup, send } from './assistantFixture'
 
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
@@ -132,13 +133,14 @@ test('检索后原笔记变动须重选，不把新正文静默替换进待发�
   await setup(page, true)
   await side(page, '笔记')
   await button(page, '新建笔记').click()
-  await page.getByLabel('笔记内容').fill('初步推断')
+  await fillNote(page, '初步推断')
   await find(page, '初步推断')
   await button(page, '查看片段').click()
   await button(page, '加入本次资料').click()
   await button(page, '交给 Vell').click()
-  await page.getByLabel('笔记内容').fill('修订后的私有正文')
-  await button(page, '发送预览').click()
+  await fillNote(page, '修订后的私有正文')
+  await question(page).fill('核对这条检索片段')
+  await button(page, '发送').click()
   const box = dialog(page, '发送预览')
   await expect(box).toContainText('检索片段或出处已变化')
   await expect(box).not.toContainText('修订后的私有正文')
@@ -149,10 +151,9 @@ test('检索后原笔记变动须重选，不把新正文静默替换进待发�
 test('保留已写问题，分两次追加检索片段，重复选择不重复附加，重新勾选后才更新', async ({ page }) => {
   await setup(page, true)
   await side(page, '笔记')
-  const body = page.getByLabel('笔记内容')
   for (const text of ['观测地点来自北区', '测量频率每秒一次']) {
     await button(page, '新建笔记').click()
-    await body.fill(text)
+    await fillNote(page, text)
   }
   const original = '请对照我的两项记录。'
   await question(page).fill(original)
@@ -170,7 +171,7 @@ test('保留已写问题，分两次追加检索片段，重复选择不重复�
   await button(page, '交给 Vell').click()
   await button(page, '返回当前问题').click()
   await expect(page.locator('.assistant-files .selected-quote')).toHaveCount(2)
-  await body.fill('测量频率每秒两次')
+  await fillNote(page, '测量频率每秒两次')
   await page.keyboard.press('Control+k')
   await expect(search(page)).toContainText('已变更或移除')
   await button(page, '查看片段').click()

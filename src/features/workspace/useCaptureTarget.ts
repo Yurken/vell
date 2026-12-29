@@ -70,7 +70,7 @@ export function useCaptureTarget(workspace: Workspace, blocked: boolean, onClose
       } catch (e) {
         fail(
           String(e).includes('workspace_conflict')
-            ? '另一窗口已修改工作区，请保留摘录后核对。'
+            ? '另一窗口或外部编辑器已修改工作区，请保留摘录后核对。'
             : '摘录未保存，请检查可用空间后重试。',
         )
         return

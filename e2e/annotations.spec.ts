@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { resolve } from 'node:path'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -32,12 +33,14 @@ function drawing() {
 
 test('缩略图导航、文字高亮、撤销、备注与摘录重启恢复', async ({ page }) => {
   await page.goto('/')
+  await button(page, '暗色').click()
   await page
     .locator('input[type=file][accept*="pdf" i]')
     .setInputFiles(resolve('docs/vell-research-plan.pdf'))
   await button(page, '页面缩略图').click()
   const dialog = page.getByRole('dialog', { name: '页面缩略图' })
   await expect(dialog.locator('canvas')).toHaveCount(9)
+  await expect(dialog.locator('canvas').first()).toHaveCSS('filter', 'none')
   await dialog.getByRole('button', { name: '第 7 页' }).click()
   const quote = '按需询问时间范围或筛选标准，'
   const words = reader(page).locator('.rd-text span').filter({ hasText: quote })
@@ -68,6 +71,7 @@ test('缩略图导航、文字高亮、撤销、备注与摘录重启恢复', as
 
 test('无文字页框选及备注到笔记、文稿，缩放和重新打开后可回到框选区', async ({ page }) => {
   await page.goto('/')
+  await button(page, '暗色').click()
   await page.locator('input[type=file][accept*="pdf" i]').setInputFiles(drawing())
   await expect(reader(page)).toContainText('本页没有可选文字')
   await button(page, '标注工具').click()
@@ -80,6 +84,7 @@ test('无文字页框选及备注到笔记、文稿，缩放和重新打开后�
   await page.mouse.up()
   const dialog = page.getByRole('dialog', { name: '框选标注' })
   await expect(dialog.locator('canvas')).toBeVisible()
+  await expect(dialog.locator('canvas')).toHaveCSS('filter', 'none')
   const note = '图中蓝色矩形的位置。'
   await dialog.getByLabel('备注').fill(note)
   await dialog.getByRole('button', { name: '存为笔记' }).click()
@@ -105,7 +110,7 @@ test('无文字页框选及备注到笔记、文稿，缩放和重新打开后�
   await source.click()
   await expect(page.locator('.rd-marks span')).toBeInViewport()
   await page.locator('#left').getByRole('button', { name: /^笔记/ }).click()
-  await expect(page.getByLabel('笔记内容')).toHaveValue(note)
+  await expectNote(page, note)
   await page.locator('.nt-source .cite').click()
   await expect(page.locator('.rd-marks span')).toBeInViewport()
 })

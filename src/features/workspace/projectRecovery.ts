@@ -1,3 +1,4 @@
+import { interruptReceipts } from '../assistant/checkpoints'
 import type { Workspace, Project } from '../../shared/model'
 import { workspaceDelta } from './projectDelta'
 
@@ -18,7 +19,14 @@ export function recoverSession(data: Workspace, owned?: Workspace) {
       )
         return m
       changed = true
-      return { ...m, busy: false, error: '任务已中断，已保留部分结果' }
+      const stopped = {
+        ...m,
+        receipts: m.receipts?.map((r) => ({ ...r })),
+        busy: false,
+        error: '任务已中断，已保留部分结果',
+      }
+      interruptReceipts(stopped)
+      return stopped
     })
     return { ...p, messages }
   })

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote } from './noteEditor'
 const shortcut = (p: Page) => p.keyboard.press('Alt+Shift+v')
 const dialog = (p: Page) => p.getByRole('dialog', { name: '快速摘录' })
 const btn = (p: Page, name: string) => dialog(p).getByRole('button', { name, exact: true })
@@ -24,7 +25,7 @@ test('快捷摘录修改笔记内容保留第七页原句，返回后可将相�
   await dialog(p).locator('summary').click()
   await expect(dialog(p).locator('blockquote')).toContainText('时间范围')
   await btn(p, '存为笔记').click()
-  await expect(p.getByLabel('笔记内容')).toHaveValue('检索范围与筛选条件')
+  await expectNote(p, '检索范围与筛选条件')
   await p.locator('.nt-source .cite').click()
   await expect(p.locator('.rd-pagenum')).toHaveValue('7')
   await expect(p.locator('.rd-marks span').first()).toBeVisible()
@@ -41,7 +42,7 @@ test('跨页快捷摘录按原页编辑存档，关闭对话框不保存', async
   await p.getByRole('button', { name: '双页阅读' }).click()
   await expect(p.locator('.rd-sheet[data-page="8"] .rd-text span').nth(4)).toBeVisible()
   async function select() {
-    await p.locator('.rd-book').evaluate((book) => {
+    await p.locator('.rd-row:has([aria-current=page])').evaluate((book) => {
       const left = book.querySelectorAll('.rd-sheet:first-child .rd-text span')
       const right = book.querySelectorAll('.rd-sheet:last-child .rd-text span')
       const from = left[left.length - 2].firstChild!,

@@ -31,11 +31,29 @@ export function modelDestination(config: Config) {
 
 // Never persist a credential, even as an extra property of a profile.
 export function cleanSettings(config: Config): Config {
-  const { provider, model, baseUrl, offline, tools, allowSearch } = config
-  return { provider, baseUrl: baseUrl.trim(), model: model.trim(), offline, tools, allowSearch }
+  const { provider, model, baseUrl, offline, tools, allowSearch, useSavedKey } = config
+  const saved = provider !== 'codex' && typeof useSavedKey === 'boolean' ? { useSavedKey } : {}
+  return {
+    provider,
+    ...(config.contextWindow != null ? { contextWindow: config.contextWindow } : {}),
+    baseUrl: baseUrl.trim(),
+    model: model.trim(),
+    offline,
+    tools,
+    allowSearch,
+    ...saved,
+  }
+}
+
+export type ModelEndpoint = Pick<Config, 'provider' | 'baseUrl' | 'model'>
+export function sameEndpoint(a: ModelEndpoint, b: ModelEndpoint) {
+  return a.provider === b.provider && a.baseUrl === b.baseUrl && a.model === b.model
 }
 
 export function validateSettings(config: Config, credentials: string[] = []) {
+  const size = config.contextWindow
+  if (size != null && (!Number.isInteger(size) || size < 4096 || size > 2097152))
+    return '上下文容量应为 4096 至 2097152 之间的整数。'
   const { baseUrl, model, offline } = cleanSettings(config)
   if (config.provider === 'codex') {
     if (baseUrl !== codexEndpoint) return '请重新选择 Codex CLI。'
@@ -96,6 +114,8 @@ export function selectProfile(current: Config, profile: ModelProfile): Config {
     provider: profile.provider,
     model: profile.model,
     baseUrl: profile.baseUrl,
+    useSavedKey: profile.useSavedKey,
+    contextWindow: profile.contextWindow,
     offline: current.offline || profile.offline,
     tools: current.tools !== false && profile.tools,
     allowSearch: current.allowSearch,
@@ -103,11 +123,26 @@ export function selectProfile(current: Config, profile: ModelProfile): Config {
 }
 
 function profileOf(config: Config, id: string, updated: number, favorite = false): ModelProfile {
-  const { provider, baseUrl, model, tools, offline } = cleanSettings(config)
-  return { id, provider, baseUrl, model, offline, tools: tools !== false, updated, favorite }
+  const { provider, baseUrl, model, tools, offline, useSavedKey } = cleanSettings(config)
+  return {
+    id,
+    provider,
+    baseUrl,
+    model,
+    offline,
+    contextWindow: config.contextWindow,
+    tools: tools !== false,
+    updated,
+    favorite,
+    useSavedKey,
+  }
 }
 
-export function initialProfiles(workspace: Workspace, secret: string) {
+export function orderedProfiles(profiles: ModelProfile[]) {
+  return [...profiles].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || b.updated - a.updated)
+}
+
+export function initialProfiles(workspace: Pick<Workspace, 'settings' | 'modelProfiles'>, secret: string) {
   const { modelProfiles, settings } = workspace
   if (!modelProfiles) {
     return settings.baseUrl && settings.model && !validateSettings(settings, [secret])
@@ -139,6 +174,16 @@ export function initialProfiles(workspace: Workspace, secret: string) {
 }
 
 export function commitProfiles(profiles: ModelProfile[], initial: Config, next: Config, pin: boolean) {
+  // One local key covers all tool and offline preferences for the same endpoint.
+  if (next.useSavedKey !== undefined)
+    profiles = profiles.map((item) =>
+      sameEndpoint(item, next) ? { ...item, useSavedKey: next.useSavedKey } : item,
+    )
+  profiles = profiles.map((item) =>
+    sameEndpoint(item, next) && item.contextWindow !== next.contextWindow
+      ? { ...item, contextWindow: next.contextWindow }
+      : item,
+  )
   const existing = profiles.find((item) => sameProfile(next, item))
   if (!next.baseUrl || !next.model || (sameProfile(initial, next) && !pin)) return profiles
   const current = profileOf(next, existing?.id ?? uid(), Date.now(), existing?.favorite ?? pin)

@@ -1,0 +1,190 @@
+.mm-format {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 218px), 1fr));
+  gap: 10px 22px;
+  padding: 2px 12px 14px;
+  color: var(--body);
+  font-size: 13px;
+}
+.mm-format section {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+.mm-f-heading,
+.mm-f-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.mm-f-heading {
+  justify-content: space-between;
+  color: var(--ink);
+  font-weight: 550;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.mm-f-heading button {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px;
+  gap: 4px;
+}
+.mm-f-heading button svg.lucide,
+.mm-f-colors svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.mm-f-row > span {
+  font-size: 12px;
+  color: var(--muted);
+  flex: 0 0 3em;
+}
+.mm-f-row select {
+  flex: 1;
+  height: 32px;
+}
+.mm-f-icons,
+.mm-f-colors {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.mm-format .icon {
+  width: 100%;
+  color: var(--body);
+}
+.mm-format .icon[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.mm-f-shape {
+  width: 21px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+}
+.mm-f-shape.rounded {
+  border-radius: 4px;
+}
+.mm-f-shape.pill {
+  border-radius: 99px;
+}
+.mm-f-shape.ellipse {
+  border-radius: 50%;
+}
+.mm-f-shape.leaf {
+  border-radius: 9px 1px;
+}
+.mm-f-colors {
+  gap: 0;
+}
+.mm-f-colors .icon span,
+.mm-f-picker span {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #7774;
+  border-radius: 50%;
+}
+.mm-f-colors [aria-pressed='true'] span,
+.mm-f-picker span {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+.mm-f-picker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+}
+.mm-f-picker:hover {
+  background: var(--hover);
+}
+.mm-f-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.mm-f-number {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mm-f-number input {
+  font-size: 13px;
+  text-align: right;
+  width: 54px;
+  height: 29px;
+}
+.mm-format button:focus-visible,
+.mm-f-picker:focus-within,
+.mm-f-number:focus-within {
+  outline: 1px solid transparent;
+  box-shadow: inset 0 -1px var(--faint);
+}
+
+/* Only override explicitly chosen properties. The theme owns all other values. */
+.mm-canvas [data-mm-format~='radius'] {
+  border-radius: var(--mm-node-radius) !important;
+}
+.mm-canvas [data-mm-format~='padding'] {
+  padding: var(--mm-node-padding) !important;
+}
+.mm-canvas [data-mm-format~='fill'] {
+  background-color: var(--mm-node-fill) !important;
+}
+.mm-canvas [data-mm-format~='border'] {
+  border: var(--mm-node-border) !important;
+}
+.mm-canvas [data-mm-format~='shadow'] {
+  box-shadow: var(--mm-node-shadow) !important;
+}
+.mm-canvas [data-mm-format~='width'] {
+  width: var(--mm-node-width) !important;
+  max-width: none !important;
+  min-width: 0 !important;
+}
+.mm-canvas [data-mm-format~='family'] {
+  font-family: var(--mm-node-family) !important;
+}
+.mm-canvas [data-mm-format~='size'] {
+  font-size: var(--mm-node-size) !important;
+}
+.mm-canvas [data-mm-format~='weight'] {
+  font-weight: var(--mm-node-weight) !important;
+}
+.mm-canvas [data-mm-format~='style'] {
+  font-style: var(--mm-node-style) !important;
+}
+.mm-canvas [data-mm-format~='decoration'] > .text,
+.mm-canvas #input-box[data-mm-format~='decoration'] {
+  text-decoration: var(--mm-node-decoration);
+}
+.mm-canvas [data-mm-format~='transform'] > .text {
+  text-transform: var(--mm-node-transform);
+}
+.mm-canvas [data-mm-format~='align'] {
+  text-align: var(--mm-node-align);
+}
+.mm-canvas [data-mm-format~='align'] > .text,
+.mm-canvas [data-mm-format~='width'] > .text {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mm-canvas [data-mm-format~='color'] {
+  color: var(--mm-node-color) !important;
+}
+.mm-canvas
+  :is([data-mm-format~='radius'], [data-mm-format~='fill'], [data-mm-format~='border'])
+  > .mm-sketch {
+  display: none;
+}

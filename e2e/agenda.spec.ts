@@ -2,12 +2,13 @@ import { expect, test, type Page, type Locator } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 const button = (p: Page | Locator, name: string) => p.getByRole('button', { name, exact: true })
+const plans = (p: Page) => p.getByRole('region', { name: '研究计划' })
 const side = (p: Page, name: string) => p.locator('#left').getByText(name, { exact: true }).click()
 const agenda = (p: Page) => p.getByRole('dialog', { name: '研究日程' })
 const rows = (p: Page) => agenda(p).locator('.list-row')
 const titles = '包含计划标题和刊会名称'
 const addPlan = async (p: Page, title: string, date?: string) => {
-  await button(p, '添加计划').click()
+  await button(plans(p), '添加计划').click()
   await p.getByLabel('计划内容').fill(title)
   if (date) await p.getByLabel('截止日期').fill(date)
   await button(p, '保存计划').click()
@@ -27,8 +28,8 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('空日程、逾期和临近，本地日期切换后仍可定位计划并返回原计划', async ({ page }) => {
-  await side(page, '研究计划')
-  await button(page, '日程').click()
+  await side(page, '项目概览')
+  await button(plans(page), '日程').click()
   const dialog = agenda(page)
   await expect(button(dialog, '导出日历')).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -39,7 +40,7 @@ test('空日程、逾期和临近，本地日期切换后仍可定位计划并�
   await addPlan(page, '本月还需完成', '2028-03-08')
   await button(page, '暗色').click()
   await page.setViewportSize({ width: 480, height: 660 })
-  await button(page, '日程').click()
+  await button(plans(page), '日程').click()
   await expect(rows(page).locator('time')).toHaveText([
     '2028-02-28',
     '2028-02-29',
@@ -57,14 +58,14 @@ test('空日程、逾期和临近，本地日期切换后仍可定位计划并�
   await button(dialog, '临近 · 7 天').click()
   await expect(rows(page).locator('time')).toHaveText(['2028-02-29', '2028-03-07'])
   await rows(page).first().click()
-  const current = page.locator('.relation-body .prose')
+  const current = plans(page).locator('.relation-body .prose')
   await expect(current).toHaveText('今天到期')
   await expect(current).toBeInViewport()
   await page.setViewportSize({ width: 1440, height: 900 })
   await button(page, '后退').click()
   await expect(current).toHaveText('本月还需完成')
-  await page.getByLabel('已完成', { exact: true }).check()
-  await button(page, '日程').click()
+  await plans(page).getByLabel('已完成', { exact: true }).check()
+  await button(plans(page), '日程').click()
   await expect(rows(page)).toHaveCount(3)
   await page.clock.setFixedTime(new Date('2028-03-01T08:01:00Z'))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -95,10 +96,10 @@ test('只列投稿当前轮次，点击精确定位，日历仅导出筛选范�
   await page.getByLabel('审稿意见原文').fill('内部审稿意见')
   await button(page, '保存意见').click()
   await button(page, '上一轮').click()
-  await side(page, '研究计划')
+  await side(page, '项目概览')
   await addPlan(page, '确认标准\n私有实验结果', '2028-02-29')
   await addPlan(page, '远期待办', '2029-01-01')
-  await button(page, '日程').click()
+  await button(plans(page), '日程').click()
   const dialog = agenda(page)
   await expect(rows(page)).toHaveCount(3)
   await expect(dialog).not.toContainText('2028-02-10')
@@ -119,8 +120,8 @@ test('只列投稿当前轮次，点击精确定位，日历仅导出筛选范�
   await rows(page).filter({ hasText: '实验期刊甲' }).click()
   await expect(page.getByLabel('选择投稿').locator('option:checked')).toContainText('第 2 轮 · 返修')
   await button(page, '后退').click()
-  await expect(page.locator('.relation-body .prose')).toHaveText('远期待办')
-  await button(page, '日程').click()
+  await expect(plans(page).locator('.relation-body .prose')).toHaveText('远期待办')
+  await button(plans(page), '日程').click()
   await expect(dialog.getByLabel(titles)).not.toBeChecked()
   expect(external).toEqual([])
 })

@@ -1,10 +1,10 @@
+import { openSkill } from './openSkill'
 import { test, expect, type Page } from '@playwright/test'
 import { mockLegacyAttachments } from './legacyAttachmentMock'
 const btn = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
 const nav = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText: name }).first().click()
 test('试迁移单独授权实验附件，导出问题清单，确认后从旧实验图继续写作', async ({ page: p }) => {
   await p.goto('/')
-  await nav(p, '工具')
   await mockLegacyAttachments(p, (row) => ({
     experiment_records: [{ id: 'base', title: '测试回合', notes: '不应输出日志', result: '原指标' }],
     experiment_attachments: [
@@ -13,7 +13,7 @@ test('试迁移单独授权实验附件，导出问题清单，确认后从旧�
       { id: 'bad', experiment_id: 'base', label: '缺失文件', attachmentIssue: 'missing' },
     ],
   }))
-  await btn(p, '备份与恢复').click()
+  await openSkill(p, '备份与恢复')
   await btn(p, '选择小妍数据库').click()
   await expect(p.getByRole('dialog')).toContainText('3 份实验附件留在旧库')
   await btn(p, '返回').click()

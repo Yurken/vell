@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fillNote } from './noteEditor'
 import { resolve } from 'node:path'
-import { button, calls, question, project, setup, send, transport } from './assistantFixture'
+import { button, calls, question, project, reads, setup, send, transport } from './assistantFixture'
 
 async function memories(page: Page) {
   await button(page, '本次资料').click()
@@ -55,7 +56,7 @@ test('项目记忆保存、编辑和撤销权限，取消发送保留草稿，�
   expect((await project(page)).assistantMemories).toEqual([])
 })
 
-test('本地文本与 PDF 逐页授权，移除页面并确认后仅发指定文字，不写入附件和引用', async ({ page }) => {
+test('本地文本与 PDF 逐页授权，移除页面并确认后仅查阅指定页，不写入附件和引用', async ({ page }) => {
   await setup(page)
   await button(page, '本次资料').click()
   await button(page, '文件').click()
@@ -80,9 +81,15 @@ test('本地文本与 PDF 逐页授权，移除页面并确认后仅发指定文
   await expect(preview).not.toContainText('第 6 页')
   expect(await calls(page)).toEqual([])
   await button(page, '确认发送').click()
+  await expect(page.getByText('合成回复 1')).toBeVisible()
   const [first] = await calls(page)
   expect(first.prompt).toContain('unique-2026')
-  expect(first.prompt).toContain('按需询问时间范围或筛选标准')
+  expect(first.locationCount).toBe(1)
+  expect(JSON.parse(first.prompt.split('\n').at(-1)!)).toEqual([
+    { id: 'L1', title: 'vell-research-plan.pdf', page: 7 },
+  ])
+  expect(first.prompt).not.toContain('按需询问时间范围或筛选标准')
+  expect(await reads(page)).toMatchObject([{ page: 7, text: expect.stringContaining('按需询问时间范围或筛选标准') }])
   expect(first.prompt).not.toMatch(/第 6 页|file:|%PDF/)
   expect(first.page).toBeUndefined()
   const saved = await project(page)
@@ -94,27 +101,34 @@ test('本地文本与 PDF 逐页授权，移除页面并确认后仅发指定文
   expect((await calls(page))[1]).toMatchObject({ prompt: '摘要', history: [] })
 })
 
-test('远端普通提问可直发，跨模块材料显示目标和完整范围，取消不外发', async ({ page }) => {
+test('远端普通提问可直发，跨模块提问保留本次对话，取消预览不外发', async ({ page }) => {
   await setup(page, true)
   await send(page, '人工输入')
   await expect(page.getByText('合成回复 1')).toBeVisible()
   await page.locator('.start-list').getByText('新建笔记').click()
-  await page.getByLabel('笔记内容').fill('客观依据 ABC')
+  await fillNote(page, '客观依据 ABC')
   await button(page, '询问 Vell').click()
   await button(page, '发送').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('https://mock.invalid/v1')
   await expect(dialog).toContainText('客观依据 ABC')
+  await expect(dialog).toContainText('将附带的对话 · 1 轮')
   await page.keyboard.press('Escape')
   await expect(question(page)).toHaveValue(/整理笔记/)
   expect(await calls(page)).toHaveLength(1)
-  await button(page, '附带历史对话').click()
-  await button(page, '发送预览').click()
-  await expect(dialog).toContainText('不附带历史对话')
+  await expect(button(page, '附带历史对话')).toHaveCount(0)
+  await button(page, '本次资料').click()
+  await expect(dialog).toContainText('将附带的对话 · 1 轮')
+  await expect(dialog.getByRole('checkbox', { name: '附带当前对话最近六轮' })).toHaveCount(0)
+  await button(page, '确认范围').click()
+  await button(page, '发送').click()
+  await dialog.getByText('将附带的对话 · 1 轮').click()
+  await expect(dialog.getByText('人工输入')).toBeVisible()
   await button(page, '确认发送').click()
-  const [, next] = await calls(page)
+  const [first, next] = await calls(page)
   expect(next.prompt).toContain('客观依据 ABC')
-  expect(next.history).toEqual([])
+  expect(next.sessionId).toBe(first.sessionId)
+  expect(next.history.map((m) => m.content)).toEqual(['人工输入', '合成回复 1'])
 })
 
 test('每轮取最后一次累计用量，未报告单列，按会话删除与清空均可取消并保留草稿', async ({ page }) => {
@@ -160,7 +174,7 @@ async function anchoredNote(page: Page) {
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).selectText()
   await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
   await button(page, '打开笔记').click()
-  await page.getByLabel('笔记内容').fill('仅发送这段修改后的笔记')
+  await fillNote(page, '仅发送这段修改后的笔记')
   await button(page, '询问 Vell').click()
 }
 
@@ -267,8 +281,11 @@ test('连续使用技能只在本对话生效，变量不沿用，填入与预�
   await button(page, '填入问题').click()
   await expect(field).toHaveValue(/后续问题[\s\S]+验证集/)
   await expect(field).not.toHaveValue(/样本量/)
-  await button(page, '发送预览').click()
-  await button(page, '取消发送').click()
+  await button(page, '本次资料').click()
+  await button(page, '范围预览 · 0').click()
+  await expect(page.getByRole('dialog')).toContainText('将附带的对话 · 1 轮')
+  await button(page, '取消').click()
+  await expect(field).toHaveValue(/后续问题[\s\S]+验证集/)
   expect(await calls(page)).toHaveLength(1)
   await button(page, '新对话').click()
   await expect(button(page, '停止连续使用')).toHaveCount(0)
@@ -285,7 +302,7 @@ test('网页与 PDF 混合问答只发送明示的笔记正文，写作前从两
   await page.getByLabel('页面标题').fill('原网页标题')
   await page.getByLabel('网页正文').fill('原网页片段不发给模型')
   await button(page, '存为笔记').click()
-  await page.getByLabel('笔记内容').fill('选中网页笔记')
+  await fillNote(page, '选中网页笔记')
 
   await page.locator('.nt-editor').getByRole('button', { name: '询问 Vell' }).click()
   await button(page, '本次资料').click()

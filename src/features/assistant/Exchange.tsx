@@ -1,3 +1,4 @@
+import { resumable, receiptLabel } from './checkpoints'
 import { useAnswerActions } from './useAnswerActions'
 import { modelLabel } from './profiles'
 import { completeAnswer } from './answerPlan'
@@ -9,14 +10,16 @@ import { usageLabel } from './shared'
 import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
 import { StudyAction } from './StudyAction'
 import { AnswerSources, SourceChoice } from './AnswerSources'
+import { AnswerMarkdown } from './AnswerMarkdown'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { Logo } from '../../shared/ui'
+import { Wordmark } from '../../shared/ui'
 import type { WebExcerpt, EditProject, Message, Project, Source } from '../../shared/model'
 import type { Insert } from '../writing/shared'
 import type { Hit } from '../workspace/shared'
 import type { Assistant } from './useAssistant'
 
 const EvidencePicker = lazy(() => import('./EvidencePicker'))
+const VisualAction = lazy(() => import('./VisualAction'))
 const MaterialReview = lazy(() =>
   import('../submission/MaterialReview').then((m) => ({ default: m.MaterialReview })),
 )
@@ -27,6 +30,7 @@ const MatrixAnswer = lazy(() => import('../library/MatrixReview'))
 const ReplyAction = lazy(() => import('../submission/ReplyPreview').then((m) => ({ default: m.ReplyAction })))
 type Props = {
   message: Message
+  showModel: boolean
   project: Project
   edit: EditProject
   assistant: Assistant
@@ -43,6 +47,7 @@ export function Exchange(props: Props) {
 
 function SentExchange({
   message: m,
+  showModel,
   project: p,
   openSource,
   edit,
@@ -51,7 +56,7 @@ function SentExchange({
   onNote,
   onInsert,
 }: Props) {
-  const answer = useRef<HTMLParagraphElement>(null)
+  const answer = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const { choose, choosing, close, note, insert } = useAnswerActions(m, onNote, onInsert)
@@ -67,8 +72,12 @@ function SentExchange({
         </details>
       )}
       <div className="row answer-name">
-        <Logo />
-        Vell
+        <Wordmark />
+        {showModel && m.model && (
+          <span className="cut muted answer-model" title={modelLabel(m)}>
+            {modelLabel(m)}
+          </span>
+        )}
         {!m.busy && (m.model || m.usage) && (
           <span
             className="cut muted chat-usage"
@@ -80,16 +89,83 @@ function SentExchange({
           </span>
         )}
       </div>
+      {(m.context || m.coverage) && (
+        <details className="task-stats">
+          <summary>
+            {m.context &&
+              '上下文约 ' +
+                Math.round((100 * (m.context.used ?? m.context.estimated)) / m.context.capacity) +
+                '%'}
+            {m.coverage &&
+              (m.context ? ' · ' : '') +
+                '已读取 ' +
+                m.coverage.pages.length +
+                ' / ' +
+                m.coverage.total +
+                ' 处原文'}
+          </summary>
+          {m.context && (
+            <>
+              <p>
+                {m.context.used != null ? '最近一次请求' : '问题与历史'}约{' '}
+                {(m.context.used ?? m.context.estimated).toLocaleString()} /{' '}
+                {m.context.capacity.toLocaleString()} Token
+              </p>
+              <p>
+                近期问答 {m.context.history} 轮
+                {m.context.summarized > 0 && ' · 早期摘要 ' + m.context.summarized + ' 轮'}
+                {!!m.context.pruned && ' · 另精简 ' + m.context.pruned + ' 项'}
+              </p>
+            </>
+          )}
+          {m.coverage && <p>仅统计工具已读取的原文位置，检索片段不计入。</p>}
+        </details>
+      )}
       {m.tools?.length && (
         <details>
           <summary>工具记录 · {m.tools.length}</summary>
-          {m.tools.map((s, i) => (
-            <p key={i}>{s}</p>
-          ))}
+          {m.tools.map((s, i) => {
+            const detail = m.toolDetails?.find((t) => t.index === i)
+            return (
+              <div key={i} className="tool-entry">
+                <p>{s}</p>
+                {detail && (
+                  <span>
+                    {detail.name} ·{' '}
+                    {
+                      {
+                        complete: '完成',
+                        failed: '未完成',
+                        cancelled: '已取消',
+                        interactive: '等待操作',
+                        skipped: '已跳过',
+                      }[detail.status]
+                    }{' '}
+                    · {detail.ms < 1000 ? detail.ms + ' ms' : (detail.ms / 1000).toFixed(1) + ' s'}
+                  </span>
+                )}
+              </div>
+            )
+          })}
         </details>
       )}
-      {m.busy && !m.answer && <p className="muted">正在等待模型回复…</p>}
-      <p ref={answer}>{m.answer}</p>
+      {m.busy && (a.progress || !m.answer) && (
+        <p role="status" className="muted">
+          {a.progress
+            ? '正在' + a.progress + '…'
+            : m.tools?.length
+              ? '正在整理查阅结果…'
+              : '正在等待模型回复…'}
+        </p>
+      )}
+      {m.answer && <AnswerMarkdown ref={answer} text={m.answer} />}
+      {!m.busy &&
+        !m.error &&
+        m.visuals?.map((proposal) => (
+          <Suspense key={proposal.kind} fallback={<p>{proposal.input.title}</p>}>
+            <VisualAction proposal={proposal} message={m} project={p} edit={edit} pick={pick} />
+          </Suspense>
+        ))}
       <AnswerSources
         project={p}
         message={m}
@@ -132,6 +208,14 @@ function SentExchange({
         </Suspense>
       )}
       {m.study && <StudyAction message={m} project={p} edit={edit} pick={pick} openSource={openSource} />}
+      {!!m.receipts?.length && (
+        <details open={!!m.error}>
+          <summary>操作进度 · {m.receipts.length}</summary>
+          {m.receipts.map((r) => (
+            <p key={r.key}>{receiptLabel(r)}</p>
+          ))}
+        </details>
+      )}
       {m.error && (
         <p className="red" role="alert">
           {m.error}
@@ -196,7 +280,11 @@ function SentExchange({
         ))}
       {!m.busy && (
         <div className="row wrap reply-actions" role="group" aria-label="回复操作">
-          <ToolbarIcon label="重试" disabled={!!a.running} onClick={() => a.retry(m)}>
+          <ToolbarIcon
+            label={resumable(p, m) ? '继续未完成的任务' : '重试'}
+            disabled={!!a.running}
+            onClick={() => a.retry(m)}
+          >
             <RotateCcw />
           </ToolbarIcon>
           {completeAnswer(m) && (

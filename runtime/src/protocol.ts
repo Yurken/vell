@@ -23,6 +23,7 @@ export const start = identity
     provider: z.enum(['openai', 'anthropic', 'responses']).default('openai'),
     tools: z.boolean().default(true),
     prompt: z.string().trim().min(1).max(64000),
+    modelChanged: z.boolean().optional(),
     page: z
       .object({ number: z.int().positive(), text: z.string().max(128000), title: z.string().max(2048) })
       .nullish(),
@@ -68,6 +69,7 @@ export type Start = z.infer<typeof start>
 
 export const toolNames = [
   'read_page',
+  'read_selected_pages',
   'propose_draft',
   'search_selected_papers',
   'read_selected_page',
@@ -83,6 +85,8 @@ export function allowedTools(request: Start): readonly (typeof toolNames)[number
         return !!request.page
       case 'propose_draft':
         return true
+      case 'read_selected_pages':
+        return (request.corpus?.pages.length ?? 0) > 1
       case 'search_selected_papers':
       case 'read_selected_page':
         return !!request.corpus?.pages.length

@@ -34,7 +34,7 @@ export function agenda(project: Project, today = localDay()) {
     let hit: Hit
     if (planId && plan) {
       const kind = ['假设', '开放问题', '任务', '学习路线'].includes(plan.kind) ? ' · ' + plan.kind : ''
-      hit = { tab: 'plan', planId, category: '研究计划' + kind, title: text }
+      hit = { tab: 'home', planId, category: '研究计划' + kind, title: text }
     } else if (submissionId && entry) {
       const round = entry.round && Number.isSafeInteger(entry.round) && entry.round > 0 ? entry.round : 1
       hit = {
@@ -45,7 +45,7 @@ export function agenda(project: Project, today = localDay()) {
       }
     } else continue
     hit.title = calendarTitle(hit)
-    rows.push({ key: hit.tab + '-' + (planId || submissionId), date, days, hit })
+    rows.push({ key: planId ? 'plan-' + planId : 'submission-' + submissionId, date, days, hit })
   }
   return rows
 }
@@ -69,7 +69,7 @@ function calendarTitle(hit: Hit) {
     .trim()
     .split(/[\r\n\u2028\u2029]/u, 1)[0]
     .trim()
-  if (hit.tab !== 'plan') return line
+  if (!hit.planId) return line
   const chars = Array.from(line)
   return chars.length <= titleLimit ? line : chars.slice(0, titleLimit).join('') + '…'
 }

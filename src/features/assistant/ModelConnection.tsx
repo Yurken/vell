@@ -1,9 +1,11 @@
-import { RefreshCw, Star } from 'lucide-react'
+import { useId, useState } from 'react'
+import { Eye, EyeOff, RefreshCw, Star } from 'lucide-react'
 import { isTauri } from '@tauri-apps/api/core'
 import { IconButton } from '../../shared/ui'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { providers, switchProvider, type Config } from './profiles'
 import { localEndpoint } from './shared'
+import { ProfileOptions } from './ModelSelector'
 import type { Profiles } from './useProfiles'
 
 function QuickSwitch({ state }: { state: Profiles }) {
@@ -24,59 +26,48 @@ function QuickSwitch({ state }: { state: Profiles }) {
         <option disabled value="">
           选择已保存的模型
         </option>
-        {[true, false].map((favorite) => {
-          const options = profiles.filter((p) => !!p.favorite === favorite)
-          return (
-            options.length > 0 && (
-              <optgroup key={String(favorite)} label={favorite ? '常用' : '最近使用'}>
-                {options.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.provider === 'codex'
-                      ? 'Codex CLI · ' + (item.model === 'default' ? '默认模型' : item.model)
-                      : [item.model, providers[item.provider], item.baseUrl].join(' · ')}
-                    {item.offline ? ' · 仅本机' : ''}
-                    {item.tools ? '' : ' · 仅文本'}
-                  </option>
-                ))}
-              </optgroup>
-            )
-          )
-        })}
+        <ProfileOptions
+          profiles={profiles}
+          caption={(item) => {
+            const name =
+              item.provider === 'codex'
+                ? 'Codex CLI · ' + (item.model === 'default' ? '默认模型' : item.model)
+                : [item.model, providers[item.provider], item.baseUrl].join(' · ')
+            return name + (item.offline ? ' · 仅本机' : '') + (item.tools ? '' : ' · 仅文本')
+          }}
+        />
       </select>
     </label>
   )
 }
 
-function SystemKey({ state }: { state: Profiles }) {
-  const { key, mode, chooseMode, settings } = state
-  if (!isTauri() || !settings.baseUrl.trim() || !settings.model.trim()) return null
-  const typed = !!key.trim()
+function ModelKey({ state }: { state: Profiles }) {
+  const [visible, setVisible] = useState(false)
+  const id = useId()
   return (
-    <>
-      <div className="row wrap">
-        <label className="row fill">
-          <input
-            type="checkbox"
-            checked={typed ? mode === 'store' : mode === 'use'}
-            onChange={(event) => chooseMode(event.target.checked ? (typed ? 'store' : 'use') : 'session')}
-          />
-          {typed ? '在本机记住密钥' : '使用已存密钥'}
-        </label>
-        {!typed && (
-          <button className="link" onClick={() => chooseMode(mode === 'delete' ? 'session' : 'delete')}>
-            {mode === 'delete' ? '取消删除' : '删除已存密钥'}
-          </button>
-        )}
+    <div className="model-key">
+      <label htmlFor={id}>API 密钥</label>
+      <div>
+        <input
+          id={id}
+          className="field"
+          type={visible ? 'text' : 'password'}
+          value={state.key}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(e) => state.changeKey(e.target.value)}
+          placeholder={state.loading ? '读取中…' : undefined}
+        />
+        <ToolbarIcon
+          label={visible ? '隐藏 API 密钥' : '显示 API 密钥'}
+          aria-pressed={visible}
+          onClick={() => setVisible(!visible)}
+        >
+          {visible ? <EyeOff /> : <Eye />}
+        </ToolbarIcon>
       </div>
-      {mode === 'store' && (
-        <span className="muted">保存到系统钥匙串或凭据管理器，替换此配置的已存密钥。</span>
-      )}
-      {mode === 'delete' && (
-        <span className="red" role="status">
-          保存设置时将从本机删除当前接口、地址和模型的密钥。
-        </span>
-      )}
-    </>
+    </div>
   )
 }
 
@@ -106,7 +97,7 @@ function CodexModel({ state }: { state: Profiles }) {
 }
 
 export function ModelConnection({ state }: { state: Profiles }) {
-  const { settings, change, key, changeKey, cleared, current, favorite, pinned } = state
+  const { settings, change, current, favorite, pinned } = state
   const cli = settings.provider === 'codex'
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   return (
@@ -175,27 +166,22 @@ export function ModelConnection({ state }: { state: Profiles }) {
           <Star fill={pinned ? 'currentColor' : 'none'} />
         </IconButton>
       </div>
+      <label>
+        上下文容量（Token）
+        <input
+          type="number"
+          className="field"
+          min={4096}
+          max={2097152}
+          value={settings.contextWindow ?? ''}
+          placeholder={remote || cli ? '默认 32768' : '默认 16384'}
+          onChange={(e) =>
+            change({ ...settings, contextWindow: e.target.value ? Number(e.target.value) : undefined })
+          }
+        />
+      </label>
       {!cli && (
-        <>
-          <label>
-            API 密钥
-            <input
-              className="field"
-              type="password"
-              value={key}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => changeKey(e.target.value)}
-              placeholder={state.mode === 'use' ? '使用本机已存密钥' : '仅本次启动有效'}
-            />
-          </label>
-          <SystemKey state={state} />
-          {cleared && (
-            <span role="status" className="muted">
-              服务地址或接口已更改，需重新填写密钥。
-            </span>
-          )}
-        </>
+        <ModelKey key={JSON.stringify([settings.provider, settings.baseUrl, settings.model])} state={state} />
       )}
       <label className="row">
         <input
@@ -209,14 +195,14 @@ export function ModelConnection({ state }: { state: Profiles }) {
         <p className="muted">
           {settings.offline
             ? 'Codex CLI 使用远端模型，请先关闭上方限制。'
-            : '通过 Codex CLI 的隔离会话向远端模型发送问题与指定材料。需要支持此功能的新版 CLI。'}
+            : 'Codex CLI 使用隔离会话，远端模型会收到问题、当前对话的近期问答和早期摘要、指定材料和按需查阅的内容。'}
         </p>
       ) : (
         remote && (
           <p className="muted">
             {settings.offline
               ? '当前仅允许本机连接。若要使用远端模型，请先关闭上方限制。'
-              : '发送时，所选服务会收到问题与指定材料。可在侧栏关闭历史对话。'}
+              : '所选服务会收到问题、当前对话的近期问答和早期摘要、指定材料和按需查阅的内容。新对话不会带入之前的问答。'}
           </p>
         )
       )}
@@ -226,7 +212,7 @@ export function ModelConnection({ state }: { state: Profiles }) {
           checked={settings.tools !== false}
           onChange={(e) => change({ ...settings, tools: e.target.checked })}
         />
-        允许模型读取所选原文、提出文稿建议{isTauri() && '、调用已授权的 MCP 工具'}
+        允许模型按需查阅项目和原文，使用 Vell 工具{isTauri() && '及已授权的 MCP 工具'}
       </label>
       <label className="row">
         <input

@@ -34,6 +34,7 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
   const [discovery, setDiscovery] = useState<LibraryProps['discover']>()
   const [lookup, setLookup] = useState<PlanLookup>()
   const [selected, setSelected] = useState<Source>()
+  const [mapSource, setMapSource] = useState<Source>()
   const [plan, setPlan] = useState<Source>()
   const [recorded, record] = useState<RunInput>()
   function discover(query: string, initial?: EvidenceTarget) {
@@ -55,7 +56,7 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
   }
   function linked(returnToPlan: boolean) {
     dismissPlan()
-    if (returnToPlan) go('plan')
+    if (returnToPlan) go('home')
     notify('已关联计划依据')
   }
   function saveRun(input: RunInput) {
@@ -67,8 +68,9 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
     record(undefined)
     notify(run.status === '计划中' ? '已保存实验计划' : '已保存实验记录')
   }
-  function action(source: Source, kind: 'plan' | 'experiment' | 'translate' | 'evidence') {
+  function action(source: Source, kind: 'plan' | 'experiment' | 'translate' | 'evidence' | 'mindmap') {
     setSelected(undefined)
+    if (kind === 'mindmap') setMapSource(source)
     if (kind === 'plan') setPlan(source)
     if (kind === 'experiment')
       record({ name: '', config: '', result: '', log: '', reported: source.quote, source })
@@ -92,6 +94,12 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
     consumed: () => setDiscovery(undefined),
     selected,
     setSelected,
+    mapSource,
+    closeMap: () => setMapSource(undefined),
+    openMap: () => {
+      setMapSource(undefined)
+      go('mindmap')
+    },
     plan,
     lookup,
     setLookup,

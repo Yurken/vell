@@ -10,7 +10,7 @@
   --window-inset: 88px;
 }
 
-:root[data-macos='windowed'] .lefttop > :is(.vell, .brand) {
+:root[data-macos='windowed'] .lefttop > .brand {
   display: none;
 }
 
@@ -29,7 +29,7 @@
   container: vell-toolbar / inline-size;
 }
 
-:is(.lefttop, .top, .split-head, .panel-tabs)[data-tauri-drag-region] {
+:is(.lefttop, .rail-top, .top, .split-head, .panel-tabs)[data-tauri-drag-region] {
   -webkit-user-select: none;
   user-select: none;
 }

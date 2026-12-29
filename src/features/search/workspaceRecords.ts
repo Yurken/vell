@@ -21,7 +21,7 @@ export function* workspaceRecords(project: Project, namesOnly: boolean): Generat
       id: 'question',
       title: project.question,
       excerpt: true,
-      hit: { category: '研究问题', tab: 'plan' },
+      hit: { category: '研究问题', tab: 'home' },
     }
   for (const f of project.papers) {
     yield {
@@ -41,12 +41,29 @@ export function* workspaceRecords(project: Project, namesOnly: boolean): Generat
     }
   }
   for (const n of project.notes) {
+    const title = n.title?.trim()
     yield {
       id: 'note:' + n.id,
-      title: n.text || n.source?.quote || n.web?.title || '空白笔记',
-      fields: [n.web?.title, n.web?.quote, n.source?.quote],
-      excerpt: true,
+      title: title || n.text || n.source?.quote || n.web?.title || '空白笔记',
+      fields: [title ? n.text : undefined, n.web?.title, n.web?.quote, n.source?.quote],
+      excerpt: !title,
       hit: { category: '笔记', tab: 'notes', noteId: n.id },
+    }
+  }
+  for (const map of project.mindMaps ?? []) {
+    for (const node of map.nodes)
+      yield {
+        id: 'mindmap:' + map.id + ':' + node.id,
+        title: node.topic,
+        excerpt: true,
+        hit: { category: '思维导图', tab: 'mindmap', mindMapId: map.id, mindNodeId: node.id },
+      }
+  }
+  for (const plot of project.plots ?? []) {
+    yield {
+      id: 'plot:' + plot.id,
+      title: plot.name,
+      hit: { category: '绘图', tab: 'plots', plotId: plot.id },
     }
   }
   for (const d of project.drafts) {
@@ -70,7 +87,7 @@ export function* workspaceRecords(project: Project, namesOnly: boolean): Generat
       id: 'plan:' + plan.id,
       title: plan.versions[0].text,
       excerpt: true,
-      hit: { category: '计划 · ' + plan.kind, tab: 'plan', planId: plan.id },
+      hit: { category: '计划 · ' + plan.kind, tab: 'home', planId: plan.id },
     }
   }
   const names = duplicateRunNames(project.runs)

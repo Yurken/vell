@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { expectNote, fillNote } from './noteEditor'
 
 const local = (page: Page) => page.getByRole('dialog', { name: '搜索项目' })
 const all = (page: Page) => page.getByRole('dialog', { name: '搜索全部项目' })
@@ -14,10 +15,9 @@ async function open(page: Page, query?: string) {
 test('项目搜索以方向键定位，返回恢复可见位置，原记录失效时禁止回车跳往首项', async ({ page }) => {
   await page.goto('/')
   await page.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
-  const note = page.getByLabel('笔记内容')
   for (let i = 0; i < 14; i++) {
     await page.getByRole('button', { name: '新建笔记', exact: true }).click()
-    await note.fill('同一主题 · 记录 ' + i)
+    await fillNote(page, '同一主题 · 记录 ' + i)
   }
   const field = await open(page, '同一主题')
   const rows = local(page).locator('.search-entry')
@@ -34,7 +34,7 @@ test('项目搜索以方向键定位，返回恢复可见位置，原记录失�
   await expect(field).toHaveAttribute('aria-activedescendant', (await last.getAttribute('id'))!)
   await expect(field).toBeFocused()
   await field.press('Enter')
-  await expect(note).toHaveValue(text)
+  await expectNote(page, text)
   await open(page)
   await expect(last).toBeInViewport()
   await expect(last).toHaveAttribute('aria-current', 'location')
@@ -43,17 +43,17 @@ test('项目搜索以方向键定位，返回恢复可见位置，原记录失�
   await field.press('ArrowUp')
   await field.press('Enter')
   await expect(local(page)).toHaveCount(0)
-  await note.fill('另一个主题')
+  await fillNote(page, '另一个主题')
   await open(page)
   await expect(rows).toHaveCount(13)
   await expect(local(page)).toContainText('原结果已失效')
   await field.press('Enter')
   await expect(field).toBeFocused()
-  await expect(note).toHaveValue('另一个主题')
+  await expectNote(page, '另一个主题')
   await field.press('ArrowDown')
   await expect(rows.first()).toHaveAttribute('aria-current', 'location')
   await field.press('Enter')
-  await expect(note).toHaveValue(/同一主题/)
+  await expectNote(page, /同一主题/)
 })
 
 test('导入期间跳过停用工具和其他项目，解锁后可定位另一项目并回到该条搜索结果', async ({ page }) => {

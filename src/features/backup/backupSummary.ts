@@ -17,6 +17,8 @@ export function summary(p: Project, migration: boolean) {
     ...files,
     ...(attachments ? [attachments + ' 个实验附件'] : []),
     `${p.notes.length} 条笔记`,
+    ...(p.mindMaps?.length ? [p.mindMaps.length + ' 张思维导图'] : []),
+    ...(p.plots?.length ? [p.plots.length + ' 张图'] : []),
     `${drafts} 篇文稿`,
     `${p.runs.length} 条实验`,
     `${p.submissions.length} 次投稿`,

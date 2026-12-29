@@ -54,7 +54,7 @@ export function Settings(props: SettingsProps) {
             void state.save()
           }}
         >
-          {state.busy ? '正在保存…' : state.mode === 'delete' ? '删除密钥并保存设置' : '保存设置'}
+          {state.busy ? '正在保存…' : '保存设置'}
         </button>
       </div>
     </Dialog>

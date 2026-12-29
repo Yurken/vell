@@ -73,7 +73,7 @@ export async function exportProject(project: Project, options: PackageOptions | 
   )
   const docs = []
   for (const [i, f] of project.papers.entries()) {
-    const path = '原文/' + stem(i, f.title) + '.pdf'
+    const path = 'Papers/' + stem(i, f.title) + '.pdf'
     if (scope.originals) {
       const bytes = await database.readPdf(f.id)
       if (bytes.length !== f.size) throw Error('PDF 与导入时的大小不符，请重新导入。')
@@ -94,11 +94,11 @@ export async function exportProject(project: Project, options: PackageOptions | 
     ),
   )
   for (const [i, n] of project.notes.entries())
-    put('笔记/' + stem(i, packageNoteTitle(n)) + '.md', noteMarkdown(n, project.papers))
+    put('Notes/' + stem(i, packageNoteTitle(n)) + '.md', noteMarkdown(n, project.papers))
   const images: Map<number, string>[] = []
   for (const [i, d] of project.drafts.entries()) {
-    const prefix = '文稿/' + stem(i, d.title)
-    const paths = await addDraft(put, project, d, i, '文稿/')
+    const prefix = 'Drafts/' + stem(i, d.title)
+    const paths = await addDraft(put, project, d, i, 'Drafts/')
     images.push(paths)
     put(
       prefix + '-出处.json',

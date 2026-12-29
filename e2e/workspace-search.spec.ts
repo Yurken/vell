@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
+import { expectNote } from './noteEditor'
 import type { Workspace } from '../src/shared/model'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
@@ -162,11 +164,12 @@ test('跨项目搜索只检索本机资料，能从实验、笔记、计划与�
   await field.fill('笔记第17条')
   await expect(row(page, '荧光笔记第17条')).toBeVisible()
   await field.press('Enter')
-  await expect(page.getByLabel('笔记内容')).toHaveValue('荧光笔记第17条')
+  await expectNote(page, '荧光笔记第17条')
   await back(page)
   await field.fill('对照组采样')
   await row(page, '对照组采样').click()
-  await expect(page.locator('[data-plan="plan"]')).toContainText('对照组采样')
+  const plans = page.getByRole('region', { name: '研究计划' })
+  await expect(plans.locator('[data-plan="plan"]')).toContainText('对照组采样')
   await back(page)
   await field.fill('光谱测量技术')
   await row(page, '光谱测量技术').click()
@@ -213,7 +216,7 @@ test('本机 PDF 正在导入时不能按回车或点击命中项切换项目', 
 
 test('模型任务未结束时锁定跨项目跳转，停止后解除限制', async ({ page }) => {
   await projects(page)
-  await button(page, '模型设置').click()
+  await openModelSettings(page)
   const settings = page.getByRole('dialog')
   await settings.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await settings.getByLabel('模型', { exact: true }).fill('mock')

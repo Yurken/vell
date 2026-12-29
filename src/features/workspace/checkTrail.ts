@@ -49,7 +49,7 @@ export function markCheck(
 export function checkDestination(p: Project, trail: CheckTrail): Hit | undefined {
   if (p.id !== trail.projectId || !p.drafts.some((d) => d.id === trail.draftId)) return
   const common = { title: '', category: '校验', draftId: trail.draftId }
-  if (!trail.review) return { ...common, tab: 'tools' }
+  if (!trail.review) return { ...common, tab: 'write' }
   const entry = p.submissions.find((s) => s.id === trail.review?.submissionId)
   if (!entry || entry.draftId !== trail.draftId || p.submissions.some((s) => s.previousId === entry.id))
     return

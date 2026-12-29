@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -6,8 +7,7 @@ const report = resolve('docs/vell-research-plan.pdf')
 
 async function openPreview(page: Page) {
   await page.goto('/')
-  await page.locator('#left').getByText('工具', { exact: true }).click()
-  await page.getByRole('button', { name: '临时阅读', exact: true }).click()
+  await openSkill(page, '临时阅读')
   const dialog = page.getByRole('dialog', { name: '临时阅读' })
   await expect(dialog).toBeVisible()
   return dialog
@@ -33,7 +33,7 @@ async function paperCount(page: Page) {
 test('临时阅读支持翻页、缩放和查找，关闭与重启均不留原件', async ({ page }) => {
   const preview = await openPreview(page)
   await preview.getByLabel('选择临时 PDF').setInputFiles(report)
-  await expect(preview.locator('canvas')).toBeVisible()
+  await expect(preview.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await preview.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(preview.getByLabel('页码')).toHaveValue('2')
   await preview.getByRole('button', { name: '放大', exact: true }).click()
@@ -61,7 +61,7 @@ test('仅保留有效 PDF，导入与重启后恢复临时阅读页码和缩放'
   await expect(preview.getByRole('alert')).toContainText('PDF')
   await expect(preview.getByRole('button', { name: '保留到项目' })).toHaveCount(0)
   await input.setInputFiles(report)
-  await expect(preview.locator('canvas')).toBeVisible()
+  await expect(preview.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   expect(await paperCount(page)).toBe(0)
   await preview.getByLabel('页码').fill('7')
   await preview.getByLabel('页码').press('Enter')
@@ -70,13 +70,13 @@ test('仅保留有效 PDF，导入与重启后恢复临时阅读页码和缩放'
   await expect(preview.locator('.rd-scale')).toHaveText('110%')
   await preview.getByRole('button', { name: '保留到项目' }).click()
   await expect(preview).toHaveCount(0)
-  await expect(page.locator('#middle .rd-page canvas')).toBeVisible()
+  await expect(page.locator('#middle .rd-sheet[aria-current=page] canvas')).toBeVisible()
   await expect(page.locator('#middle').getByLabel('页码', { exact: true })).toHaveValue('7')
   await expect(page.locator('#middle .rd-scale')).toHaveText('110%')
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
   expect(await paperCount(page)).toBe(1)
   await page.reload()
-  await expect(page.locator('#middle .rd-page canvas')).toBeVisible()
+  await expect(page.locator('#middle .rd-sheet[aria-current=page] canvas')).toBeVisible()
   await expect(page.locator('#middle').getByLabel('页码', { exact: true })).toHaveValue('7')
   await expect(page.locator('#middle .rd-scale')).toHaveText('110%')
 })
@@ -96,7 +96,7 @@ test('空白工作台拖入首份 PDF 只预览，可在保留时新建项目或
     (await readFile(report)).toString('base64'),
   )
   const modal = page.getByRole('dialog', { name: '临时阅读' })
-  await expect(modal.locator('canvas')).toBeVisible()
+  await expect(modal.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   expect(await paperCount(page)).toBe(0)
   await modal.getByLabel('目标项目').selectOption('')
   await modal.getByLabel('新项目名称').fill('项目乙')
@@ -106,10 +106,9 @@ test('空白工作台拖入首份 PDF 只预览，可在保留时新建项目或
   await expect(page.locator('.proj')).toContainText('项目乙')
   const current = page.locator('#middle').getByLabel('页码', { exact: true })
   await expect(current).toHaveValue('4')
-  await page.locator('#left').getByText('工具', { exact: true }).click()
-  await page.getByRole('button', { name: '临时阅读', exact: true }).click()
+  await openSkill(page, '临时阅读')
   await modal.getByLabel('选择临时 PDF').setInputFiles(report)
-  await expect(modal.locator('canvas')).toBeVisible()
+  await expect(modal.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await modal.getByLabel('目标项目').selectOption({ label: '我的研究' })
   await modal.getByLabel('页码').fill('2')
   await modal.getByLabel('页码').press('Enter')
@@ -119,7 +118,7 @@ test('空白工作台拖入首份 PDF 只预览，可在保留时新建项目或
   expect(await paperCount(page)).toBe(1)
   await page.locator('.proj').click()
   await page.getByRole('dialog').getByText('项目乙').click()
-  await expect(page.getByRole('button', { name: '临时阅读', exact: true })).toBeVisible()
-  await page.locator('.tabs').getByRole('button', { name: 'first', exact: true }).click()
+  await expect(page.locator('.proj')).toContainText('项目乙')
+  await expect(page.locator('.tab.selected')).toContainText('first')
   await expect(current).toHaveValue('4')
 })

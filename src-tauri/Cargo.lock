@@ -4738,10 +4738,12 @@ dependencies = [
  "image",
  "objc2",
  "objc2-foundation",
+ "objc2-web-kit",
  "png",
  "quick-xml",
  "regex",
  "reqwest 0.12.28",
+ "ring",
  "rustix",
  "serde",
  "serde_json",
@@ -4758,6 +4760,7 @@ dependencies = [
  "windows",
  "windows-future",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

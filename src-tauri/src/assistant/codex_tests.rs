@@ -23,6 +23,9 @@ async fn installed_codex() {
         "Codex connected, {} available models",
         info["models"].as_array().unwrap().len()
     );
+    if mode == "context" {
+        return installed_context().await;
+    }
     if mode == "image" {
         use base64::{engine::general_purpose::STANDARD, Engine};
         use image::{codecs::jpeg::JpegEncoder, Rgb, RgbImage};
@@ -80,6 +83,102 @@ async fn installed_codex() {
     );
 }
 
+// Opt in with VELL_CODEX_SMOKE=context. Each turn starts a new isolated CLI
+// thread. Only synthetic question/answer pairs are shared with later turns.
+async fn installed_context() {
+    let mut history = Vec::new();
+    for (i, (question, expected)) in [
+        (
+            "请批量阅读全部两页，简述方法，保留方法代号和两个步骤的原名。",
+            "read_selected_pages",
+        ),
+        (
+            "用绘画画此文档核心图，标题保留方法代号。",
+            "propose_diagram",
+        ),
+        (
+            "再为这篇做一份思维导图，标题保留方法代号。",
+            "propose_mindmap",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut data = request().data;
+        data["taskId"] = json!(format!("context-{i}"));
+        data["page"] = Value::Null;
+        data["prompt"] = json!(question);
+        data["contextWindow"] = json!(32768);
+        if i == 0 {
+            data["corpus"] = json!({"pages":[
+                {"paperId":"P1","page":1,"label":"合成文献","text":"方法代号为 VEL729。第一步是松针筛选。"},
+                {"paperId":"P1","page":2,"label":"合成文献","text":"接下来只执行第二步，即蓝帆排序。"}
+            ],"runs":[]});
+        } else {
+            data["history"] = json!(history);
+            data["visualTools"] = json!(true);
+        }
+        let task = native::prepare(data).unwrap();
+        let (_sender, mut stop) = oneshot::channel();
+        let mut answer = String::new();
+        let mut tools = Vec::new();
+        let mut done = false;
+        chat(
+            &task,
+            |event| {
+                match event["type"].as_str().unwrap() {
+                    "delta" => answer.push_str(event["text"].as_str().unwrap()),
+                    "tool" => tools.push(event),
+                    "error" => panic!("{}", event["message"]),
+                    "done" => done = true,
+                    _ => {}
+                }
+                Ok(())
+            },
+            &mut stop,
+        )
+        .await
+        .unwrap();
+        assert!(done);
+        let output = tools
+            .iter()
+            .find(|e| e["name"] == *expected)
+            .unwrap_or_else(|| panic!("missing tool {expected} in turn {}", i + 1));
+        if i == 0 {
+            assert_eq!(output["pages"], json!([0, 1]));
+            assert!(["VEL729", "松针筛选", "蓝帆排序"]
+                .iter()
+                .all(|s| answer.contains(s)));
+        } else {
+            assert!(output["visual"]["title"]
+                .as_str()
+                .unwrap()
+                .contains("VEL729"));
+        }
+        println!("turn {} verified {expected}", i + 1);
+        history.push(json!({"role":"user","content":question}));
+        history.push(json!({"role":"assistant","content":answer}));
+    }
+}
+
+#[tokio::test]
+async fn workspace_routing_failure_does_not_request_sign_in_or_expose_details() {
+    let error = json!({"code":-32603,"message":"workspace routing discovery failed: sensitive"});
+    let mut rpc = Rpc::new(tokio::io::sink(), frames(&[json!({"id":1,"error":error})]));
+    let message = rpc.call("account/read", json!({})).await.unwrap_err();
+    assert!(
+        message.contains("网络") && !message.contains("login") && !message.contains("sensitive")
+    );
+    let result = replay(
+        &request(),
+        &[json!({"method":"error","params":{
+            "threadId":"t","turnId":"u","error":error
+        }})],
+    )
+    .await;
+    assert_eq!(result.answer.unwrap_err(), message);
+}
+
 #[test]
 fn cli_requires_its_own_login_and_an_explicit_online_request() {
     let original = request().data;
@@ -90,6 +189,8 @@ fn cli_requires_its_own_login_and_an_explicit_online_request() {
         ("baseUrl", json!("codex://cli/override")),
         ("apiKey", json!("test-api-key")),
         ("credentialToken", json!("test-token")),
+        ("localKey", json!("saved")),
+        ("localKey", json!("legacy")),
         ("model", json!("--profile")),
         ("model", json!("model name")),
         ("provider", json!("openai")),
@@ -157,6 +258,47 @@ fn startup_exposes_only_tools_and_turn_input_omits_page_text() {
             json!({"type":"image","url":"data:image/jpeg;base64,abc"})
         ]
     );
+}
+
+#[tokio::test]
+async fn codex_uses_task_scoped_workspace_tools_and_anonymous_positions() {
+    let state = super::super::AssistantState::default();
+    let (_lease, _stop) = state.begin("vell-fixture").unwrap();
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect_lazy("sqlite::memory:")
+        .unwrap();
+    let mut data = request().data;
+    data.as_object_mut().unwrap().remove("page");
+    data["prompt"] = json!("请核对当前页的编号。");
+    let token = uuid::Uuid::new_v4().to_string();
+    data["workspace"] = json!({"folderToken":token,"focus":{"paper":2,"page":7}});
+    let mut task = native::prepare(data.clone()).unwrap();
+    super::super::workspace::attach(&mut task, &state, &pool).unwrap();
+    let params = thread_params(Path::new("."), "default", Some(&task));
+    let tools = params["dynamicTools"].to_string();
+    for name in [
+        "list_project",
+        "read_paper",
+        "search_files",
+        "read_pdf_file",
+    ] {
+        assert!(tools.contains(name));
+    }
+    assert!(!tools.contains("read_location"));
+    assert!(params["developerInstructions"]
+        .as_str()
+        .unwrap()
+        .contains("paper:2 第 7 页"));
+    assert!(!params.to_string().contains(&token));
+    assert!(!json!(input(&task.data, None)).to_string().contains(&token));
+
+    data.as_object_mut().unwrap().remove("workspace");
+    data["locationCount"] = json!(1);
+    let mut task = native::prepare(data).unwrap();
+    super::super::workspace::attach(&mut task, &state, &pool).unwrap();
+    let tools = thread_params(Path::new("."), "default", Some(&task))["dynamicTools"].to_string();
+    assert!(tools.contains("read_location"));
+    assert!(!tools.contains("list_project") && !tools.contains("read_file"));
 }
 
 fn frames(messages: &[Value]) -> std::io::Cursor<Vec<u8>> {
@@ -251,6 +393,29 @@ async fn scoped_page_and_draft_use_the_same_guarded_vell_events() {
         serde_json::from_str::<Value>(page["contentItems"][0]["text"].as_str().unwrap()).unwrap(),
         task.data["page"]
     );
+}
+
+#[tokio::test]
+async fn codex_visuals_work_without_an_answer_delta_and_need_an_explicit_grant() {
+    let mut task = request();
+    let diagram = json!({"title":"核心图","nodes":["查询","候选实体"],"edges":[{"from":1,"to":2}]});
+    let map = json!({"title":"xERTE","nodes":[{"topic":"方法","parent":0}]});
+    let messages = [
+        call(1, "propose_diagram", diagram.clone()),
+        call(2, "propose_mindmap", map.clone()),
+        completed(),
+    ];
+    assert!(replay(&task, &messages).await.answer.is_err());
+    task.data["visualTools"] = json!(true);
+    let result = replay(&task, &messages).await;
+    assert_eq!(result.answer.unwrap(), "");
+    assert_eq!(result.events.len(), 2);
+    assert_eq!(result.events[0]["visual"], diagram);
+    assert_eq!(result.events[1]["visual"], map);
+    for event in result.events {
+        assert_eq!(event["type"], "tool");
+        assert_eq!(event["taskId"], task.data["taskId"]);
+    }
 }
 
 #[tokio::test]
@@ -365,7 +530,7 @@ async fn mcp_requires_vell_approval_and_forwards_only_the_result() {
         }),
         begin: Box::new(|args| {
             Ok(native::Pending {
-                approval: json!({"type":"mcp_approval","arguments":args,"id":"check"}),
+                event: json!({"type":"mcp_approval","arguments":args,"id":"check"}),
                 response: Box::pin(async move {
                     if args["query"] != "paper" {
                         return Err("declined".into());
@@ -390,7 +555,10 @@ async fn mcp_requires_vell_approval_and_forwards_only_the_result() {
 
     let approved = replay(&task, &messages).await;
     approved.answer.unwrap();
-    assert_eq!(approved.events.len(), 1);
+    assert_eq!(approved.events.len(), 2);
+    assert_eq!(approved.events[1]["type"], "mcp_result");
+    assert_eq!(approved.events[1]["ok"], true);
+    assert_eq!(denied.events[1]["ok"], false);
     assert_eq!(approved.events[0]["type"], "mcp_approval");
     assert_eq!(approved.events[0]["arguments"], json!({"query":"paper"}));
     let response = approved.replies[0].to_string();

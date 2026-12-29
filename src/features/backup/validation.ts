@@ -1,6 +1,7 @@
 import {
   type Guard,
   str,
+  noteFields,
   bool,
   number,
   page,
@@ -14,16 +15,21 @@ import {
   cursor,
 } from './guards'
 import { annotationLink } from './annotationGuard'
+import { mindFields, mindPosition } from './mindMapGuard'
+import { plotFields, plotId } from './plotGuard'
+import { validVisuals } from '../assistant/visualProposal'
 import { validBib } from '../library/bibMetadata'
+import { isLibraryPageSize } from '../library/pagination'
 import { screening, study, paper } from './paperGuards'
 import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
 import { validMetricBlock, validMetricSummary } from '../experiments/metricValidation'
+import { taskFields } from './taskFields'
 import { validImageBlock } from '../writing/figureRules'
 
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
 const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
-const libraryPage = shape({}, { papers: str, matrix: str, left: number })
+const libraryPage = shape({}, { papers: str, matrix: str, left: number, size: isLibraryPageSize })
 const librarySort: Guard = (x) => ['default', 'title', 'year-desc', 'year-asc', 'author'].includes(String(x))
 const noteView = shape(
   { id: str, modified: number, start: number, end: number, top: number },
@@ -34,6 +40,8 @@ const place = shape(
   {
     runId: str,
     planId: str,
+    ...mindPosition,
+    plotId,
     evidenceFilter: str,
     evidenceQuery: str,
     evidenceView: str,
@@ -62,13 +70,16 @@ const history = shape({ back: list(place), forward: list(place) })
 
 const evidence = shape({ kind: str, source: anchor })
 const planVersion = shape({ text: str, created: number, sources: list(evidence) })
-const plan = shape({
-  id: str,
-  kind: str,
-  done: bool,
-  date: str,
-  versions: (x) => Array.isArray(x) && x.length > 0 && x.every(planVersion),
-})
+const plan = shape(
+  {
+    id: str,
+    kind: str,
+    done: bool,
+    date: str,
+    versions: (x) => Array.isArray(x) && x.length > 0 && x.every(planVersion),
+  },
+  { completedAt: number },
+)
 const web = shape({
   id: str,
   title: str,
@@ -87,6 +98,7 @@ const noteVersion = shape(
 const note = shape(
   { modified: number, id: str, text: str },
   {
+    ...noteFields,
     annotation: annotationLink,
     web,
     source: anchor,
@@ -136,11 +148,13 @@ const message = shape(
     model: str,
     provider: (x) => x === 'openai' || x === 'anthropic' || x === 'responses' || x === 'codex',
     created: number,
+    ...taskFields,
     usage: shape({ calls: number }, { input: number, output: number, partial: bool }),
     busy: bool,
     error: str,
     unsent: bool,
     excludeFromHistory: bool,
+    visuals: validVisuals,
     tools: strList,
     replyTarget: shape(
       { submissionId: str, draftId: str, commentId: str, round: page, baseline: str },
@@ -313,6 +327,8 @@ export const validExtensions = shape(
   },
   {
     plans: list(plan),
+    ...mindFields,
+    ...plotFields,
     codeSnapshots: validSnapshots,
     planId: str,
     evidenceFilter: str,
@@ -333,6 +349,7 @@ export const validExtensions = shape(
     noteId: str,
     noteFilter: str,
     compareRuns: strList,
+    compareMetric: str,
     candidates: list(
       shape({}, { screening, bibKey: str, bib: validBib, venue: str, screeningHistory: list(screening) }),
     ),

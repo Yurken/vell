@@ -88,8 +88,10 @@ function recordResolver(project: Project) {
       (plan && plan.text)
     const kind = note ? '笔记' : run ? '实验' : block ? '文稿' : '计划'
     const location = block ? hit.draftId + ':' + block.id : entry ? entry.id : hit.planId
-    if (!location || !text || (q && !text.toLowerCase().includes(q))) return
-    const label = kind + ' · ' + (run ? run.name : block ? hit.category : text.slice(0, 38))
+    const title = note && note.title?.trim()
+    if (!location || !text || (q && !title?.toLowerCase().includes(q) && !text.toLowerCase().includes(q)))
+      return
+    const label = kind + ' · ' + (run ? run.name : block ? hit.category : (title || text).slice(0, 38))
     return {
       literal: true,
       extraSources: block ? block.extraSources : plan ? plan.sources.map((x) => x.source) : undefined,

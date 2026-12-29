@@ -1,6 +1,34 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { Project } from '../../shared/model'
+import { currentDraft, paperTab, type Project, type Tab } from '../../shared/model'
+import { noteTitle } from '../notes/markdown'
+import { label } from './find'
 import type { useNavigation } from './useNavigation'
+
+// Document names belong to the tab strip. Navigation and return links keep their module labels.
+export function tabTitle(p: Project, tab: Tab) {
+  if (tab === 'notes') {
+    const note = p.notes.find((n) => n.id === p.noteId) ?? p.notes.find((n) => n.pinned) ?? p.notes[0]
+    if (note) return note.title?.trim() || note.fileName?.trim() || noteTitle(note)
+  }
+  if (tab === 'mindmap') {
+    const map = p.mindMaps?.find((m) => m.id === p.mindMapId) ?? p.mindMaps?.[0]
+    if (map) return map.nodes[0].topic.trim().replace(/\s+/g, ' ') || '未命名导图'
+  }
+  if (tab === 'plots') {
+    const plot = p.plots?.find((item) => item.id === p.plotId) ?? p.plots?.[0]
+    if (plot?.name.trim()) return plot.name.trim()
+  }
+  if (tab === 'submission') {
+    const item = p.submissions.find((s) => s.id === p.review?.submissionId) ?? p.submissions[0]
+    if (item?.venue.trim()) return item.venue.trim()
+  }
+  if (tab === 'write') return currentDraft(p).title.trim() || '未命名文稿'
+  if (tab.startsWith('pdf:')) {
+    const paper = p.papers.find((f) => paperTab(f.id) === tab)
+    return paper?.title.trim() || paper?.fileName || '文献'
+  }
+  return label(p, tab)
+}
 
 export function useTabNavigation(project: Project, nav: ReturnType<typeof useNavigation>) {
   const tabs = useRef<HTMLDivElement>(null)

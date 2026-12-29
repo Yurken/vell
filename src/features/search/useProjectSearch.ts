@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import type { Project } from '../../shared/model'
 import { unavailable, withTools } from '../tools/catalog'
-import { find } from '../workspace/shared'
+import { find, type Hit } from '../workspace/shared'
 import { useFullText } from './useFullText'
 import { usePageMatches } from './usePageMatches'
 import { vectorCorpus, within, type Scope, type Passage } from './corpus'
@@ -11,6 +11,9 @@ import { useHybrid } from './useHybrid'
 import { forgetSearch, resultKey, resumeSearch, saveSearch, type Result } from './continuation'
 import { splitTargets } from './split'
 import { useSearchCursor } from './useSearchCursor'
+
+export const quickDestination = (hit: Hit) =>
+  hit.category === '前往' && ['papers', 'notes', 'write'].includes(hit.tab)
 
 export function useProjectSearch(p: Project, initial?: string, blocked = false) {
   const [saved] = useState(() => {
@@ -55,11 +58,12 @@ export function useProjectSearch(p: Project, initial?: string, blocked = false) 
       const paper = p.papers.find((f) => f.id === only)
       return paper && q.trim() ? literalPassages(p, findAnnotations(paper, q), q) : []
     }
-    return literalPassages(
-      p,
-      find(p, q).filter((hit) => within(hit, scope)),
-      q,
-    )
+    const hits = find(p, q).filter((hit) => within(hit, scope))
+    if (!q.trim() && scope === 'all') {
+      const quick = hits.filter(quickDestination)
+      return literalPassages(p, [...quick, ...hits.filter((hit) => !quick.includes(hit))], q)
+    }
+    return literalPassages(p, hits, q)
   }, [only, hybrid.items, p, q, scope])
   const matches: Result[] = hybrid.items
     ? hybrid.items.map((item) => ({ item, hit: item.hit, match: item.match }))

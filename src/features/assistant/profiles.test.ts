@@ -106,3 +106,16 @@ describe('模型用量', () => {
     expect(modelUsage(w, undefined, 0, now).total.usage).toMatchObject({ input: 106, output: 101 })
   })
 })
+
+it('上下文容量按模型独立保存，改变容量不增加重复配置', () => {
+  const a = { ...local, contextWindow: 8192 }
+  const b = { ...local, model: 'large', contextWindow: 131072 }
+  const profiles = initialProfiles({ settings: a }, '')
+  const saved = commitProfiles(profiles, a, b, false)
+  expect(selectProfile(b, profiles[0]).contextWindow).toBe(8192)
+  expect(selectProfile(a, saved[0]).contextWindow).toBe(131072)
+  const updated = commitProfiles(saved, b, { ...b, contextWindow: 32768 }, false)
+  expect(updated).toHaveLength(2)
+  expect(updated[0].contextWindow).toBe(32768)
+  expect(validateSettings({ ...a, contextWindow: 1 })).toMatch(/容量/)
+})

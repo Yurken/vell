@@ -5,6 +5,7 @@ import { additionalSearchItems } from '../assistant/materialScope'
 import { runSelection } from '../assistant/runEvidence'
 import { createPaper, find, newNote } from '../workspace/shared'
 import { projectPassages, type Passage } from './corpus'
+import { lexical } from './ranking'
 import { insertItem, literalPassages, materialForQuestion } from './transfer'
 
 function sample() {
@@ -29,6 +30,25 @@ function sample() {
 }
 
 describe('检索资料交接', () => {
+  it('独立标题和正文均能检索，入稿和提问仍使用笔记原文', () => {
+    const { p, literal, select, a } = sample()
+    const note = { ...newNote('研究说明\n\n' + '数据'.repeat(250) + '正文尾段', a), title: 'Ablation 对照' }
+    p.notes = [note]
+    const row = literal('ablation')!
+    expect(row.hit).toMatchObject({ title: note.title, noteId: note.id })
+    expect(literal('正文尾段')?.hit.title).toBe(note.title)
+    expect(insertItem(row)).toMatchObject({ noteId: note.id, text: note.text, source: a })
+    expect(select(row)).toMatchObject({ text: note.text, label: '笔记 · ' + note.title })
+    expect(materialIssue(p, [select(row)])).toBeUndefined()
+    const items = projectPassages(p, 'notes')
+    expect(lexical('ablation', items).map((r) => r.index)).toEqual([0])
+    expect(lexical('正文尾段', items)).toHaveLength(1)
+    expect(items[0].material.text).toMatch(/^研究说明/)
+    note.text = ''
+    expect(find(p, 'ablation')).toMatchObject([{ noteId: note.id, title: note.title }])
+    expect(literal('ablation')).toBeUndefined()
+  })
+
   it('直接入稿、批量入稿与提问携带同一组锚点，发送只含可见文字', () => {
     const { p, draft, a, b, literal, select } = sample()
     const row = literal('研究的范围')!

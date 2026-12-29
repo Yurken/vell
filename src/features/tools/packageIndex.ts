@@ -4,9 +4,9 @@ import { noteTitle } from '../notes/markdown'
 import { safeName } from './shared'
 import type { PackageScope } from './packageScope'
 
-export function packageNoteTitle({ id, text, modified, source }: Note) {
+export function packageNoteTitle({ id, title, text, modified, source }: Note) {
   // Imported file names may contain a private directory or device label.
-  return noteTitle({ id, text, modified, source })
+  return noteTitle({ id, title, text, modified, source })
 }
 
 const invisible = /[\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/gu
@@ -56,13 +56,13 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
     if (body) lines.push('## ' + name, body)
   }
   const papers = new Map(
-    p.papers.map((paper, i) => [paper.id, { n: i + 1, path: '原文/' + stem(i, paper.title) + '.pdf' }]),
+    p.papers.map((paper, i) => [paper.id, { n: i + 1, path: 'Papers/' + stem(i, paper.title) + '.pdf' }]),
   )
   const removed = new Set(p.removedPapers?.map(({ paper }) => paper.id))
   const notes = new Map(
     p.notes.map((note, i) => [
       note.id,
-      { n: i + 1, path: '笔记/' + stem(i, packageNoteTitle(note)) + '.md' },
+      { n: i + 1, path: 'Notes/' + stem(i, packageNoteTitle(note)) + '.md' },
     ]),
   )
   const plans = new Map(p.plans?.map((plan, i) => [plan.id, i + 1]))
@@ -166,7 +166,7 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
 
   if (p.drafts.length) lines.push('## 文稿')
   for (const [i, d] of p.drafts.entries()) {
-    const prefix = '文稿/' + stem(i, d.title)
+    const prefix = 'Drafts/' + stem(i, d.title)
     const frozen = new Map(d.frozenRuns?.map((r) => [r.id, r]))
     lines.push(
       '### ' + (i + 1) + '. ' + link(label(d.title), prefix + '.md'),
@@ -198,7 +198,7 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
         else list.push('对照表 · 文献 ' + paper.n + ' · ' + fields[b.matrixCell.field])
       }
       const image = images[i]?.get(j)
-      if (image) list.push(link('插图', '文稿/' + image))
+      if (image) list.push(link('插图', 'Drafts/' + image))
       if (list.length) blocks.push('- 第 ' + (j + 1) + ' 段 · ' + join(list))
       else if (!b.section && /\d/u.test(b.text)) warn(where, '含数字，未关联出处')
     }
@@ -207,7 +207,7 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
   section('待核对', [...problems].map((text) => '- ' + text).join('\n'))
   section(
     '文件核对',
-    '用 Vell「工具 → 核对资料包」选择原始 ZIP，或在解压目录中按 ' +
+    '在 Vell 对话中打开「技能 → 核对资料包」并选择原始 ZIP，或在解压目录中按 ' +
       link('SHA256SUMS', 'SHA256SUMS') +
       ' 核对文件。清单不含自身，不能证明资料来源。',
   )

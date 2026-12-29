@@ -169,8 +169,8 @@ describe('实验插图贯通文稿和导出', () => {
     const source = unzipSync(await exportDraft(p, d, true))
     expect(Object.keys(source).sort()).toEqual(['1-分析.tex', 'figures/1-2.png'])
     const project = unzipSync(await exportProject(p, false))
-    expect(project['文稿/figures/1-2.png']).toEqual(bytes)
-    const origins = JSON.parse(strFromU8(project['文稿/1-分析-出处.json']))
+    expect(project['Drafts/figures/1-2.png']).toEqual(bytes)
+    const origins = JSON.parse(strFromU8(project['Drafts/1-分析-出处.json']))
     expect(origins[1]).toMatchObject({
       runId: 'r',
       image: { kind: 'png', id: image.id, file: 'figures/1-2.png' },

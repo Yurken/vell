@@ -51,6 +51,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Vell",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

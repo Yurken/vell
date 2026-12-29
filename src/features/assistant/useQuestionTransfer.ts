@@ -1,3 +1,4 @@
+import { resumable } from './checkpoints'
 import { useReducer, useState } from 'react'
 import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import type { EditProject, Message, Prepare, Project, Source } from '../../shared/model'
@@ -12,7 +13,12 @@ import {
   type QuestionChange,
 } from './questionTransfer'
 
-export type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string; keep?: Material[] }
+export type Preparation = Parameters<Prepare>[0] & {
+  resumeId?: string
+  source?: Source
+  reminder?: string
+  keep?: Material[]
+}
 type Transfer = { before: QuestionState } & (
   | { kind: 'incoming'; input: Preparation }
   | { kind: 'restore' | 'clear' }
@@ -111,6 +117,13 @@ export function useQuestionTransfer(
     request({ prompt: '解释这段原文，并说明适用条件。', source, materials: [] })
   }
   function retry(message: Message) {
+    if (resumable(project, message))
+      return request({
+        prompt: message.question,
+        materials: [],
+        resumeId: message.id,
+        reminder: '已载入操作进度，确认问题后继续未完成的部分。',
+      })
     if (message.unsent) return request({ prompt: message.question, materials: [], isolated: true })
     request({
       prompt: message.question,

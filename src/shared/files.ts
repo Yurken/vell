@@ -14,10 +14,13 @@ export function download(name: string, text: string, mime = 'text/plain') {
 }
 
 export async function downloadText(name: string, text: string, mime = 'text/plain') {
+  await saveText(name, text, mime)
+}
+
+export async function saveText(name: string, text: string, mime = 'text/plain') {
   const filename = name.replace(/[\\/:*?"<>|]/g, '-').replace(/\p{Cc}/gu, '-')
   if (isTauri()) {
-    await invoke('export_text', { name: filename, text })
-    return
+    return invoke<boolean>('export_text', { name: filename, text })
   }
   const url = URL.createObjectURL(new Blob([text], { type: mime + ';charset=utf-8' }))
   const anchor = document.createElement('a')
@@ -25,4 +28,5 @@ export async function downloadText(name: string, text: string, mime = 'text/plai
   anchor.href = url
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
+  return true
 }

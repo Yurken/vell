@@ -93,18 +93,6 @@ pub(crate) async fn verified_png(
     .map_err(|_| INVALID)?
 }
 
-// The caller has checked both the type and the SHA-256 of these bytes.
-// A validated copy may repair an already damaged row with the same digest.
-pub(crate) async fn put_verified(
-    db: &mut sqlx::SqliteConnection,
-    id: &str,
-    bytes: Vec<u8>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO pdf(id,bytes) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes WHERE pdf.bytes!=excluded.bytes")
-        .bind(id).bind(bytes).execute(db).await?;
-    Ok(())
-}
-
 #[tauri::command]
 pub async fn store_image(storage: State<'_, Storage>, request: Request<'_>) -> Result<(), String> {
     let id = request
@@ -116,11 +104,7 @@ pub async fn store_image(storage: State<'_, Storage>, request: Request<'_>) -> R
         return Err(INVALID.into());
     };
     let bytes = verified_png(bytes.as_slice(), Some(id)).await?;
-    let save_error = "无法保存图片，请检查存储权限和可用空间。";
-    let mut db = storage.db.acquire().await.map_err(|_| save_error)?;
-    put_verified(&mut db, id, bytes)
-        .await
-        .map_err(|_| save_error.into())
+    storage.folders.store_media(id, bytes).await
 }
 
 #[tauri::command]
@@ -128,13 +112,7 @@ pub async fn read_image(storage: State<'_, Storage>, id: String) -> Result<Respo
     if !valid_id(&id) {
         return Err(INTEGRITY.into());
     }
-    let bytes: Vec<u8> =
-        sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=? AND length(bytes) BETWEEN 1 AND ?")
-            .bind(&id)
-            .bind(MAX_PNG as i64)
-            .fetch_one(&storage.db)
-            .await
-            .map_err(|_| MISSING)?;
+    let bytes = storage.folders.read_media(&id).await.map_err(|_| MISSING)?;
     Ok(Response::new(verified_png(bytes, Some(&id)).await?))
 }
 

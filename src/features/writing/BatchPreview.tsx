@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
 import { duplicateRunNames } from '../experiments/runNames'
+import { noteTitle } from '../notes/markdown'
 import type { Draft, Project } from '../../shared/model'
 import type { InsertItem } from './shared'
 import { PdfEvidence, WebEvidence } from './InsertEvidence'
@@ -52,7 +53,7 @@ export function BatchPreview({
             ? '网页 · ' + web.title
             : localName
               ? '实验 · ' + localName
-              : item.label || run?.name || note?.text.split('\n')[0] || '资料'
+              : item.label || run?.name || (note && noteTitle(note)) || '资料'
         return (
           <div key={item.key}>
             <div className="row">

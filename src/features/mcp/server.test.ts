@@ -2,6 +2,7 @@ import { test, expect } from 'vitest'
 import { createProject, emptyWorkspace, currentProject } from '../../shared/model'
 import { WorkspaceStore } from '../workspace/store'
 import type { Access, Args } from './access'
+import { actions } from '../actions/catalog'
 import { createServer } from './server'
 
 async function fixture(access: Partial<Access> = {}, save = true) {
@@ -69,9 +70,11 @@ test('两代协议发现工具、资源与提示，不泄露设置、其他项�
   })
   expect(list.result).toMatchObject({ resultType: 'complete' })
   const names = list.result.tools.map((t) => t.name)
-  expect(names).toHaveLength(28)
+  expect(names).toHaveLength(29)
   expect(names).toContain('vell_list_notes')
   expect(names).not.toContain('vell_save_note')
+  expect(names).not.toContain('vell_switch_model')
+  expect((await call('switch_model', { projectId: p.id })).error?.code).toBe(-32602)
   expect(names).not.toContain('vell_list_messages')
   for (const r of [
     await call('list_projects'),
@@ -103,7 +106,8 @@ test('授权的外部编辑和界面共用存档，能从笔记写入文稿并�
   const tools = (await send('tools/list')).result.tools.map((t) => t.name)
   expect(new Set(tools).size).toBe(tools.length)
   expect(tools).not.toContain('vell_create_project')
-  expect(tools).toHaveLength(62)
+  expect(tools).toContain('vell_switch_model')
+  expect(tools).toHaveLength(85)
   for (const extra of [{ log: '未授权' }, { codeSnapshotId: 'private' }]) {
     const refused = await call('save_run', { projectId, name: '未经授权的实验数据', ...extra })
     expect(refused.result.isError).toBe(true)
@@ -143,10 +147,34 @@ test('授权的外部编辑和界面共用存档，能从笔记写入文稿并�
       .record,
   ).toMatchObject({ text })
 })
+test('在项目概览定位指定的研究计划，拒绝错误的记录与未授权项目', async () => {
+  const { call, store, p, hidden } = await fixture({ write: true })
+  const projectId = p.id
+  const { planId } = (await call('save_plan', { projectId, text: '核实样本数' })).result.structuredContent
+  expect(planId).toBeTruthy()
+  await call('save_plan', { projectId, text: '复现实验' })
+  await call('open', { projectId, view: 'notes', id: 'note' })
+  const before = store.get().data
+  for (const args of [
+    { projectId, view: 'home', id: 'note' },
+    { projectId: hidden.id, view: 'home', id: planId },
+    { projectId, view: 'plan' },
+  ])
+    expect((await call('open', args)).result.isError).toBe(true)
+  expect(store.get().data).toBe(before)
+  const result = await call('open', { projectId, view: 'home', id: planId })
+  expect(result.result.structuredContent).toEqual({ projectId, view: 'home' })
+  await store.init()
+  const current = currentProject(store.get().data!)
+  expect(current).toMatchObject({ view: 'home', planId, tabs: ['home', 'notes'] })
+  expect(current.history?.back.at(-1)).toMatchObject({ tab: 'notes', noteId: 'note' })
+})
+
 test('完整授权支持新项目及可选的对话读取；只读取已完成消息', async () => {
   const { call, p, send } = await fixture({ write: true, projectId: undefined, privateRecords: true })
   const tools = (await send('tools/list')).result.tools
-  expect(new Set(tools.map((t) => t.name)).size).toBe(65)
+  expect(new Set(tools.map((t) => t.name))).toEqual(new Set(actions.map((t) => t.name)))
+  expect(tools).toHaveLength(91)
   const run = await call('save_run', { projectId: p.id, name: '对照', log: '实验日志' })
   expect(run.result.isError).not.toBe(true)
   expect(JSON.stringify(await call('list_messages', { projectId: p.id }))).toContain('未授权回答')
@@ -163,4 +191,97 @@ test('保存冲突须报告错误，不重试或继续写入', async () => {
   const original = store.get().data
   expect((await call('save_note', args)).result.isError).toBe(true)
   expect(store.get().data).toBe(original)
+})
+
+test('MCP 调用创建可编辑图形并按权限拒绝跨项目、只读和未确认的操作', async () => {
+  const { call, p, hidden, store } = await fixture({ write: true })
+  const projectId = p.id
+  const diagram = { projectId, title: '核心图', nodes: ['输入', '输出'], edges: [{ from: 1, to: 2 }] }
+  const { plotId } = (await call('create_diagram', diagram)).result.structuredContent
+  expect(plotId).toBeTruthy()
+  expect(
+    (await call('edit_diagram', { projectId, plotId, changes: [{ node: 1, label: '查询' }] })).result.isError,
+  ).toBeUndefined()
+  expect(
+    (await call('create_mindmap', { projectId, title: '任务', nodes: [{ parent: 0, topic: '预测' }] })).result
+      .structuredContent.mindMapId,
+  ).toBeTruthy()
+  expect((await call('create_diagram', { ...diagram, projectId: hidden.id })).result.isError).toBe(true)
+  expect((await call('generate_slides', { projectId })).result.structuredContent.status).toBe('cancelled')
+  expect(currentProject(store.get().data!).plots?.[0]).toMatchObject({
+    nodes: [{ label: '查询' }, { label: '输出' }],
+  })
+  const readOnly = await fixture()
+  expect((await readOnly.call('create_diagram', { ...diagram, projectId: readOnly.p.id })).error?.code).toBe(
+    -32602,
+  )
+})
+
+test('能力筛选只列出获授权工具，检索当前会话和进度须有私密记录权限', async () => {
+  const limited = await fixture()
+  const found = await limited.call('find_actions', { query: '笔记' })
+  expect(JSON.stringify(found)).toContain('vell_list_notes')
+  expect(JSON.stringify(found)).not.toContain('vell_save_note')
+  for (const tool of ['search_history', 'task_progress']) {
+    expect((await limited.call(tool, { projectId: limited.p.id })).error?.code).toBe(-32602)
+  }
+  const { p, store, call, hidden, close } = await fixture({ privateRecords: true })
+  store.editProject(p.id, (d) => {
+    d.messages.push(
+      { id: 'a', sessionId: d.sessionId, question: 'xERTE', answer: '可见' },
+      { id: 'b', sessionId: d.sessionId, question: 'xERTE', answer: '仅本轮', excludeFromHistory: true },
+      { id: 'c', sessionId: 'elsewhere', question: 'xERTE', answer: '旧会话' },
+    )
+  })
+  const match = await call('search_history', { projectId: p.id, query: 'xerte' })
+  expect(match.result.structuredContent.total).toBe(1)
+  expect(JSON.stringify(match)).not.toMatch(/仅本轮|旧会话/)
+  expect((await call('task_progress', { projectId: p.id })).result.structuredContent.total).toBe(1)
+  expect((await call('search_history', { projectId: hidden.id, query: 'xerte' })).result.isError).toBe(true)
+  close()
+  expect((await call('task_progress', { projectId: p.id })).error?.code).toBe(-32000)
+})
+
+test('恢复进度需要写入和对话授权，取消不恢复，确认仅准备任务且不返回问题', async () => {
+  const { vi } = await import('vitest')
+  const { subscribe, snapshot, registerLauncher } = await import('../actions/approval')
+  const rejected = await fixture({ write: true })
+  expect((await rejected.call('resume_task', { projectId: rejected.p.id, turn: 1 })).error?.code).toBe(-32602)
+  const { store, p, call, hidden } = await fixture({ write: true, privateRecords: true })
+  store.editProject(p.id, (d) =>
+    d.messages.push({
+      id: 'source',
+      sessionId: d.sessionId,
+      question: '隐藏的问题',
+      answer: '',
+      error: '中断',
+      excludeFromHistory: true,
+      receipts: [
+        { action: 'vell_save_note', label: '保存笔记', time: 1, status: 'saved', key: '9'.repeat(64) },
+      ],
+    }),
+  )
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
+  let accept = false
+  const stop = subscribe(() => snapshot()?.respond(accept))
+  const open = vi.fn()
+  const unregister = registerLauncher(open)
+  try {
+    const args = { projectId: p.id, turn: 1 }
+    expect((await call('resume_task', { ...args, projectId: hidden.id })).result.isError).toBe(true)
+    expect((await call('resume_task', args)).result.structuredContent.status).toBe('cancelled')
+    expect(open).not.toHaveBeenCalled()
+    accept = true
+    const result = await call('resume_task', args)
+    expect(result.result.structuredContent.status).toBe('interactive')
+    expect(JSON.stringify(result)).not.toContain('隐藏的问题')
+    expect(open).toHaveBeenCalledWith({ projectId: p.id, id: 'resume-task', messageId: 'source' })
+    expect((await call('resume_task', { ...args, turn: 2 })).result.isError).toBe(true)
+    expect(open).toHaveBeenCalledTimes(1)
+  } finally {
+    unregister()
+    stop()
+    vi.unstubAllGlobals()
+  }
 })

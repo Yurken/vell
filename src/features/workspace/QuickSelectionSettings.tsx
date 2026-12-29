@@ -15,7 +15,7 @@ export function QuickSelectionSettings({ enabled, selection, disabled }: Props) 
           disabled={disabled || pending}
           onChange={() => void change(!enabled, false)}
         />
-        系统快捷键 <kbd>{mac ? '⌥ ⇧ V' : 'Alt + Shift + V'}</kbd>
+        快速摘录系统快捷键
       </label>
       {enabled && (
         <label className="row pref-row">

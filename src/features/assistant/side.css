@@ -1,3 +1,11 @@
+.panel-slot,
+.panel-host {
+  display: contents;
+}
+:root[data-panel-window] #right {
+  height: 100%;
+  border: 0;
+}
 .panel-tabs {
   flex: none;
   display: flex;
@@ -6,6 +14,12 @@
   height: var(--bar);
   border-bottom: 1px solid var(--line);
   padding: 0 14px;
+}
+@media (max-width: 370px) {
+  .panel-tabs {
+    gap: 8px;
+    padding-inline: 8px;
+  }
 }
 .panel-tabs button[aria-pressed] {
   height: 100%;
@@ -24,6 +38,42 @@
   font-size: 14px;
   overflow-wrap: anywhere;
   line-height: 1.8;
+}
+.context-list .field {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.context-list h3 {
+  margin: 18px 4px 2px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.context-list h3:first-child {
+  margin-top: 0;
+}
+.context-list .list-row[aria-current] {
+  background: var(--soft);
+}
+.context-list .list-row .fill > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.55;
+  white-space: normal;
+  overflow: hidden;
+}
+.context-list .row .context-title {
+  flex: 1;
+  min-width: 0;
+}
+.context-list .row .muted {
+  flex: none;
+}
+.context-list .fill:not(.row) .context-title + .muted {
+  margin-top: 3px;
+}
+.context-list .link {
+  margin-top: 12px;
 }
 .exchange,
 .side-note {
@@ -49,16 +99,61 @@
   font-weight: 600;
   margin-bottom: 12px;
 }
-.answer-name .vell {
-  width: 20px;
-  height: 20px;
-}
 .exchange details {
   color: var(--muted);
   font-size: 12px;
 }
+.exchange .task-stats,
+.exchange .tool-entry {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.exchange .tool-entry {
+  padding-block: 4px;
+}
+.exchange .tool-entry > span {
+  font-family: monospace;
+  font-size: 11px;
+}
 .exchange summary {
   cursor: pointer;
+}
+.visual-action {
+  margin-top: 8px;
+}
+.visual-action .muted {
+  flex: none;
+}
+dialog:has(.visual-preview) {
+  width: min(940px, 94vw);
+}
+.visual-preview {
+  min-height: 0;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.visual-preview > svg {
+  display: block;
+  width: 100%;
+  max-height: 55vh;
+  margin-top: 10px;
+}
+.visual-map {
+  height: min(52vh, 490px);
+  white-space: normal;
+}
+.visual-preview details {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.visual-preview details > div + div {
+  padding: 3px 0 3px 12px;
+  border-inline-start: 1px solid var(--edge);
+  min-width: 10em;
+}
+.visual-preview details > div:has(strong) {
+  margin-top: 6px;
 }
 .exchange .cite,
 .proposal,
@@ -94,26 +189,22 @@
   border-radius: 13px;
 }
 .composer:focus-within {
-  border-color: var(--blue);
+  border-color: var(--faint);
 }
 .composer textarea {
   resize: none;
   color: var(--body);
   margin: 8px 0;
 }
-.composer .scope,
-.model {
+:root .composer-tools select.model:not([multiple]) {
   font-size: 12px;
-  color: var(--muted);
-}
-.scope svg.lucide {
-  width: 14px;
-}
-.model {
-  max-width: 75%;
+  max-width: 100%;
+  field-sizing: content;
   display: block;
-  text-align: left;
-  padding: 4px;
+  padding-block: 4px;
+}
+:root .composer-tools select.model:not(:hover, [aria-expanded='true']) {
+  color: var(--muted);
 }
 .send {
   background: var(--cta);
@@ -143,17 +234,23 @@
   margin-bottom: 2px;
 }
 .selected-quote .fill,
-.template-entry .fill {
+.template-entry button.fill {
   justify-content: flex-start;
   text-align: left;
   font: inherit;
 }
-.template-entry {
+div.template-entry {
   gap: 3px;
 }
-.template-entry .fill {
-  min-height: 32px;
-  padding-left: 5px;
+button.template-entry,
+.template-entry button.fill {
+  gap: 10px;
+}
+.template-entry button.fill {
+  min-height: 24px;
+}
+.template-entry[aria-current='location'] {
+  background: var(--chosen);
 }
 .archived {
   padding: 16px;
@@ -187,6 +284,10 @@
 .chat-entry .list-row > .muted {
   text-align: right;
 }
+.answer-model {
+  max-width: 44%;
+}
+.answer-model,
 .chat-usage {
   font-size: 12px;
   font-weight: 400;
@@ -212,6 +313,22 @@
   margin-top: 4px;
 }
 
+.model-key > div {
+  position: relative;
+  margin-top: 6px;
+}
+.model-key .field {
+  padding-inline-end: 40px;
+}
+.model-key input::-ms-reveal {
+  display: none;
+}
+.model-key .icon {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
 .model-name {
   align-items: flex-end;
 }
@@ -225,4 +342,20 @@
 .model-counts > :last-child {
   text-align: right;
   font-size: 12px;
+}
+.agent-scope {
+  gap: 4px;
+  color: var(--muted);
+  margin: -4px 0 0 -4px;
+}
+.agent-scope .ghost {
+  font-size: 12px;
+  gap: 5px;
+  padding-inline: 4px;
+  min-width: 0;
+}
+.agent-scope svg.lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }

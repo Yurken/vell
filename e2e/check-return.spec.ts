@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
@@ -57,8 +58,7 @@ test('文稿校验按同一段中的不同数字跳转，返回后根据最新�
   await p.goto('/')
   await p.getByText('开始写作').click()
   await body(p).fill('观察到 13% 和 18% 的差异，随访 25 天。')
-  await go(p, '工具')
-  await button(p, '文稿校验').click()
+  await openSkill(p, '文稿校验')
   const list = dialog(p, '文稿校验')
   const items = list.getByRole('button', { name: /数字未关联来源/ })
   await expect(items).toHaveCount(3)
@@ -76,8 +76,8 @@ test('文稿校验按同一段中的不同数字跳转，返回后根据最新�
   await selected(p, '25')
   await button(p, '返回校验').click()
   await p.keyboard.press('Escape')
+  await go(p, '笔记')
   await go(p, '写作')
-  await go(p, '工具')
   await expect(list).toHaveCount(0)
 })
 
@@ -90,8 +90,7 @@ test('超过一屏的段落核对时，滚动窗口露出命中的那一行', as
   series[73] = '校验值 72%'
   const text = series.join('\n')
   await body(p).fill(text)
-  await go(p, '工具')
-  await button(p, '文稿校验').click()
+  await openSkill(p, '文稿校验')
   const list = dialog(p, '文稿校验')
   for (const [category, term, line] of [
     ['数字未关联来源', '72%', 73],

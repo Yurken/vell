@@ -1,4 +1,5 @@
 import type { Project, Run, Snapshot, Workspace } from '../../shared/model'
+import { searchHistory, taskProgress } from '../assistant/historySearch'
 import { completeAnswer } from '../assistant/answerPlan'
 import { isIsolatedMessage } from '../assistant/questionTransfer'
 import { githubRepository } from '../tools/githubRepository'
@@ -152,6 +153,26 @@ const draftArgs = { ...scoped, draftId: string }
 export function readTools(access: Access) {
   const collection = { type: 'string', enum: collections(access) }
   return [
+    tool(
+      'find_actions',
+      '按关键词或模块筛选已获授权的操作，省略参数列出全部。',
+      { query: { ...string, maxLength: 100 }, module: { ...string, maxLength: 100 } },
+      [],
+    ),
+    ...(access.privateRecords
+      ? [
+          tool(
+            'search_history',
+            '按关键词搜索当前会话早期问答，不含一次性资料。',
+            { ...scoped, query: { ...string, maxLength: 200 }, ...pageFields },
+            ['projectId', 'query'],
+          ),
+          tool('task_progress', '查询当前对话的上下文用量和操作进度，不返回操作参数。', {
+            ...scoped,
+            ...pageFields,
+          }),
+        ]
+      : []),
     tool('list_projects', '列出授权项目、当前视图及各模块数量', pageFields, []),
     tool('get_project', '查看项目概况、当前视图和可读集合', scoped),
     tool(
@@ -232,11 +253,17 @@ export async function read(data: Workspace, access: Access, name: string, args: 
       args.projectId ? [project(data, access, args.projectId)] : projects(data, access)
     ).flatMap((p) => {
       const runs = p.runs.map((r) => ({ log: '', ...sharedRun(r, access) }))
-      return find({ ...p, runs }, String(args.query)).map((hit) => ({ projectId: p.id, ...hit }))
+      // Plot names can be local filenames. Editable plots are not an MCP collection.
+      return find({ ...p, runs, plots: undefined }, String(args.query)).map((hit) => ({
+        projectId: p.id,
+        ...hit,
+      }))
     })
     return page(matches, args)
   }
   const p = project(data, access, args.projectId)
+  if (access.privateRecords && name === 'vell_search_history') return searchHistory(p, args)
+  if (access.privateRecords && name === 'vell_task_progress') return taskProgress(p, args)
   if (name === 'vell_get_project') return { ...summary(p), collections: collections(access) }
   if (name === 'vell_export_draft') {
     const draft = p.drafts.find((d) => d.id === (args.draftId ?? p.draftId))

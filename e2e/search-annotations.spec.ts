@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Source } from '../src/shared/model'
-import { calls, project, question, send, setup } from './assistantFixture'
+import { calls, project, question, reads, send, setup } from './assistantFixture'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
@@ -20,7 +20,7 @@ async function paper(page: Page) {
 
 async function recognize(page: Page, left: number, text: string) {
   await button(page, '框选').click()
-  const sheet = await page.locator('.rd-draw').boundingBox()
+  const sheet = await page.locator('.rd-sheet[aria-current=page] .rd-draw').boundingBox()
   if (!sheet) throw Error('页面未加载')
   await page.mouse.move(sheet.x + sheet.width * left, sheet.y + sheet.height * 0.17)
   await page.mouse.down()
@@ -120,7 +120,7 @@ test('同页两个识字框分别定位，原图按需核对，校正文字入�
   await located(page, marks[1].source)
 })
 
-test('限定单篇并按关键词排序，勾选标注原句只发送原句，排除备注、图片和历史', async ({ page }) => {
+test('限定单篇并按关键词排序，勾选标注原句后按位置查阅，排除备注、图片和历史', async ({ page }) => {
   await setup(page, true)
   await paper(page)
   await send(page, '旧对话中的无关数据')
@@ -141,7 +141,7 @@ test('限定单篇并按关键词排序，勾选标注原句只发送原句，�
 
   await find(page, '筛选标准')
   const box = search(page)
-  await box.getByLabel('检索范围').selectOption('papers')
+  await box.getByLabel('检索范围').getByRole('button', { name: '文献', exact: true }).click()
   await box.getByLabel('检索 PDF 全文').check()
   await box.getByLabel('全文范围').selectOption(saved.id)
   await expect(box).toContainText('已读取 1/1 篇')
@@ -173,8 +173,12 @@ test('限定单篇并按关键词排序，勾选标注原句只发送原句，�
   const sent = requests[1]
   expect(sent.history).toEqual([])
   expect(sent.page).toBeUndefined()
-  const materials = JSON.parse(sent.prompt.slice(sent.prompt.indexOf('[{')))
-  expect(materials).toEqual([{ label: expect.any(String), text: source.quote }])
+  expect(sent.locationCount).toBe(1)
+  expect(sent.prompt).not.toContain(source.quote)
+  expect(JSON.parse(sent.prompt.split('\n').at(-1)!)).toEqual([
+    { id: 'L1', title: saved.title, page: 7, start: source.start, end: source.end, selection: true },
+  ])
+  expect(await reads(page)).toMatchObject([{ id: 'L1', page: 7, text: source.quote }])
   expect(JSON.stringify(sent)).not.toMatch(
     /私有备注|旧对话中的无关数据|data:image|image_url|paperId|searchOrigin|%PDF/,
   )

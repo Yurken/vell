@@ -5,7 +5,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const number = (page: Page) => page.locator('.rd-pagenum')
 const pane = (page: Page) => page.locator('.rd-pane')
 const sheet = (page: Page, n: number) => page.locator('.rd-sheet[data-page="' + n + '"]')
-const canvases = (page: Page) => page.locator('.rd-sheet canvas:visible')
+const canvases = (page: Page) => page.locator('.rd-row:has([aria-current=page]) canvas:visible')
 const quote = '为什么选这个参数？'
 const words = (page: Page) => sheet(page, 8).locator('.rd-text span').filter({ hasText: quote }).first()
 
@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
   await jump(page, 7)
 })
 
-test('双页按组翻页，目录、缩略图、查找和右页引文准确定位', async ({ page }) => {
+test('双页按组跳转，目录、缩略图、查找和右页引文准确定位', async ({ page }) => {
   await pair(page)
   const [left, right] = await Promise.all([sheet(page, 7).boundingBox(), sheet(page, 8).boundingBox()])
   expect(right!.x).toBeGreaterThan(left!.x + left!.width)
@@ -82,7 +82,7 @@ test('双页按组翻页，目录、缩略图、查找和右页引文准确定�
 
 test('跨页选区按原始页码保存摘录，右页框选和重启恢复保留原位', async ({ page }) => {
   await pair(page)
-  await page.locator('.rd-book').evaluate((book) => {
+  await page.locator('.rd-row:has([aria-current=page])').evaluate((book) => {
     const left = book.querySelectorAll('.rd-sheet:first-child .rd-text span')
     const right = book.querySelectorAll('.rd-sheet:last-child .rd-text span')
     const from = left[left.length - 2].firstChild!,
@@ -112,7 +112,7 @@ test('跨页选区按原始页码保存摘录，右页框选和重启恢复保�
   await expect(sheet(page, 8).locator('.rd-area')).toBeVisible()
 })
 
-test('专注与窄窗按当前页切换，双页不覆盖单页的阅读位置', async ({ page }) => {
+test('专注与窄窗按当前页切换，单双页切换保留阅读位置', async ({ page }) => {
   await jump(page, 8)
   await pane(page).evaluate(
     (el) =>
@@ -122,22 +122,21 @@ test('专注与窄窗按当前页切换，双页不覆盖单页的阅读位置',
           () => requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
           { once: true },
         )
-        el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.57
+        el.scrollTop += 180
       }),
   )
+  const before = await pane(page).evaluate((el) => el.scrollTop)
   await pair(page)
   await button(page, '专注模式').click()
   await expect(button(page, '退出专注')).toBeVisible()
   await expect(number(page)).toHaveValue('8')
-  await pane(page).evaluate((el) => {
-    el.scrollTop = el.scrollHeight
-  })
+  await expect(sheet(page, 8)).toBeInViewport()
   await button(page, '退出专注').click()
   await button(page, '单页阅读').click()
   await expect(canvases(page)).toHaveCount(1)
   await expect
-    .poll(() => pane(page).evaluate((el) => el.scrollTop / (el.scrollHeight - el.clientHeight)))
-    .toBeCloseTo(0.57, 2)
+    .poll(() => pane(page).evaluate((el, target) => Math.abs(el.scrollTop - target), before))
+    .toBeLessThan(3)
   await pair(page)
   await page.setViewportSize({ width: 820, height: 660 })
   await expect(canvases(page)).toHaveCount(1)
@@ -163,7 +162,7 @@ test('分屏临时翻页和研读不会修改文献原有位置', async ({ page 
   await expect(page.locator('#question')).toHaveValue(/精读/)
   await expect(page.locator('#right .assistant-files .selected-quote')).toContainText('第 3 页')
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.locator('#left .nav.pin[title]').first().click()
+  await page.locator('#left [data-kind="pdf"]').first().click()
   await expect(number(page)).toHaveValue('8')
   await expect(canvases(page)).toHaveCount(2)
 })

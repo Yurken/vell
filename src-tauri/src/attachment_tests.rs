@@ -115,7 +115,7 @@ fn raw_ipc_roundtrips_deduplicates_and_enforces_types_and_digests() {
     let window = WebviewWindowBuilder::new(&app, "main", Default::default())
         .build()
         .unwrap();
-    let db = &app.state::<Storage>().db;
+    let storage = app.state::<Storage>();
     let image = sample();
     let id = format!("{:x}", Sha256::digest(&image));
     let save = |id: &str| {
@@ -131,17 +131,14 @@ fn raw_ipc_roundtrips_deduplicates_and_enforces_types_and_digests() {
     assert!(read(&id).is_err());
     save(&id).unwrap();
     save(&id).unwrap();
-    let count: i64 =
-        block_on(sqlx::query_scalar("SELECT count(*) FROM pdf").fetch_one(db)).unwrap();
+    let count = block_on(storage.folders.stored_ids()).len();
     assert_eq!(count, 1);
     assert!(matches!(read(&id).unwrap(), InvokeResponseBody::Raw(data) if data == image));
     assert!(get_ipc_response(&window, request("read_pdf", json!({"id":id}))).is_err());
     let other = make_png(3, 3);
-    block_on(
-        sqlx::query("UPDATE pdf SET bytes=? WHERE id=?")
-            .bind(other)
-            .bind(&id)
-            .execute(db),
+    std::fs::write(
+        storage.folders.root.join("Projects/Pending").join(&id),
+        other,
     )
     .unwrap();
     assert!(read(&id).is_err());
@@ -153,13 +150,7 @@ fn raw_ipc_roundtrips_deduplicates_and_enforces_types_and_digests() {
     let mut raw = request("store_image", pdf.clone());
     raw.headers.insert("x-vell-id", pdf_id.parse().unwrap());
     assert!(get_ipc_response(&window, raw).is_err());
-    block_on(
-        sqlx::query("INSERT INTO pdf(id,bytes) VALUES(?,?)")
-            .bind(&pdf_id)
-            .bind(&pdf)
-            .execute(db),
-    )
-    .unwrap();
+    block_on(storage.folders.store_media(&pdf_id, pdf.clone())).unwrap();
     assert!(read(&pdf_id).is_err());
     let mut invalid = request("export_package", pdf);
     invalid

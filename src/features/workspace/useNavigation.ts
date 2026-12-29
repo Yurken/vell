@@ -1,6 +1,7 @@
 import { passageTarget } from './passageTarget'
 import { focusPassage } from '../writing/focusPassage'
 import { visitRun, selectNote, changeLocation, followHistory } from './edits'
+import { isLatestRun } from './recentRuns'
 import { useSplit } from './useSplit'
 import { parkedSplit } from './splitState'
 import { useSourceNavigation } from './useSourceNavigation'
@@ -13,7 +14,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   const [study, openStudy] = useState<{ id: string; paperId: string; page?: number }>()
   const [preview, setPreview] = useState<{ id: string; fromSearch: boolean }>()
   const [focusCell, focus] = useState<NonNullable<Hit['matrixCell']> & { source?: Source }>()
-  const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField'>>()
+  const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField' | 'checkItemId'>>()
   const [submitted, setSubmitted] = useState<{ id: string; blockId?: string }>()
   const [historyKey, restoreHistory] = useState(0)
   const [writeKey, refreshEditor] = useState(0)
@@ -23,6 +24,12 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       if (force || project.view !== to.tab || to.focus) {
         const from = currentLocation(project)
         if (fromRunId) from.runId = fromRunId
+        // A plan or question can be opened from the bottom of the overview itself.
+        // History entries carry their own scroll offset and selected plan.
+        if (to.tab === 'home' && to.offset === undefined) {
+          to = { ...to, offset: 0 }
+          if (project.view === 'home') restoreHistory((n) => n + 1)
+        }
         edit(changeLocation(to, from))
       }
       after()
@@ -92,7 +99,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   }
   function showRun(id: string, fromSearch: boolean) {
     if (!project.runs.some((r) => r.id === id)) return
-    if (project.recentRunIds?.[0] !== id) edit(visitRun(id))
+    if (!isLatestRun(project, id)) edit(visitRun(id))
     setPreview({ id, fromSearch })
   }
   const openRun = (id: string) => showRun(id, false)
@@ -116,8 +123,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       return
     }
     if (hit.matrixCell) focus({ ...hit.matrixCell, source: hit.source })
-    if (hit.venue || hit.submissionField)
-      openSubmission({ venue: hit.venue, submissionField: hit.submissionField })
+    if (hit.venue || hit.submissionField || hit.checkItemId)
+      openSubmission({ venue: hit.venue, submissionField: hit.submissionField, checkItemId: hit.checkItemId })
     if (hit.submitted && hit.review?.submissionId)
       setSubmitted({ id: hit.review.submissionId, blockId: hit.submittedBlockId })
     if (hit.comparisonId)
@@ -138,6 +145,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
         focus: hit.matrixCell ? undefined : hit.source,
         review: hit.review,
         ...(hit.planId ? { planId: hit.planId } : {}),
+        ...(hit.plotId && { plotId: hit.plotId }),
+        ...(hit.mindMapId && { mindMapId: hit.mindMapId, mindNodeId: hit.mindNodeId }),
         draftId: hit.draftId,
         noteId: hit.noteId,
         noteFilter: hit.noteId ? '' : undefined,

@@ -1,4 +1,7 @@
+import { openSkill } from './openSkill'
+import { openComparison } from './openComparison'
 import { expect, test, type Page, type Locator } from '@playwright/test'
+import { expectNote } from './noteEditor'
 import { resolve } from 'node:path'
 
 const pdf = resolve('docs/vell-research-plan.pdf')
@@ -11,7 +14,7 @@ const visit = (page: Page, kind: string) =>
 const number = (page: Page) => page.locator('.rd-pagenum')
 const quote = '按需询问时间范围或筛选标准，'
 const other = '为什么选这个参数？'
-const pin = (page: Page) => page.locator('#left .nav.pin[title]').first().click()
+const pin = (page: Page) => page.locator('#left [data-kind="pdf"]').first().click()
 
 async function to(page: Page, n: number) {
   await number(page).fill(String(n))
@@ -64,7 +67,7 @@ test('阅读中从引文回到具体笔记、文稿、送审段落和对比单�
   await button(dialog(page, '送审稿'), '关闭').click()
   await nav(page, '写作')
   await page.getByLabel('段落正文').first().fill('编辑中的修订文字')
-  await nav(page, '文献对比')
+  await openComparison(page)
   const cell = dialog(page, '编辑方法')
   await page
     .locator('.lib-table')
@@ -81,7 +84,7 @@ test('阅读中从引文回到具体笔记、文稿、送审段落和对比单�
   await expect(links(page)).toContainText('编辑中的修订文字')
   await expect(links(page)).toContainText('送审前的文字')
   await visit(page, '笔记')
-  await expect(page.getByLabel('笔记内容')).toHaveValue(quote)
+  await expectNote(page, quote)
   await back(page)
   await expect(page.locator('.rd-scale')).toHaveText('110%')
   await to(page, 5)
@@ -142,9 +145,10 @@ test('当前页和整篇不混合，实验和研究计划可回访，双页及�
   await open(page)
   await button(links(page), '整篇 · 3').click()
   await visit(page, '研究计划')
-  await expect(page.locator('p.prose')).toContainText('设定文献日期范围')
+  const plans = page.getByRole('region', { name: '研究计划' })
+  await expect(plans.locator('.relation-body .prose')).toHaveText('设定文献日期范围')
   await back(page, 8)
-  await expect(page.locator('.rd-sheet canvas:visible')).toHaveCount(2)
+  await expect(page.locator('.rd-row:has([aria-current=page]) canvas:visible')).toHaveCount(2)
   await page.locator('#left').getByRole('button', { name: '暗色' }).click()
   await button(page, '分屏写作').click()
   await page.setViewportSize({ width: 900, height: 700 })
@@ -154,7 +158,7 @@ test('当前页和整篇不混合，实验和研究计划可回访，双页及�
   await expect(button(links(page), '当前页 · 2')).toHaveAttribute('aria-pressed', 'true')
   await button(links(page), '整篇 · 3').click()
   await visit(page, '笔记')
-  await expect(page.getByLabel('笔记内容')).toHaveValue(other)
+  await expectNote(page, other)
   await back(page)
   await expect(page.locator('.split-paper .rd-pagenum')).toHaveValue('7')
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -164,10 +168,9 @@ test('当前页和整篇不混合，实验和研究计划可回访，双页及�
 
 test('临时阅读没有项目引用入口', async ({ page }) => {
   await page.goto('/')
-  await nav(page, '工具')
-  await button(page, '临时阅读').click()
+  await openSkill(page, '临时阅读')
   const temporary = dialog(page, '临时阅读')
   await temporary.getByLabel('选择临时 PDF').setInputFiles(pdf)
-  await expect(temporary.locator('canvas')).toBeVisible()
+  await expect(temporary.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await expect(button(temporary, '引用位置')).toHaveCount(0)
 })

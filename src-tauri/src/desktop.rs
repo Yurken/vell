@@ -52,16 +52,6 @@ impl Status {
             _ => Some(action),
         }
     }
-
-    fn capture_label(self) -> &'static str {
-        if !self.shortcut || !self.can_capture() {
-            "快速摘录"
-        } else if cfg!(target_os = "macos") {
-            "快速摘录　⌥⇧V"
-        } else {
-            "快速摘录　Alt+Shift+V"
-        }
-    }
 }
 
 #[derive(Default)]
@@ -107,7 +97,6 @@ fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Status)) {
         } else {
             "打开 Vell"
         });
-        let _ = items.capture.set_text(state.capture_label());
         let _ = items.capture.set_enabled(state.can_capture());
         let visible = items.menu.get("vell-lock").is_some();
         if state.privacy == Privacy::Unlocked && !visible {

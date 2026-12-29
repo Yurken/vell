@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createProject, currentDraft, newBlock, paperTab, type Project } from '../../shared/model'
-import { createPaper, newNote } from '../workspace/shared'
+import { createPlot } from '../plots/model'
+import { createPaper, currentLocation, find, navigate, newNote, travel } from '../workspace/shared'
+import { tabTitle } from '../workspace/useTabNavigation'
+import { resultKey } from './continuation'
 import { resultLimit, workspaceSearch } from './workspaceSearch'
 
 function search(projects: Project[], query: string) {
@@ -11,6 +14,42 @@ function search(projects: Project[], query: string) {
 }
 
 describe('跨项目本地检索', () => {
+  it('只检索绘图的图名，同名图可单独定位并恢复历史位置，忽略删除的图', () => {
+    const p = createProject('项目')
+    const a = createPlot('光谱响应', '波长,私密数值\n420,80', '私密来源')
+    const b = { ...a, id: 'another' }
+    p.plots = [a, b]
+    expect(find(p, '私密')).toEqual([])
+    expect(search([p], '私密').items).toEqual([])
+    const hits = find(p, '光谱')
+    expect(hits.map((hit) => hit.plotId)).toEqual([a.id, b.id])
+    expect(resultKey({ hit: hits[0] })).not.toBe(resultKey({ hit: hits[1] }))
+    const matches = search([p], '光谱').items
+    expect(matches.map(({ hit }) => hit.plotId)).toEqual([a.id, b.id])
+    expect(matches[0].key).not.toBe(matches[1].key)
+    navigate(p, matches[0].hit)
+    expect(currentLocation(p)).toMatchObject({ tab: 'plots', plotId: a.id })
+    p.history = { back: [currentLocation(p)], forward: [] }
+    navigate(p, hits[1])
+    b.name = '第二组'
+    expect(tabTitle(p, 'plots')).toBe('第二组')
+    travel(p, 'back')
+    expect(p.plotId).toBe(a.id)
+    p.plots = [a]
+    expect(travel(p, 'forward')).toBeUndefined()
+    expect(p.plotId).toBe(a.id)
+  })
+
+  it('按笔记标题、正文和摘录定位同一条记录，保留无标题笔记的命中片段', () => {
+    const p = createProject('项目')
+    const note = { ...newNote('正文用语', { paperId: 'f', page: 2, quote: '摘录原句' }), title: 'Baseline' }
+    p.notes = [note, newNote('旧笔记的正文')]
+    for (const query of ['baseline', '正文用语', '摘录原句']) {
+      expect(search([p], query).items).toMatchObject([{ hit: { noteId: note.id, title: note.title } }])
+    }
+    expect(search([p], '旧笔记').items[0].hit.title).toBe('旧笔记的正文')
+  })
+
   it('空查询仅列项目，标题和笔记相同的两个项目仍能各自定位', () => {
     const a = createProject('平行课题')
     const b = createProject('平行课题')
@@ -98,7 +137,7 @@ describe('跨项目本地检索', () => {
     ]
     expect(search([p], '过期内容').items).toHaveLength(0)
     expect(search([p], '信号').items.map((r) => r.hit)).toMatchObject([
-      { tab: 'plan', planId: 'p' },
+      { tab: 'home', planId: 'p' },
       { tab: 'submission', review: { submissionId: 'sub' }, submissionField: 'abstract' },
       { tab: 'submission', review: { submissionId: 'sub', commentId: 'c' } },
     ])

@@ -5,13 +5,14 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { PreviewToolbar } from './PreviewToolbar'
 import type { Source } from '../../shared/model'
 import { clamp } from '../reader/shared'
-import { usePdfPage, useReadingProgress } from '../reader/usePdfPage'
-import { useReaderMark, useTextSelection } from '../reader/useReaderSelection'
+import { useSpread } from '../reader/useSpread'
+import { ReaderSheets } from '../reader/ReaderSheets'
+import { useReaderHighlights } from '../reader/useReaderHighlights'
+import { useTextSelection } from '../reader/useReaderSelection'
 import { usePdfFind } from '../reader/usePdfFind'
 import type { TemporaryReading } from './useTemporaryReading'
 import { ExcerptReview } from './ExcerptReview'
 import { excerptKey, type Excerpt } from './excerpts'
-import { DrawingSurface } from '../reader/DrawingSurface'
 import { TemporaryOcr } from './TemporaryOcr'
 import '../reader/reader.css'
 
@@ -34,11 +35,11 @@ export function PreviewSheet({
   const [checked, select] = useState(new Set<Excerpt>())
   const [focus, locate] = useState<Source>()
   const [drawing, draw] = useState(false)
-  const { pane, sheet, current, issue, retry } = usePdfPage({ pdf, page, zoom, onText: () => {} })
+  const spread = useSpread(pdf, { page, zoom, onZoom: setZoom, onScrollChange: setPage })
+  const { current, pane } = spread
   const find = usePdfFind(pdf, page, setPage)
-  useReadingProgress(pane, current)
-  const mark = useReaderMark(pane, current?.map, { paperId, page, focus }, find.match)
-  const { popup, clearSelection } = useTextSelection(paperId, page, setPage, current?.map)
+  const { marks } = useReaderHighlights(spread, { paperId, focus }, find)
+  const { popup, clearSelection } = useTextSelection(paperId, spread.maps, spread.activate)
   function move(page: number) {
     locate(undefined)
     if (Number.isInteger(page)) setPage(clamp(page, 1, pdf.numPages))
@@ -68,46 +69,20 @@ export function PreviewSheet({
         }}
       >
         <PreviewToolbar {...{ page, zoom, move, setZoom, find }} total={pdf.numPages} />
-        <div className="rd-viewport">
-          <div ref={pane} className="rd-pane" tabIndex={0} aria-label={'第 ' + page + ' 页'}>
-            <div className="rd-sheet" style={{ visibility: current ? 'visible' : 'hidden' }}>
-              <div className="rd-page" ref={sheet} />
-              {drawing && current && !saving && (
-                <DrawingSurface
-                  key={page}
-                  color="blue"
-                  draw="area"
-                  onFrame={(rect) => {
-                    draw(false)
-                    reading.recognize({ paperId, page, quote: '', rect })
-                  }}
-                />
-              )}
-              {mark && (
-                <div className="rd-marks" aria-hidden>
-                  {mark.rects.map((rect, i) => (
-                    <span key={i} style={rect} />
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          {issue ? (
-            <div className="rd-status" role="alert">
-              {issue}
-              <button className="btn" onClick={retry}>
-                重试
-              </button>
-            </div>
-          ) : (
-            !current && (
-              <div className="rd-status" role="status">
-                正在显示第 {page} 页…
-              </div>
-            )
-          )}
-        </div>
-        {popup && !issue && !saving && !drawing && (
+        <ReaderSheets
+          spread={spread}
+          paperId={paperId}
+          marks={marks}
+          onFrame={
+            drawing && !saving
+              ? (source) => {
+                  draw(false)
+                  reading.recognize(source)
+                }
+              : undefined
+          }
+        />
+        {popup && !saving && !drawing && (
           <div
             className="rd-popup"
             role="group"
@@ -115,7 +90,9 @@ export function PreviewSheet({
             onMouseDown={(e) => e.preventDefault()}
             style={{ left: popup.x, top: popup.y }}
           >
-            {items.some((item) => excerptKey(item) === excerptKey({ source: popup.source })) ? (
+            {popup.sources.every((source) =>
+              items.some((item) => excerptKey(item) === excerptKey({ source })),
+            ) ? (
               <button
                 onClick={() => {
                   clearSelection()
@@ -127,21 +104,23 @@ export function PreviewSheet({
             ) : (
               <button
                 onClick={() => {
-                  add({ source: popup.source })
+                  for (const source of popup.sources) add({ source })
                   clearSelection()
                 }}
               >
-                摘录
+                {popup.sources.length > 1 ? '按页摘录' : '摘录'}
               </button>
             )}
-            <button
-              onClick={() => {
-                translate(popup.source)
-                clearSelection()
-              }}
-            >
-              翻译
-            </button>
+            {popup.sources.length === 1 && (
+              <button
+                onClick={() => {
+                  translate(popup.source)
+                  clearSelection()
+                }}
+              >
+                翻译
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -183,7 +162,7 @@ export function PreviewSheet({
         <TemporaryOcr
           source={reading.ocr}
           pdf={pdf}
-          map={current?.map}
+          map={spread.maps.get(reading.ocr.page)}
           add={add}
           close={() => reading.recognize(undefined)}
         />

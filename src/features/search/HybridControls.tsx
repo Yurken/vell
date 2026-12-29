@@ -25,7 +25,7 @@ export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, 
         <label className="row">
           本机端口
           <input
-            className="field"
+            className="field inline-value"
             aria-label="本机端口"
             type="number"
             step={1}

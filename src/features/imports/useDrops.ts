@@ -5,12 +5,14 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { route, readDrop, type Drop, type Input } from './files'
 
 type Receive = (files: Input[]) => Promise<void>
+const dragEvents = ['dragover', 'dragleave', 'drop'] as const
 export type ChatDrop = {
   over: boolean
   receive: RefObject<Receive | null>
 }
 
 type Options = {
+  popup?: Window
   disabled: boolean
   backup: (file: File | string) => void
   pdf: (files: (string | File)[]) => void | Promise<void>
@@ -32,12 +34,18 @@ export function desktopDestination(position?: { x: number; y: number }) {
 }
 
 export function useDrops(options: Options) {
+  const { popup } = options
   const [over, hover] = useState<'chat' | 'workspace'>()
   const chat = useRef<Receive | null>(null)
+  const panelDrag = useRef<((event: DragEvent) => void) | null>(null)
   const [pending, set] = useState<Drop>()
   const latest = useLatest({ ...options, pending })
   useEffect(() => {
-    const blocked = () => latest.current.disabled || !!latest.current.pending || busy()
+    const blocked = () =>
+      latest.current.disabled ||
+      !!latest.current.pending ||
+      busy() ||
+      latest.current.popup?.document?.querySelector('dialog[open]')
     let mounted = true
     let reading = false
     async function receive(files: Input[], zone: 'chat' | 'workspace') {
@@ -87,29 +95,44 @@ export function useDrops(options: Options) {
       const data = event.dataTransfer
       if (!data?.types.includes('Files')) return
       event.preventDefault()
-      if (desktop) return
+      const detached = event.currentTarget === latest.current.popup
+      if (desktop && !detached) return
       if (event.type === 'dragleave') {
         if (!event.relatedTarget) hover(undefined)
         return
       }
       if (reading || blocked()) return hover(undefined)
-      const zone = destination(event.target)
+      const zone = detached ? 'chat' : destination(event.target)
       hover(event.type === 'drop' ? undefined : zone)
       if (event.type === 'drop') void receive(Array.from(data.files), zone)
     }
     const leave = () => hover(undefined)
+    panelDrag.current = drag
     window.addEventListener('vell-cover', leave)
     window.addEventListener('dragend', leave)
-    const events = ['dragover', 'dragleave', 'drop'] as const
-    for (const type of events) window.addEventListener(type, drag)
+    for (const type of dragEvents) window.addEventListener(type, drag)
     return () => {
       mounted = false
+      panelDrag.current = null
       window.removeEventListener('vell-cover', leave)
       window.removeEventListener('dragend', leave)
       void subscription?.then((remove) => remove())
-      for (const type of events) window.removeEventListener(type, drag)
+      for (const type of dragEvents) window.removeEventListener(type, drag)
     }
   }, [latest])
+  // Preserve in-flight reads and the native drop subscription across detach/dock.
+  useEffect(() => {
+    const drag = panelDrag.current
+    if (!popup || !drag) return
+    const leave = () => hover(undefined)
+    popup.addEventListener('dragend', leave)
+    for (const type of dragEvents) popup.addEventListener(type, drag)
+    return () => {
+      popup.removeEventListener('dragend', leave)
+      for (const type of dragEvents) popup.removeEventListener(type, drag)
+      leave()
+    }
+  }, [popup])
   return {
     dropping: over === 'workspace',
     chat: { over: over === 'chat', receive: chat },

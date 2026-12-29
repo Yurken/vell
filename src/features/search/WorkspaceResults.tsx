@@ -30,29 +30,34 @@ export function WorkspaceResults({
     visit(row, { query, current: row.key, top: list.current?.scrollTop ?? 0 })
   }
   return (
-    <Dialog title="搜索全部项目" onClose={onClose}>
-      <div className="row search-controls">
-        <input
-          className="field fill"
-          type="search"
-          data-focus
-          aria-label="搜索全部项目内容"
-          {...inputProps}
-          maxLength={500}
-          placeholder="搜索本机项目和资料"
-          value={query}
-          onChange={(e) => update(e.target.value)}
-          onKeyDown={(e) => navigate(e, choose)}
-        />
-        <button className="ghost" onClick={() => local(query)}>
-          当前项目
-        </button>
-        {!!query && (
-          <IconButton label="清空搜索" onClick={() => update('')}>
-            <RotateCcw />
-          </IconButton>
-        )}
-      </div>
+    <Dialog
+      title="搜索全部项目"
+      onClose={onClose}
+      header={
+        <div className="row search-controls fill">
+          <input
+            className="fill"
+            type="search"
+            data-focus
+            aria-label="搜索全部项目内容"
+            {...inputProps}
+            maxLength={500}
+            placeholder="搜索本机项目和资料"
+            value={query}
+            onChange={(e) => update(e.target.value)}
+            onKeyDown={(e) => navigate(e, choose)}
+          />
+          <button className="ghost" onClick={() => local(query)}>
+            当前项目
+          </button>
+          {!!query && (
+            <IconButton label="清空搜索" onClick={() => update('')}>
+              <RotateCcw />
+            </IconButton>
+          )}
+        </div>
+      }
+    >
       {blocked && (
         <p role="status" className="muted">
           请先停止当前任务或等待导入完成，再切换项目。
@@ -79,7 +84,7 @@ export function WorkspaceResults({
                   <TabIcon id={hit.tab} />
                   <span className="cut fill">{hit.title}</span>
                   <span className="cut muted" title={projectName + ' · ' + hit.category}>
-                    {hit.tab === 'home'
+                    {hit.category === '项目'
                       ? id === projectId
                         ? '当前项目'
                         : '项目'

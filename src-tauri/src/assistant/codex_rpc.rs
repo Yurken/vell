@@ -13,6 +13,14 @@ const INVALID: &str = "无法读取 Codex CLI 响应，请更新后再试。";
 const LARGE: &str = "本轮 Codex 响应过长，请缩小资料范围。";
 pub(super) const ISOLATION: &str = "当前 Codex CLI 无法启动隔离会话，请更新 CLI 或切换模型。";
 
+// Do not echo CLI diagnostics. They may include account or connection details.
+pub(super) fn routing_error(error: &Value) -> Option<&'static str> {
+    error["message"]
+        .as_str()
+        .filter(|s| s.contains("workspace routing discovery failed"))
+        .map(|_| "Codex 无法连接工作区服务，请检查网络或代理设置后重试。")
+}
+
 pub(super) struct Session {
     pub rpc: Rpc,
     _child: Child,
@@ -129,6 +137,9 @@ impl Rpc {
                 return Err(INVALID.into());
             }
             if !frame["error"].is_null() {
+                if let Some(message) = routing_error(&frame["error"]) {
+                    return Err(message.into());
+                }
                 return Err(match method {
                     "thread/start" => ISOLATION,
                     "account/read" => "无法检测 Codex 登录，请在终端运行 codex login。",

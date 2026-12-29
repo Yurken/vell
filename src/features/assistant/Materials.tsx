@@ -30,7 +30,6 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
   const [tab, setTab] = useState(
     incoming ? '文件' : a.materials.length || a.include ? '范围预览' : '项目资料',
   )
-  const [history, setHistory] = useState(project.assistantHistory !== false)
   const [page, setPage] = useState(a.include)
   const isolated = requestOnly(project, selected)
   const count = selected.length + Number(page)
@@ -54,11 +53,7 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
   function apply() {
     if (disabled) return
     a.setMaterials(selected)
-    if (!page && a.include) a.setInclude(false)
-    if (history !== (project.assistantHistory !== false))
-      edit((p) => {
-        p.assistantHistory = history
-      })
+    if (!page && a.include) a.clearSelection()
     onClose()
     if (incoming) a.focusInput()
   }
@@ -118,7 +113,7 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
             project={project}
             assistant={a}
             settings={settings}
-            history={!isolated && history}
+            history={!isolated}
             page={page}
             items={selected}
             issues={issues}
@@ -127,17 +122,7 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
           />
         </>
       )}
-      <div className="row wrap">
-        <label className="row">
-          <input
-            type="checkbox"
-            disabled={isolated}
-            checked={!isolated && history}
-            onChange={(e) => setHistory(e.target.checked)}
-          />
-          附带当前对话最近六轮
-        </label>
-        <div className="fill" />
+      <div className="actions">
         {!!issues.size && tab !== '范围预览' && (
           <button className="ghost" onClick={() => setTab('范围预览')}>
             查看失效资料 · {issues.size}

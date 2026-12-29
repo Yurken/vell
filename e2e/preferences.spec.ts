@@ -71,6 +71,7 @@ test('模拟系统验证，拒绝启用、冷启动遮挡、手动锁定中的�
   await page.keyboard.press('Control+Shift+l')
   const screen = page.getByRole('dialog', { name: 'Vell 已锁定' })
   await expect(screen).toBeVisible()
+  await expect(screen.getByRole('img', { name: 'Vell' })).toHaveText('ell')
   await expect(page.locator('#shell')).not.toBeVisible()
   await page.keyboard.press('Escape')
   await expect(screen).toBeVisible()

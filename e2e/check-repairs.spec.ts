@@ -1,3 +1,4 @@
+import { openSkill } from './openSkill'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -84,8 +85,7 @@ async function quote(p: Page, list: Locator) {
 
 test('校验中修复非当前稿，同题同页仅改第二篇，缺 PDF 时可先补全书目', async ({ page: p }) => {
   const file = await start(p)
-  await go(p, '工具')
-  await button(p, '文稿校验').click()
+  await openSkill(p, '文稿校验')
   const list = dialog(p, '文稿校验')
   await list.getByLabel('选择文稿').selectOption({ label: '合作稿' })
   await expect(button(list, '补选原句')).toHaveCount(0)

@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLatest } from '../../shared/useLatest'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { clamp, indexPage } from './shared'
+import { indexPage } from './shared'
 import type { GlyphRun, TextMap } from './shared'
 
-type RenderedPage = {
+export type RenderedPage = {
+  width: number
   page: number
   paired: boolean
   map: TextMap
@@ -14,18 +14,18 @@ type RenderedPage = {
 
 export function usePageWidth() {
   const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [size, setSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
     const host = ref.current
     if (!host) return
     const observer = new ResizeObserver((entries) => {
-      const size = Math.floor(entries[0].contentRect.width)
-      if (size > 0) setWidth(size)
+      const { width, height } = entries[0].contentRect
+      if (width > 0) setSize({ width: Math.floor(width), height: Math.floor(height) })
     })
     observer.observe(host)
     return () => observer.disconnect()
   }, [])
-  return { ref, width }
+  return { ref, ...size }
 }
 
 interface PageProps {
@@ -34,25 +34,14 @@ interface PageProps {
   zoom: number
   width: number
   paired: boolean
+  measure?: (page: number, ratio: number) => void
 }
 
-export function usePdfPage({
-  pdf,
-  page,
-  zoom,
-  onText,
-}: Pick<PageProps, 'pdf' | 'page' | 'zoom'> & { onText: (text: string) => void }) {
-  const { ref: pane, width } = usePageWidth()
-  const state = useSheet({ pdf, page, zoom, width, paired: false })
-  const { current } = state
-  const provide = useLatest(onText)
-  useEffect(() => {
-    provide.current(current?.map.text ?? '')
-  }, [provide, current, page])
-  return { pane, ...state }
+export function pageWidth(width: number, zoom: number) {
+  return (Math.min(width, 850) * zoom) / 100
 }
 
-export function useSheet({ pdf, page, zoom, width, paired }: PageProps) {
+export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps) {
   const sheet = useRef<HTMLDivElement>(null)
   const [rendered, setRendered] = useState<RenderedPage | null>(null)
   const [issue, setIssue] = useState<{ page: number; message: string } | null>(null)
@@ -60,11 +49,7 @@ export function useSheet({ pdf, page, zoom, width, paired }: PageProps) {
 
   useEffect(() => {
     const host = sheet.current
-    if (!page) {
-      setRendered(null)
-      return
-    }
-    if (!host || !width) return
+    if (!host || !width || !page) return
     let stopped = false
     let painting: RenderTask | undefined
     let textLayer: TextLayer | undefined
@@ -72,9 +57,9 @@ export function useSheet({ pdf, page, zoom, width, paired }: PageProps) {
     async function paint(target: HTMLDivElement) {
       const pdfPage = await pdf.getPage(page)
       if (stopped) return
-      const naturalWidth = pdfPage.getViewport({ scale: 1 }).width
-      const logicalWidth = (Math.min(width, 850) * zoom) / 100
-      const viewport = pdfPage.getViewport({ scale: logicalWidth / naturalWidth })
+      const natural = pdfPage.getViewport({ scale: 1 })
+      measure?.(page, natural.height / natural.width)
+      const viewport = pdfPage.getViewport({ scale: pageWidth(width, zoom) / natural.width })
       const w = viewport.width
       const h = viewport.height
       const resolution = Math.min(
@@ -124,19 +109,25 @@ export function useSheet({ pdf, page, zoom, width, paired }: PageProps) {
       target.style.height = h + 'px'
       target.replaceChildren(canvas, layer)
       const map = { text: indexed.text, runs, layer }
-      setRendered({ page, map, problem, paired })
+      setRendered({ page, map, problem, paired, width: w })
       setIssue(null)
     }
 
-    void paint(host).catch(() => {
-      if (!stopped) setIssue({ page, message: '无法显示第 ' + page + ' 页。' })
-    })
+    // The continuous reader scales the previous canvas and its overlays as a
+    // unit during a gesture. Wait for it to settle before repainting at full DPI.
+    const start = () =>
+      void paint(host).catch(() => {
+        if (!stopped) setIssue({ page, message: '无法显示第 ' + page + ' 页。' })
+      })
+    const timer = measure && host.firstChild ? window.setTimeout(start, 100) : undefined
+    if (!timer) start()
     return () => {
+      clearTimeout(timer)
       stopped = true
       painting?.cancel()
       textLayer?.cancel()
     }
-  }, [pdf, page, zoom, width, attempt, paired])
+  }, [pdf, page, zoom, width, attempt, paired, measure])
 
   return {
     page,
@@ -148,48 +139,4 @@ export function useSheet({ pdf, page, zoom, width, paired }: PageProps) {
       setAttempt((n) => n + 1)
     },
   }
-}
-
-// Keep the same reading progress when the sidebars change the paper width.
-// Coalesce scroll events to one update per frame.
-export function useReadingProgress(
-  pane: React.RefObject<HTMLDivElement | null>,
-  current: RenderedPage | null,
-  scroll = 0,
-  onScrollChange?: (progress: number) => void,
-) {
-  const initial = useLatest(scroll)
-  const publish = useLatest(onScrollChange)
-  const position = useRef({ page: 0, percent: 0, paired: false })
-  useLayoutEffect(() => {
-    const scroller = pane.current
-    if (!scroller || !current) return
-    const { page, paired } = current
-    const top =
-      position.current.page === page && position.current.paired === paired
-        ? position.current.percent
-        : paired
-          ? 0
-          : initial.current
-    position.current = { page, paired, percent: clamp(top, 0, 1) }
-    scroller.scrollTop = position.current.percent * (scroller.scrollHeight - scroller.clientHeight)
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const extent = scroller.scrollHeight - scroller.clientHeight
-      if (extent <= 0) return
-      const fraction = clamp(scroller.scrollTop / extent, 0, 1)
-      if (Math.abs(position.current.percent - fraction) < 0.001) return
-      position.current.percent = fraction
-      if (!paired) publish.current?.(fraction)
-    }
-    const schedule = () => {
-      frame ||= requestAnimationFrame(update)
-    }
-    scroller.addEventListener('scroll', schedule, { passive: true })
-    return () => {
-      cancelAnimationFrame(frame)
-      scroller.removeEventListener('scroll', schedule)
-    }
-  }, [pane, current, initial, publish])
 }

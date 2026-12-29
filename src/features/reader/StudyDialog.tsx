@@ -66,9 +66,6 @@ export function StudyDialog({
   const target: StudyTarget = { paperId, start, count, task, ...(task === '翻译' && { language }) }
   const materials = preview?.pages && studyMaterials(title, target, preview.pages)
   const prompt = studyPrompt(task, language)
-  const tooLong =
-    materials &&
-    materials.reduce((size, item) => size + item.label.length + item.text.length + 64, prompt.length) > 64000
   return (
     <Dialog title="研读文献" onClose={close}>
       <div className="row wrap">
@@ -153,16 +150,16 @@ export function StudyDialog({
           ))
         )}
       </div>
-      {tooLong && <div role="alert">材料超过单次输入上限，请减少页数或选择原文。</div>}
+      <span className="muted">先发送文献位置。Vell 查阅时，模型才会收到对应原文。</span>
       <div className="actions">
         <button className="btn" onClick={close}>
           取消
         </button>
         <button
           className="btn primary"
-          disabled={!materials || tooLong}
+          disabled={!materials}
           onClick={() => {
-            if (!materials || tooLong) return
+            if (!materials) return
             prepare({ prompt, materials, isolated: true, onAccepted: close })
           }}
         >

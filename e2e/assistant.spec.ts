@@ -1,7 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openModelSettings } from './openModelSettings'
+import { fillNote } from './noteEditor'
+import { mockPaperReads } from './assistantFixture'
 
 async function configure(page: Page, model: string) {
-  await page.getByRole('button', { name: '模型设置', exact: true }).click()
+  await openModelSettings(page)
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await dialog.getByLabel('模型', { exact: true }).fill(model)
@@ -10,6 +13,7 @@ async function configure(page: Page, model: string) {
 
 // Keep browser storage and real Tauri Channel ordering. Only the assistant transport is simulated.
 async function installTransport(page: Page) {
+  await mockPaperReads(page)
   await page.evaluate(() => {
     type Request = {
       taskId: string
@@ -17,7 +21,7 @@ async function installTransport(page: Page) {
       projectId: string
       history: unknown[]
       prompt: string
-      page?: { text: string }
+      locationCount?: number
     }
     const calls: Request[] = []
     const hooks = new Map<number, (x: unknown) => void>()
@@ -34,6 +38,7 @@ async function installTransport(page: Page) {
           hooks.delete(id)
         },
         async invoke(name: string, args: { request: Request; onEvent: { id: number } }) {
+          if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
           if (name === 'stop_assistant') {
             cancel()
             return
@@ -52,17 +57,14 @@ async function installTransport(page: Page) {
                 resolve()
               }
             })
-          emit(
-            1,
-            request.prompt === '读取'
-              ? { type: 'tool', name: 'read_page' }
-              : { type: 'delta', text: '模型回复' },
-          )
-          emit(3, { type: 'done' })
-          cb({ index: 4, end: true })
+          let index = 1
+          const question = request.prompt.split('\n')[0]
+          if (question === '读取') await window.paperReads.run(request, (event) => emit(index++, event))
+          else emit(index++, { type: 'delta', text: '模型回复' })
+          emit(index + 1, { type: 'done' })
+          cb({ index: index + 2, end: true })
           setTimeout(
-            () =>
-              emit(2, { type: 'proposal', proposalId: request.taskId, text: '建议段落' + request.prompt }),
+            () => emit(index, { type: 'proposal', proposalId: request.taskId, text: '建议段落' + question }),
             80,
           )
         },
@@ -82,6 +84,7 @@ test('流式提案晚于命令返回，拒绝不写入，改动后需复核，�
   await configure(page, 'first')
   await installTransport(page)
   await send(page, '第一段')
+  await expect(page.locator('.answer-name').getByRole('img', { name: 'Vell' })).toHaveText('ell')
   await page.getByRole('button', { name: '拒绝', exact: true }).click()
   await expect(page.getByLabel('段落正文')).toHaveValue('原文')
   await send(page, '第二段')
@@ -102,7 +105,7 @@ test('流式提案晚于命令返回，拒绝不写入，改动后需复核，�
   await page.getByRole('button', { name: '撤销插入' }).click()
   await expect(page.getByLabel('段落正文')).toHaveValue('手动更新')
 })
-test('模型切换隔离历史，停止前锁定设置', async ({ page }) => {
+test('切换模型延续当前对话，跳过已停止的轮次，停止前锁定设置', async ({ page }) => {
   await page.goto('/')
   await configure(page, 'first')
   await installTransport(page)
@@ -119,7 +122,9 @@ test('模型切换隔离历史，停止前锁定设置', async ({ page }) => {
   await expect(page.getByText('建议段落新问题')).toBeVisible()
   const calls = await page.evaluate(() => JSON.parse(sessionStorage.getItem('test-calls')!))
   expect(calls[1].history).toHaveLength(2)
-  expect(calls[2].history).toHaveLength(0)
+  expect(calls[2].sessionId).toBe(calls[0].sessionId)
+  expect(calls[2].history).toEqual(calls[1].history)
+  expect(calls[2].history[0].content).toBe('本机问题')
 })
 test('选句授权不随翻页扩大，未读页面不被引用', async ({ page }) => {
   await page.goto('/')
@@ -132,24 +137,30 @@ test('选句授权不随翻页扩大，未读页面不被引用', async ({ page 
   const select = async () => {
     await selection.selectText()
     await page.locator('.rd-popup').getByText('询问 Vell').click()
-    await expect(page.getByLabel('仅选区')).toBeChecked()
+    await expect(page.locator('.composer .selected-quote')).toContainText('按需询问时间范围或筛选标准')
+    await expect(action(page, '工作范围 · 仅本轮资料')).toBeVisible()
   }
   await select()
   await page.getByRole('button', { name: '取消选区' }).click()
-  await expect(page.locator('.scope input')).not.toBeChecked()
+  await expect(action(page, '取消选区')).toHaveCount(0)
   await select()
   await num.fill('6')
   await num.press('Enter')
   await expect(num).toHaveValue('6')
-  await expect(page.locator('.scope input')).not.toBeChecked()
+  await expect(action(page, '取消选区')).toHaveCount(0)
   await expect(page.locator('.rd-text span').first()).toBeVisible()
+  const chooseSix = async () => {
+    await page.locator('[data-page="6"] .rd-text span').filter({ hasText: /\S{3}/ }).first().selectText()
+    await page.locator('.rd-popup').getByText('询问 Vell').click()
+    await expect(action(page, '取消选区')).toBeVisible()
+  }
   await installTransport(page)
-  await page.locator('.scope input').check()
+  await chooseSix()
   await send(page, '不读')
   await expect(page.getByText('建议段落不读')).toBeVisible()
   await expect(page.locator('#right .cite')).toHaveCount(0)
-  await expect(page.locator('.scope input')).not.toBeChecked()
-  await page.locator('.scope input').check()
+  await expect(action(page, '取消选区')).toHaveCount(0)
+  await chooseSix()
   await send(page, '读取')
   await expect(page.locator('#right .cite')).toContainText('第 6 页')
   await page
@@ -176,7 +187,8 @@ async function requests(page: Page) {
 
 test('问题草稿和自定义模板按项目恢复，变量填入后仍需用户发送', async ({ page }) => {
   await page.goto('/')
-  await action(page, '提示模板').click()
+  await action(page, '技能').click()
+  await action(page, '管理技能').click()
   await action(page, '新建模板').click()
   await page.getByLabel('模板名称').fill('项目术语')
   await page.getByLabel('模板内容').fill('为{{术语}}列出同义词，保留{{术语}}原文。')
@@ -194,7 +206,8 @@ test('问题草稿和自定义模板按项目恢复，变量填入后仍需用�
   await page.getByLabel('项目名称').fill('空白项目')
   await page.getByRole('dialog').getByRole('button', { name: '新建项目' }).click()
   await expect(question(page)).toHaveValue('')
-  await action(page, '提示模板').click()
+  await action(page, '技能').click()
+  await action(page, '管理技能').click()
   await expect(action(page, '项目术语')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await question(page).fill('另一个问题')
@@ -204,12 +217,13 @@ test('问题草稿和自定义模板按项目恢复，变量填入后仍需用�
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
   await page.reload()
   await expect(question(page)).toHaveValue(draft)
-  await action(page, '提示模板').click()
+  await action(page, '技能').click()
+  await action(page, '管理技能').click()
   await action(page, '解锁 项目术语').click()
   await action(page, '编辑 项目术语').click()
   await page.getByLabel('模板名称').fill('术语对照')
   await action(page, '保存模板').click()
-  await page.getByLabel('搜索模板').fill('术语对照')
+  await page.getByLabel('搜索技能').fill('术语对照')
   await action(page, '删除 术语对照').click()
   await action(page, '确认删除').click()
   await expect(action(page, '术语对照')).toHaveCount(0)
@@ -220,7 +234,7 @@ test('问题草稿和自定义模板按项目恢复，变量填入后仍需用�
 test('只发送勾选的笔记和实验，不带运行日志、移除的段落或虚构的 PDF 引用', async ({ page }) => {
   await page.goto('/')
   await page.locator('.start-list').getByText('新建笔记').click()
-  await page.getByLabel('笔记内容').fill('评测集仅含 32 篇论文')
+  await fillNote(page, '评测集仅含 32 篇论文')
   await page.locator('#left').getByText('写作', { exact: true }).click()
   await page.getByLabel('段落正文').fill('待删的独立段落')
   await page.locator('#left').getByText('实验', { exact: true }).click()
@@ -261,7 +275,7 @@ test('只发送勾选的笔记和实验，不带运行日志、移除的段落�
   expect(JSON.stringify(second.history)).not.toContain('评测集仅含 32 篇论文')
 })
 
-test('停止后重试先恢复问题，禁用历史、新会话和旧记录互相隔离', async ({ page }) => {
+test('停止后重试先恢复问题，同一对话自动续聊，新对话隔离旧记录', async ({ page }) => {
   await page.goto('/')
   await configure(page, 'first')
   await installTransport(page)
@@ -273,10 +287,8 @@ test('停止后重试先恢复问题，禁用历史、新会话和旧记录互�
   expect(await requests(page)).toHaveLength(1)
   await send(page, '普通问题')
   await expect(page.getByText('建议段落普通问题')).toBeVisible()
-  await action(page, '附带历史对话').click()
-  await send(page, '仅本轮问题')
-  await expect(page.getByText('建议段落仅本轮问题')).toBeVisible()
-  await action(page, '附带历史对话').click()
+  await send(page, '详细解释')
+  await expect(page.getByText('建议段落详细解释')).toBeVisible()
   await send(page, '继续提问')
   await expect(page.getByText('建议段落继续提问')).toBeVisible()
   await action(page, '新对话').click()
@@ -284,8 +296,9 @@ test('停止后重试先恢复问题，禁用历史、新会话和旧记录互�
   await send(page, '独立问题')
   await expect(page.getByText('建议段落独立问题')).toBeVisible()
   const calls = await requests(page)
-  expect(calls[2].history).toEqual([])
-  expect(calls[3].history.map((m) => m.content)).toEqual(['普通问题', '模型回复'])
+  expect(calls[1].history).toEqual([])
+  expect(calls[2].history.map((m) => m.content)).toEqual(['普通问题', '模型回复'])
+  expect(calls[3].history.map((m) => m.content)).toEqual(['普通问题', '模型回复', '详细解释', '模型回复'])
   expect(calls[4].sessionId).not.toBe(calls[3].sessionId)
   expect(calls[4].history).toEqual([])
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
@@ -301,7 +314,7 @@ test('停止后重试先恢复问题，禁用历史、新会话和旧记录互�
 test('本机模型与手动 Crossref 授权独立，检索开关不传入模型', async ({ page }) => {
   await page.goto('/')
   await configure(page, 'first')
-  await action(page, '模型设置').click()
+  await openModelSettings(page)
   const local = page.getByLabel('仅连接本机模型')
   const search = page.getByLabel('允许手动联网检索文献')
   await expect(local).toBeChecked()
@@ -309,7 +322,7 @@ test('本机模型与手动 Crossref 授权独立，检索开关不传入模型'
   await search.check()
   await expect(local).toBeChecked()
   await action(page, '保存设置').click()
-  await action(page, '模型设置').click()
+  await openModelSettings(page)
   await expect(search).toBeChecked()
   await action(page, '取消').click()
   await installTransport(page)

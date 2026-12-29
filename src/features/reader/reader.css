@@ -1,29 +1,70 @@
-.rd-root {
+.rd-root,
+.rd-document {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+.rd-root {
   background: var(--canvas);
   container-type: inline-size;
 }
+.rd-document {
+  position: relative;
+}
 .rd-toolbar,
+.rd-controls,
 .rd-find {
   display: flex;
   flex: none;
   align-items: center;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.rd-toolbar,
+.rd-find {
   background: var(--base);
   border-bottom: 1px solid var(--line);
   gap: 4px;
-  color: var(--muted);
-  font-size: 12.5px;
   min-height: 45px;
   padding: 0 14px;
 }
 .rd-toolbar {
   justify-content: space-between;
 }
-.rd-toolbar > div {
+.rd-controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+  max-width: calc(100% - 32px);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  pointer-events: none;
+  background: transparent;
+  --hover: transparent;
+}
+.rd-controls :is(button, input) {
+  pointer-events: auto;
+}
+/* Keep the same controls legible across white paper and dark page margins. */
+@media (forced-colors: none) {
+  .rd-controls {
+    mix-blend-mode: difference;
+    --ink: #fff;
+    --muted: rgb(255 255 255 / 72%);
+    --faint: var(--ink);
+    --edge: var(--muted);
+  }
+}
+#shell:has(.rd-controls) > .toast,
+.rd-document .rd-hint {
+  bottom: 56px;
+}
+.rd-toolbar > div,
+.rd-controls > div {
   display: flex;
   align-items: center;
   gap: 3px;
@@ -31,14 +72,6 @@
 .rd-pagenum {
   font-size: 12.5px;
   height: 25px;
-  border: 1px solid var(--edge);
-  color: var(--ink);
-  background: var(--base);
-  border-radius: 5px;
-  text-align: center;
-}
-.rd-pagenum:focus {
-  border-color: var(--accent);
 }
 .rd-count {
   margin: 0 4px;
@@ -60,7 +93,7 @@ button.rd-scale {
   border: 1px solid var(--edge);
 }
 .rd-find input:focus {
-  border-color: var(--accent);
+  border-color: var(--faint);
 }
 .rd-find [role='status'] {
   font-size: 12px;
@@ -107,21 +140,35 @@ button.rd-scale {
   overflow-anchor: none;
   scrollbar-gutter: stable;
 }
-.rd-pane:focus-visible {
-  outline-offset: -2px;
+.rd-pane:focus {
+  outline: none;
 }
 .rd-book {
+  position: relative;
+  margin: 0 auto;
+}
+.rd-row {
+  position: absolute;
+  inset-inline: 0;
   display: flex;
   align-items: flex-start;
-  width: max-content;
   gap: 14px;
-  margin: 0 auto;
+}
+.rd-surface {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+.rd-content {
+  position: relative;
+  width: max-content;
+  transform-origin: 0 0;
 }
 .rd-sheet {
   position: relative;
   width: max-content;
   margin: 0 auto;
-  background: var(--paper);
+  background: #fff;
   outline: 1px solid var(--line);
 }
 .rd-page canvas {
@@ -129,9 +176,6 @@ button.rd-scale {
   width: 100%;
   height: 100%;
   user-select: none;
-}
-[data-theme='dark'] .rd-page canvas {
-  filter: invert(89%) hue-rotate(180deg);
 }
 .rd-status {
   flex: 1;
@@ -148,8 +192,11 @@ button.rd-scale {
   position: absolute;
   inset: 0;
 }
-.rd-sheet .rd-status {
-  min-height: 160px;
+.rd-surface .rd-status {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  color: #636c79;
 }
 .rd-page-label {
   position: absolute;
@@ -381,9 +428,6 @@ button.rd-scale {
   max-width: 100%;
   box-shadow: 0 0 0 1px var(--line);
 }
-[data-theme='dark'] :is(.rd-thumb canvas, .rd-crop) {
-  filter: invert(89%) hue-rotate(180deg);
-}
 
 @container (max-width:730px) {
   .rd-toolbar,
@@ -391,12 +435,14 @@ button.rd-scale {
     padding: 0 7px;
     gap: 2px;
   }
-  .rd-toolbar > div {
+  .rd-toolbar > div,
+  .rd-controls > div {
     gap: 0;
   }
 }
 @container (max-width:615px) {
   .rd-toolbar .icon:not(.rd-scale),
+  .rd-controls .icon:not(.rd-scale),
   .rd-find .icon {
     width: 26px;
   }
@@ -413,19 +459,22 @@ button.rd-scale {
   }
 }
 @container (max-width:525px) {
-  .rd-toolbar {
+  .rd-toolbar > div:last-child {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .temporary-reader .rd-toolbar {
     display: grid;
     grid-template-columns: auto 1fr;
     row-gap: 0;
     padding: 4px;
     overflow-x: auto;
   }
-  .rd-toolbar > div:nth-child(2) {
+  .temporary-reader .rd-toolbar > div:nth-child(2) {
     justify-self: end;
   }
-  .rd-toolbar > div:last-child {
+  .temporary-reader .rd-toolbar > div:last-child {
     grid-column: 1/-1;
-    justify-content: flex-end;
   }
   .rd-toolbar .icon:not(.rd-scale) {
     width: 28px;

@@ -39,6 +39,83 @@ fn result(error: bool) -> ToolResult {
 }
 
 #[test]
+fn agent_requests_expose_positions_but_never_local_grants() {
+    for provider in ["openai", "responses", "anthropic"] {
+        let mut req = task(provider);
+        req.as_object_mut().unwrap().remove("page");
+        req["workspace"] = json!({"folderToken":"local-only", "focus":{"paper":2,"page":7}});
+        let body = payload(&req, &[], &[]).to_string();
+        assert!(body.contains("paper:2 第 7 页"));
+        assert!(body.contains("list_project") && body.contains("list_files"));
+        assert!(!body.contains("local-only"));
+        req.as_object_mut().unwrap().remove("workspace");
+        req["locationCount"] = json!(2);
+        let body = payload(&req, &[], &[]).to_string();
+        assert!(body.contains("read_location"));
+        assert!(!body.contains("list_project") && !body.contains("local-only"));
+    }
+}
+
+#[test]
+fn model_handoff_uses_a_fixed_notice_only_with_context() {
+    for provider in ["openai", "responses", "anthropic"] {
+        let mut req = task(provider);
+        assert!(!system(&req).contains("本轮已切换模型"));
+        req["modelChanged"] = json!(true);
+        let body = payload(&req, &[], &[]).to_string();
+        assert_eq!(body.matches("本轮已切换模型").count(), 1);
+        assert!(!body.contains("modelChanged") && !body.contains("local-only"));
+        req["history"] = json!([]);
+        assert!(!system(&req).contains("本轮已切换模型"));
+    }
+}
+
+#[test]
+fn follow_up_keeps_visual_tool_schemas_and_history_on_all_routes() {
+    use super::super::tools;
+    for provider in ["openai", "responses", "anthropic"] {
+        let mut req = task(provider);
+        req.as_object_mut().unwrap().remove("page");
+        req["workspace"] = json!({});
+        req["visualTools"] = json!(true);
+        req["history"][1]["content"] = json!("上轮：xERTE");
+        req["prompt"] = json!("用绘画画此文档核心图");
+        let definitions = tools::definitions(&tools::allowed(&req));
+        let body = payload(&req, &definitions, &[]);
+        let instructions = system(&req);
+        assert!(instructions.contains("此文档") && instructions.contains("本轮编号"));
+        for name in ["propose_diagram", "propose_mindmap"] {
+            assert!(instructions.contains(name));
+            let tool = body["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["name"] == name || t["function"]["name"] == name)
+                .unwrap();
+            let schema = match provider {
+                "openai" => &tool["function"]["parameters"],
+                "responses" => &tool["parameters"],
+                _ => &tool["input_schema"],
+            };
+            let collection = if name == "propose_diagram" {
+                "edges"
+            } else {
+                "nodes"
+            };
+            assert_eq!(
+                schema["properties"][collection]["items"]["additionalProperties"],
+                false
+            );
+        }
+        let body = body.to_string();
+        assert!(body.contains("上轮：xERTE") && body.contains("用绘画画此文档核心图"));
+        assert!(!body.contains("local-only"));
+        req["readOnly"] = json!(true);
+        assert!(!system(&req).contains("propose_diagram"));
+    }
+}
+
+#[test]
 fn text_only_excludes_definitions_and_private_fields_on_all_routes() {
     for provider in ["openai", "responses", "anthropic"] {
         let mut req = task(provider);

@@ -89,7 +89,7 @@ function AttachmentPdf({ bytes, page, changePage: set }: { bytes: Uint8Array } &
         <input
           key={page}
           aria-label="附件页码"
-          className="field"
+          className="field inline-value"
           type="number"
           min={1}
           max={pdf.numPages}

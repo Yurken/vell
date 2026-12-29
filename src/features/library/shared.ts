@@ -77,7 +77,7 @@ export function filterPapers(papers: Paper[], notes: Map<string, Extract[]>, que
         paper.screening?.reason,
         ...(paper.screeningHistory?.map((s) => s.reason) ?? []),
         ...keys.map((k) => paper[k]),
-        ...(notes.get(paper.id) ?? []).flatMap((n) => [n.text, n.source.quote]),
+        ...(notes.get(paper.id) ?? []).flatMap((n) => [n.title, n.text, n.source.quote]),
       ].join('\n'),
     )
     return words.every((word) => text.includes(word))

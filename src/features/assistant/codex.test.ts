@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { emptyWorkspace } from '../../shared/model'
 import { decodeManifest, manifest } from '../backup/shared'
 import { figureModel } from '../reader/guide/request'
-import { credentialRequest, hasSystemKey, setSystemKey } from './credentials'
+import { credentialRequest, localCredential } from './credentials'
 import {
   codexEndpoint,
   commitProfiles,
@@ -73,39 +73,30 @@ it('检测安装、登录和授权方式，未知登录方式不能通过', () =
   expect(codexSummary({ ...initial, authMode: 'apiKey' })).toContain('API 密钥')
 })
 
-it('系统凭据和输入的 API 密钥不会进入 CLI 对话或图解', async () => {
+it('已存或输入的 API 密钥不会进入 CLI 对话或图解', async () => {
   invoke.mockReset().mockResolvedValue('opaque')
-  await setSystemKey('use', local, '')
-  try {
-    expect(hasSystemKey(local)).toBe(true)
-    expect(hasSystemKey(cli)).toBe(false)
-    expect(credentialRequest(cli, secret)).toEqual({ apiKey: '' })
-    expect(credentialRequest(cli, '')).toEqual({ apiKey: '' })
-    await expect(setSystemKey('store', cli, secret)).rejects.toThrow('Codex CLI')
-    await setSystemKey('session', cli, '')
-    expect(hasSystemKey(local)).toBe(false)
-    const diagram = figureModel(cli, secret, vi.fn())
-    expect(diagram.model).toBe('Codex CLI')
-    expect(diagram.baseUrl).not.toBe(codexEndpoint)
-    await diagram.explain('解读', '图片', new AbortController().signal)
-    expect(invoke).toHaveBeenLastCalledWith('start_figure_guide', {
-      request: {
-        taskId: expect.any(String),
-        provider: 'codex',
-        apiKey: '',
-        baseUrl: codexEndpoint,
-        model: 'default',
-        offline: false,
-        prompt: '解读',
-        image: '图片',
-      },
-    })
-    const blocked = figureModel({ ...cli, offline: true }, secret, vi.fn())
-    await expect(blocked.explain('问题', '图片', new AbortController().signal)).rejects.toThrow('本机')
-    expect(JSON.stringify(invoke.mock.calls)).not.toContain(secret)
-  } finally {
-    await setSystemKey('session', local, '')
-  }
+  expect(await credentialRequest({ ...cli, useSavedKey: true }, secret)).toEqual({ apiKey: '' })
+  expect(await credentialRequest(cli, '')).toEqual({ apiKey: '' })
+  await expect(localCredential('store', cli, secret)).rejects.toThrow('不使用本机密钥')
+  const diagram = figureModel(cli, secret, vi.fn())
+  expect(diagram.model).toBe('Codex CLI')
+  expect(diagram.baseUrl).not.toBe(codexEndpoint)
+  await diagram.explain('解读', '图片', new AbortController().signal)
+  expect(invoke).toHaveBeenLastCalledWith('start_figure_guide', {
+    request: {
+      taskId: expect.any(String),
+      provider: 'codex',
+      apiKey: '',
+      baseUrl: codexEndpoint,
+      model: 'default',
+      offline: false,
+      prompt: '解读',
+      image: '图片',
+    },
+  })
+  const blocked = figureModel({ ...cli, offline: true }, secret, vi.fn())
+  await expect(blocked.explain('问题', '图片', new AbortController().signal)).rejects.toThrow('本机')
+  expect(JSON.stringify(invoke.mock.calls)).not.toContain(secret)
 })
 
 it('用量和备份识别 Codex 消息，服务地址和模型配置仍仅保存在本机', () => {

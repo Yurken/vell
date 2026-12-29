@@ -1,10 +1,68 @@
 import { describe, it, expect } from 'vitest'
 import { createProject, currentProject, emptyWorkspace } from '../../shared/model'
+import { recoverNote } from '../notes/recovery'
+import { parseWorkspace } from '../workspace/parse'
 import { createPaper } from '../workspace/shared'
 import { pack, unpack, token } from './archive'
 import { copies, decodeManifest, manifest } from './shared'
 import { convertLegacy, type Legacy } from './legacy'
 import { conversations, historyFor } from '../assistant/shared'
+
+it('项目概览里的研究计划、版本和定位可从工作区和备份恢复', () => {
+  const w = emptyWorkspace()
+  const p = currentProject(w)
+  p.plans = [
+    {
+      id: 'task',
+      kind: '任务',
+      done: false,
+      date: '',
+      versions: [
+        { text: '复现实验', created: 2, sources: [] },
+        { text: '整理数据', created: 1, sources: [] },
+      ],
+    },
+  ]
+  p.planId = 'task'
+  p.history = { back: [{ tab: 'home', planId: 'task' }], forward: [{ tab: 'notes', returnTo: 'home' }] }
+  const local = currentProject(parseWorkspace(JSON.stringify(w)))
+  const restored = copies(w, decodeManifest(manifest(w))).projects[0]
+  for (const project of [local, restored]) {
+    expect(project).toMatchObject({ view: 'home', tabs: ['home'], planId: 'task' })
+    expect(project.plans).toEqual(p.plans)
+    expect(project.history).toEqual(p.history)
+  }
+})
+
+it('旧笔记与独立标题、置顶状态可通过工作区、备份及回收站恢复', () => {
+  const w = emptyWorkspace()
+  const p = currentProject(w)
+  const old = { id: 'old', text: '# 正文标题', modified: 1 }
+  const titled = { ...old, id: 'new', title: '题'.repeat(200), pinned: true }
+  p.notes = [old, { ...old, id: 'blank', title: '', pinned: false }]
+  p.deletedNotes = [{ note: titled, position: 1, deleted: 2 }]
+  const local = currentProject(parseWorkspace(JSON.stringify(w)))
+  const restored = copies(w, decodeManifest(manifest(w))).projects[0]
+  for (const project of [local, restored]) {
+    expect(project.notes).toStrictEqual(p.notes)
+    expect(recoverNote(project, titled.id)).toBe(true)
+    expect(project.notes[1]).toEqual(titled)
+  }
+})
+
+it('工作区和备份校验在用及已删除笔记的标题与置顶字段', () => {
+  const w = emptyWorkspace()
+  const p = currentProject(w)
+  const archive = decodeManifest(manifest(w))
+  for (const fields of [{ title: 3 }, { title: '题'.repeat(201) }, { pinned: 'false' }]) {
+    const note = { id: 'n', text: '', modified: 1, ...fields }
+    for (const notes of [{ notes: [note] }, { deletedNotes: [{ note, position: 0, deleted: 2 }] }]) {
+      const projects = [{ ...p, ...notes }]
+      expect(() => parseWorkspace(JSON.stringify({ ...w, projects }))).toThrow('项目数据不完整')
+      expect(() => decodeManifest(JSON.stringify({ ...archive, projects }))).toThrow('校验失败')
+    }
+  }
+})
 
 it('opens copies in isolated sessions without forwarding imported conversations or unsent text', () => {
   const source = emptyWorkspace()
@@ -17,7 +75,7 @@ it('opens copies in isolated sessions without forwarding imported conversations 
   expect(historyFor(project)).toEqual([])
   const copy = copies(emptyWorkspace(), decodeManifest(manifest(source))).projects[0]
   expect(copy.sessionId).not.toBe(project.sessionId)
-  expect(copy.assistantHistory).toBe(false)
+  expect(copy.assistantHistory).toBeUndefined()
   expect(copy.assistantDraft).toBeUndefined()
   expect(copy.assistantPaused).toBeUndefined()
   expect(copy.assistantDraftOnly).toBeUndefined()
@@ -30,7 +88,8 @@ it('opens copies in isolated sessions without forwarding imported conversations 
   expect(copy.messages[0].answer).toBe('原始内容')
   expect(copy.messages.every((m) => m.excludeFromHistory)).toBe(true)
   expect(historyFor(copy)).toEqual([])
-  copy.assistantHistory = true
+  copy.messages.push({ id: 'new', sessionId: copy.sessionId, question: '新会话', answer: '继续' })
+  expect(historyFor(copy).map((m) => m.content)).toEqual(['新会话', '继续'])
   copy.sessionId = project.sessionId
   expect(historyFor(copy)).toEqual([])
   expect(project.assistantDraftOnly).toBe(true)

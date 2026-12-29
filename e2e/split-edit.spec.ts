@@ -66,7 +66,7 @@ test('两篇 PDF 分别记住分屏页与缩放，独立标签可原位返回，
   await choose(p, '论文乙')
   await expect(counter(p)).toHaveValue('7')
   await click(p, '关闭分屏')
-  await p.locator('#left .nav.pin[title]').filter({ hasText: '论文甲' }).click()
+  await p.locator('#left [data-kind="pdf"]').filter({ hasText: '论文甲' }).click()
   await expect(counter(p)).toHaveValue('2')
 })
 test('分屏比例可拖动、键盘微调、重启保留并在 900 像素窄窗中约束宽度', async ({ page: p }) => {
@@ -89,7 +89,7 @@ test('分屏比例可拖动、键盘微调、重启保留并在 900 像素窄窗
   await p.setViewportSize({ width: 900, height: 600 })
   await slider.press('Home')
   await expect(slider).toHaveAttribute('aria-valuenow', '40')
-  await expect(p.locator('.rd-page canvas')).toBeVisible()
+  await expect(p.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await p.screenshot({ path: test.info().outputPath('narrow-dark.png') })
   await expect
     .poll(() => p.locator('.writebar').evaluate((el) => el.scrollWidth - el.clientWidth))

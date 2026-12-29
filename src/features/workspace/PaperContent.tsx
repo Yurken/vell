@@ -20,7 +20,6 @@ export function PaperContent({
   onInsert,
   onClip,
   onUses,
-  onText,
   onBack,
   pick,
   studyId,
@@ -38,7 +37,6 @@ export function PaperContent({
   onInsert: ReaderProps['onInsert']
   onClip: ReaderProps['onClip']
   onUses?: ReaderProps['onUses']
-  onText: (s: string) => void
   onBack?: () => void
   pick?: (hit: Hit) => void
   studyId?: string
@@ -151,8 +149,9 @@ export function PaperContent({
         zoom={paper.zoom}
         scroll={paper.scroll}
         focus={split ? project.split?.focus : project.focus}
-        onScrollChange={(scroll) => {
-          if (Math.abs(paper.scroll - scroll) > 0.001) update({ scroll })
+        onScrollChange={(page, scroll) => {
+          if (page !== paper.page) update({ page, scroll })
+          else if (Math.abs(paper.scroll - scroll) > 0.001) update({ scroll })
         }}
         onPage={(page) => update({ page, scroll: 0 })}
         onZoom={(zoom) => update({ zoom })}
@@ -161,7 +160,6 @@ export function PaperContent({
         onMore={onMore}
         onInsert={onInsert}
         onUses={onUses}
-        onText={onText}
         onBack={onBack}
         backLabel={
           split
