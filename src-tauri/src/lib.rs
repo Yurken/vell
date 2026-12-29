@@ -1,3 +1,9 @@
+// Link the same Common Controls v6 manifest as vell.exe. Without it the
+// Windows loader cannot resolve TaskDialogIndirect in the test executable.
+#[cfg(all(test, target_os = "windows", target_env = "msvc"))]
+#[link(name = "resource")]
+extern "C" {}
+
 mod assistant;
 mod attachment;
 mod backup;
