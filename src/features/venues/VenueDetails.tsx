@@ -2,6 +2,8 @@ import { Dialog } from '../../shared/ui'
 import { reasons, type VenueRow } from './directory'
 import { kindLabels } from './shared'
 import type { Venue } from './types'
+import type { Navigation } from './venueHandoff'
+import { VenueEvidence } from './VenueEvidence'
 
 export function Deadline({ venue, today }: { venue: Venue; today: string }) {
   if (!venue.deadline) return null
@@ -26,32 +28,7 @@ function Source({ venue }: { venue: Venue }) {
   )
 }
 
-function Evidence({ row }: { row: VenueRow }) {
-  return (
-    <>
-      {row.works.map((work, i) => (
-        <div key={i} className="venues-text">
-          <span>
-            {work.title}
-            {work.year && '（' + work.year + '）'}
-          </span>
-          {work.cited && <span className="blue"> · 现稿引用</span>}
-          {work.included && <span className="muted"> · 已纳入</span>}
-        </div>
-      ))}
-      {row.history.map(({ title, status, round }, index) => (
-        <div key={index} className="venues-text">
-          <span className="muted">
-            {status} · {round ? '第 ' + round + ' 轮 · ' : ''}
-          </span>
-          {title}
-        </div>
-      ))}
-    </>
-  )
-}
-
-export function Details({ row }: { row: VenueRow }) {
+export function Details({ row, navigation }: { row: VenueRow; navigation?: Navigation }) {
   const { venue } = row
   const reason = reasons(row)
   if (!reason && !venue.note && !venue.url) return null
@@ -63,20 +40,21 @@ export function Details({ row }: { row: VenueRow }) {
       <div className="stack">
         {venue.note && <span className="venues-text">{venue.note}</span>}
         {venue.url && <Source venue={venue} />}
-        <Evidence row={row} />
+        <VenueEvidence row={row} navigation={navigation} />
       </div>
     </details>
   )
 }
 
 type Props = {
+  navigation?: Navigation
   rows: VenueRow[]
   today: string
   choose: (venue: Venue) => void
   close: () => void
 }
 
-export function VenueComparison({ rows, today, choose, close }: Props) {
+export function VenueComparison({ rows, today, choose, close, navigation }: Props) {
   return (
     <Dialog title="刊会比较" onClose={close}>
       <div className="venues-comparison" tabIndex={0} role="region" aria-label="刊会比较表">
@@ -112,7 +90,7 @@ export function VenueComparison({ rows, today, choose, close }: Props) {
                     <details className="venues-evidence">
                       <summary>{reasons(row)}</summary>
                       <div className="stack">
-                        <Evidence row={row} />
+                        <VenueEvidence row={row} navigation={navigation} />
                       </div>
                     </details>
                   ) : (

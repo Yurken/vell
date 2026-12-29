@@ -1,4 +1,5 @@
 import { Fragment } from 'react'
+import { GithubAddress } from '../tools/GithubAddress'
 import type { Run } from '../../shared/model'
 import type { RunInput } from './shared'
 
@@ -69,7 +70,9 @@ export function ConditionValues({ run }: { run: Run }) {
     run[key] !== undefined && run[key] !== '' ? (
       <Fragment key={key}>
         <dt>{title}</dt>
-        <dd>{run[key]}</dd>
+        <dd>
+          {key === 'repository' && run.repository ? <GithubAddress value={run.repository} /> : run[key]}
+        </dd>
       </Fragment>
     ) : null,
   )

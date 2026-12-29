@@ -3,18 +3,30 @@ import type { Draft, Project } from '../../shared/model'
 import { outline } from './outline'
 export { outline } from './outline'
 
+export async function slidePackage(project: Project, draftId = project.draftId) {
+  const draft = project.drafts.find((d) => d.id === draftId)
+  if (!draft) throw Error('文稿已移除，请重新选择。')
+  const name = draft.title
+  return { name, data: await slides(project, draft) }
+}
+
 export async function slides(p: Project, d: Draft) {
-  const figures = await draftFigures(d)
+  // Resolve the selected draft, including its pinned references, before any I/O.
+  const { name } = p
+  const { title } = d
+  const pages = outline(p, d)
+  if (!pages.length) throw Error('当前文稿没有可导出的正文。')
+  const figures = await draftFigures({ blocks: d.blocks })
   const { default: Pptx } = await import('pptxgenjs')
   const ppt = new Pptx()
   ppt.layout = 'LAYOUT_WIDE'
-  ppt.title = d.title
+  ppt.title = title
   ppt.author = 'Vell'
   ppt.theme = { headFontFace: 'Microsoft YaHei', bodyFontFace: 'Microsoft YaHei' }
   const cover = ppt.addSlide()
   cover.background = { color: '152334' }
-  cover.addText(p.name, { x: 0.9, y: 0.85, w: 11.4, h: 0.55, color: 'BBD6ED', fontSize: 16, fit: 'shrink' })
-  cover.addText(d.title, {
+  cover.addText(name, { x: 0.9, y: 0.85, w: 11.4, h: 0.55, color: 'BBD6ED', fontSize: 16, fit: 'shrink' })
+  cover.addText(title, {
     x: 0.84,
     y: 2.05,
     w: 11.4,
@@ -24,7 +36,7 @@ export async function slides(p: Project, d: Draft) {
     color: 'FFFFFF',
     fit: 'shrink',
   })
-  for (const [index, page] of outline(p, d).entries()) {
+  for (const [index, page] of pages.entries()) {
     const slide = ppt.addSlide()
     slide.addText(page.heading, {
       x: 0.75,

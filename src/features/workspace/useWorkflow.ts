@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useProjectSwitch } from './useProjectSwitch'
+import { useToolLauncher } from '../tools/useToolLauncher'
 import { useCheckTrail } from './useCheckTrail'
 import { useNavigation } from './useNavigation'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
@@ -9,22 +10,11 @@ import { isStarter } from '../preview/retain'
 import { useDrops } from '../imports/useDrops'
 import { usePapers } from './usePapers'
 import { workspaceStore as store } from './useWorkspace'
-import { newNote } from './shared'
+import { useWritingHandoff } from './useWritingHandoff'
 import { useResearch } from '../research/useResearch'
-import { type WebExcerpt, type Prepare } from '../../shared/model'
 import { useAssistant } from '../assistant/useAssistant'
-import { applyInsert, type Insert } from '../writing/shared'
 import report from '../../../docs/vell-research-plan.pdf?url'
-import {
-  currentProject,
-  currentDraft,
-  paperAt,
-  type EditProject,
-  type Source,
-  type Workspace,
-  type Run,
-  type Attachment,
-} from '../../shared/model'
+import { currentProject, type Prepare, paperAt, type EditProject, type Workspace } from '../../shared/model'
 export function useWorkflow(workspace: Workspace, apiKey: string) {
   const project = currentProject(workspace)
   const projectId = project.id
@@ -111,7 +101,10 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     showRight()
   }
   const research = useResearch(edit, go, notify, prepare)
-  const [insert, setInsert] = useState<Insert>()
+  const toolLauncher = useToolLauncher(files.busy || !!assistant.running, layout, checks.controls, () =>
+    research.discover(project.question),
+  )
+  const writing = useWritingHandoff({ project, edit, nav, layout, assistant, notify })
   const scroll = useRef<HTMLDivElement>(null)
   const view = project.view
   const top = project.scrolls[view] ?? 0
@@ -121,51 +114,6 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     if (scroll.current && previous.current !== scrollKey) scroll.current.scrollTop = top
     previous.current = scrollKey
   }, [scrollKey, top])
-  function note(text = '', source?: Source, stay = false, web?: WebExcerpt) {
-    const added = newNote(text, source)
-    if (web) added.web = web
-    edit((p) => {
-      p.notes.unshift(added)
-      p.noteId = added.id
-      p.noteFilter = ''
-    })
-    if (stay) {
-      assistant.setMode('notes')
-      layout.showRight()
-      notify('已存为笔记')
-    } else go('notes')
-  }
-  const onQuote = (source: Source, text?: string) => setInsert({ source, text: text ?? source.quote })
-  const apply = (item: Insert, after: string) => {
-    let accepted = false
-    edit((p) => {
-      accepted = applyInsert(p, item, after)
-    })
-    if (!accepted) {
-      notify('目标已改变，请重新选择')
-      return
-    }
-    setInsert(undefined)
-    if (item.run && item.attachTo) {
-      nav.pick({
-        tab: 'write',
-        draftId: item.draftId ?? project.draftId,
-        passage: { blockId: item.attachTo.id, offset: 0, length: 0 },
-        fromRunId: item.run.id,
-        category: '文稿',
-        title: item.attachTo.text,
-      })
-      return
-    }
-    const block = currentDraft(currentProject(store.get().data!)).cursor!.blockId
-    go('write')
-    if (!item.fromAnswer) assistant.setMode('sources')
-    requestAnimationFrame(() => {
-      const el = document.getElementById(block)
-      if (item.attachTo) el?.querySelector('textarea')?.focus({ preventScroll: true })
-      el?.scrollIntoView({ block: 'center' })
-    })
-  }
   async function example() {
     try {
       const result = await fetch(report)
@@ -193,15 +141,14 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     submittedBlockId: nav.submittedBlockId,
     closeSubmitted: nav.closeSubmitted,
   }
-  const onInsertRun = (run: Run, image?: Attachment) =>
-    setInsert({ text: image ? image.name.replace(/\.png$/i, '') : run.result, run, image })
   const close = () => {
     drop(undefined)
     setOverlay(undefined)
   }
   return {
     common,
-    onInsertRun,
+    toolLauncher,
+    ...writing,
     captureSeed,
     dropped,
     drops,
@@ -228,14 +175,9 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     showRight,
     prepare,
     research,
-    insert,
-    setInsert,
     scroll,
     view,
     top,
-    note,
-    onQuote,
-    apply,
     example,
     toast,
   }

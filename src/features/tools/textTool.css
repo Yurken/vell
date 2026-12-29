@@ -1,0 +1,13 @@
+.text-tool,
+.text-tool .field {
+  min-width: 0;
+  max-width: 100%;
+}
+.text-tool .quote {
+  max-height: 22vh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  margin: 0;
+  font: inherit;
+}

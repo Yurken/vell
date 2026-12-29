@@ -5,10 +5,16 @@ import { Dialog } from '../../shared/ui'
 import { uid, type WebExcerpt } from '../../shared/model'
 import { publicAddress } from './address'
 
-type Props = { file?: File; initial: string; onBack: () => void; save: (source: WebExcerpt) => void }
+type Props = {
+  accept?: (url: string) => boolean
+  file?: File
+  initial: string
+  onBack: () => void
+  save: (source: WebExcerpt) => void
+}
 const empty = { title: '', authors: '', doi: '', year: '' }
 
-export function WebClip({ file: dropped, initial, onBack, save }: Props) {
+export function WebClip({ file: dropped, initial, onBack, save, accept }: Props) {
   const initialURL = publicAddress(initial)
   const [url, setURL] = useState(initialURL ? initial.trim() : '')
   const [meta, update] = useState(empty)
@@ -21,12 +27,10 @@ export function WebClip({ file: dropped, initial, onBack, save }: Props) {
   const [replace, choose] = useState<File>()
   const area = useRef<HTMLTextAreaElement>(null)
   const address = publicAddress(url)
-  const enabled = !!(
-    meta.title.trim() &&
-    body.trim() &&
-    body.length <= 40000 &&
-    (address || (local && !url.trim()))
-  )
+  const allowed = !accept || accept(address)
+  const enabled =
+    allowed &&
+    !!(meta.title.trim() && body.trim() && body.length <= 40000 && (address || (local && !url.trim())))
   function change(text: string) {
     choose(undefined)
     setURL(text)
@@ -41,12 +45,16 @@ export function WebClip({ file: dropped, initial, onBack, save }: Props) {
     wait(true)
     try {
       if (file && file.size > 2 * 1024 ** 2) throw Error('网页超过 2 MiB，请直接粘贴所需段落。')
-      if (!file && !address) throw Error('请核对网址。')
+      if (!file && (!address || !allowed)) throw Error('请核对网址。')
       const source = file
         ? new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
         : await invoke<string>('read_public_page', { url: address })
       const { extractPage } = await import('./extractPage')
       const parsed = extractPage(source, file ? '' : address)
+      if (accept && !accept(parsed.url)) {
+        if (!file || parsed.url || !allowed) throw Error('导入的页面与所选专利不一致。')
+        parsed.url = address
+      }
       setURL(parsed.url)
       mark(!!file)
       update({
@@ -109,7 +117,7 @@ export function WebClip({ file: dropped, initial, onBack, save }: Props) {
           onChange={(e) => change(e.target.value)}
         />
         {isTauri() && (
-          <button disabled={busy || !address} className="btn" onClick={() => ask(!confirm)}>
+          <button disabled={busy || !address || !allowed} className="btn" onClick={() => ask(!confirm)}>
             读取网页
           </button>
         )}
@@ -219,6 +227,7 @@ export function WebClip({ file: dropped, initial, onBack, save }: Props) {
           </div>
         </>
       )}
+      {!allowed && <p role="alert">请使用所选专利的详情网址。</p>}
       {error && <p role="alert">{error}</p>}
     </Dialog>
   )

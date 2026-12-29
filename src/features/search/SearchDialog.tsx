@@ -3,6 +3,7 @@ import type { Prepare, Project, Source, WebExcerpt } from '../../shared/model'
 import type { useWorkspaceSearch } from '../workspace/useWorkspaceSearch'
 import type { WorkspaceQuery } from './workspaceSearch'
 import { WorkspaceResults } from './WorkspaceResults'
+import { unavailable, type ToolId } from '../tools/catalog'
 import { Dialog } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { Insert } from '../writing/shared'
@@ -15,6 +16,7 @@ import { SearchResult } from './SearchResult'
 import './search.css'
 
 type Props = {
+  launch: (id: ToolId) => void
   workspaceSearch: ReturnType<typeof useWorkspaceSearch>
   project: Project
   onSplit?: (s: Source) => void
@@ -58,6 +60,8 @@ export function SearchDialog(props: Props) {
 type LocalProps = Props & { localQuery?: string; cancel: () => void; searchAll?: (q: string) => void }
 function ProjectSearch({
   project: p,
+  launch,
+  workspaceSearch,
   onPick,
   onSplit,
   onClose,
@@ -76,8 +80,14 @@ function ProjectSearch({
     onClose()
   }
   function visit(row: Result) {
-    save(row)
-    onPick(row.hit)
+    if (row.hit.tool) {
+      if (unavailable(row.hit.tool, workspaceSearch.blocked)) return
+      save(row)
+      launch(row.hit.tool)
+    } else {
+      save(row)
+      onPick(row.hit)
+    }
   }
   return (
     <Dialog title="搜索项目" onClose={cancel}>
@@ -93,6 +103,7 @@ function ProjectSearch({
           const isOpen = !!item && expanded === item.id
           return (
             <SearchResult
+              disabled={!!row.hit.tool && unavailable(row.hit.tool, workspaceSearch.blocked)}
               key={item?.id ?? i}
               project={p}
               row={row}

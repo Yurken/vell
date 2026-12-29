@@ -44,6 +44,14 @@ dialog:has(> .modal > .venues) {
 .venues-evidence summary:is(:hover, :focus-visible) {
   color: var(--accent);
 }
+.venues-jump {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .venues-evidence .stack {
   margin-top: 9px;
   gap: 7px;

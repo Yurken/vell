@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useState } from 'react'
 import type { DirectoryProps } from '../venues/useVenueDirectory'
-import { VenueDirectory } from '../venues/VenueDirectory'
+import { VenueDirectory } from '../venues/LazyDirectory'
 
 export function VenuePicker({
   project,

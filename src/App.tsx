@@ -166,17 +166,7 @@ function WorkArea({
                 newNote={() => note()}
               />
             )}
-            {view === 'tools' && (
-              <Tools
-                {...common}
-                openCapture={() => setOverlay('capture')}
-                temporary={() => setOverlay('temporary')}
-                newNote={(text) => note(text)}
-                blocked={files.busy || !!assistant.running}
-                openGlobal={() => setOverlay('global')}
-                openBackup={() => setOverlay('backup')}
-              />
-            )}
+            {view === 'tools' && <Tools {...workflow.toolLauncher} />}
             {view === 'plan' && <Plan {...common} />}
             {view === 'evidence' && <Evidence {...common} />}
             {(view === 'papers' || view === 'matrix') && (

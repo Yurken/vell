@@ -18,6 +18,7 @@ export function label(p: Project, tab: Tab): string {
   return labels[tab as keyof typeof labels]
 }
 export type Hit = {
+  tool?: import('../tools/catalog').ToolId
   studyId?: string
   attachmentId?: string
   venue?: import('../venues/types').Venue

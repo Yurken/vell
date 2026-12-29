@@ -1,7 +1,7 @@
 import { useSubmission, type SubmissionProps } from './useSubmission'
 import { SubmissionBoard } from './SubmissionBoard'
 import { Preparation } from './Preparation'
-import { VenueDirectory } from '../venues/VenueDirectory'
+import { VenueDirectory } from '../venues/LazyDirectory'
 import { FilePenLine, History, Pencil, Plus } from 'lucide-react'
 import { IconButton, Title } from '../../shared/ui'
 import { ReviewPanel } from './ReviewPanel'
@@ -172,6 +172,13 @@ function ProjectSubmission(props: SubmissionProps) {
         <VenueDirectory
           project={project}
           edit={edit}
+          handoff={{
+            origin: 'submission',
+            open(hit) {
+              close()
+              pick(hit)
+            },
+          }}
           onClose={close}
           choose={(v) => {
             selectVenue(v)

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import type { Project } from '../../shared/model'
+import { withTools } from '../tools/catalog'
 import { find } from '../workspace/shared'
 import { useFullText } from './useFullText'
 import { usePageMatches } from './usePageMatches'
@@ -49,9 +50,10 @@ export function useProjectSearch(p: Project, initial?: string) {
           ),
     [only, hybrid.items, p, q, scope],
   )
-  const result: Result[] = hybrid.items
+  const matches: Result[] = hybrid.items
     ? hybrid.items.map((item) => ({ item, hit: item.hit, match: item.match }))
     : [...literal, ...(active ? pages.items.map((item) => ({ hit: item.hit, item })) : [])]
+  const result = scope === 'all' && !only && !advanced ? withTools(matches, q) : matches
   const pending = hybrid.pending || (active && (scan.running || pages.running))
 
   const choices = useMemo(() => splitTargets(p), [p])

@@ -84,26 +84,7 @@ export function draftIssues(draft: Draft, p?: Project, quickNumbers = false) {
   }
   return issues
 }
-export function cleanMarkdown(text: string) {
-  let fence = ''
-  return text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => {
-      const begin = line.match(/^\s*(`{3,}|~{3,})/)?.[1]
-      if (begin) {
-        if (!fence) fence = begin
-        else if (begin.startsWith(fence)) fence = ''
-        return line
-      }
-      if (fence) return line
-      return line
-        .replace(/^(#{1,6})([^#\s])/, '$1 $2')
-        .replace(/\t+$/, '')
-        .replace(/ {3,}$/, '  ')
-    })
-    .join('\n')
-}
+export { cleanMarkdown } from './cleanMarkdown'
 export function safeName(value: string) {
   return (
     value

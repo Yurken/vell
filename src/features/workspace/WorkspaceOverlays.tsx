@@ -6,6 +6,7 @@ import type { useWorkflow } from './useWorkflow'
 import { workspaceStore as store } from './useWorkspace'
 import { ResearchDialogs } from '../research/ResearchDialogs'
 import { ReturnAction } from './ReturnAction'
+const ToolPanel = lazy(() => import('../tools/ToolPanel'))
 const InsertDialog = lazy(() => import('../writing/InsertDialog').then((m) => ({ default: m.InsertDialog })))
 const RunPreview = lazy(() => import('../experiments/RunPreview').then((m) => ({ default: m.RunPreview })))
 
@@ -110,9 +111,18 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         {overlay === 'backup' && <BackupDialog onClose={close} />}
         <ResearchDialogs project={project} edit={edit} research={research} />
         {overlay === 'global' && <GlobalLibrary workspace={workspace} edit={edit} go={go} onClose={close} />}
+        {workflow.toolLauncher.mode && (
+          <ToolPanel
+            {...common}
+            mode={workflow.toolLauncher.mode}
+            setMode={workflow.toolLauncher.setMode}
+            newNote={(text, source, web) => note(text, source, false, web)}
+          />
+        )}
         {overlay === 'search' && (
           <SearchDialog
             workspaceSearch={workflow.workspaceSearch}
+            launch={workflow.toolLauncher.launch}
             onSplit={nav.showInSplit}
             prepare={prepare}
             onNote={note}

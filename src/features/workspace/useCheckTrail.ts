@@ -13,9 +13,11 @@ export type CheckReturn = { label: string; go: () => void }
 export function useCheckTrail(p: Project, pick: (hit: Hit) => void) {
   const [trail, remember] = useState<CheckTrail>()
   const [resume, returning] = useState<CheckTrail>()
+  const [inline, openInline] = useState(false)
   const controls: CheckControls = {
     inspect(hit, items, id) {
       returning(undefined)
+      openInline(!id && p.view !== 'tools')
       remember(markCheck(p, hit, items, id))
       pick(hit)
     },
@@ -30,7 +32,7 @@ export function useCheckTrail(p: Project, pick: (hit: Hit) => void) {
           go: () => {
             returning(trail)
             remember(undefined)
-            pick(target)
+            if (!inline) pick(target)
           },
         }
       : undefined

@@ -1,3 +1,4 @@
+import { rememberRun } from '../workspace/recentRuns'
 import { useEffect, useState } from 'react'
 import {
   uid,
@@ -61,9 +62,10 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
     const run = { id: uid(), created: Date.now(), ...input }
     edit((p) => {
       p.runs.unshift(run)
+      rememberRun(p, run.id)
     })
     record(undefined)
-    notify('已保存实验记录')
+    notify(run.status === '计划中' ? '已保存实验计划' : '已保存实验记录')
   }
   function action(source: Source, kind: 'plan' | 'experiment' | 'translate' | 'evidence') {
     setSelected(undefined)

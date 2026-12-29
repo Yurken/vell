@@ -41,7 +41,7 @@ export type AssistantMaterial = {
   source?: Source
 }
 export type PromptTemplate = { id: string; name: string; text: string; locked?: boolean; disabled?: boolean }
-export type Prepare = (input: { prompt: string; materials: AssistantMaterial[] }) => void
+export type Prepare = (input: { prompt: string; materials: AssistantMaterial[]; isolated?: boolean }) => void
 export type Source = {
   paperId: string
   page: number

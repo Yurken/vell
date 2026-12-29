@@ -8,6 +8,7 @@ import type { Passage } from './corpus'
 import type { Result } from './continuation'
 
 type Props = {
+  disabled?: boolean
   row: Result
   project: Project
   current: boolean
@@ -27,6 +28,7 @@ type Props = {
 
 export function SearchResult({
   row,
+  disabled,
   project,
   current,
   isOpen,
@@ -50,7 +52,7 @@ export function SearchResult({
   return (
     <div className="search-entry" aria-current={current ? 'location' : undefined}>
       <div className="row">
-        <button className="list-row fill" onClick={pick}>
+        <button className="list-row fill" onClick={pick} disabled={disabled}>
           <TabIcon id={hit.tab} />
           <span className="cut fill">{hit.title}</span>
           <span className="muted cut" title={hit.category}>

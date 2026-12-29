@@ -4,8 +4,15 @@ import { references } from '../writing/shared'
 import { cleanVenue, kindLabels, venueKey } from './shared'
 import type { Venue } from './types'
 
-type Work = { title: string; year: string; doi: string; cited: boolean; included: boolean }
-type History = { title: string; status: Submission['status']; round?: number }
+type Work = {
+  title: string
+  year: string
+  doi: string
+  cited: boolean
+  included: boolean
+  papers: { id: string; name: string }[]
+}
+type History = { id: string; title: string; status: Submission['status']; round?: number }
 
 export type VenueRow = {
   key: string
@@ -37,6 +44,7 @@ export function venueDirectory(project: SourceProject): VenueRow[] {
   const draft = drafts.get(project.draftId)
 
   const entriesById = new Map(entries(project).map((item) => [item.id, item]))
+  const pdfs = new Map(project.papers.map((paper) => [paper.id, paper]))
   function indexWork(paper: Reference, cited: boolean, included: boolean) {
     if (!paper.venue?.trim()) return
     const row = rowFor(paper.venue)
@@ -45,13 +53,18 @@ export function venueDirectory(project: SourceProject): VenueRow[] {
     const key = doi
       ? 'doi:' + doi
       : 'title:' + titleKey({ ...paper, abstract: '', tags: '' }) + '|' + paper.year
-    const work = index.get(key) ?? {
+    const work: Work = index.get(key) ?? {
       title: paper.title,
       year: paper.year,
       doi: paper.doi,
       cited: false,
       included: false,
+      papers: [],
     }
+    // A DOI or title identifies a work, never the particular file to open.
+    const pdf = pdfs.get(paper.id)
+    if (pdf && !work.papers.some((copy) => copy.id === pdf.id))
+      work.papers.push({ id: pdf.id, name: pdf.fileName.split(/[\\/]/).pop() || pdf.title })
     work.cited ||= cited
     work.included ||= included
     index.set(key, work)
@@ -69,6 +82,7 @@ export function venueDirectory(project: SourceProject): VenueRow[] {
     if (!submission.venue.trim()) continue
     const row = rowFor(submission.venue)
     row.history.push({
+      id: submission.id,
       title: submission.snapshot?.title || drafts.get(submission.draftId)?.title || '未命名文稿',
       status: submission.status,
       round: submission.round,

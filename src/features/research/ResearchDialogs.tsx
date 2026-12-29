@@ -55,6 +55,7 @@ export function ResearchDialogs({
         <RecordDialog
           project={project}
           record={r.recorded}
+          planning={r.recorded.status === '计划中' && !!r.recorded.repository}
           onClose={() => r.record(undefined)}
           onSave={r.saveRun}
         />

@@ -74,7 +74,7 @@ export function useQuestionTransfer(
     show(transfer)
     return false
   }
-  const prepare: Prepare = ({ prompt, materials }) => request({ prompt, materials })
+  const prepare: Prepare = ({ prompt, materials, isolated }) => request({ prompt, materials, isolated })
   function ask(source: Source) {
     request({ prompt: '解释这段原文，并说明适用条件。', source, materials: [] })
   }

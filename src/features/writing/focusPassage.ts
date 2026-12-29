@@ -48,12 +48,9 @@ export function focusPassage(id: string | undefined, span?: Span, baseline?: str
     if (document.querySelector('dialog[open]')) return
     const field = document.getElementById(id)?.querySelector('textarea')
     if (!field || !field.closest('.manuscript')) return
+    if (baseline !== undefined && baseline !== field.value) return
     const match =
-      span &&
-      (baseline === undefined || baseline === field.value) &&
-      span.offset >= 0 &&
-      span.length >= 0 &&
-      span.offset + span.length <= field.value.length
+      span && span.offset >= 0 && span.length >= 0 && span.offset + span.length <= field.value.length
     field.focus({ preventScroll: true })
     if (match) field.setSelectionRange(span.offset, span.offset + span.length)
     const pane = field.closest<HTMLElement>('.scroller')

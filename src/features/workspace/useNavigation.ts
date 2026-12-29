@@ -1,3 +1,4 @@
+import { passageTarget } from './passageTarget'
 import { focusPassage } from '../writing/focusPassage'
 import { visitRun, selectNote, changeLocation, followHistory } from './edits'
 import { useSplit } from './useSplit'
@@ -126,6 +127,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       })
     const candidate = project.candidates?.find((c) => c.id === hit.candidateId)
     const passage = hit.passage
+    const target = passageTarget(project, hit)
     move(
       {
         tab: hit.tab,
@@ -139,7 +141,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
         draftId: hit.draftId,
         noteId: hit.noteId,
         noteFilter: hit.noteId ? '' : undefined,
-        cursor: passage && { blockId: passage.blockId, offset: passage.offset },
+        cursor: target?.cursor,
         returnTo: !hit.matrixCell && hit.source && hit.tab !== project.view ? project.view : undefined,
       },
       true,
@@ -147,10 +149,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     )
     if (passage) {
       refreshEditor((x) => x + 1)
-      const block = project.drafts
-        .find((d) => d.id === hit.draftId)
-        ?.blocks.find((b) => b.id === passage.blockId)
-      focusPassage(passage.blockId, passage, block?.text)
+      focusPassage(passage.blockId, passage, target?.text)
     }
   }
   const sources = useSourceNavigation(project, edit, move, openRun, after)
