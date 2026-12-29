@@ -4,6 +4,12 @@ import { sameSource, savePlan } from './shared'
 export type Relation = PlanVersion['sources'][number]['kind']
 export type EvidenceTarget = { projectId: string; planId: string; version: PlanVersion }
 
+export function activePlanTarget(project: Project, target: EvidenceTarget) {
+  if (project.id !== target.projectId) return false
+  const active = project.plans?.find((plan) => plan.id === project.planId) ?? project.plans?.[0]
+  return active?.id === target.planId && JSON.stringify(active.versions[0]) === JSON.stringify(target.version)
+}
+
 export function relationOf(version: PlanVersion, source: Source) {
   return version.sources.find((entry) => sameSource(entry.source, source))?.kind
 }

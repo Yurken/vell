@@ -4,6 +4,7 @@ import { paperTab } from '../../shared/model'
 import type { Attachment, EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
 import { canSupplement, supplementStatus } from '../submission/supplement'
 import type { Hit } from '../workspace/shared'
+import { OutcomeAction } from './OutcomeAction'
 import { RunUses } from './RunUses'
 import { retryPlan } from './recordChanges'
 import { RunDetails } from './RunDialogs'
@@ -52,6 +53,8 @@ export function ExperimentDetails({
     delete item.id
     delete item.created
     delete item.retry
+    delete item.outcome
+    delete item.expected
     delete item.attachments
     change(item)
   }
@@ -175,6 +178,9 @@ export function ExperimentDetails({
           <Copy />
           复制记录
         </button>
+        {run.status === '计划中' && (
+          <OutcomeAction key={run.id} project={project} edit={edit} run={run} open={openRelated} supplement />
+        )}
         {run.status === '失败' && (
           <button className="btn primary" onClick={() => change(retryPlan(run))}>
             <RotateCcw />

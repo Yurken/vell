@@ -1,5 +1,7 @@
 import './experiments.css'
-import { useState } from 'react'
+import { useRecordDraft } from './useRecordDraft'
+import { RunSources } from './RunSources'
+import { OutcomeInput } from './OutcomeInput'
 import type { Project, Run } from '../../shared/model'
 import { CancelEdit, Dialog } from '../../shared/ui'
 import { RunConditions } from './RunConditions'
@@ -9,52 +11,27 @@ import type { RunInput } from './shared'
 export function RecordDialog({
   project,
   planning,
+  plan,
   record,
   onClose,
   onSave,
 }: {
   project: Project
   planning?: boolean
+  plan?: Run
   record: RunInput
   onClose: () => void
   onSave: (row: RunInput) => string | void
 }) {
-  const [run, setRun] = useState(record)
-  const [error, setError] = useState('')
-  const [drafts, setDrafts] = useState<Partial<Record<NonNullable<Run['status']>, string>>>({})
-  function status(next: NonNullable<Run['status']>) {
-    const current = run.status ?? '已记录'
-    setDrafts({ ...drafts, [current]: run.result })
-    setRun({ ...run, status: next, result: drafts[next] ?? '' })
-  }
-  const notes = project.notes.filter((note) => note.source)
-  const [noteId, setNoteId] = useState(record.source ? 'initial' : '')
-  function choose(id: string) {
-    setNoteId(id)
-    setRun({ ...run, source: id === 'initial' ? record.source : notes.find((n) => n.id === id)?.source })
-  }
+  const { run, setRun, status, error, submit } = useRecordDraft(record, onSave)
   return (
     <Dialog
       draft={{ ...run, status: run.status ?? '已记录' }}
-      title={planning ? '筹备实验' : 'id' in record ? '编辑实验' : '记录实验'}
+      title={plan ? '登记结果' : planning ? '筹备实验' : 'id' in record ? '编辑实验' : '记录实验'}
       onClose={onClose}
     >
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (run.name.trim()) {
-            const issue = onSave({
-              ...run,
-              name: run.name.trim(),
-              config: run.config.trim(),
-              result: run.result.trim(),
-              failure: run.status === '失败' ? run.failure?.trim() : undefined,
-            })
-            if (issue) setError(issue)
-          }
-        }}
-      >
+      {plan && <OutcomeInput plan={plan} run={run} change={setRun} />}
+      <form className="stack" onSubmit={submit}>
         {record.retry && !('id' in record) && (
           <span className="muted">沿用上次条件。仅创建记录，不执行代码。</span>
         )}
@@ -77,7 +54,7 @@ export function RecordDialog({
             onChange={(e) => status(e.target.value as NonNullable<Run['status']>)}
           >
             <option>已记录</option>
-            <option>计划中</option>
+            {!run.outcome && <option>计划中</option>}
             <option>失败</option>
           </select>
         </label>
@@ -92,7 +69,7 @@ export function RecordDialog({
             />
           </label>
         )}
-        {!!project.plans?.length && (
+        {!run.outcome && !!project.plans?.length && (
           <label>
             关联研究计划
             <select
@@ -129,39 +106,7 @@ export function RecordDialog({
             onChange={(e) => setRun({ ...run, result: e.target.value })}
           />
         </label>
-        {planning && record.source && <div className="muted">复现提纲 · 第 {record.source.page} 页</div>}
-        {!planning && (notes.length > 0 || record.source) && (
-          <label>
-            关联摘录
-            <select className="field" value={noteId} onChange={(e) => choose(e.target.value)}>
-              <option value="">无</option>
-              {record.source && <option value="initial">原有出处 · 第 {record.source.page} 页</option>}
-              {notes.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.text.slice(0, 56)} · 第 {n.source!.page} 页
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {run.source?.quote && <blockquote className="quote">{run.source.quote}</blockquote>}
-        {!!project.codeSnapshots?.length && (
-          <label>
-            关联代码快照
-            <select
-              className="field"
-              value={run.codeSnapshotId ?? ''}
-              onChange={(e) => setRun({ ...run, codeSnapshotId: e.target.value || undefined })}
-            >
-              <option value="">无</option>
-              {project.codeSnapshots.map((snapshot) => (
-                <option key={snapshot.id} value={snapshot.id}>
-                  {snapshot.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <RunSources record={record} project={project} planning={planning} run={run} setRun={setRun} />
         <RunConditions run={run} change={setRun} />
         <label>
           运行日志

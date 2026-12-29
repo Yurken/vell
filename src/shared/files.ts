@@ -10,9 +10,13 @@ function reportExportError(reason: unknown) {
 }
 
 export function download(name: string, text: string, mime = 'text/plain') {
+  void downloadText(name, text, mime).catch(reportExportError)
+}
+
+export async function downloadText(name: string, text: string, mime = 'text/plain') {
   const filename = name.replace(/[\\/:*?"<>|]/g, '-').replace(/\p{Cc}/gu, '-')
   if (isTauri()) {
-    void invoke('export_text', { name: filename, text }).catch(reportExportError)
+    await invoke('export_text', { name: filename, text })
     return
   }
   const url = URL.createObjectURL(new Blob([text], { type: mime + ';charset=utf-8' }))

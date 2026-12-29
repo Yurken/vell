@@ -10,7 +10,8 @@ import {
 } from '../../shared/model'
 import type { LibraryProps } from '../library/shared'
 import type { RunInput } from '../experiments/shared'
-type PlanLookup = { projectId: string; planId: string; paperId: string }
+import { activePlanTarget, type EvidenceTarget } from './planEvidence'
+type PlanLookup = EvidenceTarget & { paperId: string }
 
 export function usePlanLookup(
   p: Project,
@@ -19,10 +20,9 @@ export function usePlanLookup(
 ) {
   const active =
     lookup &&
-    lookup.projectId === p.id &&
+    activePlanTarget(p, lookup) &&
     (p.view === paperTab(lookup.paperId) || p.split?.paperId === lookup.paperId) &&
-    p.papers.some((f) => f.id === lookup.paperId) &&
-    p.plans?.some((item) => item.id === lookup.planId)
+    p.papers.some((f) => f.id === lookup.paperId)
   useEffect(() => {
     if (lookup && !active) setLookup(undefined)
   }, [active, lookup, setLookup])
@@ -35,12 +35,14 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
   const [selected, setSelected] = useState<Source>()
   const [plan, setPlan] = useState<Source>()
   const [recorded, record] = useState<RunInput>()
-  function discover(query: string, target?: Pick<PlanLookup, 'projectId' | 'planId'>) {
+  function discover(query: string, initial?: EvidenceTarget) {
+    const target = initial && structuredClone(initial)
     setLookup(undefined)
     // Scope the suggestion to the paper actually opened from this search.
     setDiscovery({
       id: uid(),
       query,
+      target,
       onOpenResult: target ? (paperId) => setLookup({ ...target, paperId }) : undefined,
     })
     go('papers')

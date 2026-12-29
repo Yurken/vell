@@ -76,6 +76,11 @@ export function PaperContent({
         studyId={studyId}
         consumedStudy={consumedStudy}
         studyPage={studyPage}
+        studyUsage={(record) =>
+          project.runs.filter(
+            ({ fromStudy }) => fromStudy?.id === record.id && fromStudy.paperId === record.paperId,
+          ).length
+        }
         studyAction={
           pick &&
           ((record, page, close) => (

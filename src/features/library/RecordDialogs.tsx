@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { CancelEdit, Dialog } from '../../shared/ui'
-import { importOne } from '../workspace/usePapers'
-import { accessLabel, pairPdf, screen, statusOf, statusLabels, type Entry } from './records'
+import { accessLabel, screen, statusOf, statusLabels, type Entry } from './records'
 import type { LibraryProps } from './shared'
-import type { Candidate } from './types'
+import { useAttach, type PairProps } from './useAttach'
+import type { PdfRef } from './planPair'
 
 type Controls = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & { onClose: () => void }
 
@@ -74,47 +74,25 @@ export function ScreeningDialog({ entry, onClose, edit }: Controls & { entry: En
   )
 }
 
-function useAttach({ edit, notify, onClose, entry, project }: Controls & { entry: Candidate }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function attach(file: File | undefined, id: string) {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const paper =
-        project.papers.find((p) => p.id === id) ??
-        project.removedPapers?.find((row) => row.paper.id === id)?.paper
-      const target = paper
-        ? { id: paper.id, name: paper.fileName, size: paper.size }
-        : file
-          ? await importOne(file)
-          : undefined
-      if (!target) throw new Error('请选择全文。')
-      let problem = ''
-      edit((p) => {
-        problem = pairPdf(p, entry.id, target)
-      })
-      if (problem) throw new Error(problem)
-      notify(
-        project.removedPapers?.some((row) => row.paper.id === target.id) ? '已恢复并关联全文' : '已关联全文',
-      )
-      onClose()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
+export function PairDialog(props: PairProps) {
+  const { entry, onClose, onPaired } = props
+  const { busy, error, choices, selected, file, choose, attach, selectFile } = useAttach(props)
+  const current = choices.filter((f) => !f.removed)
+  const removed = choices.filter((f) => f.removed)
+  const counts = new Map<string, number>()
+  for (const f of choices) counts.set(f.title, (counts.get(f.title) ?? 0) + 1)
+  function option(f: PdfRef) {
+    const label =
+      (counts.get(f.title) ?? 0) > 1
+        ? [f.title, f.year, f.doi, f.name, f.id.slice(0, 8)].filter(Boolean).join(' · ')
+        : f.title
+    return (
+      <option key={f.id} value={f.id}>
+        {label}
+        {f.removed ? ' · 已移除' : ''}
+      </option>
+    )
   }
-  return { attach, error, busy }
-}
-
-export function PairDialog(props: Controls & { entry: Candidate }) {
-  const { entry, project, onClose } = props
-  const [file, setFile] = useState<File>()
-  const [id, setId] = useState('')
-  const restoring = !!project.removedPapers?.some((row) => row.paper.id === id)
-  const { attach, error, busy } = useAttach(props)
   return (
     <Dialog
       title="补充全文"
@@ -123,48 +101,42 @@ export function PairDialog(props: Controls & { entry: Candidate }) {
       }}
     >
       <strong className="lib-title">{entry.title}</strong>
-      {entry.doi && <span className="muted">{entry.doi}</span>}
-      {!!(project.papers.length || project.removedPapers?.length) && (
+      {(entry.doi || entry.authors || entry.year) && (
+        <span className="muted">{[entry.authors, entry.year, entry.doi].filter(Boolean).join(' · ')}</span>
+      )}
+      {!!choices.length && (
         <label>
           项目内 PDF
           <select
             className="field"
-            value={id}
+            value={selected?.id ?? ''}
             disabled={busy}
-            onChange={(e) => {
-              setId(e.target.value)
-              setFile(undefined)
-            }}
+            onChange={(e) => choose(e.target.value)}
           >
             <option value="">选择本地文件</option>
-            {project.papers.map((p) => (
-              <option value={p.id} key={p.id}>
-                {p.title}
-              </option>
-            ))}
-            {!!project.removedPapers?.length && (
-              <optgroup label="已移除文献">
-                {project.removedPapers.map(({ paper }) => (
-                  <option key={paper.id} value={paper.id}>
-                    {paper.title} · 已移除
-                  </option>
-                ))}
-              </optgroup>
-            )}
+            {current.map(option)}
+            {!!removed.length && <optgroup label="已移除文献">{removed.map(option)}</optgroup>}
           </select>
         </label>
       )}
-      {!id && (
+      {!selected && (
         <input
           className="field"
           type="file"
           accept=".pdf,application/pdf"
           aria-label="本地 PDF"
           disabled={busy}
-          onChange={(e) => setFile(e.target.files?.[0])}
+          onChange={(e) => selectFile(e.target.files?.[0])}
         />
       )}
-      {id && <span className="muted">仅补充缺失的书目信息，保留已编辑的字段和摘录。</span>}
+      {selected && (
+        <div className="stack">
+          <span className="lib-title">
+            {[selected.title, selected.doi, selected.name].filter(Boolean).join(' · ')}
+          </span>
+          <span className="muted">仅补充缺失的书目信息，保留已编辑的字段和摘录。</span>
+        </div>
+      )}
       {error && (
         <div className="red" role="alert">
           {error}
@@ -174,12 +146,16 @@ export function PairDialog(props: Controls & { entry: Candidate }) {
         <button className="btn" disabled={busy} onClick={onClose}>
           取消
         </button>
-        <button
-          className="btn primary"
-          disabled={busy || (!file && !id)}
-          onClick={() => void attach(file, id)}
-        >
-          {busy ? '正在导入…' : restoring ? '恢复并关联' : '确认关联'}
+        <button className="btn primary" disabled={busy || (!file && !selected)} onClick={() => void attach()}>
+          {busy
+            ? '正在导入…'
+            : selected?.removed
+              ? onPaired
+                ? '恢复关联并打开'
+                : '恢复并关联'
+              : onPaired
+                ? '关联并打开'
+                : '确认关联'}
         </button>
       </div>
     </Dialog>

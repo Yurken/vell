@@ -89,6 +89,8 @@ const run = shape(
   { created: number },
   {
     attachments: list(validAttachment),
+    outcome: bool,
+    expected: str,
     fromStudy: shape({ id: str, paperId: str, page }),
     source: anchor,
     status: str,

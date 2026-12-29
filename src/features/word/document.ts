@@ -3,7 +3,7 @@ import { relationships, type Figure } from './package'
 
 export type Manuscript = {
   title: string
-  blocks: { text: string; heading: boolean; citations: { number: number; page?: number }[] }[]
+  blocks: { text: string; heading: boolean | 'secondary'; citations: { number: number; page?: number }[] }[]
   bibliography: string[]
 }
 
@@ -78,7 +78,8 @@ export function wordDocument(draft: Manuscript, figures: Map<number, Figure>) {
     const figure = figures.get(index)
     if (figure) body.push(image(figure))
     const labels = block.citations.map(({ number, page }) => citation(number, page)).join('')
-    body.push(paragraph(block.heading ? 'Heading1' : 'BodyText', run(block.text) + labels))
+    const style = block.heading === 'secondary' ? 'Heading2' : block.heading ? 'Heading1' : 'BodyText'
+    body.push(paragraph(style, run(block.text) + labels))
   }
   if (draft.bibliography.length) {
     body.push(paragraph('Heading1', run('参考文献')))

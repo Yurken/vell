@@ -96,19 +96,68 @@ export function archiveReviewEvidence(project: Project, s: Submission) {
   }
 }
 
-export function responseLetter(entry: Submission, paragraphs: boolean, project: Project) {
+export type ResponseContent = {
+  title: string
+  sections: { kind: 'opinion' | 'label' | 'body'; text: string }[]
+}
+
+// Both renderers receive only the approved text. Keep missing items and local IDs outside the document.
+export function responsePreview(entry: Submission, paragraphs: boolean, project: Project) {
   const locked = project.submissions.some((s) => s.previousId === entry.id)
-  const rows = entry.comments.flatMap((c, index) => {
-    if (!c.resolved || !c.reply.trim()) return []
-    const text = locked ? c.reviewed?.paragraph : resolveReferences(project, entry, c).block?.text
-    return [
-      '## 意见 ' + (index + 1),
-      c.text.trim(),
-      '### 回复',
-      c.reply.trim(),
-      ...(paragraphs && text ? ['### 修订段落', text] : []),
-    ]
-  })
-  if (!rows.length) return ''
-  return ['# ' + entry.venue + ' · 第 ' + (entry.round ?? 1) + ' 轮审稿回复', ...rows].join('\n\n') + '\n'
+  const round = entry.round ?? 1
+  const content: ResponseContent = { title: entry.venue + ' · 第 ' + round + ' 轮审稿回复', sections: [] }
+  const pending: { id: string; number: number; text: string; reason: string }[] = []
+  const missing: number[] = []
+  for (const [index, c] of entry.comments.entries()) {
+    const number = index + 1
+    if (!c.resolved || !c.reply.trim()) {
+      const reason = c.recheck ? '需重新核对' : c.reply.trim() ? '待确认' : '未回复'
+      pending.push({ id: c.id, number, text: c.text, reason })
+      continue
+    }
+    content.sections.push(
+      { kind: 'opinion', text: '意见 ' + number },
+      { kind: 'body', text: c.text.trim() },
+      { kind: 'label', text: '回复' },
+      { kind: 'body', text: c.reply.trim() },
+    )
+    if (paragraphs && c.blockId) {
+      const text = locked ? c.reviewed?.paragraph : resolveReferences(project, entry, c).block?.text
+      if (text?.trim()) content.sections.push({ kind: 'label', text: '修订段落' }, { kind: 'body', text })
+      else missing.push(number)
+    }
+  }
+  const key = JSON.stringify([
+    project.id,
+    entry.id,
+    entry.draftId,
+    locked,
+    paragraphs,
+    content,
+    pending,
+    missing,
+    entry.comments.map((c) => c.id),
+  ])
+  const ready = entry.comments.length - pending.length
+  const venue =
+    entry.venue
+      .trim()
+      .slice(0, 38)
+      .replace(/[\uD800-\uDBFF]$/, '') || 'Vell'
+  const name = venue + '-第' + round + '轮-回复' + (pending.length ? '-部分' : '')
+  return { content, key, locked, pending, ready, round, missing, name }
+}
+
+export function responseText(content: ResponseContent, markdown = true) {
+  if (!content.sections.length) return ''
+  const lines = [(markdown ? '# ' : '') + content.title]
+  for (const { kind, text } of content.sections) {
+    const prefix = kind === 'opinion' ? '## ' : kind === 'label' ? '### ' : ''
+    lines.push((markdown ? prefix : '') + text)
+  }
+  return lines.join('\n\n') + '\n'
+}
+
+export function responseLetter(entry: Submission, paragraphs: boolean, project: Project) {
+  return responseText(responsePreview(entry, paragraphs, project).content)
 }

@@ -17,7 +17,14 @@ const metadata = [
 
 export function RunConditions({ run, change }: { run: RunInput; change: (r: RunInput) => void }) {
   return (
-    <details open={!!run.reported || !!run.repository || !!run.group}>
+    <details
+      open={
+        !!run.reported ||
+        !!run.repository ||
+        !!run.group ||
+        !!(run.outcome && (run.seed || run.sampleCount || run.unit))
+      }
+    >
       <summary>复现条件与代码</summary>
       <div className="exp-fields">
         {metadata.map(([key, title]) => (

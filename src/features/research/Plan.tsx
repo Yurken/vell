@@ -6,6 +6,7 @@ import type { RunInput } from '../experiments/shared'
 import type { Hit } from '../workspace/shared'
 import { useAgendaTarget } from './useAgendaTarget'
 import { PlanDialog } from './PlanDialog'
+import type { EvidenceTarget } from './planEvidence'
 import './research.css'
 
 const AgendaDialog = lazy(() => import('./AgendaDialog').then((m) => ({ default: m.AgendaDialog })))
@@ -24,7 +25,7 @@ export function Plan({
   edit: EditProject
   openSource: (s: Source) => void
   prepare: Prepare
-  discover: (q: string, target?: { projectId: string; planId: string }) => void
+  discover: (q: string, target?: EvidenceTarget) => void
   openRun: (id: string) => void
   record: (r: RunInput) => void
   pick: (hit: Hit) => void
@@ -143,7 +144,7 @@ export function Plan({
             <div className="row wrap">
               <button
                 className="btn"
-                onClick={() => discover(current.text, { projectId: p.id, planId: item.id })}
+                onClick={() => discover(current.text, { projectId: p.id, planId: item.id, version: current })}
               >
                 查找依据
               </button>

@@ -1,0 +1,50 @@
+.exp-outcome {
+  font-size: 13px;
+  flex: none;
+}
+.exp-outcome textarea {
+  white-space: pre;
+  overflow: auto;
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+}
+.exp-outcome .exp-table-wrap {
+  max-height: min(32vh, 280px);
+}
+.exp-outcome .exp-table {
+  table-layout: fixed;
+  margin: 0;
+}
+.exp-outcome .exp-table th {
+  position: sticky;
+  top: 0;
+}
+.exp-outcome .exp-table th:first-child {
+  width: 42%;
+}
+.exp-outcome .exp-table td,
+.exp-outcome .exp-table th {
+  padding: 7px 5px;
+}
+.exp-outcome .exp-columns {
+  max-height: min(26vh, 210px);
+  overflow: auto;
+}
+.exp-outcome input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.exp-outcome label.row {
+  min-height: 26px;
+  cursor: pointer;
+  word-break: break-word;
+}
+.exp-outcome label:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.exp-outcome tr:has(:checked) {
+  background: var(--hover);
+}

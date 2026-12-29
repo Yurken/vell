@@ -2,13 +2,15 @@ import { useState, type ReactNode } from 'react'
 import { hasResult } from './comparisonData'
 import { Dialog } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
-import type { Project, Run, Source } from '../../shared/model'
+import type { Project, Run, Source, EditProject } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
+import { OutcomeAction } from './OutcomeAction'
 import { RunUses } from './RunUses'
 import { RunDetails } from './RunDialogs'
 
 export function RunPreview({
   returnAction,
+  edit,
   project,
   run: initial,
   openSource,
@@ -17,6 +19,7 @@ export function RunPreview({
   onClose,
 }: {
   returnAction?: ReactNode
+  edit?: EditProject
   project: Project
   run: Run
   openSource: (s: Source, fromRunId?: string) => void
@@ -63,6 +66,11 @@ export function RunPreview({
         }}
       />
       {pick && <RunUses key={run.id} project={project} run={run} pick={pick} close={onClose} />}
+      {edit && run.status === '计划中' && (
+        <div className="actions">
+          <OutcomeAction key={run.id} project={project} edit={edit} run={run} open={setSelected} />
+        </div>
+      )}
       {hasResult(run) && onInsert && (
         <div className="actions">
           <button

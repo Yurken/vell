@@ -161,7 +161,11 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
   return {
     go,
     activate,
-    resume: (place: Location) => move(place, true),
+    resume: (place: Location) => {
+      move(place, true)
+      if (place.runId && project.runs.some((r) => r.id === place.runId))
+        setPreview({ id: place.runId, fromSearch: true })
+    },
     ...split,
     study,
     consumedStudy: () => openStudy(undefined),

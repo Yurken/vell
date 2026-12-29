@@ -139,6 +139,28 @@ pub async fn export_text<R: tauri::Runtime>(
     show_save_dialog(window, filename, ext, label, text.into_bytes()).await
 }
 
+// The webview can specify a round and completeness, never a path or an extension.
+fn word_name(response: Option<&tauri::http::HeaderValue>) -> Result<String, String> {
+    let Some(header) = response else {
+        return Ok("Vell.docx".into());
+    };
+    let (kind, value) = header
+        .to_str()
+        .ok()
+        .and_then(|s| s.split_once('-'))
+        .ok_or(BAD_NAME)?;
+    let suffix = match kind {
+        "full" => "",
+        "partial" => "-部分",
+        _ => return Err(BAD_NAME.into()),
+    };
+    let round = value.parse::<u32>().map_err(|_| BAD_NAME)?;
+    if round == 0 || round.to_string() != value {
+        return Err(BAD_NAME.into());
+    }
+    Ok(format!("Vell-第{round}轮-回复{suffix}.docx"))
+}
+
 #[tauri::command]
 pub async fn export_package<R: tauri::Runtime>(
     window: tauri::Window<R>,
@@ -163,12 +185,16 @@ pub async fn export_package<R: tauri::Runtime>(
         return Err("资料包超过 256 MiB 或内容无效。".into());
     }
     let (name, ext, label) = match format {
-        Some("docx") => ("Vell.docx", "docx", "Word"),
-        Some("pptx") => ("Vell.pptx", "pptx", "PowerPoint"),
-        Some("zip") => ("Vell.zip", "zip", "ZIP"),
+        Some("docx") => (
+            word_name(request.headers().get("x-vell-response"))?,
+            "docx",
+            "Word",
+        ),
+        Some("pptx") => ("Vell.pptx".into(), "pptx", "PowerPoint"),
+        Some("zip") => ("Vell.zip".into(), "zip", "ZIP"),
         _ => return Err(UNSUPPORTED.into()),
     };
-    show_save_dialog(window, name.into(), ext, label, bytes.clone()).await
+    show_save_dialog(window, name, ext, label, bytes.clone()).await
 }
 
 async fn show_save_dialog<R: tauri::Runtime>(
@@ -210,6 +236,26 @@ async fn show_save_dialog<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restricts_response_name_to_numeric_round_and_completeness() {
+        let name = |s: &str| word_name(Some(&tauri::http::HeaderValue::from_str(s).unwrap()));
+        assert_eq!(word_name(None).unwrap(), "Vell.docx");
+        assert_eq!(name("full-2").unwrap(), "Vell-第2轮-回复.docx");
+        assert_eq!(name("partial-12").unwrap(), "Vell-第12轮-回复-部分.docx");
+        for invalid in [
+            "draft-1",
+            "full-0",
+            "partial--1",
+            "full-01",
+            "full-+1",
+            "partial-4294967296",
+            "full-1.docx.exe",
+            "partial-../1",
+        ] {
+            assert!(name(invalid).is_err());
+        }
+    }
 
     #[test]
     fn restricts_suggested_filename_and_format() {

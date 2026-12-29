@@ -24,6 +24,11 @@ export const styles = `<w:styles xmlns:w="${wordNamespace}">
     <w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="310" w:after="130" w:line="300" w:lineRule="auto"/><w:outlineLvl w:val="0"/></w:pPr>
     <w:rPr><w:rFonts w:eastAsia="黑体"/><w:b/><w:sz w:val="30"/></w:rPr>
   </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="BodyText"/><w:qFormat/>
+    <w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="180" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr>
+    <w:rPr><w:rFonts w:eastAsia="黑体"/><w:b/><w:sz w:val="25"/></w:rPr>
+  </w:style>
   <w:style w:type="paragraph" w:styleId="BodyText">
     <w:name w:val="Body Text"/><w:basedOn w:val="Normal"/><w:qFormat/>
     <w:pPr><w:ind w:firstLine="480" w:firstLineChars="200"/><w:jc w:val="both"/></w:pPr>

@@ -192,6 +192,8 @@ export interface Draft {
 export type CodeFile = { path: string; text: string; sha256: string }
 export type CodeSnapshot = { id: string; name: string; created: number; files: CodeFile[] }
 export type Run = {
+  outcome?: boolean
+  expected?: string
   fromStudy?: { id: string; paperId: string; page: number }
   attachments?: Attachment[]
   retry?: boolean

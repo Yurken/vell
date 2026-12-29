@@ -183,12 +183,15 @@ export function Library(props: LibraryProps) {
             {...props}
             key={dialog.request?.id ?? project.id}
             initial={dialog.request?.query}
+            target={dialog.request?.target}
             onOpenResult={dialog.request?.onOpenResult}
             onClose={close}
           />
         </Suspense>
       )}
-      {dialog?.type === 'pair' && <PairDialog {...props} entry={dialog.item} onClose={close} />}
+      {dialog?.type === 'pair' && (
+        <PairDialog {...props} projectId={project.id} entry={dialog.item} onClose={close} />
+      )}
       {dialog?.type === 'screen' && <ScreeningDialog {...props} entry={dialog.item} onClose={close} />}
       {dialog?.type === 'metadata' && (
         <MetadataDialog

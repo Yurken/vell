@@ -98,6 +98,7 @@ function useStudyPanels(
           record={record}
           studyPage={panel.mode === 'view' ? panel.page : undefined}
           studyAction={source.reader.studyAction}
+          studyUsage={source.reader.studyUsage}
           pdf={source.pdf}
           close={close}
           browse={browse}

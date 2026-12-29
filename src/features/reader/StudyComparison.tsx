@@ -7,7 +7,10 @@ import { StudyOriginal } from './StudyOriginal'
 import { endPage, nextStudy, rangeLabel, studySections, studySource, taskLabel } from './studyRecords'
 import type { ReaderProps } from './shared'
 
-type Props = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onMore' | 'studyPage' | 'studyAction'> & {
+type Props = Pick<
+  ReaderProps,
+  'onClip' | 'onInsert' | 'onMore' | 'studyPage' | 'studyAction' | 'studyUsage'
+> & {
   pdf: PDFDocumentProxy
   record: StudyRecord
   close: () => void
@@ -43,6 +46,7 @@ export function StudyComparison({
   record,
   studyPage,
   studyAction,
+  studyUsage,
   onClip,
   onInsert,
   onMore,
@@ -56,6 +60,7 @@ export function StudyComparison({
   const [manual, assign] = useState<number | undefined>(initial)
   const [original, show] = useState(false)
   const [deleting, confirm] = useState(false)
+  const linked = deleting ? (studyUsage?.(record) ?? 0) : 0
   const clipboard = useCopy()
   const sections = useMemo(() => studySections(record), [record])
   const result = sections?.[page - record.start] ?? record.text
@@ -188,6 +193,7 @@ export function StudyComparison({
             {taskLabel(record)} · {rangeLabel(record)}
           </p>
           <p>已存入笔记和文稿的内容会保留。</p>
+          {linked > 0 && <p>{linked} 条实验记录会保留，删除后无法再从实验打开这份提纲。</p>}
           <div className="actions">
             <button className="btn" data-focus onClick={() => confirm(false)}>
               取消

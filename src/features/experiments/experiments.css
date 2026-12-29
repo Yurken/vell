@@ -35,6 +35,13 @@
   color: var(--body);
   line-height: 1.7;
 }
+.exp-replacements th:first-child {
+  width: 6.5em;
+}
+.exp-replacements td {
+  vertical-align: top;
+}
+.exp-replacements,
 .exp-runs {
   table-layout: fixed;
 }

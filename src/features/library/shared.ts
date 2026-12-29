@@ -15,7 +15,12 @@ export interface LibraryProps {
   notify: (text: string) => void
   onInsert: (source: Source) => void
   onGlobal?: () => void
-  discover?: { query: string; id: string; onOpenResult?: (paperId: string) => void }
+  discover?: {
+    query: string
+    id: string
+    target?: import('../research/planEvidence').EvidenceTarget
+    onOpenResult?: (paperId: string) => void
+  }
   onDiscoverClosed?: () => void
   allowOnline?: boolean
   onSettings?: () => void

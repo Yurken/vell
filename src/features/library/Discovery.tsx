@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { paperTab } from '../../shared/model'
+import type { EvidenceTarget } from '../research/planEvidence'
+import { PairDialog } from './RecordDialogs'
+import { entries } from './records'
+import { DiscoveryTabs, type DiscoveryTab } from './DiscoveryTabs'
+import { usePlanDiscovery } from './usePlanDiscovery'
 import { PlanPapers } from '../research/PlanPapers'
 import { Search, RefreshCw } from 'lucide-react'
 import { Dialog } from '../../shared/ui'
@@ -13,13 +17,14 @@ import { useDiscovery } from './useDiscovery'
 type Props = Pick<LibraryProps, 'project' | 'edit' | 'notify' | 'allowOnline' | 'onSettings' | 'go'> & {
   onClose: () => void
   initial?: string
+  target?: EvidenceTarget
   onOpenResult?: (paperId: string) => void
 }
 
 export function Discovery(props: Props) {
   const { initial, onClose, allowOnline, onSettings, project, edit } = props
   const searches = project.savedSearches ?? []
-  const [tab, setTab] = useState<'online' | 'file' | 'watch' | 'project'>(
+  const [tab, setTab] = useState<DiscoveryTab>(
     initial !== undefined || allowOnline || searches.length ? 'online' : 'file',
   )
   const [query, setQuery] = useState(initial ?? savedTerm(project, project.activeSearch ?? '')?.query ?? '')
@@ -29,14 +34,7 @@ export function Discovery(props: Props) {
   const saved = (tab === 'online' && savedTerm(project, query)) || undefined
   const feed = saved && feedOf(project, saved.query)
   const records = saved ? (saved.checked !== undefined ? feed?.records : undefined) : task.records
-  const unread = project.discoveryFeeds?.reduce((n, feed) => n + feed.unread.length, 0) ?? 0
-  function openPaper(id: string) {
-    if (!project.papers.some((p) => p.id === id)) return
-    stop()
-    props.onOpenResult?.(id)
-    onClose()
-    props.go(paperTab(id))
-  }
+  const plan = usePlanDiscovery(props, stop)
   function change(value: string, remember = true) {
     setQuery(value)
     reset()
@@ -56,46 +54,29 @@ export function Discovery(props: Props) {
         onClose()
       }}
     >
-      <div className="segments">
-        {(['online', 'file', 'watch'] as const).map(
-          (t) =>
-            (t !== 'watch' || !!searches.length) && (
-              <button
-                key={t}
-                disabled={loading}
-                aria-pressed={tab === t}
-                onClick={() => {
-                  if (t !== tab) {
-                    setTab(t)
-                    reset()
-                  }
-                }}
-              >
-                {t === 'online'
-                  ? 'Crossref'
-                  : t === 'file'
-                    ? 'RIS / BibTeX'
-                    : '领域动态' + (unread ? ' · ' + unread : '')}
-              </button>
-            ),
-        )}
-        {props.onOpenResult && project.papers.length > 0 && (
-          <button
-            disabled={loading}
-            aria-pressed={tab === 'project'}
-            onClick={() => {
-              if (tab !== 'project') {
-                setTab('project')
-                reset()
-              }
-            }}
-          >
-            项目全文
-          </button>
-        )}
-      </div>
+      <DiscoveryTabs
+        project={project}
+        fromPlan={!!props.target}
+        tab={tab}
+        loading={loading}
+        change={(t) => {
+          setTab(t)
+          reset()
+        }}
+      />
+      {!plan.valid && (
+        <span className="red" role="alert">
+          目标计划已变更，请从计划重新查找依据。
+        </span>
+      )}
+      {plan.pair && <PairDialog {...props} {...plan.pair} onClose={plan.close} onPaired={plan.paired} />}
+      {plan.choice && (
+        <Dialog title="选择匹配的项目文献" onClose={plan.close}>
+          <PlanPapers papers={plan.choice.items} open={(entry) => plan.select(entry, plan.choice?.feed)} />
+        </Dialog>
+      )}
       {tab === 'project' ? (
-        <PlanPapers papers={project.papers} open={openPaper} />
+        <PlanPapers papers={entries(project)} open={plan.select} />
       ) : tab === 'online' ? (
         <>
           <form
@@ -214,7 +195,10 @@ export function Discovery(props: Props) {
           {...props}
           key={saved?.query ?? tab}
           records={records}
-          openPaper={openPaper}
+          openPaper={plan.openPaper}
+          resolve={plan.resolve}
+          continuePair={!!props.target}
+          initialSelection={tab === 'online' ? task.picked : undefined}
           local={tab === 'file'}
           feed={feed}
           onSelection={tab === 'online' ? task.setPicked : undefined}

@@ -40,7 +40,7 @@ export function RunsTable({ project, choose, setDetailId, onInsertRun }: Props) 
               {(r.previousId || !!r.attachments?.length) && (
                 <small className="muted">
                   {[
-                    r.previousId && (r.retry ? '复跑' : '修订版'),
+                    r.previousId && (r.outcome ? '按计划登记' : r.retry ? '复跑' : '修订版'),
                     r.attachments?.length && '附件 ' + r.attachments.length,
                   ]
                     .filter(Boolean)

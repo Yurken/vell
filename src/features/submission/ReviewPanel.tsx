@@ -1,4 +1,5 @@
 import { ResponseDialog } from './ResponseDialog'
+import { useResponseLetter } from './useResponseLetter'
 import { canResolve } from './reviewState'
 import { lazy, Suspense } from 'react'
 import { ReviewRun } from './ReviewRun'
@@ -59,6 +60,8 @@ export function ReviewPanel({
     saveComment,
     supplement,
   } = useReviewComment(project, sub, edit, experiments)
+  const letter = useResponseLetter(sub, review, edit)
+  const returning = !!comment && letter.back?.target === comment.id
   return (
     <section className="sub-reviews">
       <div className="row wrap">
@@ -70,8 +73,8 @@ export function ReviewPanel({
           originalId={comment?.historicalCommentId}
           locked={locked}
         />
-        {!!sub.comments.length && (
-          <button className="ghost" onClick={() => setDialog('letter')}>
+        {!!sub.comments.length && !returning && (
+          <button className="ghost" onClick={letter.start}>
             整理回复
           </button>
         )}
@@ -192,6 +195,11 @@ export function ReviewPanel({
               onChange={(e) => change({ reply: e.target.value })}
             />
           </label>
+          {returning && (
+            <button className="btn" onClick={letter.start}>
+              返回回复信
+            </button>
+          )}
           {!locked && (
             <div className="actions">
               <button className="ghost" onClick={() => prepare(replyRequest(project, sub, comment))}>
@@ -226,7 +234,15 @@ export function ReviewPanel({
       ) : (
         <div className="empty">{sub.comments.length ? '没有符合条件的意见。' : '暂无审稿意见。'}</div>
       )}
-      {dialog === 'letter' && <ResponseDialog project={project} entry={sub} onClose={close} />}
+      {letter.open && (
+        <ResponseDialog
+          project={project}
+          entry={sub}
+          initial={letter.back?.options}
+          inspect={letter.inspect}
+          onClose={letter.close}
+        />
+      )}
       {dialog === 'switch' && comment && !locked && project.supplement && (
         <Dialog title="切换补充实验" onClose={close}>
           <p>将结束以下意见的补充实验，已有记录和回复保持不变。</p>

@@ -49,7 +49,7 @@ export function RunDetails({
         )}
         {before && (
           <>
-            <dt>{run.retry ? '复跑自' : '上一版'}</dt>
+            <dt>{run.outcome ? '原实验计划' : run.retry ? '复跑自' : '上一版'}</dt>
             <dd>
               {openRelated ? (
                 <button className="link exp-linked" onClick={() => openRelated(before.id)}>
@@ -78,6 +78,12 @@ export function RunDetails({
         <dt>参数</dt>
         <dd>{run.config || '—'}</dd>
         <ConditionValues run={run} />
+        {run.expected && run.status !== '计划中' && (
+          <>
+            <dt>预期结果</dt>
+            <dd>{run.expected}</dd>
+          </>
+        )}
         <dt>{run.status === '失败' ? '中断前记录' : run.status === '计划中' ? '预期结果' : '结果'}</dt>
         <dd>{run.result || '未记录'}</dd>
       </dl>

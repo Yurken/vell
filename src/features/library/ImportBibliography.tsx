@@ -1,15 +1,16 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { FileUp } from 'lucide-react'
 import type { useDiscovery } from './useDiscovery'
 
 export function ImportBibliography({
   records,
+  pasted,
+  setPasted,
   readFile,
   parse,
   progress,
   reset,
 }: ReturnType<typeof useDiscovery>) {
-  const [pasted, setPasted] = useState('')
   const file = useRef<HTMLInputElement>(null)
   return (
     <>
@@ -23,7 +24,6 @@ export function ImportBibliography({
           onChange={(e) => {
             const f = e.target.files?.[0]
             if (f) {
-              setPasted('')
               void readFile(f)
             }
             e.target.value = ''

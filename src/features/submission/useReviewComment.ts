@@ -12,7 +12,7 @@ export function useReviewComment(
   edit: EditProject,
   experiments: () => void,
 ) {
-  const [dialog, setDialog] = useState<'new' | 'edit' | 'evidence' | 'reply' | 'letter' | 'switch'>()
+  const [dialog, setDialog] = useState<'new' | 'edit' | 'evidence' | 'reply' | 'switch'>()
   const review: ReviewState =
     project.review?.submissionId === sub.id ? project.review : { submissionId: sub.id }
   const rows = reviewRows(sub, review)

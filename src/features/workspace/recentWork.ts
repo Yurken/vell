@@ -97,8 +97,11 @@ export function pendingChecks(p: Project): Hit[] {
       rows.push({ ...issue, category: draft.title + ' · ' + issue.category })
     }
   }
-  const retried = new Set(p.runs.map((r) => r.previousId))
+  const retried = new Set(p.runs.filter((r) => r.retry).map((r) => r.previousId))
+  const registered = new Set(p.runs.filter((r) => r.outcome).map((r) => r.previousId))
   for (const run of p.runs) {
+    if (run.status === '计划中' && !registered.has(run.id))
+      rows.push({ title: run.name, category: '实验待登记', tab: 'experiments', runId: run.id })
     if (run.status === '失败' && !retried.has(run.id))
       rows.push({ title: run.name, category: '实验失败', tab: 'experiments', runId: run.id })
   }

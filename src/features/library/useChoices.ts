@@ -9,6 +9,8 @@ export type ChoicesProps = Pick<LibraryProps, 'project' | 'edit' | 'notify'> & {
   onClose: () => void
   records: Citation[]
   local: boolean
+  continuePair?: boolean
+  initialSelection?: string[]
   previous?: Set<string>
   onSelection?: (ids: string[]) => void
   feed?: DiscoveryFeed
@@ -22,6 +24,8 @@ export function useChoices({
   project,
   edit,
   local,
+  continuePair,
+  initialSelection,
   previous,
   feed,
   onSelection,
@@ -32,7 +36,7 @@ export function useChoices({
   const rows = useMemo(() => previewRecords(project, records), [project, records])
   const [offset, setOffset] = useState(0)
   const [checked, setChecked] = useState(() =>
-    local ? rows.filter((r) => r.status === 'new').map((r) => citationKey(r.item)) : [],
+    local ? rows.filter((r) => r.status === 'new').map((r) => citationKey(r.item)) : (initialSelection ?? []),
   )
   const unread = new Set(feed?.unread)
   const scope = feed?.scope ?? 'all'
@@ -85,12 +89,17 @@ export function useChoices({
         compare,
         feed?.query,
       )
+      if (count && continuePair && !compare && feed) {
+        const current = feedOf(p, feed.query)
+        if (current && (current.scope === 'new' || current.scope === 'unread')) current.scope = 'all'
+      }
     })
     if (!count) {
       notify('文献已变更，请重新选择')
       return
     }
     notify('已加入 ' + count + ' 条书目')
+    if (continuePair && !compare) return
     onClose()
     if (compare) go?.('matrix')
   }

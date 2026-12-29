@@ -142,6 +142,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         )}
         {nav.run && (
           <RunPreview
+            edit={edit}
             returnAction={
               nav.fromSearch &&
               nav.searchReturn?.runId === nav.run.id && <ReturnToSearch action={nav.searchReturn} />
@@ -151,7 +152,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             pick={nav.pick}
             openSource={openSource}
             onClose={nav.closeRun}
-            onInsert={nav.fromSearch ? onInsertRun : undefined}
+            onInsert={nav.fromSearch || nav.run.status === '计划中' ? onInsertRun : undefined}
           />
         )}
         {overlay === 'projects' && (

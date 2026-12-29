@@ -5,7 +5,7 @@ export function missingResult(value: string) {
   return /^(?:|[-—–]+|n\/?a|nan|none|null|[+-]?(?:inf(?:inity)?|∞)|未记录|未测|缺失)$/i.test(value.trim())
 }
 
-export function hasResult(run: Run) {
+export function hasResult(run: Pick<Run, 'status' | 'result'>) {
   if ((run.status ?? '已记录') !== '已记录') return false
   return run.result.split(/[\n;；]/).some((text) => !missingResult(text.replace(/^[^:：=]+[:：=]/, '')))
 }

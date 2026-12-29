@@ -7,6 +7,7 @@ export interface ReaderProps {
   studies?: Paper['studies']
   studyId?: string
   studyPage?: number
+  studyUsage?: (record: StudyRecord) => number
   studyAction?: (record: StudyRecord, page: number | undefined, close: () => void) => ReactNode
   consumedStudy?: () => void
   deleteStudy?: (id: string) => void

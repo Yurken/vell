@@ -25,6 +25,7 @@ export function useDiscovery({
   project,
 }: Pick<LibraryProps, 'allowOnline' | 'edit' | 'project'>) {
   const [progress, setProgress] = useState('')
+  const [pasted, setPasted] = useState('')
   const [previous, setPrevious] = useState<Set<string>>()
   const [error, setError] = useState('')
   const [records, setRecords] = useState<Citation[]>()
@@ -50,14 +51,17 @@ export function useDiscovery({
     setError('')
     setRecords(undefined)
   }
-  async function load(fn: () => Promise<Citation[]>) {
+  async function load(fn: () => Promise<Citation[]>, file = false) {
     if (progress) return
     reset()
     const run = generation.current
     setProgress('正在读取书目…')
     try {
       const rows = await fn()
-      if (run === generation.current) setRecords(rows)
+      if (run === generation.current) {
+        if (file) setPasted('')
+        setRecords(rows)
+      }
     } catch (reason) {
       if (run === generation.current) setError(message(reason))
     } finally {
@@ -65,7 +69,7 @@ export function useDiscovery({
     }
   }
   function readFile(file: File) {
-    return load(() => readBibliographyFile(file))
+    return load(() => readBibliographyFile(file), true)
   }
   async function search(input: string | string[]) {
     if (progress || !allowOnline) return
@@ -74,7 +78,11 @@ export function useDiscovery({
       ? [...new Set(input.map((q) => savedTerm(project, q)?.query).filter((q): q is string => !!q))]
       : [input.trim()]
     if (!terms.length || terms.some((q) => !q.trim() || q.length > 500)) return
-    reset()
+    // A retry of the same query keeps the last successful results and
+    // selections until a replacement arrives. Editing the query still resets.
+    stop()
+    setError('')
+    setPrevious(undefined)
     const run = generation.current
     let failures = 0
     for (const [index, query] of terms.entries()) {
@@ -92,6 +100,7 @@ export function useDiscovery({
           })
           if (!batch && saved.checked !== undefined) setPrevious(prior)
         } else {
+          setPicked([])
           setRecords(rows)
         }
       } catch (reason) {
@@ -104,6 +113,8 @@ export function useDiscovery({
     if (run === generation.current) setProgress('')
   }
   return {
+    pasted,
+    setPasted,
     progress,
     error,
     records,
