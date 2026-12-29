@@ -72,7 +72,7 @@ export function indexPage(
 
 // Search ignores typesetting whitespace and normalizes glyphs, but the result
 // always points into the original, unmodified text (including ligatures).
-function normalized(value: string, offsets?: number[]) {
+export function normalized(value: string, offsets?: number[]) {
   let result = ''
   let pos = 0
   for (const ch of value) {

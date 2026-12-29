@@ -16,7 +16,8 @@ import { usePdfDocument } from './usePdfDocument'
 import { useSpread } from './useSpread'
 import { usePdfFind } from './usePdfFind'
 import { useReaderKeyboard } from './useReaderKeyboard'
-import { useReaderMark, useTextSelection } from './useReaderSelection'
+import { useReaderHighlights } from './useReaderHighlights'
+import { useTextSelection } from './useReaderSelection'
 import { clamp, sourceAt } from './shared'
 import type { ReaderProps } from './shared'
 import './reader.css'
@@ -111,13 +112,13 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     if (props.page !== page) onPage(page)
   }, [page, props.page, onPage])
   const spread = useSpread(pdf, { ...props, page, zoom })
-  const { pane, layout, left, right, active, settled } = spread
+  const { pane, layout, left, right, active } = spread
   const { current } = active
   const activate = (n: number) => {
     if (n !== page) onPage(n)
   }
   const study = useStudySession(props, pdf, page)
-  const find = usePdfFind(pdf, page, onPage)
+  const find = usePdfFind(pdf, page, onPage, props)
   const outline = usePdfOutline(pdf, onPage)
   const tools = useAnnotations(props, find.close)
   const selection = useTextSelection(
@@ -127,22 +128,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     left.issue ? right.current?.map : left.current?.map,
     left.issue ? undefined : right.current?.map,
   )
-  const mark = useReaderMark(
-    pane,
-    settled ? current?.map : undefined,
-    { paperId, page, focus: props.focus ?? tools.jump },
-    find.match,
-    true,
-    tools.jump,
-  )
-  const other = page === layout.first ? right : left
-  const otherMark = useReaderMark(
-    pane,
-    settled ? other.current?.map : undefined,
-    { paperId, page: other.page },
-    find.match?.page === page ? find.partner : undefined,
-    false,
-  )
+  const { mark, otherMark, focus } = useReaderHighlights(spread, props, find, tools.jump)
   useReaderKeyboard({
     page,
     onPage,
@@ -166,13 +152,14 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     selection,
     reader: props,
     tools,
-    fallback: mark?.span && current && sourceAt(paperId, page, current.map.text, mark.span),
+    fallback:
+      !find.remark && mark?.span && current ? sourceAt(paperId, page, current.map.text, mark.span) : null,
     onMissing: () => setHint(true),
   })
 
   const notice = mark?.error ?? current?.problem ?? (hint && !selection.popup ? '请先选中原文。' : '')
   return (
-    <section className="rd-root" aria-label="PDF 阅读器">
+    <section className="rd-root" aria-label="PDF 阅读器" data-find-remark={find.remark ? true : undefined}>
       <ReaderToolbar
         page={page}
         zoom={zoom}
@@ -209,7 +196,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
           page={page}
           paperId={paperId}
           tools={tools}
-          focus={props.focus}
+          focus={focus}
           onClip={onClip}
           onInsert={onInsert}
         />

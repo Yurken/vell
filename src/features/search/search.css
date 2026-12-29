@@ -95,3 +95,33 @@ dialog:has(.search-controls) {
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
+
+.search-results .list-row .search-mark-label {
+  display: flex;
+  min-width: 0;
+  max-width: 52%;
+  white-space: nowrap;
+}
+.search-mark-label > :last-child {
+  flex: none;
+}
+.search-origin {
+  --figure-gap: 0px;
+  --figure-height: clamp(96px, min(50vh - 190px, 85vh - 431px), 310px);
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.search-origin > .quote {
+  max-height: 136px;
+}
+.search-fragment:has(.search-origin) > .row {
+  position: sticky;
+  bottom: 0;
+  background: var(--canvas);
+}
+.search-results .list-row > svg {
+  flex: none;
+}

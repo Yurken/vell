@@ -15,9 +15,9 @@ import {
   Plus,
   Quote,
   Search,
-  X,
-  type LucideIcon,
 } from 'lucide-react'
+import { Tool } from './ReaderTool'
+import { ReaderFindBar } from './ReaderFindBar'
 import { IconButton } from '../../shared/ui'
 import { AnnotationControls } from './AnnotationControls'
 import type { ReaderProps } from './shared'
@@ -25,30 +25,6 @@ import { clamp } from './shared'
 import type { FindState } from './usePdfFind'
 import type { AnnotationTools } from './useAnnotations'
 import type { pageLayout } from './spread'
-
-function Tool({
-  icon: Icon,
-  label,
-  disabled,
-  action,
-}: {
-  icon: LucideIcon
-  label: string
-  disabled?: boolean
-  action: () => void
-}) {
-  return (
-    <IconButton
-      label={label}
-      disabled={disabled}
-      onClick={action}
-      onMouseDown={(event) => event.preventDefault()}
-      type="button"
-    >
-      <Icon size={16} strokeWidth={1.7} aria-hidden />
-    </IconButton>
-  )
-}
 
 type Props = Pick<
   ReaderProps,
@@ -193,39 +169,7 @@ export function ReaderToolbar({
       </div>
       {tools.tools && <AnnotationControls tools={tools} />}
       {find.open && (
-        <div className="rd-find" role="search">
-          <input
-            type="search"
-            ref={find.input}
-            value={find.query}
-            placeholder="在文献中查找"
-            aria-label="在文献中查找"
-            onChange={(event) => find.change(event.target.value)}
-            onKeyDown={(event) => {
-              if (!event.nativeEvent.isComposing && event.key === 'Enter') {
-                event.preventDefault()
-                find.step(event.shiftKey ? -1 : 1)
-              }
-            }}
-          />
-          <span role="status">
-            {find.status}
-            {find.failed > 0 ? ' · ' + find.failed + ' 页无法检索' : ''}
-          </span>
-          {find.partner && (
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => find.partner && onPage(find.partner.page)}
-              aria-label={'查看跨页匹配 · 第 ' + find.partner.page + ' 页'}
-            >
-              第 {find.partner.page} 页
-            </button>
-          )}
-          <Tool icon={ChevronUp} label="上一处" disabled={!find.match} action={() => find.step(-1)} />
-          <Tool icon={ChevronDown} label="下一处" disabled={!find.match} action={() => find.step(1)} />
-          <Tool icon={X} label="关闭查找" action={find.close} />
-        </div>
+        <ReaderFindBar find={find} page={page} onPage={onPage} edit={canAnnotate ? tools.open : undefined} />
       )}
     </>
   )

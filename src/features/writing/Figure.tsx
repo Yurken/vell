@@ -44,9 +44,9 @@ export function Figure(props: Props) {
       style={{
         objectFit: 'contain',
         maxWidth: '100%',
-        maxHeight: 310,
+        maxHeight: 'var(--figure-height, 310px)',
         display: 'block',
-        margin: '0 auto 14px',
+        margin: '0 auto var(--figure-gap, 14px)',
       }}
       src={result.data}
       onError={failed}

@@ -5,6 +5,7 @@ import { find } from '../workspace/shared'
 import { useFullText } from './useFullText'
 import { usePageMatches } from './usePageMatches'
 import { vectorCorpus, within, type Scope, type Passage } from './corpus'
+import { findAnnotations } from './annotationSearch'
 import { literalPassages } from './transfer'
 import { useHybrid } from './useHybrid'
 import { forgetSearch, resultKey, resumeSearch, saveSearch, type Result } from './continuation'
@@ -48,17 +49,18 @@ export function useProjectSearch(p: Project, initial?: string, blocked = false) 
     () => (advanced ? vectorCorpus(p, scope, active ? scan.papers : [], only) : []),
     [advanced, p, scope, active, scan.papers, only],
   )
-  const literal = useMemo(
-    () =>
-      only || hybrid.items
-        ? []
-        : literalPassages(
-            p,
-            find(p, q).filter((hit) => within(hit, scope)),
-            q,
-          ),
-    [only, hybrid.items, p, q, scope],
-  )
+  const literal = useMemo(() => {
+    if (hybrid.items) return []
+    if (only) {
+      const paper = p.papers.find((f) => f.id === only)
+      return paper && q.trim() ? literalPassages(p, findAnnotations(paper, q), q) : []
+    }
+    return literalPassages(
+      p,
+      find(p, q).filter((hit) => within(hit, scope)),
+      q,
+    )
+  }, [only, hybrid.items, p, q, scope])
   const matches: Result[] = hybrid.items
     ? hybrid.items.map((item) => ({ item, hit: item.hit, match: item.match }))
     : [...literal, ...(active ? pages.items.map((item) => ({ hit: item.hit, item })) : [])]

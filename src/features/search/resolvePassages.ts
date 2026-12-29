@@ -1,5 +1,6 @@
 import { paperTab, type Project, type Source } from '../../shared/model'
-import { projectPassages, type Passage } from './corpus'
+import { annotationPassages, projectPassages, type Passage } from './corpus'
+import { annotationLookup } from './annotationSearch'
 import { literalResolver } from './transfer'
 
 function matches(a: Passage, b: Passage) {
@@ -12,6 +13,9 @@ function matches(a: Passage, b: Passage) {
     item.hit.passage,
     item.hit.review,
     item.hit.matrixCell,
+    item.hit.annotationId,
+    item.hit.annotationField,
+    item.hit.annotationId && [item.hit.tab, item.hit.source],
   ]
   return JSON.stringify(value(a)) === JSON.stringify(value(b))
 }
@@ -26,10 +30,13 @@ export function resolvePassages(project: Project) {
   const valid = (s: Source) => papers.has(s.paperId) && Number.isInteger(s.page) && s.page > 0
   let corpus: Map<string, Passage> | undefined
   let literal: ReturnType<typeof literalResolver> | undefined
+  let lookup: ReturnType<typeof annotationLookup> | undefined
+  const fragments = new Map<string, Map<string, Passage>>()
   function resolve(item: Passage): Passage | undefined {
     const source = item.material.source
     if ((source && !valid(source)) || item.extraSources?.some((s) => !valid(s))) return
     if (source && isPage(item)) {
+      if (item.hit.annotationId || item.hit.annotationField) return
       // Paper IDs are the hashes of immutable PDF bytes. A keyword hit is a
       // smaller anchor inside the same page as its material, not the entire text.
       const at = item.hit.source
@@ -59,6 +66,17 @@ export function resolvePassages(project: Project) {
     if (item.literal) {
       literal ??= literalResolver(project)
       next = literal(item.hit)
+    } else if (item.hit.annotationId || item.hit.annotationField) {
+      // A single-paper selection should not rebuild the full project corpus.
+      lookup ??= annotationLookup(project.papers)
+      const row = lookup(item.hit)
+      if (!row) return
+      let parts = fragments.get(row.id)
+      if (!parts) {
+        parts = new Map(annotationPassages(row).map((part) => [part.id, part]))
+        fragments.set(row.id, parts)
+      }
+      next = parts.get(item.id)
     } else {
       corpus ??= new Map(projectPassages(project, 'all').map((candidate) => [candidate.id, candidate]))
       next = corpus.get(item.id)

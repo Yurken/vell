@@ -10,6 +10,7 @@ type Props = {
   setInclude: (v: boolean) => void
 }
 export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, setInclude }: Props) {
+  const annotations = corpus.reduce((n, row) => n + (row.hit.annotationId ? 1 : 0), 0)
   return (
     <div className="search-advanced">
       <div className="row">
@@ -41,7 +42,7 @@ export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, 
           ? '待排序的段落超过 2 万，请缩小检索范围。'
           : corpus.length > limit
             ? '混合检索每次最多 ' + limit + ' 段，请缩小范围。'
-            : '运行混合检索时，问题与范围内的 ' + corpus.length + ' 段资料将交由本机服务 127.0.0.1 处理。'}
+            : `混合检索将问题和 ${corpus.length} 段资料${annotations ? `（含 ${annotations} 段标注）` : ''}交由本机服务 127.0.0.1 处理。`}
       </div>
       <div className="row wrap">
         {clear ? (

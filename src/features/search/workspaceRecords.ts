@@ -1,6 +1,7 @@
 import { duplicateRunNames } from '../experiments/runNames'
 import { paperTab, type Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
+import { annotationRecords } from './annotationSearch'
 
 type Record = {
   id: string
@@ -29,16 +30,7 @@ export function* workspaceRecords(project: Project, namesOnly: boolean): Generat
       fields: [f.fileName, f.authors, f.year, f.doi, f.bibKey, f.venue, f.tags, f.abstract],
       hit: { tab: paperTab(f.id), category: '文献' },
     }
-    for (const a of f.annotations ?? []) {
-      if (a.source.paperId !== f.id) continue
-      yield {
-        id: 'annotation:' + f.id + ':' + a.id,
-        title: a.note || a.source.quote,
-        fields: [a.source.quote],
-        excerpt: true,
-        hit: { category: '标注 · 第 ' + a.source.page + ' 页', tab: paperTab(f.id), source: a.source },
-      }
-    }
+    for (const row of annotationRecords(f)) yield { ...row, excerpt: true }
   }
   for (const c of project.candidates ?? []) {
     yield {

@@ -72,6 +72,31 @@
   font-size: 12px;
   padding: 0 6px;
 }
+.rd-find .rd-find-remark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 38%;
+  color: var(--accent);
+}
+.rd-find-remark > :not(.cut) {
+  flex: none;
+}
+.rd-find-remark .cut {
+  color: var(--ink);
+  min-width: 0;
+}
+.rd-root[data-find-remark] .rd-marks span {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  opacity: 1;
+}
+@container (max-width: 440px) {
+  .rd-find-remark .cut {
+    display: none;
+  }
+}
 .rd-viewport {
   position: relative;
   min-width: 0;

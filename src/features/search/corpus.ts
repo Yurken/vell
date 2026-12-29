@@ -1,8 +1,10 @@
 import { sections } from './sections'
+import { annotationRecords, type AnnotationRecord } from './annotationSearch'
 import { runExcerptText } from './runExcerpt'
 export { sections } from './sections'
 import {
   paperTab,
+  type Paper,
   type Project,
   type Source,
   type WebExcerpt,
@@ -79,6 +81,21 @@ export function exactPages(papers: IndexedPaper[], query: string, cap: number) {
   return out
 }
 
+export function annotationPassages({ id, title, hit }: AnnotationRecord): Passage[] {
+  return sections(title).map(({ start, end }) => {
+    const text = title.slice(start, end)
+    return {
+      id: start === 0 && end === title.length ? id : id + ':' + start,
+      hit: { ...hit, title: text },
+      material: { label: hit.category, text, source: hit.source },
+    }
+  })
+}
+
+function addAnnotations(items: Passage[], paper: Paper) {
+  for (const row of annotationRecords(paper)) for (const item of annotationPassages(row)) items.push(item)
+}
+
 // Full text and private code, conversations, and raw logs are excluded from this default scope.
 export function projectPassages(p: Project, scope: Scope) {
   const items: Passage[] = []
@@ -112,14 +129,7 @@ export function projectPassages(p: Project, scope: Scope) {
       '文献 · ' + f.title,
       { tab: paperTab(f.id) },
     )
-    for (const a of f.annotations ?? [])
-      add(
-        'annotation:' + a.id,
-        a.note || a.source.quote,
-        '标注 · ' + f.title + ' · 第 ' + a.source.page + ' 页',
-        { tab: paperTab(f.id), source: a.source },
-        a.source,
-      )
+    if (scope === 'all' || scope === 'papers') addAnnotations(items, f)
     for (const k of ['method', 'dataset', 'result'] as const)
       add(
         'matrix:' + f.id + ':' + k,
@@ -187,7 +197,9 @@ export function projectPassages(p: Project, scope: Scope) {
 
 export function vectorCorpus(project: Project, scope: Scope, papers: IndexedPaper[], only?: string) {
   const corpus = only ? [] : projectPassages(project, scope)
-  if (scope === 'all' || scope === 'papers')
+  if (scope === 'all' || scope === 'papers') {
+    const selected = only && project.papers.find((p) => p.id === only)
+    if (selected) addAnnotations(corpus, selected)
     for (const paper of papers) {
       if (only && paper.id !== only) continue
       for (let i = 1; i <= paper.pages.length; i++) {
@@ -195,5 +207,6 @@ export function vectorCorpus(project: Project, scope: Scope, papers: IndexedPape
         if (corpus.length > 20000) return corpus
       }
     }
+  }
   return corpus
 }

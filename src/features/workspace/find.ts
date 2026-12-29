@@ -1,4 +1,5 @@
 import { duplicateRunNames } from '../experiments/runNames'
+import { findAnnotations } from '../search/annotationSearch'
 import { paperTab, currentDraft, type Project, type Source, type Tab } from '../../shared/model'
 const labels = {
   home: '项目概览',
@@ -19,6 +20,8 @@ export function label(p: Project, tab: Tab): string {
   return labels[tab as keyof typeof labels]
 }
 export type Hit = {
+  annotationId?: string
+  annotationField?: 'note' | 'quote'
   tool?: import('../tools/catalog').ToolId
   studyId?: string
   attachmentId?: string
@@ -78,16 +81,7 @@ export function find(p: Project, query: string): Hit[] {
           title: study.text.slice(start, start + 140),
         })
       }
-      for (const a of paper.annotations ?? []) {
-        const text = [a.note, a.source.quote].find(includes)
-        if (text)
-          hits.push({
-            title: text,
-            tab: paperTab(paper.id),
-            source: a.source,
-            category: '标注 · ' + paper.title + ' · 第 ' + a.source.page + ' 页',
-          })
-      }
+      for (const hit of findAnnotations(paper, query)) hits.push(hit)
       for (const field of ['method', 'dataset', 'result'] as const)
         if (includes(paper[field]))
           hits.push({

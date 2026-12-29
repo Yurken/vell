@@ -7,6 +7,7 @@ import { TabIcon } from '../workspace/Navigation'
 import type { Insert } from '../writing/shared'
 import type { Passage } from './corpus'
 import { measuredFragment } from './runExcerpt'
+import { AnnotationLabel, AnnotationPreview, RegionIcon } from './AnnotationPreview'
 import { insertItem } from './transfer'
 import type { Result } from './continuation'
 
@@ -69,12 +70,20 @@ export function SearchResult({
     >
       <div className="row">
         <button className="list-row fill" onClick={pick} disabled={disabled}>
-          <TabIcon id={hit.tab} />
+          {hit.annotationId && hit.source?.rect ? (
+            <RegionIcon area={hit.source.rect} />
+          ) : (
+            <TabIcon id={hit.tab} />
+          )}
           <span className="cut fill">{hit.title}</span>
-          <span className="muted cut" title={category}>
-            {match ? match + ' · ' : ''}
-            {category}
-          </span>
+          {hit.annotationId ? (
+            <AnnotationLabel category={category} match={match} />
+          ) : (
+            <span className="muted cut" title={category}>
+              {match ? match + ' · ' : ''}
+              {category}
+            </span>
+          )}
         </button>
         {!isOpen && split && chosen && !multiple && (
           <IconButton
@@ -93,7 +102,11 @@ export function SearchResult({
       </div>
       {isOpen && item && (
         <div className="search-fragment">
-          <p>{item.material.text}</p>
+          {hit.annotationId && hit.source ? (
+            <AnnotationPreview source={hit.source} text={item.material.text} field={hit.annotationField} />
+          ) : (
+            <p>{item.material.text}</p>
+          )}
           {split && multiple && (
             <select
               className="field"
