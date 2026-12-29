@@ -1,13 +1,13 @@
 import { useImagePreview } from '../attachments/useImagePreview'
-import { useState } from 'react'
-import { currentDraft, type Project } from '../../shared/model'
+import { useMemo, useState } from 'react'
+import { currentDraft, type EditProject, type Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { citationIssue } from './citationEdit'
 import { BatchPreview, previewRows } from './BatchPreview'
-import { readyForDraft, references, type Insert } from './shared'
+import { readyForDraft, type Insert } from './shared'
 import { MetadataDialog } from '../library/LibraryDialogs'
-import { citationKeys } from '../library/keys'
-import type { EditProject } from '../../shared/model'
+import { checkAnswerEvidence } from './answerEvidence'
+import { InsertEvidence } from './InsertEvidence'
 
 type Props = {
   project: Project
@@ -22,9 +22,10 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
   const [figure, setFigure] = useState(!!insert.source?.rect && !insert.source.textRegion)
   const [text, setText] = useState(insert.text)
   const [draftId, setDraft] = useState(insert.draftId || project.draftId)
-  const draft = project.drafts.find((d) => d.id === draftId) ?? currentDraft(project)
+  const chosen = project.drafts.find((d) => d.id === draftId)
+  const draft = chosen ?? currentDraft(project)
   const [after, setAfter] = useState(insert.target || draft.cursor?.blockId || draft.blocks.at(-1)!.id)
-  const target = draft.blocks.find((b) => b.id === after)
+  const target = chosen?.blocks.find((b) => b.id === after)
   const [attach, attachOnly] = useState(
     () =>
       !!(
@@ -44,60 +45,37 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
     (draft.id !== insert.draftId || !target || insert.baseline !== target.text || insert.target !== after)
   const [reviewedText, setReviewedText] = useState<string>()
   const reviewed = !!target && reviewedText === target.text
-  const web = insert.web ?? (insert.noteId && project.notes.find((n) => n.id === insert.noteId)?.web)
-  const paper = project.papers.find((f) => f.id === insert.source?.paperId)
-  const [editing, changeMetadata] = useState(false)
-  const frozen = draft.frozenPapers?.find((f) => f.id === paper?.id)
-  const entry = frozen ?? paper
-  const refs = references(project, draft)
-  const existing = entry && refs.find((f) => f.id === entry.id)
-  const key = entry && citationKeys(existing ? refs : [...refs, entry]).get(entry.id)
-  if (editing && paper && !frozen)
+  const answer = useMemo(() => checkAnswerEvidence(project, draft, insert), [project, draft, insert])
+  const evidence = answer?.selected ?? {
+    sources: insert.source ? [insert.source] : [],
+    web: insert.web ?? (insert.noteId ? project.notes.find((n) => n.id === insert.noteId)?.web : undefined),
+    runs: [],
+  }
+  const cited = !!(evidence.web || evidence.sources.length || evidence.runs.length)
+  const [editing, changeMetadata] = useState<string>()
+  const paper = project.papers.find((f) => f.id === editing)
+  if (paper && !draft.frozenPapers?.some((f) => f.id === paper.id))
     return (
       <MetadataDialog
         paper={paper}
-        onClose={() => changeMetadata(false)}
+        onClose={() => changeMetadata(undefined)}
         save={(metadata) => {
           edit((p) => {
             const target = p.papers.find((f) => f.id === paper.id)
             if (target) Object.assign(target, metadata)
           })
-          changeMetadata(false)
+          changeMetadata(undefined)
         }}
       />
     )
   return (
     <Dialog title="用于文稿" onClose={onClose}>
-      {web && (
-        <div className="quote">
-          网页 · {web.title} · {web.accessed}
-        </div>
-      )}
-      {insert.source && (
-        <div className="quote">
-          <div>
-            {insert.source.quote ||
-              (insert.source.textRegion ? '文字标注' : insert.source.rect ? '原文框选' : '页码引用')}
-          </div>
-          <span className="muted">
-            {entry?.title} · 第 {insert.source.page} 页
-          </span>
-        </div>
-      )}
-      {entry && (
-        <div className="row wrap">
-          <span className="muted">
-            {existing ? '沿用引用' : '新增引用'} · <code>{key}</code>
-            {entry.bibKey && entry.bibKey !== key ? '（已调整重复或无效的键）' : ''}
-          </span>
-          {frozen ? (
-            <span className="muted">沿用该版本书目</span>
-          ) : (
-            <button className="ghost" onClick={() => changeMetadata(true)}>
-              {entry.authors && entry.year ? '编辑书目' : '补全书目'}
-            </button>
-          )}
-        </div>
+      {answer?.issue ? (
+        <p className="red" role="alert">
+          {answer.issue}
+        </p>
+      ) : (
+        <InsertEvidence project={project} draft={draft} evidence={evidence} editPaper={changeMetadata} />
       )}
       {insert.source && !insert.proposalId && !items && (
         <div className="segments">
@@ -137,7 +115,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
         目标文稿
         <select
           className="field"
-          value={draft.id}
+          value={chosen?.id ?? ''}
           onChange={(e) => {
             const next = project.drafts.find((d) => d.id === e.target.value)!
             setDraft(next.id)
@@ -145,6 +123,11 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
             setReviewedText(undefined)
           }}
         >
+          {!chosen && (
+            <option disabled value="">
+              原文稿已删除，请重新选择
+            </option>
+          )}
           {project.drafts.map((d) => (
             <option key={d.id} value={d.id}>
               {d.title}
@@ -216,7 +199,8 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           disabled={
             (attach ? !!issue : items ? !readyForDraft(project, items) : !text.trim()) ||
             !target ||
-            (!!insert.source && !paper) ||
+            !!answer?.issue ||
+            (!!insert.source && !project.papers.some((f) => f.id === insert.source?.paperId)) ||
             (!!insert.image &&
               (!preview?.src ||
                 !readyForDraft(project, [{ image: insert.image, runId: insert.run?.id, text }]))) ||
@@ -243,7 +227,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
               ? '添加引用'
               : items
                 ? '插入 ' + items.length + ' 个段落'
-                : paper || web
+                : cited
                   ? '插入段落与引用'
                   : '插入段落'}
         </button>

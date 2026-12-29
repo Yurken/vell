@@ -1,8 +1,10 @@
 import { analysisRequest } from '../experiments/comparisonData'
 import { noteTitle } from '../notes/shared'
 import type { AssistantMaterial, Message, Project, PromptTemplate, Source } from '../../shared/model'
+import { materialConflicts, type Material } from './materialScope'
+import { isIsolatedMessage } from './questionTransfer'
 
-export type Material = AssistantMaterial & { id: string; memoryId?: string; external?: boolean }
+export { materialAnchors, materialConflicts, toggleMaterial, type Material } from './materialScope'
 
 // Changing a saved memory invalidates the selection. Re-index labels after deletions,
 // without silently substituting the newly edited text.
@@ -48,6 +50,7 @@ export function projectMaterials(project: Project): Material[] {
           label: '文稿 · ' + draft.title + ' · 第 ' + (i + 1) + ' 段',
           text: block.text,
           source: block.source,
+          extraSources: block.extraSources,
           web: block.web,
         })
     })
@@ -56,7 +59,7 @@ export function projectMaterials(project: Project): Material[] {
     sub.comments.forEach((comment, i) => {
       if (comment.text.trim())
         items.push({
-          id: 'review-' + comment.id,
+          id: 'review-' + sub.id + '-' + comment.id,
           label: '审稿意见 · ' + sub.venue + ' · 第 ' + (i + 1) + ' 条',
           text: comment.text,
         })
@@ -74,7 +77,18 @@ export function projectMaterials(project: Project): Material[] {
       .join('\n')
     if (text) items.push({ id: 'matrix-' + paper.id, label: '对比记录 · ' + paper.title, text })
   }
-  return items
+  return items.map((item) => ({ ...item, recordProjectId: project.id }))
+}
+
+export function materialIssues(project: Project, items: Material[]) {
+  const records = items.some((item) => item.recordProjectId) ? projectMaterials(project) : []
+  return materialConflicts(project, items, records)
+}
+
+export function materialIssue(project: Project, items: Material[]) {
+  const issues = materialIssues(project, items)
+  const stale = items.find((item) => issues.has(item.id))
+  if (stale) return stale.label + ' · ' + issues.get(stale.id)
 }
 
 export function shorten(text: string, length: number) {
@@ -85,20 +99,7 @@ export function shorten(text: string, length: number) {
 export function recentMessages(project: Project) {
   return project.messages
     .filter(
-      (m) =>
-        m.sessionId === project.sessionId &&
-        !m.busy &&
-        !m.unsent &&
-        m.answer &&
-        !m.error &&
-        !m.excludeFromHistory &&
-        // Older messages may predate excludeFromHistory. Their materials still have one-use scope.
-        !m.materialLabels?.length &&
-        !m.source &&
-        !m.materialSources?.length &&
-        !m.replyTarget &&
-        !m.study &&
-        !m.passage,
+      (m) => m.sessionId === project.sessionId && !m.busy && m.answer && !m.error && !isIsolatedMessage(m),
     )
     .slice(-6)
     .map((m) => ({

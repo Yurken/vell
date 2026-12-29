@@ -3,7 +3,8 @@ import { useQuestionTransfer, type Preparation } from './useQuestionTransfer'
 import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useReducer, useState } from 'react'
 import { paperAt, uid, type EditProject, type Project, type Source, type Workspace } from '../../shared/model'
-import { activeMaterials, compose, type Material } from './shared'
+import { activeMaterials, compose, materialIssue, materialAnchors, type Material } from './shared'
+import { runSelection } from './runEvidence'
 import { studyForRequest, studyPreview } from './studyScope'
 import { useTask } from './useTask'
 
@@ -135,6 +136,10 @@ export function useAssistant(
     if (include && !context.trim()) return notify('当前页没有可用的文字，请选择原文或取消附页')
     if (context.length > 128000) return notify('本页文字超过 128,000 字符，请缩小选区')
     const page = context && paper ? { number: paper.page, text: context, title: paper.title } : undefined
+    const issue = materialIssue(project, materials)
+    if (issue) return notify(issue)
+    const selectedRuns = runSelection(project, materials)
+    if (!selectedRuns) return notify('实验记录已变化，请移除相关资料或重新选择。')
     const fullPrompt = compose(question, materials, settings.tools === false ? page?.text : undefined)
     if (fullPrompt.length > 64000) return notify('问题与所选材料超过 64,000 字符，请缩小范围')
     const materialLabels = materials.map((item) => item.label)
@@ -155,9 +160,8 @@ export function useAssistant(
       submissionTarget: materials.find((item) => item.submissionTarget)?.submissionTarget,
       replyOrigin: materials.find((item) => item.replyOrigin)?.replyOrigin,
       passage: materials.find((item) => item.passage)?.passage,
-      anchors: materials.map((item) =>
-        project.papers.some((paper) => paper.id === item.source?.paperId) ? item.source : undefined,
-      ),
+      selectedRuns,
+      anchors: materialAnchors(project, materials),
     })
   }
 

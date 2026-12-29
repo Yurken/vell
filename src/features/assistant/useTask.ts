@@ -1,4 +1,6 @@
+import { applyEvent, type Event } from './taskEvents'
 import { streamingReply } from '../workspace/edits'
+import { saveRunChoices } from './runEvidence'
 import { saveReplyTarget } from '../submission/replyOrigin'
 import { historyFor, sourceScope, webScope } from './shared'
 import { Channel, invoke } from '@tauri-apps/api/core'
@@ -14,18 +16,6 @@ import {
   type PassageEdit,
 } from '../../shared/model'
 
-type Event = {
-  type: 'started' | 'done' | 'tool' | 'cancelled' | 'delta' | 'proposal' | 'usage' | 'error'
-  usage?: Message['usage']
-  name: string
-  text: string
-  message: string
-  proposalId: string
-  seq: number
-  taskId: string
-  projectId: string
-  sessionId: string
-}
 type Submission = {
   replyOrigin?: import('../../shared/model').AssistantMaterial['replyOrigin']
   webSources: Message['web'][]
@@ -35,6 +25,7 @@ type Submission = {
   page?: { number: number; title: string; text: string }
   source?: Source
   materialLabels: string[]
+  selectedRuns: Parameters<typeof saveRunChoices>[0]
   anchors: (Source | undefined)[]
   passage?: PassageEdit
   study?: Message['study']
@@ -71,7 +62,8 @@ export function useTask(
     page,
     source,
     materialLabels,
-    anchors,
+    anchors: selectedSources,
+    selectedRuns,
     webSources,
     submissionTarget,
     replyOrigin,
@@ -89,6 +81,10 @@ export function useTask(
     const task = { id, stopping: false }
     pending.current = task
     const reply = replyOrigin && saveReplyTarget(replyOrigin)
+    const choices = saveRunChoices(selectedRuns)
+    // A local link back to an experiment or a web capture is not an attribution
+    // to the single PDF attached alongside it.
+    const anchors = selectedRuns.length ? [...selectedSources, undefined] : selectedSources
     edit((p) => {
       delete p.assistantDraft
       delete p.assistantDraftOnly
@@ -111,7 +107,7 @@ export function useTask(
           undefined,
         answer: '',
         busy: true,
-        ...webScope(webSources, !!page),
+        ...webScope(webSources, !!page || anchors.some(Boolean) || !!selectedRuns.length),
         ...sourceScope(anchors, settings.tools === false ? source : undefined),
       })
     })
@@ -129,26 +125,7 @@ export function useTask(
       if (received || e.taskId !== id || e.projectId !== project.id || e.sessionId !== session) return
       const last = ['done', 'error', 'cancelled'].includes(e.type)
       if (!task.stopping || e.type === 'usage')
-        change((m) => {
-          // Each usage event replaces the previous cumulative total, including late stream frames.
-          if (e.type === 'usage' && e.usage) m.usage = e.usage
-          if (e.type === 'delta') m.answer += e.text
-          if (e.type === 'tool') {
-            if (e.name === 'read_page' && source) Object.assign(m, sourceScope(anchors, source))
-            ;(m.tools ??= []).push(e.name === 'read_page' ? '读取原文' : '提出文稿建议')
-          }
-          if (e.type === 'proposal')
-            m.proposal = {
-              id: e.proposalId,
-              text: e.text,
-              draftId: passage?.draftId ?? d.id,
-              status: 'pending',
-              target: passage?.blockId ?? target.id,
-              baseline: passage?.baseline ?? target.text,
-              source: m.source,
-            }
-          if (e.type === 'error' || e.type === 'cancelled') m.error = e.message || '任务已停止'
-        })
+        change((m) => applyEvent(m, e, { source, anchors, passage, draftId: d.id, target }))
       if (last) {
         received = true
         finish()
@@ -191,10 +168,11 @@ export function useTask(
       })
     } finally {
       clearTimeout(timer)
-      const replyTarget = reply && (await reply)
+      const [replyTarget, runChoices] = await Promise.all([reply, choices])
       change((m) => {
         m.busy = false
         if (replyTarget) m.replyTarget = replyTarget
+        if (runChoices && !task.stopping && !m.error) m.runChoices = runChoices
         if (task.stopping) m.error = '任务已停止'
         if (m.error && m.usage) m.usage.partial = true
         if (!m.answer && !m.proposal && !m.error) m.error = '没有收到模型回复'

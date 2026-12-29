@@ -1,11 +1,12 @@
 import { SourceNotePicker } from './SourceNotePicker'
 import { anchorKey } from '../reader/annotations'
 import { notesBySource } from './sourceNotes'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Dialog } from '../../shared/ui'
-import type { EditProject, Message, Project, Source } from '../../shared/model'
+import type { EditProject, Message, Project, Source, Prepare } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
-import { keys, columns, type Column } from './shared'
+import { comparisonPapers, messageEvidence } from './matrixSession'
+import { keys, columns, groupExcerpts, type Column } from './shared'
 import { suggestions, issue, conflicting, applySuggestions, type Suggestion } from './matrixSuggestions'
 import './matrixCapture.css'
 
@@ -117,12 +118,42 @@ export function LocalMatrixReview({ sources, ...rest }: Omit<Props, 'initial'> &
   return <MatrixReview initial={rows} {...rest} />
 }
 
+const MatrixCapture = lazy(() => import('./MatrixCapture'))
+function RetryCapture({
+  project,
+  edit,
+  prepare,
+  initial,
+  close,
+}: {
+  project: Project
+  edit: EditProject
+  prepare?: Prepare
+  initial: Source[]
+  close: () => void
+}) {
+  const scope = useMemo(() => comparisonPapers(project), [project])
+  const excerpts = useMemo(() => groupExcerpts(project.notes), [project.notes])
+  return (
+    <Suspense fallback={null}>
+      <MatrixCapture
+        {...scope}
+        controls={{ project, edit, prepare }}
+        excerpts={excerpts}
+        initial={initial}
+        close={close}
+      />
+    </Suspense>
+  )
+}
 export default function MatrixAnswer({
   message,
   project,
   edit,
   pick,
+  prepare,
 }: {
+  prepare?: Prepare
   message: Message
   project: Project
   edit: EditProject
@@ -130,12 +161,29 @@ export default function MatrixAnswer({
 }) {
   const [opened, show] = useState(false)
   const [parsed] = useState(() => suggestions(message))
-  if (!parsed.rows.length) return <p className="muted">未找到能匹配原句的对比项，可从对比表手动填写。</p>
+  const [retry, resume] = useState(false)
+  const initial = useMemo(() => messageEvidence(message), [message])
+  if (message.busy) return null
   return (
     <>
-      <button className="btn" onClick={() => show(true)}>
-        核对对比项 · {parsed.rows.length}
-      </button>
+      {!message.error && !parsed.rows.length && (
+        <p className="muted">未找到能匹配原句的对比项，可从对比表手动填写。</p>
+      )}
+      <div className="row wrap">
+        {!message.error && !!parsed.rows.length && (
+          <button className="btn" onClick={() => show(true)}>
+            核对对比项 · {parsed.rows.length}
+          </button>
+        )}
+        {initial && (
+          <button className="btn" onClick={() => resume(true)}>
+            重新选材
+          </button>
+        )}
+      </div>
+      {retry && initial && (
+        <RetryCapture {...{ project, edit, prepare, initial }} close={() => resume(false)} />
+      )}
       {opened && (
         <MatrixReview
           initial={parsed.rows}

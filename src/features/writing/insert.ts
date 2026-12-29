@@ -10,6 +10,8 @@ import {
   type WebExcerpt,
 } from '../../shared/model'
 import { replaceCitations } from './citationEdit'
+import { answerLinks, checkAnswerEvidence, type AnswerEvidence } from './answerEvidence'
+import { markProposal } from './history'
 export type InsertItem = {
   image?: Attachment
   text: string
@@ -21,6 +23,8 @@ export type InsertItem = {
   label?: string
 }
 export type Insert = {
+  fromAnswer?: boolean
+  answerEvidence?: AnswerEvidence
   image?: Attachment
   attachTo?: Block
   web?: WebExcerpt
@@ -62,6 +66,8 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
   const d = insert.draftId ? p.drafts.find((d) => d.id === insert.draftId) : currentDraft(p)
   if (!d) return false
   const at = d.blocks.findIndex((b) => b.id === after)
+  const answer = checkAnswerEvidence(p, d, insert)
+  if (answer?.issue) return false
   if (insert.attachTo) {
     const anchor = insert.source
     if (
@@ -77,12 +83,17 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
   const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]
   if (at < 0 || !readyForDraft(p, items) || (insert.proposalId && insert.items)) return false
   if (insert.proposalId) {
-    const message = p.messages.find((m) => m.proposal?.id === insert.proposalId)
+    const message = p.messages.find(
+      (m) =>
+        m.proposal?.id === insert.proposalId &&
+        (!insert.answerEvidence || m.id === insert.answerEvidence.messageId),
+    )
     const proposal = message?.proposal
     if (!message || message.busy || message.error || !proposal || proposal.status !== 'pending') return false
     const stale =
       proposal.draftId !== d.id || proposal.target !== after || proposal.baseline !== d.blocks[at].text
     if (stale && insert.reviewedText !== d.blocks[at].text) return false
+    markProposal(d, proposal.id)
     proposal.status = 'applied'
   }
   const blocks = items.map(({ text, source, runId, noteId, figure, web, image }) => ({
@@ -96,6 +107,7 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
     noteId,
     ...(noteId && { noteAt: p.notes.find((n) => n.id === noteId)?.modified }),
     figure: !!image || !!(source?.rect && !source.textRegion && figure),
+    ...(answer?.selected && answerLinks(answer.selected)),
   }))
   p.draftId = d.id
   const replaced = takePlaceholder(d)

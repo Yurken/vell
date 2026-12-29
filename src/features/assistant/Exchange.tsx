@@ -1,3 +1,4 @@
+import { useAnswerActions } from './useAnswerActions'
 import { completeAnswer } from './answerPlan'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { PlanAction } from './PlanAction'
@@ -13,6 +14,7 @@ import type { Insert } from '../writing/shared'
 import type { Hit } from '../workspace/shared'
 import type { Assistant } from './useAssistant'
 
+const EvidencePicker = lazy(() => import('./EvidencePicker'))
 const MaterialReview = lazy(() =>
   import('../submission/MaterialReview').then((m) => ({ default: m.MaterialReview })),
 )
@@ -50,20 +52,7 @@ function SentExchange({
   const answer = useRef<HTMLParagraphElement>(null)
   const [saving, setSaving] = useState(false)
   const [reviewing, setReviewing] = useState(false)
-  type Action = 'note' | 'proposal' | 'write'
-  const [choosing, setChoosing] = useState<Action>()
-  function accept(action: Action, source?: Source, web?: WebExcerpt) {
-    setChoosing(undefined)
-    if (m.busy || m.error) return
-    if (action === 'note') onNote(m.answer, source, web)
-    if (action === 'write') onInsert({ text: m.answer, source, web })
-    if (action === 'proposal' && m.proposal)
-      onInsert({ ...m.proposal, proposalId: m.proposal.id, source, web })
-  }
-  function choose(action: Action) {
-    if (m.materialSources?.length || m.webChoices?.length) setChoosing(action)
-    else accept(action, action === 'proposal' ? m.proposal?.source : m.source, m.web)
-  }
+  const { choose, choosing, close, note, insert } = useAnswerActions(m, onNote, onInsert)
   return (
     <div className="exchange">
       <p className="question">{m.question}</p>
@@ -99,15 +88,25 @@ function SentExchange({
       )}
       {m.busy && !m.answer && <p className="muted">正在等待模型回复…</p>}
       <p ref={answer}>{m.answer}</p>
-      <AnswerSources project={p} message={m} openSource={openSource} />
-      {choosing && (m.materialSources?.length || m.webChoices?.length) && (
+      <AnswerSources
+        project={p}
+        message={m}
+        openSource={openSource}
+        openRun={(runId) => pick({ tab: 'experiments', category: '实验', title: '运行记录', runId })}
+      />
+      {choosing === 'note' && (
         <SourceChoice
           project={p}
-          choices={m.materialSources ?? []}
-          pages={m.webChoices}
-          onClose={() => setChoosing(undefined)}
-          onChoose={(source, web) => accept(choosing, source, web)}
+          choices={m.materialSources ?? (m.source ? [m.source] : [])}
+          pages={m.webChoices ?? (m.web ? [m.web] : [])}
+          onClose={close}
+          onChoose={note}
         />
+      )}
+      {choosing && choosing !== 'note' && (
+        <Suspense fallback={null}>
+          <EvidencePicker project={p} message={m} close={close} accept={insert} />
+        </Suspense>
       )}
       {completeAnswer(m) && m.submissionTarget && (
         <Suspense fallback={null}>
@@ -119,9 +118,15 @@ function SentExchange({
           <ReplyAction project={p} edit={edit} pick={pick} message={m} />
         </Suspense>
       )}
-      {m.matrix && !m.busy && !m.error && (
+      {m.matrix && !m.busy && (
         <Suspense fallback={null}>
-          <MatrixAnswer message={m} edit={edit} project={p} pick={pick} />
+          <MatrixAnswer
+            prepare={a.running ? undefined : a.prepare}
+            message={m}
+            edit={edit}
+            project={p}
+            pick={pick}
+          />
         </Suspense>
       )}
       {m.study && <StudyAction message={m} project={p} edit={edit} pick={pick} openSource={openSource} />}

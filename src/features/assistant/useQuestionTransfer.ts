@@ -3,6 +3,7 @@ import type { EditProject, Message, Prepare, Project, Source } from '../../share
 import { editQuestion } from '../workspace/edits'
 import {
   changeQuestion,
+  isIsolatedMessage,
   needsConfirmation,
   questionState,
   type QuestionState,
@@ -82,6 +83,7 @@ export function useQuestionTransfer(
     request({
       prompt: message.question,
       materials: [],
+      isolated: isIsolatedMessage(message) || message.sessionId !== state.session,
       reminder:
         message.materialLabels?.length || message.source
           ? '已填回问题，请重新选择本次资料'

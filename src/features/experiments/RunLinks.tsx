@@ -1,3 +1,4 @@
+import { duplicateRunNames } from './runNames'
 import { FlaskConical } from 'lucide-react'
 import type { Project } from '../../shared/model'
 
@@ -5,10 +6,11 @@ type Props = { project: Project; runId: string; openRun: (id: string) => void }
 export function RunLink({ project, runId, openRun }: Props) {
   const run = project.runs.find((r) => r.id === runId)
   if (!run) return <span className="muted">原始记录未找到</span>
+  const label = '实验 · ' + (duplicateRunNames(project.runs).get(runId) ?? run.name)
   return (
-    <button className="cite" onClick={() => openRun(runId)}>
+    <button className="cite" title={label} onClick={() => openRun(runId)}>
       <FlaskConical />
-      <span className="cut">实验 · {run.name}</span>
+      <span className="cut">{label}</span>
     </button>
   )
 }

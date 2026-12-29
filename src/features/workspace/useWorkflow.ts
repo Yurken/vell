@@ -140,7 +140,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     const block = currentDraft(currentProject(store.get().data!)).cursor!.blockId
     setInsert(undefined)
     go('write')
-    assistant.setMode('sources')
+    if (!item.fromAnswer) assistant.setMode('sources')
     requestAnimationFrame(() => {
       const el = document.getElementById(block)
       if (item.attachTo) el?.querySelector('textarea')?.focus({ preventScroll: true })

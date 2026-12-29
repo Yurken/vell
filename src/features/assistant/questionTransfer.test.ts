@@ -3,8 +3,38 @@ import { createProject, currentProject, emptyWorkspace, uid } from '../../shared
 import { prepareConflict } from '../workspace/conflict'
 import { parseWorkspace } from '../workspace/parse'
 import { editQuestion } from '../workspace/edits'
-import { changeQuestion, mayPause, needsConfirmation, questionState } from './questionTransfer'
+import {
+  changeQuestion,
+  isIsolatedMessage,
+  mayPause,
+  needsConfirmation,
+  questionState,
+} from './questionTransfer'
 import { historyFor } from './shared'
+
+it('失败或停止的仅本轮问题再次填入时仍隔离旧对话，普通同会话问题不受影响', () => {
+  const p = createProject('重试')
+  p.assistantHistory = true
+  const saved = { id: uid(), sessionId: p.sessionId, question: '普通问题', answer: '旧对话' }
+  p.messages.push(saved)
+  expect(isIsolatedMessage({ ...saved, error: '停止' })).toBe(false)
+  for (const state of [
+    { unsent: true },
+    { excludeFromHistory: true, error: '失败' },
+    { excludeFromHistory: true, error: '停止' },
+    { materialLabels: ['旧版材料'] },
+    { matrix: true },
+    { materialSources: [{ paperId: 'p', quote: '', page: 1 }] },
+  ]) {
+    const message = { ...saved, ...state, question: '仅限本轮' }
+    const isolated = isIsolatedMessage(message)
+    expect(
+      changeQuestion(p, questionState(p), { action: 'replace', prompt: message.question, isolated }),
+    ).toBe(true)
+    expect(historyFor(p)).toEqual([])
+    expect(p.assistantHistory).toBe(true)
+  }
+})
 
 it('当前页、选区或资料单独存在也不能直接替换，空问题不能占用暂存位', () => {
   const p = createProject('空白项目')

@@ -1,73 +1,19 @@
-import { useEffect, useState, useRef } from 'react'
-import type { Paper, Source } from '../../shared/model'
+import { useEffect } from 'react'
+import type { Source } from '../../shared/model'
 import { useVerifiedOriginal } from './useVersionReview'
-import { usePdfDocument } from '../reader/usePdfDocument'
-import { getText } from '../reader/usePdfFind'
 import { sourceAt } from '../reader/shared'
+import { useMatrixPage, type PageInput } from './useMatrixPage'
 
-type Props = { paper: Paper; add: (s: Source) => void }
-function TextPage({ paper, add, bytes }: Props & { bytes: Uint8Array }) {
-  const { pdf, message, unlock } = usePdfDocument(bytes)
-  const [page, setPage] = useState(String(paper.page))
-  const [data, set] = useState<{ page: number; text: string; error?: string }>()
-  const [selected, mark] = useState<Source | null>(null)
-  const el = useRef<HTMLTextAreaElement>(null)
-  const n = Number(page)
-  const valid = !!pdf && Number.isInteger(n) && n > 0 && n <= pdf.numPages
-  useEffect(() => {
-    if (!pdf || !valid) return
-    let alive = true
-    const next = window.setTimeout(
-      () =>
-        void getText(pdf, n).then(
-          (text) => {
-            if (alive)
-              set({
-                page: n,
-                text,
-                error: !text.trim()
-                  ? '本页无可用文字，请在阅读器中识别。'
-                  : text.length > 160000
-                    ? '本页文字过长，请在阅读器中摘录。'
-                    : undefined,
-              })
-          },
-          () => {
-            if (alive) set({ page: n, text: '', error: '无法提取本页文字，请换页。' })
-          },
-        ),
-      120,
-    )
-    return () => {
-      alive = false
-      clearTimeout(next)
-    }
-  }, [n, pdf, valid])
-  useEffect(() => {
-    const field = el.current
-    if (!field || !data || data.error || data.page !== n || !valid) return
-    const update = () => {
-      const { selectionStart: start, selectionEnd: end } = field
-      mark(start === end ? null : sourceAt(paper.id, n, data.text, { start, end }))
-    }
-    field.addEventListener('select', update)
-    field.addEventListener('selectionchange', update)
-    return () => {
-      field.removeEventListener('select', update)
-      field.removeEventListener('selectionchange', update)
-    }
-  }, [n, data, paper.id, valid])
+type Props = PageInput & { add: (s: Source) => void }
+function TextPage({ add, bytes, ...input }: Props & { bytes: Uint8Array }) {
+  const { paper } = input
+  const { message, unlock, pdf, page, valid, current, whole, selected, mark, source, el, n, issue, setPage } =
+    useMatrixPage(input, bytes)
   if (message || unlock) return <span role="alert">{message || '加密文献请在阅读器中打开后摘录。'}</span>
   if (!pdf) return <span role="status">正在打开文献…</span>
-  const current = valid && data?.page === n ? data : undefined
-  const whole =
-    current && !current.error
-      ? sourceAt(paper.id, n, current.text, { start: 0, end: current.text.length })
-      : null
-  const source = selected ?? whole
   return (
     <div className="stack">
-      <div className="row">
+      <div className="row wrap">
         <input
           aria-label="提取页码"
           type="number"
@@ -118,6 +64,7 @@ function TextPage({ paper, add, bytes }: Props & { bytes: Uint8Array }) {
           }}
         />
       )}
+      {issue && <span role="alert">{issue}</span>}
       {source && source.quote.length > 12000 && (
         <span className="muted">请在上方选取不超过 12,000 字符的原文。</span>
       )}
@@ -125,7 +72,11 @@ function TextPage({ paper, add, bytes }: Props & { bytes: Uint8Array }) {
   )
 }
 export default function MatrixPage(props: Props) {
-  const file = useVerifiedOriginal(props.paper)
+  const { paper, onStatus } = props
+  const file = useVerifiedOriginal(paper)
+  useEffect(() => {
+    if (!file?.bytes) onStatus(paper.id, file?.error ? '原件不可用' : '校验中')
+  }, [paper.id, onStatus, file])
   if (!file?.bytes) return <span className="muted">{file?.error ?? '正在读取原件…'}</span>
   return <TextPage {...props} bytes={file.bytes} />
 }

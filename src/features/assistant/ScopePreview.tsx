@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import type { Project, Workspace } from '../../shared/model'
 import { Dialog, IconButton } from '../../shared/ui'
-import { recentMessages, type Material } from './shared'
+import { materialIssues, recentMessages, type Material } from './shared'
 import type { Assistant } from './useAssistant'
 
 type Scope = {
@@ -17,6 +17,7 @@ export function ScopePreview({
   history,
   page,
   items,
+  issues,
   onRemove,
   onRemovePage,
   question,
@@ -24,6 +25,7 @@ export function ScopePreview({
   history: boolean
   page: boolean
   items: Material[]
+  issues: ReadonlyMap<string, string>
   onRemove?: (item: Material) => void
   onRemovePage?: () => void
   question?: string
@@ -64,7 +66,11 @@ export function ScopePreview({
               </IconButton>
             )}
           </div>
-          <p className="quote">{item.text}</p>
+          {issues.has(item.id) ? (
+            <p role="alert">{issues.get(item.id)}</p>
+          ) : (
+            <p className="quote">{item.text}</p>
+          )}
         </div>
       ))}
       {recent.length > 0 ? (
@@ -86,6 +92,7 @@ export function ScopePreview({
 
 export function SendPreview({ project, assistant: a, settings, onClose }: Scope & { onClose: () => void }) {
   const attached = a.include || a.materials.length > 0
+  const issues = materialIssues(project, a.materials)
   return (
     <Dialog title="发送预览" onClose={onClose}>
       <div className="scope-label">
@@ -100,6 +107,7 @@ export function SendPreview({ project, assistant: a, settings, onClose }: Scope 
         page={a.include}
         history={!a.isolated && project.assistantHistory !== false}
         items={a.materials}
+        issues={issues}
       />
       {attached && <p className="muted">资料仅用于本次请求。本轮问答不会随历史对话再次发送。</p>}
       <div className="actions">
@@ -108,7 +116,7 @@ export function SendPreview({ project, assistant: a, settings, onClose }: Scope 
         </button>
         <button
           className="btn primary"
-          disabled={!a.prompt.trim() || !!a.running || (a.include && !a.context.trim())}
+          disabled={!!issues.size || !a.prompt.trim() || !!a.running || (a.include && !a.context.trim())}
           onClick={() => {
             onClose()
             void a.send()

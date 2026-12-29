@@ -1,5 +1,5 @@
 import { ArrowUp, BookOpen, Eye, NotebookTabs, Paperclip, Square, X } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { IconButton } from '../../shared/ui'
 import { QuestionTransfer } from './QuestionHandoff'
 import {
@@ -10,11 +10,12 @@ import {
   type EditWorkspace,
 } from '../../shared/model'
 import type { Assistant } from './useAssistant'
-import { Materials } from './Materials'
-import { Templates } from './Templates'
 import { useSkills } from './useSkills'
 import { SendPreview } from './ScopePreview'
 import { localEndpoint, recentMessages } from './shared'
+
+const Materials = lazy(() => import('./Materials').then((m) => ({ default: m.Materials })))
+const Templates = lazy(() => import('./Templates').then((m) => ({ default: m.Templates })))
 
 type Props = {
   workspace: Workspace
@@ -168,26 +169,28 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
           </IconButton>
         )}
       </div>
-      {dialog === 'materials' && (
-        <Materials project={project} assistant={a} settings={settings} edit={edit} onClose={close} />
-      )}
-      {dialog === 'send' && (
-        <SendPreview project={project} assistant={a} settings={settings} onClose={close} />
-      )}
-      {skills.menu && (
-        <Templates
-          project={project}
-          edit={edit}
-          workspace={workspace}
-          update={update}
-          manage={skills.menu === 'manage'}
-          onClose={() => skills.setMenu(undefined)}
-          onApply={skills.apply}
-          repeat={skills.active}
-          onRelease={skills.release}
-          current={skills.menu === 'repeat' ? skills.active : undefined}
-        />
-      )}
+      <Suspense fallback={null}>
+        {dialog === 'materials' && (
+          <Materials project={project} assistant={a} settings={settings} edit={edit} onClose={close} />
+        )}
+        {dialog === 'send' && (
+          <SendPreview project={project} assistant={a} settings={settings} onClose={close} />
+        )}
+        {skills.menu && (
+          <Templates
+            project={project}
+            edit={edit}
+            workspace={workspace}
+            update={update}
+            manage={skills.menu === 'manage'}
+            onClose={() => skills.setMenu(undefined)}
+            onApply={skills.apply}
+            repeat={skills.active}
+            onRelease={skills.release}
+            current={skills.menu === 'repeat' ? skills.active : undefined}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

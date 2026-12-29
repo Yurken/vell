@@ -111,6 +111,10 @@ const run = shape(
     repository: str,
   },
 )
+const runChoice = shape({
+  id: (x) => typeof x === 'string' && !!x,
+  baseline: (x) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x),
+})
 const message = shape(
   {},
   {
@@ -139,6 +143,8 @@ const message = shape(
     }),
     materialLabels: strList,
     materialSources: list(anchor),
+    runChoices: (x) =>
+      Array.isArray(x) && x.every(runChoice) && new Set(x.map((c) => c.id)).size === x.length,
     web,
     webChoices: list(web),
     passage: shape(

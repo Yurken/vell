@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { duplicateRunNames } from '../experiments/runNames'
+import { useMemo, useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import type { Project, EditProject, Workspace } from '../../shared/model'
-import { activeMaterials, projectMaterials, type Material } from './shared'
+import { activeMaterials, materialConflicts, projectMaterials, toggleMaterial, type Material } from './shared'
 import type { Assistant } from './useAssistant'
 import { MemoryList } from './Memory'
 import { FileMaterials } from './FileMaterials'
@@ -16,10 +17,16 @@ type Props = {
 }
 
 export function Materials({ project, assistant: a, settings, edit, onClose }: Props) {
-  const [items] = useState(() => projectMaterials(project))
+  const items = useMemo(() => projectMaterials(project), [project])
+  const names = useMemo(() => duplicateRunNames(project.runs), [project.runs])
+  function optionLabel(item: Material) {
+    const name = item.originRunId && names.get(item.originRunId)
+    return name ? '实验 · ' + name : item.label
+  }
   const [query, setQuery] = useState('')
   const [pending, setSelected] = useState(a.materials)
   const selected = activeMaterials(project, pending)
+  const issues = materialConflicts(project, selected, items)
   const [tab, setTab] = useState(a.materials.length || a.include ? '范围预览' : '项目资料')
   const [history, setHistory] = useState(project.assistantHistory !== false)
   const [page, setPage] = useState(a.include)
@@ -31,8 +38,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
     setSelected(selected.filter((other) => other.id !== item.id))
   }
   function toggle(item: Material) {
-    if (selected.some((other) => other.id === item.id)) remove(item)
-    else setSelected([...selected, item])
+    setSelected(toggleMaterial(selected, item))
   }
   function invalidate(id: string) {
     setSelected(selected.filter((item) => item.memoryId !== id))
@@ -41,6 +47,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
     }
   }
   function apply() {
+    if (issues.size) return
     a.setMaterials(selected)
     if (!page && a.include) a.setInclude(false)
     if (history !== (project.assistantHistory !== false))
@@ -81,12 +88,15 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
               <label key={item.id} className="list-row material-option">
                 <input
                   type="checkbox"
-                  aria-label={item.label}
-                  checked={selected.some((s) => s.id === item.id)}
+                  aria-label={optionLabel(item)}
+                  checked={!issues.has(item.id) && selected.some((s) => s.id === item.id)}
                   onChange={() => toggle(item)}
                 />
                 <span className="fill">
-                  <span className="cut">{item.label}</span>
+                  <span className="cut">
+                    {optionLabel(item)}
+                    {issues.has(item.id) && ' · 已变更'}
+                  </span>
                   <span className="muted cut">{item.text}</span>
                 </span>
               </label>
@@ -114,6 +124,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
             history={!isolated && history}
             page={page}
             items={selected}
+            issues={issues}
             onRemove={remove}
             onRemovePage={() => setPage(false)}
           />
@@ -130,10 +141,15 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
           附带当前对话最近六轮
         </label>
         <div className="fill" />
+        {!!issues.size && tab !== '范围预览' && (
+          <button className="ghost" onClick={() => setTab('范围预览')}>
+            查看失效资料 · {issues.size}
+          </button>
+        )}
         <button className="btn" onClick={onClose}>
           取消
         </button>
-        <button className="btn primary" onClick={apply}>
+        <button className="btn primary" onClick={apply} disabled={!!issues.size}>
           确认范围
         </button>
       </div>

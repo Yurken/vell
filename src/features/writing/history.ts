@@ -19,6 +19,11 @@ type Step = { before: Frame; after: Frame; at: number; weight: number; input?: I
 type Stack = { undo: Step[]; redo: Step[]; size: number }
 const key = (p: Project, id: string) => JSON.stringify([p.id, id])
 const typing = new WeakMap<Draft, Input>()
+// A reviewer can redirect a proposal to another draft without changing its original target.
+const accepted = new WeakMap<Draft, string>()
+export function markProposal(draft: Draft, proposalId: string) {
+  accepted.set(draft, proposalId)
+}
 export function markTyping(d: Draft, field: string, start: number, end: number) {
   typing.set(d, { field, start, end })
 }
@@ -36,8 +41,8 @@ function pinsChanged(a: Page, b: Page) {
     (a.frozenRuns !== b.frozenRuns && JSON.stringify(a.frozenRuns) !== JSON.stringify(b.frozenRuns))
   )
 }
-function status(m: Message, draftId: string): Flags {
-  const proposal = m.proposal?.draftId === draftId ? m.proposal : undefined
+function status(m: Message, draftId: string, acceptedId?: string): Flags {
+  const proposal = m.proposal?.draftId === draftId || m.proposal?.id === acceptedId ? m.proposal : undefined
   const passage = m.passage?.draftId === draftId ? m.passage : undefined
   return {
     messageId: m.id,
@@ -57,8 +62,8 @@ function changes(previous: Project, p: Project, old: Draft, d: Draft) {
   for (const m of p.messages) {
     const prev = messages.get(m.id)
     if (!prev) continue
-    const was = status(prev, d.id),
-      now = status(m, d.id)
+    const was = status(prev, d.id, accepted.get(d)),
+      now = status(m, d.id, accepted.get(d))
     if (was.proposal === now.proposal && was.applied === now.applied) continue
     before.flags.push(was)
     after.flags.push(now)
@@ -71,7 +76,7 @@ function restore(p: Project, d: Draft, from: Frame, to: Frame) {
   // A cleared conversation stays cleared, and a later decision in chat wins.
   for (const [i, flag] of to.flags.entries()) {
     const m = p.messages.find((m) => m.id === flag.messageId)
-    if (!m || JSON.stringify(status(m, d.id)) !== JSON.stringify(from.flags[i])) continue
+    if (!m || JSON.stringify(status(m, d.id, flag.proposalId)) !== JSON.stringify(from.flags[i])) continue
     if (m.proposal && flag.proposal && m.proposal.id === flag.proposalId) m.proposal.status = flag.proposal
     if (m.passage && m.passage.blockId === flag.blockId) m.passage.applied = flag.applied
   }

@@ -134,6 +134,7 @@ export function reviewMaterials(comment: Comment, items: RecordItem[]): Assistan
       rows.push({
         label: row.kind === '实验' ? '实验结果 · ' + row.title : '当前正文 · ' + row.title,
         text: row.text,
+        runId: row.kind === '实验' ? row.id : undefined,
       })
   return rows
 }

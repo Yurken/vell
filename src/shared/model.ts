@@ -26,6 +26,10 @@ export type StudyTarget = {
 }
 export type StudyRecord = StudyTarget & { id: string; created: number; model?: string; text: string }
 export type AssistantMaterial = {
+  // Local links only. The provider receives the displayed label and text.
+  originRunId?: string
+  runId?: string
+  extraSources?: Source[]
   replyOrigin?: ReplyAddress & { state: string }
   matrix?: boolean
   study?: StudyTarget
@@ -289,6 +293,7 @@ export type Message = {
   materialLabels?: string[]
   passage?: PassageEdit & { applied?: boolean }
   materialSources?: Source[]
+  runChoices?: { id: string; baseline: string }[]
   answer: string
   source?: Source
   proposal?: {

@@ -1,4 +1,23 @@
-import type { Project } from '../../shared/model'
+import type { Message, Project } from '../../shared/model'
+
+// Older messages may predate excludeFromHistory. Never expand a one-use grant on retry.
+export function isIsolatedMessage(m: Message) {
+  return !!(
+    m.unsent ||
+    m.excludeFromHistory ||
+    m.materialLabels?.length ||
+    m.source ||
+    m.materialSources?.length ||
+    m.web ||
+    m.webChoices?.length ||
+    m.runChoices?.length ||
+    m.replyTarget ||
+    m.submissionTarget ||
+    m.matrix ||
+    m.study ||
+    m.passage
+  )
+}
 
 export function questionState(p: Project) {
   return {

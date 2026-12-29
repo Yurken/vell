@@ -129,7 +129,7 @@ function inspectRows(draft: Draft, basic: Hit[], p?: Project) {
       const changed = saved && runKey(saved) !== runKey(run)
       if (changed) issues.add(saved.result !== run.result ? '版本结果有变更' : '版本实验有变更')
       const label = (changed ? '当前实验结果 · ' : '实验结果 · ') + run.name
-      evidence.push({ label, material: { label, text: run.result } })
+      evidence.push({ label, material: { label, text: run.result, runId: run.id } })
     }
     const unlinked = !web && !anchors.size && !ids.size && !report
     const spans = unlinked

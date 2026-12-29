@@ -6,6 +6,8 @@ import { anchorKey } from '../reader/annotations'
 import { matrixRequest } from './matrixRequest'
 import { excerptsFor } from './matrixSuggestions'
 import { LocalMatrixReview } from './MatrixReview'
+import { MatrixSelections } from './MatrixSelections'
+import { useMatrixCapture } from './useMatrixCapture'
 import type { LibraryProps, Extract } from './shared'
 import './matrixCapture.css'
 const MatrixPage = lazy(() => import('./MatrixPage'))
@@ -13,35 +15,28 @@ const MatrixPage = lazy(() => import('./MatrixPage'))
 type Props = {
   papers: Paper[]
   excerpts: Map<string, Extract[]>
-  controls: LibraryProps
+  controls: Pick<LibraryProps, 'project' | 'edit' | 'prepare'>
   close: () => void
   missing: number
+  initial?: Source[]
 }
-export default function MatrixCapture({ papers, excerpts, controls, close, missing }: Props) {
-  const [id, choose] = useState(papers[0]?.id)
-  const [page, read] = useState(false)
-  const [items, set] = useState<Source[]>([])
+export default function MatrixCapture({ papers, excerpts, controls, close, missing, initial }: Props) {
   const [review, show] = useState(false)
   const { project, edit, prepare } = controls
-  const paper = papers.find((f) => f.id === id) ?? papers[0]
+  const capture = useMatrixCapture(project, papers, close, initial)
+  const { paper, items, byPage, keys, add, remove, locate, read, dismiss } = capture
   if (!paper)
     return (
       <Dialog title="从原文提取" onClose={close}>
-        请先补充全文。
+        请先补充全文或选择参与对比的文献。
       </Dialog>
     )
   const options = excerptsFor(
     paper,
     (excerpts.get(paper.id) ?? []).map((r) => r.source),
   )
-  const keys = new Set(items.map(anchorKey))
-  const remove = (s: Source) => set(items.filter((item) => anchorKey(item) !== anchorKey(s)))
-  const add = (s: Source) => {
-    if (!keys.has(anchorKey(s))) set([...items, s])
-  }
-  const count = items.reduce((n, s) => n + s.quote.length, 0)
-  const limit = count > 52000 || items.length > 24
-  const ready = items.length > 0 && !limit
+  const picked = new Map<string, number>()
+  for (const { paperId } of items) picked.set(paperId, (picked.get(paperId) ?? 0) + 1)
   if (review)
     return (
       <LocalMatrixReview
@@ -49,33 +44,48 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
         edit={edit}
         sources={items}
         close={() => show(false)}
-        finish={close}
+        finish={capture.finish}
       />
     )
   return (
-    <Dialog title="从原文提取" onClose={close}>
+    <Dialog title="从原文提取" onClose={dismiss}>
       <div className="stack matrix-capture">
+        {!!capture.previous && (
+          <div className="row">
+            <button className="link fill" onClick={capture.resume}>
+              继续上次选材 · {capture.previous} 条
+            </button>
+            <IconButton label="清除上次选材" onClick={capture.clear}>
+              <X />
+            </IconButton>
+          </div>
+        )}
+        {!!capture.skipped && (
+          <span role="status">已跳过 {capture.skipped} 条不在当前对比范围内的原文。</span>
+        )}
         <select
           className="field"
           aria-label="选择对比文献"
           value={paper.id}
-          onChange={(e) => choose(e.target.value)}
+          onChange={(e) => capture.choose(e.target.value)}
         >
           {papers.map((f, i) => (
             <option key={f.id} value={f.id}>
               {i + 1} · {f.title}
+              {picked.has(f.id) ? ' · 已选 ' + picked.get(f.id) + ' 条' : ''} ·{' '}
+              {capture.status.get(f.id) ?? '原件待检查'}
             </option>
           ))}
         </select>
         <div className="segments">
-          <button aria-pressed={!page} onClick={() => read(false)}>
+          <button aria-pressed={!byPage} onClick={() => read(false)}>
             摘录与标注
           </button>
-          <button aria-pressed={page} onClick={() => read(true)}>
+          <button aria-pressed={byPage} onClick={() => read(true)}>
             按页选择
           </button>
         </div>
-        {!page ? (
+        {!byPage ? (
           <div className="scroller capture-excerpts">
             {!options.length && <div className="muted">暂无文字摘录，可按页选择原文。</div>}
             {options.map((s) => (
@@ -92,41 +102,34 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
           </div>
         ) : (
           <Suspense fallback={null}>
-            <MatrixPage key={paper.id} paper={paper} add={add} />
+            <MatrixPage
+              key={paper.id + ':' + capture.jump.key}
+              paper={paper}
+              add={add}
+              initialPage={capture.pages.get(paper.id)}
+              target={capture.jump.source}
+              onStatus={capture.onStatus}
+              onPage={capture.onPage}
+            />
           </Suspense>
         )}
         {!!missing && <span className="muted">{missing} 篇缺少全文，保留在对比表中。</span>}
-        {!!items.length && (
-          <div className="scroller capture-chosen">
-            {items.map((s, i) => (
-              <div className="row" key={anchorKey(s)}>
-                <span className="muted">E{i + 1}</span>
-                <details className="fill">
-                  <summary>
-                    {papers.find((f) => f.id === s.paperId)?.title} · 第 {s.page} 页
-                  </summary>
-                  <blockquote className="quote">{s.quote}</blockquote>
-                </details>
-                <IconButton label={'移除 E' + (i + 1)} onClick={() => remove(s)}>
-                  <X />
-                </IconButton>
-              </div>
-            ))}
-          </div>
-        )}
-        {limit && <span role="alert">一次最多 24 条原文，共 52,000 字符。</span>}
+        {!!items.length && <MatrixSelections {...{ items, papers, locate, remove }} />}
+        {capture.limit && <span role="alert">未加入该条。一次最多 24 条原文，共 52,000 字符。</span>}
       </div>
       <div className="actions wrap">
-        <span className="muted fill">已选 {items.length} 条</span>
-        <button className="btn" disabled={!ready} onClick={() => show(true)}>
+        <span className="muted fill">
+          已选 {items.length} 条{picked.size > 1 ? ' · ' + picked.size + ' 篇' : ''}
+        </span>
+        <button className="btn" disabled={!items.length} onClick={() => show(true)}>
           手动填表
         </button>
         {prepare && (
           <button
             className="btn primary"
-            disabled={!ready}
+            disabled={!items.length}
             onClick={() => {
-              close()
+              dismiss()
               prepare(matrixRequest(items))
             }}
           >

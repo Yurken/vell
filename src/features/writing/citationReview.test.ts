@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { createProject, currentDraft, newBlock, type Run, type Source } from '../../shared/model'
+import { compose } from '../assistant/shared'
 import { removePaper } from '../library/removal'
 import { createPaper } from '../workspace/shared'
 import { numberTerms, unmatchedNumbers } from './citationNumbers'
@@ -105,8 +106,11 @@ test('多个同页原句分别核对，重复锚点和实验去重，未勾选�
   expect(request.materials).toEqual([
     { label: '正文 · 第 1 段', text: d.blocks[0].text },
     { label: '论文 · 第 7 页', text: source.quote, source },
-    { label: '实验结果 · 对照', text: run.result },
+    { label: '实验结果 · 对照', text: run.result, runId: run.id },
   ])
+  const sent = compose(request.prompt, request.materials)
+  expect(sent).toContain(run.result)
+  expect(sent).not.toMatch(/runId|paperId|private|私有笔记/)
   expect(JSON.stringify(request)).not.toMatch(/private|私有笔记/)
   expect(reviewRequest(row, []).materials).toHaveLength(1)
   expect(reviewRequest(row, [0]).materials[1]).toMatchObject({ text: web.quote, web })
@@ -122,7 +126,7 @@ test('原文被移除、实验失败、状态不全的旧快照不能作已核�
   expect(row.evidence[0].open).toEqual(source)
   expect(row.issues).toContain('版本结果有变更')
   expect(reviewRequest(row, [0, 1]).materials.slice(1)).toEqual([
-    { label: '当前实验结果 · 对照', text: 'acc=88%' },
+    { label: '当前实验结果 · 对照', text: 'acc=88%', runId: 'r' },
   ])
   p.runs[0].status = '失败'
   row = reviewRows(p)[0]

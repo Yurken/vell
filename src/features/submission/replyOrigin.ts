@@ -1,3 +1,4 @@
+import { contentKey as replyKey } from '../../shared/contentKey'
 import type { AssistantMaterial, Project, ReplyAddress, ReplyTarget, Submission } from '../../shared/model'
 import { hasResult } from '../experiments/comparisonData'
 
@@ -51,14 +52,7 @@ export function replyContext(project: Project, entry: Submission, comment: Comme
 
 // Keep the local change check separate from the model prompt. Never duplicate the original
 // paragraph or private reply in the saved conversation. If unavailable, require manual review.
-export async function replyKey(state: string) {
-  try {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(state))
-    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-  } catch {
-    return ''
-  }
-}
+export { replyKey }
 
 export async function saveReplyTarget({ state, ...address }: Origin): Promise<ReplyTarget> {
   return { ...address, baseline: await replyKey(state) }

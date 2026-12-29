@@ -1,10 +1,17 @@
 import { WebCitation } from '../web/WebCitation'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Cite, Dialog } from '../../shared/ui'
 import type { Message, Project, Source, WebExcerpt } from '../../shared/model'
 
-type Props = { project: Project; message: Message; openSource: (source: Source) => void }
-export function AnswerSources({ project, message, openSource }: Props) {
+const AnswerRuns = lazy(() => import('./AnswerRuns'))
+type Props = {
+  openRun: (id: string) => void
+  project: Project
+  message: Message
+  openSource: (source: Source) => void
+}
+export function AnswerSources({ project, message, openSource, openRun }: Props) {
+  const [expanded, expand] = useState(false)
   if (message.web) return <WebCitation source={message.web} />
   const source = message.source
   if (source)
@@ -21,10 +28,16 @@ export function AnswerSources({ project, message, openSource }: Props) {
     )
   const choices = message.materialSources ?? []
   const pages = message.webChoices ?? []
-  if (!choices.length && !pages.length) return null
+  const runs = message.runChoices ?? []
+  if (!choices.length && !pages.length && !runs.length) return null
   return (
-    <details>
-      <summary>可选出处 · {choices.length + pages.length}</summary>
+    <details onToggle={(e) => expand(e.currentTarget.open)}>
+      <summary>可选出处 · {choices.length + pages.length + runs.length}</summary>
+      {!!runs.length && expanded && (
+        <Suspense fallback={null}>
+          <AnswerRuns project={project} message={message} openRun={openRun} />
+        </Suspense>
+      )}
       {pages.map((page) => (
         <WebCitation key={page.id} source={page} />
       ))}

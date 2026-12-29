@@ -51,6 +51,8 @@ export function analysisRequest(runs: Run[]) {
         : '梳理这次实验的条件与可复现性。区分论文报告和实际观测，说明未核实的假设。如有失败，分析可能原因与最小验证步骤。',
     materials: runs.map((run) => ({
       label: '实验 · ' + run.name,
+      originRunId: run.id,
+      runId: hasResult(run) ? run.id : undefined,
       text: comparisonRows([run])
         .map((row) => row.label + '\n' + row.cells[0])
         .join('\n'),

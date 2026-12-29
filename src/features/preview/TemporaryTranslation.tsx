@@ -62,6 +62,7 @@ function useTranslation({ source, settings, apiKey, blocked, add }: Props) {
     void run({
       question: '选区翻译',
       prompt,
+      selectedRuns: [],
       anchors: [],
       webSources: [],
       materialLabels: [],

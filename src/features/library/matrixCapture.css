@@ -55,3 +55,23 @@
 .capture-rows .cut {
   min-width: 0;
 }
+.matrix-originals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(212px, 100%), 1fr));
+  gap: 12px;
+}
+.matrix-originals .stack,
+.matrix-originals .field {
+  min-width: 0;
+  max-width: 100%;
+}
+.matrix-originals .quote {
+  max-height: min(35vh, 320px);
+  overflow: auto;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.matrix-capture .capture-chosen details {
+  min-width: 0;
+}
