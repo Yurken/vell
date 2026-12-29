@@ -22,7 +22,7 @@ fn take_fields(row: &mut Value, fields: &[&str]) -> Result<Object, String> {
     let obj = row.as_object_mut().ok_or(INVALID)?;
     Ok(fields
         .iter()
-        .filter_map(|key| obj.remove(*key).map(|v| (key.to_string(), v)))
+        .filter_map(|key| obj.shift_remove(*key).map(|v| (key.to_string(), v)))
         .collect())
 }
 
@@ -338,7 +338,7 @@ pub(super) async fn patch(
     }
     let obj = body.as_object_mut().ok_or(INVALID)?;
     for field in edit.remove {
-        obj.remove(&field);
+        obj.shift_remove(&field);
     }
     for (key, mut value) in edit.fields {
         if key == "papers" {

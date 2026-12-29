@@ -1,4 +1,4 @@
--- The document contains all projects, active tabs, citations and related edits.
+-- Version 1 baseline. Storage::open upgrades this layout in the same transaction.
 -- A workspace and its revision must always commit together.
 CREATE TABLE workspace (
     id INTEGER PRIMARY KEY CHECK (id = 1),

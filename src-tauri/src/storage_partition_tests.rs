@@ -196,3 +196,32 @@ async fn running_legacy_writer_and_invalid_deltas_cannot_damage_an_upgraded_head
     assert_eq!(read(&db).await, sample());
     assert_eq!(db.load().await.unwrap().revision, 7);
 }
+
+#[tokio::test]
+async fn empty_workspace_rejects_a_first_write_from_a_still_running_old_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("empty.db");
+    let old = SqlitePoolOptions::new()
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("schema.sql"))
+        .execute(&old)
+        .await
+        .unwrap();
+    let db = Storage::open(&path).await.unwrap();
+    assert!(
+        sqlx::query("UPDATE workspace SET data=?,revision=1 WHERE revision=0")
+            .bind(sample().to_string())
+            .execute(&old)
+            .await
+            .is_err()
+    );
+    assert_eq!(db.load().await.unwrap().data, None);
+    assert_eq!(db.save(0, sample().to_string()).await, Ok(1));
+    assert_eq!(read(&db).await, sample());
+}

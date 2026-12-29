@@ -27,7 +27,8 @@ PRAGMA user_version = 2;
 -- A running 0.34 process may still hold a connection and use its previous SQL.
 -- Do not let a full document replace a v2 header after a live upgrade.
 CREATE TRIGGER protect_workspace_header BEFORE UPDATE OF data, partitioned ON workspace
-WHEN (OLD.partitioned=1 AND NEW.partitioned!=1) OR (NEW.partitioned=1 AND (
+WHEN (NEW.partitioned=0 AND (OLD.partitioned=1 OR json_extract(NEW.data,'$.schema')=1))
+OR (NEW.partitioned=1 AND (
     json_type(NEW.data,'$.projects') IS NOT 'array'
     OR EXISTS(SELECT 1 FROM json_each(NEW.data,'$.projects') WHERE type!='text')
     OR NOT EXISTS(SELECT 1 FROM json_each(NEW.data,'$.projects') WHERE value=json_extract(NEW.data,'$.active'))
