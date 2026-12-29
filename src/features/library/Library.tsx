@@ -27,7 +27,7 @@ type DialogState =
   | { type: 'duplicates' }
   | { type: 'pair'; item: Candidate }
   | { type: 'screen' | 'metadata'; item: Entry }
-  | { type: 'discover'; query?: string; key?: string }
+  | { type: 'discover'; request?: LibraryProps['discover'] }
 
 export function Library(props: LibraryProps) {
   const { project, go, edit, onImport, notify, onGlobal, discover, onDiscoverClosed } = props
@@ -47,7 +47,7 @@ export function Library(props: LibraryProps) {
   const close = () => setDialog(undefined)
   useEffect(() => {
     if (!discover) return
-    setDialog({ type: 'discover', query: discover.query, key: discover.id })
+    setDialog({ type: 'discover', request: discover })
     onDiscoverClosed?.()
   }, [discover, onDiscoverClosed])
   const pair = (item: Candidate) => setDialog({ type: 'pair', item })
@@ -179,7 +179,13 @@ export function Library(props: LibraryProps) {
       {dialog?.type === 'duplicates' && <Duplicates {...props} items={items} close={close} />}
       {dialog?.type === 'discover' && (
         <Suspense fallback={null}>
-          <Discovery {...props} key={dialog.key ?? project.id} initial={dialog.query} onClose={close} />
+          <Discovery
+            {...props}
+            key={dialog.request?.id ?? project.id}
+            initial={dialog.request?.query}
+            onOpenResult={dialog.request?.onOpenResult}
+            onClose={close}
+          />
         </Suspense>
       )}
       {dialog?.type === 'pair' && <PairDialog {...props} entry={dialog.item} onClose={close} />}

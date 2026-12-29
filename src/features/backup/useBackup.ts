@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useDraftPicker } from './useDraftPicker'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { workspaceStore as store } from '../workspace/useWorkspace'
@@ -15,6 +16,7 @@ type Preview = {
   projects: Project[]
   active: string
   commit: Database['save']
+  draft?: boolean
   created?: number
   legacy?: MigrationReport
 }
@@ -56,6 +58,20 @@ export function useBackup(onClose: () => void) {
     }
   }
 
+  const drafts = useDraftPicker(
+    run,
+    setBusy,
+    () => setError(''),
+    async (source) => {
+      const base = await synced()
+      setPreview({
+        base,
+        ...copies(base, source, '从工作区草稿恢复，尚未发送。'),
+        draft: true,
+        commit: (revision, data) => database.save(revision, data),
+      })
+    },
+  )
   const save = () =>
     run('正在创建备份…', async () => {
       const raw = manifest(await synced())
@@ -149,6 +165,7 @@ export function useBackup(onClose: () => void) {
     })
   return {
     desktop,
+    drafts,
     input,
     busy,
     error,

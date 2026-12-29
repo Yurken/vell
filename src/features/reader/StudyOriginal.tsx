@@ -3,11 +3,22 @@ import { Minus, Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { IconButton } from '../../shared/ui'
 import { usePageWidth, useSheet } from './usePdfPage'
+import type { ReaderProps } from './shared'
+import { useTextSelection } from './useReaderSelection'
 
-export function StudyOriginal({ pdf, page }: { pdf: PDFDocumentProxy; page: number }) {
+type Props = Partial<Pick<ReaderProps, 'paperId' | 'onMore'>> & { pdf: PDFDocumentProxy; page: number }
+export function StudyOriginal({ pdf, page, paperId = '', onMore }: Props) {
   const [zoom, setZoom] = useState(100)
   const { ref, width } = usePageWidth()
   const { sheet, current, issue, retry } = useSheet({ pdf, page, zoom, width, paired: false })
+  // Register the PDF text layer only. The generated comparison pane cannot
+  // supply a quote, even when the selection crosses the two panes.
+  const { popup, clearSelection } = useTextSelection(
+    paperId,
+    page,
+    () => undefined,
+    onMore && paperId ? current?.map : undefined,
+  )
   useLayoutEffect(() => {
     if (ref.current) {
       ref.current.scrollTop = 0
@@ -53,6 +64,26 @@ export function StudyOriginal({ pdf, page }: { pdf: PDFDocumentProxy; page: numb
           <div ref={sheet} className="rd-page" />
         </div>
       </div>
+      {onMore && popup && (
+        <div
+          className="rd-popup"
+          role="group"
+          aria-label="选区操作"
+          onMouseDown={(event) => event.preventDefault()}
+          style={{ left: popup.x, top: popup.y }}
+        >
+          <button
+            type="button"
+            aria-label="更多选区操作"
+            onClick={() => {
+              clearSelection()
+              onMore(popup.source)
+            }}
+          >
+            处理选区
+          </button>
+        </div>
+      )}
     </div>
   )
 }

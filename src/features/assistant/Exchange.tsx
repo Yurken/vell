@@ -1,4 +1,4 @@
-import { MaterialReview } from '../submission/MaterialReview'
+import { completeAnswer } from './answerPlan'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { PlanAction } from './PlanAction'
 import { MemoryEditor } from './Memory'
@@ -10,10 +10,16 @@ import { IconButton, Logo } from '../../shared/ui'
 import type { WebExcerpt, EditProject, Message, Project, Source } from '../../shared/model'
 import type { Insert } from '../writing/shared'
 import type { Hit } from '../workspace/shared'
-import { PassageReview } from '../writing/PassageReview'
 import type { Assistant } from './useAssistant'
 
+const MaterialReview = lazy(() =>
+  import('../submission/MaterialReview').then((m) => ({ default: m.MaterialReview })),
+)
+const PassageReview = lazy(() =>
+  import('../writing/PassageReview').then((m) => ({ default: m.PassageReview })),
+)
 const MatrixAnswer = lazy(() => import('../library/MatrixReview'))
+const ReplyAction = lazy(() => import('../submission/ReplyPreview').then((m) => ({ default: m.ReplyAction })))
 type Props = {
   message: Message
   project: Project
@@ -42,6 +48,7 @@ export function Exchange({
   const [choosing, setChoosing] = useState<Action>()
   function accept(action: Action, source?: Source, web?: WebExcerpt) {
     setChoosing(undefined)
+    if (m.busy || m.error) return
     if (action === 'note') onNote(m.answer, source, web)
     if (action === 'write') onInsert({ text: m.answer, source, web })
     if (action === 'proposal' && m.proposal)
@@ -96,8 +103,15 @@ export function Exchange({
           onChoose={(source, web) => accept(choosing, source, web)}
         />
       )}
-      {!m.error && !m.busy && m.answer.trim() && m.submissionTarget && (
-        <MaterialReview project={p} edit={edit} pick={pick} answer={m.answer} target={m.submissionTarget} />
+      {completeAnswer(m) && m.submissionTarget && (
+        <Suspense fallback={null}>
+          <MaterialReview project={p} edit={edit} pick={pick} answer={m.answer} target={m.submissionTarget} />
+        </Suspense>
+      )}
+      {completeAnswer(m) && m.replyTarget && (
+        <Suspense fallback={null}>
+          <ReplyAction project={p} edit={edit} pick={pick} message={m} />
+        </Suspense>
       )}
       {m.matrix && !m.busy && !m.error && (
         <Suspense fallback={null}>
@@ -110,7 +124,7 @@ export function Exchange({
           {m.error}
         </p>
       )}
-      {m.proposal && !m.busy && (
+      {m.proposal && !m.busy && !m.error && (
         <div className="proposal stack">
           <p className="quote">{m.proposal.text}</p>
           {m.proposal.status === 'pending' ? (
@@ -153,15 +167,17 @@ export function Exchange({
             </button>
             <span className="muted">{m.passage.action}</span>
             {reviewing && (
-              <PassageReview
-                project={p}
-                message={m}
-                edit={edit}
-                pick={pick}
-                openSource={openSource}
-                passage={m.passage}
-                onClose={() => setReviewing(false)}
-              />
+              <Suspense fallback={null}>
+                <PassageReview
+                  project={p}
+                  message={m}
+                  edit={edit}
+                  pick={pick}
+                  openSource={openSource}
+                  passage={m.passage}
+                  onClose={() => setReviewing(false)}
+                />
+              </Suspense>
             )}
           </div>
         ))}
@@ -170,7 +186,7 @@ export function Exchange({
           <IconButton label="重试" disabled={!!a.running} onClick={() => a.retry(m)}>
             <RotateCcw />
           </IconButton>
-          {m.answer && (
+          {completeAnswer(m) && (
             <>
               <button className="btn" onClick={() => choose('write')}>
                 <FilePenLine />

@@ -9,6 +9,8 @@ export type PassageEdit = {
   action: '润色' | '翻译' | '续写'
 }
 export type SubmissionMaterials = { abstract: string; letter: string; review: string }
+export type ReplyAddress = { submissionId: string; draftId: string; round: number; commentId: string }
+export type ReplyTarget = ReplyAddress & { baseline: string; applied?: boolean }
 export type SubmissionTarget = {
   submissionId: string
   draftId: string
@@ -24,6 +26,7 @@ export type StudyTarget = {
 }
 export type StudyRecord = StudyTarget & { id: string; created: number; model?: string; text: string }
 export type AssistantMaterial = {
+  replyOrigin?: ReplyAddress & { state: string }
   matrix?: boolean
   study?: StudyTarget
   web?: WebExcerpt
@@ -227,6 +230,7 @@ export type Submission = {
   snapshot?: Snapshot
   submittedPdf?: { id: string; size: number; created: number; origin: 'compiled' | 'file' }
   comments: {
+    originSubmissionId?: string
     recheck?: string
     reviewed?: { paragraph?: string; run?: { name: string; result: string } }
     id: string
@@ -248,6 +252,7 @@ export type ModelProfile = {
   favorite?: boolean
 }
 export type Message = {
+  replyTarget?: ReplyTarget
   matrix?: boolean
   study?: StudyTarget
   web?: WebExcerpt

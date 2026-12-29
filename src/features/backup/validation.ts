@@ -122,6 +122,10 @@ const message = shape(
     error: str,
     excludeFromHistory: bool,
     tools: strList,
+    replyTarget: shape(
+      { submissionId: str, draftId: str, commentId: str, round: page, baseline: str },
+      { applied: bool },
+    ),
     submissionTarget: shape({
       submissionId: str,
       draftId: str,
@@ -206,6 +210,7 @@ const submission = shape(
       shape(
         { resolved: bool },
         {
+          originSubmissionId: str,
           runId: str,
           blockId: str,
           recheck: str,

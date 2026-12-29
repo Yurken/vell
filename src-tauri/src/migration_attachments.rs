@@ -10,7 +10,7 @@ use crate::{
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::{self, Read},
     path::Path,
     sync::Arc,
@@ -216,6 +216,18 @@ pub(super) async fn inspect(
         .flatten()
         .map(|row| row["id"].as_str())
         .collect();
+    let snapshots: BTreeMap<_, _> = data
+        .rows
+        .get("experiment_snapshots")
+        .into_iter()
+        .flatten()
+        .map(|row| {
+            (
+                row["id"].as_str(),
+                row.get("experiment_id").map_or("", String::as_str),
+            )
+        })
+        .collect();
     let mut budget = Budget {
         files: MAX_FILES,
         bytes: MAX_BYTES,
@@ -223,9 +235,24 @@ pub(super) async fn inspect(
     for row in &mut records {
         let path = row.remove("file_path").unwrap_or_default();
         label_only(row.entry("label").or_default());
-        if !experiments.contains(row.entry("experiment_id").or_default().as_str()) {
+        let experiment = row.get("experiment_id").map_or("", String::as_str);
+        if !experiments.contains(experiment) {
             row.insert("attachmentIssue", "orphan".into());
             continue;
+        }
+        // A snapshot attachment must never be read or stored as a parent-run file.
+        if let Some(snapshot) = row.get("snapshot_id").filter(|s| !s.is_empty()) {
+            match snapshots.get(snapshot.as_str()) {
+                Some(owner) if *owner == experiment => {}
+                Some(_) => {
+                    row.insert("attachmentIssue", "snapshotMismatch".into());
+                    continue;
+                }
+                None => {
+                    row.insert("attachmentIssue", "missingSnapshot".into());
+                    continue;
+                }
+            }
         }
         token.update(Sha256::digest(path.as_bytes()));
         match load(parent, row, &path, &mut budget, token).await {

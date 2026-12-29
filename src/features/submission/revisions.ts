@@ -1,5 +1,5 @@
 import { archiveReviewEvidence } from './reviewState'
-import { hasResult } from '../experiments/comparisonData'
+import { replyAddress, replyContext } from './replyOrigin'
 import { uid, type AssistantMaterial, type Project, type Submission, type Draft } from '../../shared/model'
 
 export type NextRound = {
@@ -48,7 +48,13 @@ export function advance(project: Project, id: string, options: NextRound) {
       : checklist(previous).map(({ label }) => ({ id: uid(), label, done: false })),
     comments:
       !options.transfer && options.carry
-        ? previous.comments.filter((c) => !c.resolved).map((c) => ({ ...c, id: uid() }))
+        ? previous.comments
+            .filter((c) => !c.resolved)
+            .map((c) => ({
+              ...c,
+              id: uid(),
+              originSubmissionId: c.originSubmissionId ?? previous.id,
+            }))
         : [],
   }
   archiveReviewEvidence(project, previous)
@@ -78,20 +84,13 @@ export function submissionRequest(draft: Draft, entry: Submission, letter: boole
   }
 }
 
-export function reviewCopy(project: Project, entry: Submission) {
-  if (entry.snapshot) return entry.snapshot
-  if ((entry.round ?? 1) > 1) return project.submissions.find((s) => s.id === entry.previousId)?.snapshot
-}
-
 export function replyRequest(project: Project, entry: Submission, comment: Submission['comments'][number]) {
-  const draft = project.drafts.find((d) => d.id === entry.draftId)
-  const live = draft?.blocks.find((b) => b.id === comment.blockId)
-  const original = reviewCopy(project, entry)?.blocks.find((b) => b.id === comment.blockId)
-  const run = project.runs.find((r) => r.id === comment.runId)
-  const materials: AssistantMaterial[] = [{ label: '审稿意见', text: comment.text }]
+  const { live, original, result, state } = replyContext(project, entry, comment)
+  const replyOrigin = { ...replyAddress(entry, comment), state }
+  const materials: AssistantMaterial[] = [{ label: '审稿意见', text: comment.text, replyOrigin }]
   if (original?.text) materials.push({ label: '送审原文', text: original.text })
   if (live?.text && live.text !== original?.text) materials.push({ label: '当前段落', text: live.text })
-  if (run && hasResult(run)) materials.push({ label: '实验 · ' + run.name, text: run.result })
+  if (result) materials.push({ label: '实验 · ' + result.name, text: result.result })
   if (comment.reply.trim()) materials.push({ label: '回复草稿', text: comment.reply })
   return {
     prompt:

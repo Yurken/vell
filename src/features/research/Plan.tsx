@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Plus, Search, History, Pencil } from 'lucide-react'
 import { Cite, Title, Dialog, IconButton } from '../../shared/ui'
 import { type Project, type EditProject, type Source, type PlanItem, type Prepare } from '../../shared/model'
 import type { RunInput } from '../experiments/shared'
 import type { Hit } from '../workspace/shared'
-import { AgendaDialog } from './AgendaDialog'
-import { useAgendaTarget } from './useAgenda'
+import { useAgendaTarget } from './useAgendaTarget'
 import { PlanDialog } from './PlanDialog'
 import './research.css'
+
+const AgendaDialog = lazy(() => import('./AgendaDialog').then((m) => ({ default: m.AgendaDialog })))
 
 export function Plan({
   project: p,
@@ -23,7 +24,7 @@ export function Plan({
   edit: EditProject
   openSource: (s: Source) => void
   prepare: Prepare
-  discover: (q: string) => void
+  discover: (q: string, target?: { projectId: string; planId: string }) => void
   openRun: (id: string) => void
   record: (r: RunInput) => void
   pick: (hit: Hit) => void
@@ -140,7 +141,10 @@ export function Plan({
                 </button>
               ))}
             <div className="row wrap">
-              <button className="btn" onClick={() => discover(current.text)}>
+              <button
+                className="btn"
+                onClick={() => discover(current.text, { projectId: p.id, planId: item.id })}
+              >
                 查找依据
               </button>
               <button
@@ -180,7 +184,11 @@ export function Plan({
           </div>
         </div>
       )}
-      {dialog === 'agenda' && <AgendaDialog project={p} open={openDeadline} close={close} />}
+      {dialog === 'agenda' && (
+        <Suspense fallback={null}>
+          <AgendaDialog project={p} open={openDeadline} close={close} />
+        </Suspense>
+      )}
       {(dialog === 'add' || dialog === 'revise') && (
         <PlanDialog
           project={p}

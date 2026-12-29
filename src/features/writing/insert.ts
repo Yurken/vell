@@ -77,8 +77,9 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
   const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]
   if (at < 0 || !readyForDraft(p, items) || (insert.proposalId && insert.items)) return false
   if (insert.proposalId) {
-    const proposal = p.messages.find((m) => m.proposal?.id === insert.proposalId)?.proposal
-    if (!proposal || proposal.status !== 'pending') return false
+    const message = p.messages.find((m) => m.proposal?.id === insert.proposalId)
+    const proposal = message?.proposal
+    if (!message || message.busy || message.error || !proposal || proposal.status !== 'pending') return false
     const stale =
       proposal.draftId !== d.id || proposal.target !== after || proposal.baseline !== d.blocks[at].text
     if (stale && insert.reviewedText !== d.blocks[at].text) return false

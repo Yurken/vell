@@ -53,7 +53,10 @@ pub(super) const COLUMNS: &[(&str, &str)] = &[
         "paper_versions",
         "id submission_id label tag content notes created_at",
     ),
-    (super::super::ATTACHMENTS, "id experiment_id file_path label"),
+    (
+        super::super::ATTACHMENTS,
+        "id experiment_id snapshot_id file_path label",
+    ),
     ("experiment_code_sessions", ""),
     ("paper_figures", ""),
     ("paper_chunks", ""),

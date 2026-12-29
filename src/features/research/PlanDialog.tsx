@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Dialog } from '../../shared/ui'
 import type { Project, EditProject, Source, PlanItem, PlanVersion } from '../../shared/model'
 import { sameSource, savePlan } from './shared'
+
+const PlanEvidencePanel = lazy(() => import('./PlanEvidencePanel'))
 
 type Prefill = {
   text: string
@@ -15,10 +17,22 @@ type Props = {
   edit: EditProject
   initial?: PlanItem
   source?: Source
+  targetPlanId?: string
+  onLinked?: (returnToPlan: boolean) => void
   prefill?: Prefill
   onClose: () => void
 }
-export function PlanDialog({ project: p, edit, initial, source, prefill, onClose }: Props) {
+export function PlanDialog({
+  project: p,
+  edit,
+  initial,
+  source,
+  targetPlanId,
+  onLinked,
+  prefill,
+  onClose,
+}: Props) {
+  const [target, choose] = useState(targetPlanId ?? '')
   const version = initial?.versions[0]
   const [kind, setKind] = useState<PlanItem['kind']>(initial?.kind ?? prefill?.kind ?? '假设')
   const [text, setText] = useState(version?.text ?? prefill?.text ?? '')
@@ -49,8 +63,47 @@ export function PlanDialog({ project: p, edit, initial, source, prefill, onClose
     } else edit((d) => savePlan(d, { kind, date }, next, initial?.id))
     onClose()
   }
+  const plans = p.plans ?? []
+  const picker =
+    source && onLinked && (plans.length > 0 || target) ? (
+      <label>
+        目标计划
+        <select className="field" value={target} onChange={(e) => choose(e.target.value)}>
+          <option value="">新建计划</option>
+          {target && !plans.some((item) => item.id === target) && (
+            <option value={target} disabled>
+              已移除
+            </option>
+          )}
+          {plans.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.kind} · {item.versions[0].text.slice(0, 80)}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null
+  if (target && source && onLinked)
+    return (
+      <Dialog title="关联研究计划" onClose={onClose}>
+        {picker}
+        <Suspense fallback={null}>
+          <PlanEvidencePanel
+            key={target}
+            project={p}
+            edit={edit}
+            source={source}
+            planId={target}
+            returnToPlan={target === targetPlanId}
+            onLinked={onLinked}
+            onClose={onClose}
+          />
+        </Suspense>
+      </Dialog>
+    )
   return (
     <Dialog title={initial ? '修订计划' : '添加计划'} onClose={onClose}>
+      {picker}
       <div className="row">
         <label className="fill">
           类型

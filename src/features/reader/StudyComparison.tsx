@@ -7,7 +7,7 @@ import { StudyOriginal } from './StudyOriginal'
 import { endPage, nextStudy, rangeLabel, studySections, studySource, taskLabel } from './studyRecords'
 import type { ReaderProps } from './shared'
 
-type Props = Pick<ReaderProps, 'onClip' | 'onInsert'> & {
+type Props = Pick<ReaderProps, 'onClip' | 'onInsert' | 'onMore'> & {
   pdf: PDFDocumentProxy
   record: StudyRecord
   close: () => void
@@ -38,7 +38,17 @@ function useCopy() {
   return { article, copy, message, clear: () => set('') }
 }
 
-export function StudyComparison({ pdf, record, onClip, onInsert, close, browse, remove, resume }: Props) {
+export function StudyComparison({
+  pdf,
+  record,
+  onClip,
+  onInsert,
+  onMore,
+  close,
+  browse,
+  remove,
+  resume,
+}: Props) {
   const [page, setPage] = useState(record.start)
   const [manual, assign] = useState<number>()
   const [original, show] = useState(false)
@@ -111,7 +121,7 @@ export function StudyComparison({ pdf, record, onClip, onInsert, close, browse, 
           </button>
         </div>
         <div className="rd-study-columns">
-          <StudyOriginal pdf={pdf} page={page} />
+          <StudyOriginal pdf={pdf} page={page} paperId={record.paperId} onMore={onMore} />
           <div className="rd-study-result">
             <div className="row">
               <strong className="fill">

@@ -1,5 +1,5 @@
 import { uid, type Project, type Workspace } from '../../shared/model'
-import { parseWorkspace } from '../workspace/store'
+import { parseWorkspace } from '../workspace/parse'
 import { tabs } from '../workspace/shared'
 import { collectFiles, type FileEntry } from './inventory'
 export { inventory, type FileEntry } from './inventory'
@@ -152,7 +152,11 @@ export function manifest({ active, projects }: Workspace) {
   return raw
 }
 
-export function copies(base: Workspace, source: Pick<Archive, 'projects' | 'active'>) {
+export function copies(
+  base: Workspace,
+  source: Pick<Archive, 'projects' | 'active'>,
+  draftNote = '从备份恢复的草稿，尚未发送。',
+) {
   const taken = new Set(base.projects.map((p) => p.name))
   let active = ''
   const projects = source.projects.map((p) => {
@@ -170,7 +174,7 @@ export function copies(base: Workspace, source: Pick<Archive, 'projects' | 'acti
         excludeFromHistory: true,
         question: p.assistantDraft,
         answer: '',
-        error: '从备份恢复的草稿，尚未发送。',
+        error: draftNote,
       })
     return { ...p, id, name, sessionId: uid(), messages, assistantHistory: false, assistantDraft: undefined }
   })

@@ -21,6 +21,15 @@ function scenario() {
   return { p, d, first, proposal, item }
 }
 describe('文稿与出处', () => {
+  it('流式传输未完成、取消或出错的提案不可插入，仍保留原回答', () => {
+    for (const status of [{ busy: true }, { error: '任务已停止' }, { error: '连接中断' }]) {
+      const { p, item, first } = scenario()
+      Object.assign(p.messages[0], status)
+      const saved = structuredClone(p)
+      expect(applyInsert(p, item, first.id)).toBe(false)
+      expect(p).toEqual(saved)
+    }
+  })
   it('拒绝后即使重新触发确认也不会修改稿件或切换活动文稿', () => {
     const { p, proposal, item, first } = scenario()
     const next = newDraft()

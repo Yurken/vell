@@ -96,6 +96,7 @@ function useStudyPanels(
           pdf={source.pdf}
           close={close}
           browse={browse}
+          onMore={source.reader.onMore}
           onClip={source.reader.onClip}
           onInsert={source.reader.onInsert}
           remove={

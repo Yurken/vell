@@ -10,7 +10,7 @@ import type { Candidate, DiscoveryScope } from './types'
 
 const importLabels = { paper: '已有全文', candidate: '已在书目', duplicate: '重复', incomplete: '缺少题名' }
 
-export function Choices(props: ChoicesProps) {
+export function Choices(props: ChoicesProps & { openPaper?: (paperId: string) => void }) {
   const { edit, notify, feed, previous, onCancel } = props
   const {
     rows,
@@ -78,6 +78,11 @@ export function Choices(props: ChoicesProps) {
         <div className="lib-state">
           <span className="lib-meta">{status === 'new' ? access : importLabels[status]}</span>
           {status === 'candidate' && <span className="lib-meta">{access}</span>}
+          {status === 'paper' && existing && props.openPaper && (
+            <button className="link" onClick={() => props.openPaper?.(existing.id)}>
+              打开全文
+            </button>
+          )}
           {feed && (
             <button
               className={'link' + (unread.has(id) ? '' : ' muted')}

@@ -18,7 +18,7 @@ export async function token(raw: string) {
   return hex(await hash(new TextEncoder().encode(raw)))
 }
 
-async function checkFile(bytes: Uint8Array<ArrayBuffer>, id: string, size: number, kind?: 'png') {
+export async function checkFile(bytes: Uint8Array<ArrayBuffer>, id: string, size: number, kind?: 'png') {
   if (kind === 'png') {
     if (size !== bytes.length || hex(await hash(bytes)) !== id) throw Error(INVALID)
     try {

@@ -4,7 +4,7 @@ import { WorkspaceOverlays } from './features/workspace/WorkspaceOverlays'
 import { useModelSession, type ApplySettings } from './features/workspace/useModelSession'
 import { type Workspace } from './shared/model'
 import { useWorkflow } from './features/workspace/useWorkflow'
-import { download } from './shared/files'
+import { SaveAlert } from './features/workspace/SaveAlert'
 import { Sidebar, TabBar } from './features/workspace/Navigation'
 import { useWorkspace, workspaceStore as store } from './features/workspace/useWorkspace'
 import { SplitPane } from './features/workspace/SplitPane'
@@ -36,22 +36,7 @@ export default function App() {
     )
   return (
     <LockBoundary policy={data.privacyLock} theme={data.theme}>
-      {error && (
-        <div role="alert" className="save-alert">
-          {error}
-          <button
-            className="btn"
-            onClick={() => download('Vell-工作区草稿.json', JSON.stringify(data), 'application/json')}
-          >
-            导出草稿
-          </button>
-          {status === 'error' && (
-            <button className="btn" onClick={store.flush}>
-              重试
-            </button>
-          )}
-        </div>
-      )}
+      {error && <SaveAlert error={error} data={data} conflict={status === 'conflict'} />}
       <WorkArea
         key={data.active}
         workspace={data}

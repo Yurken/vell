@@ -1,12 +1,10 @@
-import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
 import { references } from '../writing/shared'
 import { passageSources } from './citations'
 import { PassageSources } from './PassageSources'
 import type { Project, Submission, Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import type { Comment } from './shared'
-import { reviewCopy } from './revisions'
+import { reviewCopy } from './replyOrigin'
 
 type Props = {
   project: Project
@@ -21,7 +19,7 @@ type Props = {
 export function ReviewPassage({ project, entry, comment, locked, onChange, pick, openSource }: Props) {
   const draft = project.drafts.find((d) => d.id === entry.draftId)
   const live = draft?.blocks.find((b) => b.id === comment.blockId)
-  const copy = reviewCopy(project, entry)
+  const copy = reviewCopy(project, entry, comment)
   const original = copy?.blocks.find((b) => b.id === comment.blockId)
   const frozen = original && (
     <PassageSources
@@ -110,46 +108,5 @@ export function ReviewPassage({ project, entry, comment, locked, onChange, pick,
         </details>
       )}
     </>
-  )
-}
-
-export function ReplyPreview({
-  project,
-  apply,
-  close,
-}: {
-  project: Project
-  apply: (text: string) => void
-  close: () => void
-}) {
-  const eligible = project.messages.filter((m) => !m.busy && !m.error && m.answer.trim()).reverse()
-  const [id, setId] = useState(eligible[0]?.id)
-  const message = eligible.find((m) => m.id === id)
-  return (
-    <Dialog title="选用对话回复" onClose={close}>
-      <select className="field" aria-label="选择对话回复" value={id} onChange={(e) => setId(e.target.value)}>
-        {eligible.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.question.slice(0, 72)}
-          </option>
-        ))}
-      </select>
-      <p className="quote">{message?.answer}</p>
-      <div className="actions">
-        <button className="btn" onClick={close}>
-          取消
-        </button>
-        <button
-          className="btn primary"
-          disabled={!message}
-          onClick={() => {
-            if (message) apply(message.answer)
-            close()
-          }}
-        >
-          追加到回复
-        </button>
-      </div>
-    </Dialog>
   )
 }

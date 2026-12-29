@@ -61,6 +61,7 @@ export function studyForRequest(
       item.external ||
       item.passage ||
       item.submissionTarget ||
+      item.replyOrigin ||
       item.web ||
       id !== page.id ||
       label !== page.label ||

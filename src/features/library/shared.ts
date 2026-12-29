@@ -15,7 +15,7 @@ export interface LibraryProps {
   notify: (text: string) => void
   onInsert: (source: Source) => void
   onGlobal?: () => void
-  discover?: { query: string; id: string }
+  discover?: { query: string; id: string; onOpenResult?: (paperId: string) => void }
   onDiscoverClosed?: () => void
   allowOnline?: boolean
   onSettings?: () => void

@@ -2,6 +2,9 @@ use super::*;
 use crate::attachment::tests::sample;
 use serde_json::json;
 
+#[path = "migration_snapshot_tests.rs"]
+mod snapshots;
+
 fn id(n: u8) -> String {
     format!("00000000-0000-4000-9000-{n:012}")
 }

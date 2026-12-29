@@ -179,6 +179,7 @@ export function useAssistant(
       materialLabels,
       webSources: materials.map((item) => item.web),
       submissionTarget: materials.find((item) => item.submissionTarget)?.submissionTarget,
+      replyOrigin: materials.find((item) => item.replyOrigin)?.replyOrigin,
       passage: materials.find((item) => item.passage)?.passage,
       anchors: materials.map((item) =>
         project.papers.some((paper) => paper.id === item.source?.paperId) ? item.source : undefined,

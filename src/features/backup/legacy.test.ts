@@ -229,6 +229,62 @@ it('导入实验附件按记录保留关联，重复摘要只保存一次；不�
   expect(archive.files).toEqual([{ id: image.attachmentId, kind: 'png', size: 604 }])
   expect(archive.version).toBe(2)
 })
+it('快照按所属实验核对，跨快照共用原件，缺失或错配的附件不落到主实验', () => {
+  const image = {
+    id: 'a',
+    experiment_id: 'run/a',
+    snapshot_id: 'run/a',
+    label: '曲线',
+    attachmentKind: 'png',
+    attachmentId: 'd'.repeat(64),
+    attachmentSize: '35',
+  }
+  const legacy = report({
+    experiment_records: [
+      { id: 'run/a', title: '对照' },
+      { id: 'b', title: '消融' },
+    ],
+    experiment_snapshots: [
+      { id: 'run/a', experiment_id: 'run/a', title: '第一轮' },
+      { id: 'second', experiment_id: 'run/a', title: '第二轮' },
+      { id: 'wrong', experiment_id: 'b', title: '第三轮' },
+    ],
+    experiment_attachments: [
+      image,
+      { ...image, id: 'dup', label: '重复' },
+      { ...image, id: 'two', snapshot_id: 'second', label: '预测' },
+      { ...image, id: 'missing', snapshot_id: 'gone' },
+      { ...image, id: 'unrelated', snapshot_id: 'wrong' },
+      { ...image, id: 'noparent', experiment_id: 'deleted' },
+      { ...image, id: 'base', snapshot_id: '', label: '总览' },
+    ],
+  })
+  const source = structuredClone(legacy)
+  const { project, mapped, attachments, issues } = convertLegacy(legacy)
+  expect(legacy).toEqual(source)
+  expect(mapped).toBe(8)
+  expect(attachments.map((a) => a.status)).toEqual([
+    '可导入',
+    '与同一快照的附件重复',
+    '可导入',
+    '缺少所属快照',
+    '快照与所属实验不符',
+    '缺少所属实验',
+    '可导入',
+  ])
+  expect(issues.join(' ')).toContain('3 份实验附件留在旧库')
+  expect(attachments[2].experiment).toBe('对照 · 快照 · 第二轮')
+  expect(attachments[4].experiment).toBe('对照')
+  const archive = decodeManifest(manifest({ ...emptyWorkspace(), projects: [project], active: project.id }))
+  expect(archive.files).toEqual([{ id: image.attachmentId, kind: 'png', size: 35 }])
+  expect(archive.projects[0].runs.map((run) => [run.id, run.attachments?.map((a) => a.name)])).toEqual([
+    ['xy-run-run%2Fa', ['总览.png']],
+    ['xy-run-b', undefined],
+    ['xy-snapshot-run%2Fa', ['曲线.png']],
+    ['xy-snapshot-second', ['预测.png']],
+    ['xy-snapshot-wrong', undefined],
+  ])
+})
 it('旧库未授权不推断路径，缺失或格式不明不创建坏链接', () => {
   const rows = report({ experiment_records: [{ id: 'r', title: '实验' }] })
   rows.counts.experiment_attachments = 3

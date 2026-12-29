@@ -2,7 +2,7 @@ import type { EditProject, Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { RecordDialog } from '../experiments/RunDialogs'
 import { PlanDialog } from './PlanDialog'
-import type { useResearch } from './useResearch'
+import { usePlanLookup, type useResearch } from './useResearch'
 export function ResearchDialogs({
   project,
   edit,
@@ -13,10 +13,11 @@ export function ResearchDialogs({
   research: ReturnType<typeof useResearch>
 }) {
   const s = r.selected
+  const target = usePlanLookup(project, r.lookup, r.setLookup)
   return (
     <>
       {s && (
-        <Dialog title="处理选区" onClose={() => r.setSelected(undefined)}>
+        <Dialog title="处理选区" onClose={r.dismissPlan}>
           <p className="quote">{s.quote}</p>
           <button className="list-row" onClick={() => r.action(s, 'translate')}>
             翻译选区
@@ -33,7 +34,14 @@ export function ResearchDialogs({
         </Dialog>
       )}
       {r.plan && (
-        <PlanDialog project={project} edit={edit} source={r.plan} onClose={() => r.setPlan(undefined)} />
+        <PlanDialog
+          project={project}
+          edit={edit}
+          source={r.plan}
+          targetPlanId={target?.paperId === r.plan.paperId ? target.planId : undefined}
+          onLinked={r.linked}
+          onClose={r.dismissPlan}
+        />
       )}
       {r.recorded && (
         <RecordDialog

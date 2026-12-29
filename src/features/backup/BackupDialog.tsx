@@ -3,6 +3,7 @@ import type { Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { inventory } from './shared'
 import { useBackup } from './useBackup'
+import { DraftPicker } from './DraftPicker'
 import { LegacyReview } from './LegacyReview'
 import { WebDavPanel } from './WebDavPanel'
 
@@ -62,8 +63,18 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
         .join('　') || '没有可导入的资料'
     : ''
   return (
-    <Dialog title={p?.legacy ? '试迁移预览' : p ? '恢复预览' : '备份与恢复'} onClose={b.close}>
-      {p ? (
+    <Dialog
+      title={b.drafts.draft ? '恢复工作区草稿' : p?.legacy ? '试迁移预览' : p ? '恢复预览' : '备份与恢复'}
+      onClose={b.close}
+    >
+      {b.drafts.draft ? (
+        <DraftPicker
+          draft={b.drafts.draft}
+          busy={!!b.busy}
+          verify={b.drafts.verify}
+          cancel={b.drafts.cancel}
+        />
+      ) : p ? (
         <>
           <div className="stack" style={{ maxHeight: '46vh', overflow: 'auto', overflowWrap: 'anywhere' }}>
             {p.created !== undefined && (
@@ -101,6 +112,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div>
             {p.projects.length} 个项目副本
+            {p.draft && ' · 原件已在本机核对'}
             {files.length ? ' · 原件去重后 ' + size(files.reduce((n, f) => n + f.size, 0)) : ''}
             。保留现有项目和本机设置。
           </div>
@@ -132,6 +144,21 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
               <ArchiveRestore />
               选择备份
             </button>
+            <button className="btn" disabled={!!b.busy} onClick={() => b.drafts.input.current?.click()}>
+              恢复草稿
+            </button>
+            <input
+              hidden
+              ref={b.drafts.input}
+              type="file"
+              accept=".json"
+              aria-label="选择工作区草稿"
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0]
+                e.currentTarget.value = ''
+                if (file) void b.drafts.read(file)
+              }}
+            />
             <input
               ref={b.input}
               hidden

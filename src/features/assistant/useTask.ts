@@ -1,4 +1,5 @@
 import { streamingReply } from '../workspace/edits'
+import { saveReplyTarget } from '../submission/replyOrigin'
 import { historyFor, sourceScope, webScope } from './shared'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useRef } from 'react'
@@ -26,6 +27,7 @@ type Event = {
   sessionId: string
 }
 type Submission = {
+  replyOrigin?: import('../../shared/model').AssistantMaterial['replyOrigin']
   webSources: Message['web'][]
   submissionTarget?: import('../../shared/model').SubmissionTarget
   question: string
@@ -72,6 +74,7 @@ export function useTask(
     anchors,
     webSources,
     submissionTarget,
+    replyOrigin,
     passage,
     study,
     hasStudyPages,
@@ -85,6 +88,7 @@ export function useTask(
     const target = d.blocks.find((b) => b.id === d.cursor?.blockId) ?? d.blocks.at(-1)!
     const task = { id, stopping: false }
     pending.current = task
+    const reply = replyOrigin && saveReplyTarget(replyOrigin)
     edit((p) => {
       delete p.assistantDraft
       p.messages.push({
@@ -182,8 +186,10 @@ export function useTask(
       })
     } finally {
       clearTimeout(timer)
+      const replyTarget = reply && (await reply)
       change((m) => {
         m.busy = false
+        if (replyTarget) m.replyTarget = replyTarget
         if (task.stopping) m.error = '任务已停止'
         if (m.error && m.usage) m.usage.partial = true
         if (!m.answer && !m.proposal && !m.error) m.error = '没有收到模型回复'

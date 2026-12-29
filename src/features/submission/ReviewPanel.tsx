@@ -14,13 +14,15 @@ import {
 } from '../../shared/model'
 import { IconButton } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
-import { ReviewPassage, ReplyPreview } from './ReviewPassage'
+import { ReviewPassage } from './ReviewPassage'
+import { eligibleReply } from './replyTarget'
 import { replyRequest } from './revisions'
 import { CommentDialog } from './SubmissionDialogs'
 
 const ReviewEvidenceDialog = lazy(() =>
   import('./ReviewEvidenceDialog').then((m) => ({ default: m.ReviewEvidenceDialog })),
 )
+const ReplyPreview = lazy(() => import('./ReplyPreview').then((m) => ({ default: m.ReplyPreview })))
 type Props = {
   submission: Submission
   project: Project
@@ -173,6 +175,8 @@ export function ReviewPanel({
             <textarea
               key={comment.id}
               className="field"
+              data-reply-entry={sub.id}
+              data-reply-comment={comment.id}
               rows={6}
               readOnly={locked}
               value={comment.reply}
@@ -185,7 +189,7 @@ export function ReviewPanel({
               <button className="ghost" onClick={() => prepare(replyRequest(project, sub, comment))}>
                 起草回复
               </button>
-              {project.messages.some((m) => !m.busy && !m.error && m.answer.trim()) && (
+              {project.messages.some((m) => eligibleReply(m, sub, comment)) && (
                 <button className="ghost" onClick={() => setDialog('reply')}>
                   选用对话回复
                 </button>
@@ -219,15 +223,16 @@ export function ReviewPanel({
         <CommentDialog text={dialog === 'edit' ? comment?.text : ''} onSave={saveComment} onClose={close} />
       )}
       {dialog === 'reply' && comment && !locked && (
-        <ReplyPreview
-          project={project}
-          close={close}
-          apply={(answer) =>
-            change({
-              reply: [comment.reply.trimEnd(), answer].filter(Boolean).join('\n\n'),
-            })
-          }
-        />
+        <Suspense fallback={null}>
+          <ReplyPreview
+            key={comment.id}
+            project={project}
+            entry={sub}
+            comment={comment}
+            edit={edit}
+            close={close}
+          />
+        </Suspense>
       )}
       {dialog === 'evidence' && comment && !locked && (
         <Suspense fallback={null}>

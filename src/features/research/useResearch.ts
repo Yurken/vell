@@ -1,14 +1,59 @@
-import { useState } from 'react'
-import { uid, type Source, type Go, type EditProject, type Prepare } from '../../shared/model'
+import { useEffect, useState } from 'react'
+import {
+  uid,
+  paperTab,
+  type Project,
+  type Source,
+  type Go,
+  type EditProject,
+  type Prepare,
+} from '../../shared/model'
+import type { LibraryProps } from '../library/shared'
 import type { RunInput } from '../experiments/shared'
+type PlanLookup = { projectId: string; planId: string; paperId: string }
+
+export function usePlanLookup(
+  p: Project,
+  lookup: PlanLookup | undefined,
+  setLookup: (next?: PlanLookup) => void,
+) {
+  const active =
+    lookup &&
+    lookup.projectId === p.id &&
+    (p.view === paperTab(lookup.paperId) || p.split?.paperId === lookup.paperId) &&
+    p.papers.some((f) => f.id === lookup.paperId) &&
+    p.plans?.some((item) => item.id === lookup.planId)
+  useEffect(() => {
+    if (lookup && !active) setLookup(undefined)
+  }, [active, lookup, setLookup])
+  return active ? lookup : undefined
+}
+
 export function useResearch(edit: EditProject, go: Go, notify: (s: string) => void, prepare: Prepare) {
-  const [discovery, setDiscovery] = useState<{ id: string; query: string }>()
+  const [discovery, setDiscovery] = useState<LibraryProps['discover']>()
+  const [lookup, setLookup] = useState<PlanLookup>()
   const [selected, setSelected] = useState<Source>()
   const [plan, setPlan] = useState<Source>()
   const [recorded, record] = useState<RunInput>()
-  function discover(query: string) {
-    setDiscovery({ id: uid(), query })
+  function discover(query: string, target?: Pick<PlanLookup, 'projectId' | 'planId'>) {
+    setLookup(undefined)
+    // Scope the suggestion to the paper actually opened from this search.
+    setDiscovery({
+      id: uid(),
+      query,
+      onOpenResult: target ? (paperId) => setLookup({ ...target, paperId }) : undefined,
+    })
     go('papers')
+  }
+  function dismissPlan() {
+    setSelected(undefined)
+    setPlan(undefined)
+    setLookup(undefined)
+  }
+  function linked(returnToPlan: boolean) {
+    dismissPlan()
+    if (returnToPlan) go('plan')
+    notify('已关联计划依据')
   }
   function saveRun(input: RunInput) {
     const run = { id: uid(), created: Date.now(), ...input }
@@ -44,7 +89,10 @@ export function useResearch(edit: EditProject, go: Go, notify: (s: string) => vo
     selected,
     setSelected,
     plan,
-    setPlan,
+    lookup,
+    setLookup,
+    dismissPlan,
+    linked,
     recorded,
     record,
     saveRun,

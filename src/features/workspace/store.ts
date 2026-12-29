@@ -1,53 +1,22 @@
-import {
-  emptyWorkspace,
-  type Workspace,
-  type Project,
-  type EditWorkspace,
-  type EditProject,
-} from '../../shared/model'
+import { type Workspace, type Project, type EditWorkspace, type EditProject } from '../../shared/model'
 import { baseForEdit } from './edits'
 import { DraftHistory } from '../writing/history'
 import { updateDraftTimes } from '../research/timeline'
 import { refreshReviews } from '../submission/reviewState'
 import type { Database } from './storage'
+import type { ConflictPlan } from './conflict'
+import { parseWorkspace } from './parse'
 
 type Status = 'loading' | 'ready' | 'saving' | 'error' | 'conflict'
 type Snapshot = { data: Workspace | null; status: Status; error?: string }
 
-export function parseWorkspace(raw: string | null): Workspace {
-  if (raw === null) return emptyWorkspace()
-  const data = JSON.parse(raw) as Workspace
-  if (
-    data?.schema !== 1 ||
-    !Array.isArray(data.projects) ||
-    !data.projects.some((p) => p.id === data.active)
-  ) {
-    throw new Error('无法识别此工作区，原始数据已保留')
-  }
-  for (const p of data.projects) {
-    if (
-      !p.drafts.some((d) => d.id === p.draftId) ||
-      !Array.isArray(p.papers) ||
-      !Array.isArray(p.notes) ||
-      !Array.isArray(p.tabs) ||
-      !Array.isArray(p.messages) ||
-      !Array.isArray(p.submissions) ||
-      !Array.isArray(p.runs)
-    ) {
-      throw new Error('项目数据不完整，原始数据已保留')
-    }
-    for (const m of p.messages)
-      if (m.busy) {
-        m.busy = false
-        m.error = '任务已中断，已保留部分结果'
-      }
-  }
-  return data
-}
+export { parseWorkspace } from './parse'
 
 export class WorkspaceStore {
   readonly draftHistory = new DraftHistory()
   private version = 0
+  private lastSaved?: Workspace
+  private resolving = false
   private pending = false
   private writing: Promise<boolean> | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -71,6 +40,7 @@ export class WorkspaceStore {
       const workspace = parseWorkspace(data)
       this.draftHistory.clear()
       this.version = revision
+      this.lastSaved = workspace
       this.publish({ data: workspace, status: 'ready' })
     } catch {
       this.publish({
@@ -128,7 +98,9 @@ export class WorkspaceStore {
     while (this.pending && this.state.data) {
       this.pending = false
       try {
-        this.version = await this.db.save(this.version, JSON.stringify(this.state.data))
+        const writing = this.state.data
+        this.version = await this.db.save(this.version, JSON.stringify(writing))
+        this.lastSaved = writing
       } catch (reason) {
         this.pending = true
         const conflict = String(reason).includes('workspace_conflict')
@@ -136,7 +108,7 @@ export class WorkspaceStore {
           data: this.state.data,
           status: conflict ? 'conflict' : 'error',
           error: conflict
-            ? '另一窗口已修改工作区。请先导出当前草稿，再重新打开。'
+            ? '另一窗口已修改工作区。本窗口的更改尚未保存。'
             : '无法保存。请检查可用空间和写入权限。',
         })
         return false
@@ -174,7 +146,9 @@ export class WorkspaceStore {
     this.writing = Promise.resolve()
       .then(async () => {
         try {
-          this.version = await commit(this.version, JSON.stringify(append(base)))
+          const saved = append(base)
+          this.version = await commit(this.version, JSON.stringify(saved))
+          this.lastSaved = saved
           // Keep changes made to existing projects while the PDF transaction was in flight.
           this.state = { data: append(this.state.data!), status: 'saving' }
         } catch (e) {
@@ -189,5 +163,36 @@ export class WorkspaceStore {
     await this.flush()
     if (failure) throw failure
   }
-  dirty = () => this.pending || Boolean(this.writing)
+  async conflictSnapshot() {
+    const { data: local, status } = this.state
+    if (!local || !this.lastSaved || status !== 'conflict' || this.resolving)
+      throw Error('当前没有待处理的冲突。')
+    return { local, saved: this.lastSaved, record: await this.db.load() }
+  }
+  async resolveConflict(plan: ConflictPlan) {
+    const current = () => this.state.status === 'conflict' && this.state.data === plan.local
+    if (this.resolving || this.writing || !current()) throw Error('当前草稿已变化，请重新核对。')
+    this.resolving = true
+    try {
+      let version = plan.revision
+      if (plan.added.length) {
+        version = await this.db.save(plan.revision, JSON.stringify(plan.next))
+      } else if ((await this.db.load()).revision !== plan.revision) throw Error('workspace_conflict')
+      // A file import or an in-flight task can still finish while the dialog is open.
+      if (!current())
+        throw Error(
+          plan.added.length
+            ? '预览中的副本已保存。本窗口又有更改，请重新核对。'
+            : '当前草稿已变化，请重新核对。',
+        )
+      this.version = version
+      this.pending = false
+      this.lastSaved = plan.next
+      this.draftHistory.clear()
+      this.publish({ data: plan.next, status: 'ready' })
+    } finally {
+      this.resolving = false
+    }
+  }
+  dirty = () => this.pending || this.resolving || Boolean(this.writing)
 }

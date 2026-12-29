@@ -171,6 +171,11 @@ test('中断和停止的部分译文不能保留', async ({ page }) => {
   await button(page, '停止').click()
   await expect(page.locator('.exchange').last()).toContainText('任务已停止')
   await expect(button(page, '保留研读')).toHaveCount(0)
+  const exchanges = page.locator('.exchange')
+  await expect(exchanges.getByRole('button', { name: '重试' })).toHaveCount(2)
+  await expect(
+    exchanges.getByRole('button', { name: /用于文稿|存为笔记|存为项目记忆|预览插入|添加到研究计划/ }),
+  ).toHaveCount(0)
 })
 
 test('移除原文后拒绝发送暂存页，恢复同一文献才允许保留并跨模块打开', async ({ page }) => {
