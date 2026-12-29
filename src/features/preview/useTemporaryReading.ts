@@ -12,8 +12,9 @@ export function useTemporaryReading(
 ) {
   const [items, update] = useState<Excerpt[]>([])
   const [translation, translate] = useState<Source>()
+  const [ocr, recognize] = useState<Source>()
   const [pending, ask] = useState<{ file?: File | string }>()
-  const dirty = !!(items.length || translation)
+  const dirty = !!(items.length || translation || ocr)
   function intercept(file?: File | string) {
     if (!dirty) return false
     if (!pending && !document.documentElement.dataset.vellLocked) ask({ file })
@@ -25,6 +26,7 @@ export function useTemporaryReading(
   useEffect(() => {
     if (!protect) return
     function desktop(e: Event) {
+      if (e.defaultPrevented) return
       e.preventDefault()
       if (!files.saving) guard.current()
     }
@@ -43,6 +45,7 @@ export function useTemporaryReading(
     if (!pending || files.saving) return
     update([])
     translate(undefined)
+    recognize(undefined)
     ask(undefined)
     if (pending.file) void files.choose(pending.file, true)
     else close()
@@ -52,6 +55,8 @@ export function useTemporaryReading(
     items,
     translation,
     translate,
+    ocr,
+    recognize,
     pending,
     discard,
     cancel: () => ask(undefined),

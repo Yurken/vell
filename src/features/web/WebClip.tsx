@@ -1,11 +1,15 @@
+import { FileButton } from '../../shared/FileButton'
 import { useInitialFile } from '../imports/useInitialFile'
 import { useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
+import { CaptureTarget } from '../workspace/CaptureTarget'
+import type { useCaptureTarget } from '../workspace/useCaptureTarget'
 import { uid, type WebExcerpt } from '../../shared/model'
 import { publicAddress } from './address'
 
 type Props = {
+  target?: ReturnType<typeof useCaptureTarget>
   accept?: (url: string) => boolean
   file?: File
   initial: string
@@ -14,14 +18,16 @@ type Props = {
 }
 const empty = { title: '', authors: '', doi: '', year: '' }
 
-export function WebClip({ file: dropped, initial, onBack, save, accept }: Props) {
+export function WebClip({ file: dropped, initial, onBack, save, accept, target }: Props) {
   const initialURL = publicAddress(initial)
   const [url, setURL] = useState(initialURL ? initial.trim() : '')
   const [meta, update] = useState(empty)
   const [body, set] = useState(initialURL ? '' : initial)
   const [error, fail] = useState('')
   const [confirm, ask] = useState(false)
-  const [busy, wait] = useState(false)
+  const [reading, wait] = useState(false)
+  const busy = reading || !!target?.busy
+  const [initialPreview, remember] = useState(() => ({ url, body, meta }))
   const [local, mark] = useState(false)
   const [truncated, limit] = useState(false)
   const [replace, choose] = useState<File>()
@@ -57,12 +63,14 @@ export function WebClip({ file: dropped, initial, onBack, save, accept }: Props)
       }
       setURL(parsed.url)
       mark(!!file)
-      update({
+      const fields = {
         title: parsed.title || file?.name.replace(/\.html?$/i, '') || '',
         year: parsed.year,
         authors: parsed.authors,
         doi: parsed.doi,
-      })
+      }
+      if (file && file === dropped) remember({ url: parsed.url, meta: fields, body: parsed.text })
+      update(fields)
       set(parsed.text)
       limit(parsed.truncated)
     } catch (e) {
@@ -104,8 +112,22 @@ export function WebClip({ file: dropped, initial, onBack, save, accept }: Props)
       </label>
     )
   }
+  const modified =
+    url !== initialPreview.url ||
+    body !== initialPreview.body ||
+    meta !== initialPreview.meta ||
+    !!target?.choice.name
+  const guarded = !!target && modified && !target.busy
   return (
-    <Dialog title="网页摘录" onClose={onBack}>
+    <Dialog
+      title="网页摘录"
+      onClose={() => {
+        if (!target?.busy) onBack()
+      }}
+      draft={guarded ? 'changed' : ''}
+      baseline=""
+    >
+      {target && <CaptureTarget target={target} />}
       <div className="row wrap">
         <input
           className="field fill"
@@ -140,23 +162,19 @@ export function WebClip({ file: dropped, initial, onBack, save, accept }: Props)
       )}
       {!confirm && (
         <>
-          <label className="row">
-            本地网页
-            <input
+          <div className="row">
+            <FileButton
+              label="本地网页"
               disabled={busy}
-              type="file"
-              className="fill"
               accept=".html,.htm,text/html"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) {
-                  if (body || meta.title || url) choose(file)
-                  else void read(file)
-                }
+              select={(file) => {
+                if (body || meta.title || url) choose(file)
+                else void read(file)
               }}
-            />
-          </label>
+            >
+              打开本地网页
+            </FileButton>
+          </div>
           {replace && (
             <div className="row wrap">
               <span className="fill cut">用 {replace.name} 替换当前预览？</span>
@@ -168,7 +186,7 @@ export function WebClip({ file: dropped, initial, onBack, save, accept }: Props)
               </button>
             </div>
           )}
-          {busy && <span role="status">正在提取正文…</span>}
+          {reading && <span role="status">正在提取正文…</span>}
           {url && url !== address && (
             <span className="muted">
               {address ? '保存时使用清理后的地址 ' + address : '请检查 HTTPS 地址，移除凭据或非标准端口。'}
@@ -205,12 +223,16 @@ export function WebClip({ file: dropped, initial, onBack, save, accept }: Props)
             </button>
           </div>
           <div className="actions">
-            <button className="btn" onClick={onBack}>
-              返回
-            </button>
+            {guarded ? (
+              <CancelEdit />
+            ) : (
+              <button className="btn" disabled={target?.busy} onClick={onBack}>
+                返回
+              </button>
+            )}
             <button
               className="btn primary"
-              disabled={!enabled || busy}
+              disabled={!enabled || busy || target?.disabled}
               onClick={() =>
                 save({
                   ...meta,
@@ -229,6 +251,7 @@ export function WebClip({ file: dropped, initial, onBack, save, accept }: Props)
       )}
       {!allowed && <p role="alert">请使用所选专利的详情网址。</p>}
       {error && <p role="alert">{error}</p>}
+      {target?.error && <p role="alert">{target.error}</p>}
     </Dialog>
   )
 }

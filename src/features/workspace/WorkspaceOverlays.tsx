@@ -5,6 +5,7 @@ import type { ApplySettings } from './useModelSession'
 import type { useWorkflow } from './useWorkflow'
 import { workspaceStore as store } from './useWorkspace'
 import { ResearchDialogs } from '../research/ResearchDialogs'
+import { TransferDialog } from '../assistant/QuestionHandoff'
 import { ReturnAction } from './ReturnAction'
 const ToolPanel = lazy(() => import('../tools/ToolPanel'))
 const InsertDialog = lazy(() => import('../writing/InsertDialog').then((m) => ({ default: m.InsertDialog })))
@@ -58,15 +59,17 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
     setOverlay,
     configure,
   } = workflow
+  const temporaryKey = workflow.starter ? apiKey : undefined
   return (
     <>
       <Suspense fallback={null}>
         {workflow.drops.pending && (
           <DropDialog
+            temporaryKey={temporaryKey}
             drop={workflow.drops.pending}
             close={workflow.drops.close}
-            enabled={!!workspace.desktopShortcut}
-            note={note}
+            workspace={workspace}
+            blocked={files.busy || !!assistant.running}
             {...common}
           />
         )}
@@ -90,22 +93,24 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         )}
         {overlay === 'capture' && workflow.captureSeed.seed && (
           <SelectedCapture
+            temporaryKey={temporaryKey}
             {...common}
             seed={workflow.captureSeed.seed}
             clear={workflow.captureSeed.clear}
-            onInsert={setInsert}
+            workspace={workspace}
+            blocked={files.busy || !!assistant.running}
+            onInsert={(item, accepted) => setInsert(item, accepted, workflow.captureSeed.seed?.external)}
             onClose={close}
           />
         )}
         {overlay === 'capture' && !workflow.captureSeed.seed && (
           <CaptureDialog
+            temporaryKey={temporaryKey}
             {...common}
             onInsert={setInsert}
-            selection={!!workspace.selectionShortcut}
-            enabled={!!workspace.desktopShortcut}
+            workspace={workspace}
+            blocked={files.busy || !!assistant.running}
             onClose={close}
-            onNote={note}
-            onPage={(web) => note(web.quote, undefined, false, web)}
           />
         )}
         {overlay === 'backup' && <BackupDialog onClose={close} />}
@@ -177,7 +182,16 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             onClose={close}
           />
         )}
-        {insert && (
+      </Suspense>
+      <TransferDialog transfer={assistant.transfer} />
+      {insert && (
+        <Suspense
+          fallback={
+            <Dialog title="用于文稿" onClose={() => setInsert(undefined)}>
+              <span role="status">正在打开文稿…</span>
+            </Dialog>
+          }
+        >
           <InsertDialog
             project={project}
             edit={edit}
@@ -185,8 +199,8 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             apply={apply}
             onClose={() => setInsert(undefined)}
           />
-        )}
-      </Suspense>
+        </Suspense>
+      )}
       <input
         hidden
         multiple

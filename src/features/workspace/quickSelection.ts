@@ -9,8 +9,10 @@ export function selectedText(): QuickSelection | undefined {
       const text = el.value.slice(el.selectionStart, el.selectionEnd).trim()
       if (text) return { items: [{ label: el.dataset.capture, text }] }
     }
-    if (el instanceof HTMLInputElement && el.type === 'password') return
+    // An input owns the selection. Never reuse a stale PDF selection behind it.
+    return
   }
+  if (el instanceof HTMLElement && el.isContentEditable) return
   const sources = readerSelection(window.getSelection())
   if (sources.length)
     return {
@@ -18,7 +20,11 @@ export function selectedText(): QuickSelection | undefined {
     }
 }
 export function externalText(text: unknown, enabled: boolean): QuickSelection | undefined {
-  if (!enabled || typeof text !== 'string' || text.length > 8192 || !text.trim() || text.includes('\u0000'))
-    return
+  if (!enabled || typeof text !== 'string' || text.length > 8192 || !text.trim()) return
+  // Match the native reader's UTF-16 limit and plain-text control characters.
+  for (const ch of text) {
+    const code = ch.charCodeAt(0)
+    if ((code < 32 && !'\r\n\t'.includes(ch)) || (code >= 127 && code <= 159)) return
+  }
   return { external: true, items: [{ label: '外部选区', text: text.trim() }] }
 }

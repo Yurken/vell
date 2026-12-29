@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
-import { isTauri } from '@tauri-apps/api/core'
-import { createProject, type EditProject, type Source, type Workspace } from '../../shared/model'
+import { type Source, type Workspace } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { useLatest } from '../../shared/useLatest'
-import { validateSettings } from '../assistant/profiles'
 import { localEndpoint } from '../assistant/shared'
-import { useTask } from '../assistant/useTask'
+import { useTemporaryTask } from './useTemporaryTask'
 import { languages, translationPrompt, type Excerpt } from './excerpts'
 
 type Props = {
@@ -17,69 +15,23 @@ type Props = {
   close: () => void
 }
 
-// The standard task engine receives a private, in-memory project. Neither
-// message events nor usage counters pass through the workspace store.
 function useTranslation({ source, settings, apiKey, blocked, add }: Props) {
-  const [session, change] = useState(() => ({ ...createProject('临时翻译'), assistantHistory: false }))
   const [language, choose] = useState(languages[0])
-  const [error, report] = useState('')
-  const edit: EditProject = (apply) =>
-    change((current) => {
-      const draft = structuredClone(current)
-      apply(draft)
-      return draft
-    })
-  const { run, stop, running, ready } = useTask(session, edit, { ...settings, tools: false }, apiKey, report)
-  const cancel = useLatest(stop)
+  const task = useTemporaryTask({ settings, apiKey, blocked })
   const save = useLatest(add)
-  useEffect(
-    () => () => {
-      void cancel.current()
-    },
-    [cancel],
-  )
-  const reply = session.messages.at(-1)
-  const text = reply && !reply.busy && !reply.error ? reply.answer.trim() : ''
+  const { text } = task
   useEffect(() => {
     if (text) save.current({ source, translation: { language, text } })
   }, [source, language, text, save])
   const prompt = translationPrompt(source.quote, language)
-  const invalid = validateSettings(settings, [apiKey])
-  const issue =
-    invalid ||
-    (!ready
-      ? '尚未连接模型。可直接摘录原文。'
-      : !isTauri()
-        ? '请在桌面端使用翻译。'
-        : blocked
-          ? '请等待当前任务结束。'
-          : prompt.length > 64000
-            ? '选区过长，请缩小范围。'
-            : '')
-  function send() {
-    if (issue || running || text || !languages.includes(language)) return
-    report('')
-    void run({
-      question: '选区翻译',
-      prompt,
-      selectedRuns: [],
-      anchors: [],
-      webSources: [],
-      materialLabels: [],
-      hasStudyPages: false,
-    })
-  }
   return {
+    ...task,
     language,
     choose,
-    send,
-    stop,
-    running,
-    issue,
-    error: error || reply?.error,
-    text,
-    reply,
-    showEndpoint: ready && !invalid,
+    issue: task.issue || (prompt.length > 64000 ? '选区过长，请缩小范围。' : ''),
+    send: () => {
+      if (languages.includes(language)) task.send('选区翻译', prompt)
+    },
   }
 }
 

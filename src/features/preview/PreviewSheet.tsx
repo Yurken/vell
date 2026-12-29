@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isTauri } from '@tauri-apps/api/core'
 import { Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { PreviewToolbar } from './PreviewToolbar'
@@ -10,6 +11,8 @@ import { usePdfFind } from '../reader/usePdfFind'
 import type { TemporaryReading } from './useTemporaryReading'
 import { ExcerptReview } from './ExcerptReview'
 import { excerptKey, type Excerpt } from './excerpts'
+import { DrawingSurface } from '../reader/DrawingSurface'
+import { TemporaryOcr } from './TemporaryOcr'
 import '../reader/reader.css'
 
 export function PreviewSheet({
@@ -30,6 +33,7 @@ export function PreviewSheet({
   const [review, show] = useState(false)
   const [checked, select] = useState(new Set<Excerpt>())
   const [focus, locate] = useState<Source>()
+  const [drawing, draw] = useState(false)
   const { pane, sheet, current, issue, retry } = usePdfPage({ pdf, page, zoom, onText: () => {} })
   const find = usePdfFind(pdf, page, setPage)
   useReadingProgress(pane, current)
@@ -46,6 +50,12 @@ export function PreviewSheet({
         aria-label="PDF 预览"
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
+          if (drawing && e.key === 'Escape') {
+            e.stopPropagation()
+            e.preventDefault()
+            draw(false)
+            return
+          }
           if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
             e.preventDefault()
             find.show()
@@ -62,6 +72,17 @@ export function PreviewSheet({
           <div ref={pane} className="rd-pane" tabIndex={0} aria-label={'第 ' + page + ' 页'}>
             <div className="rd-sheet" style={{ visibility: current ? 'visible' : 'hidden' }}>
               <div className="rd-page" ref={sheet} />
+              {drawing && current && !saving && (
+                <DrawingSurface
+                  key={page}
+                  color="blue"
+                  draw="area"
+                  onFrame={(rect) => {
+                    draw(false)
+                    reading.recognize({ paperId, page, quote: '', rect })
+                  }}
+                />
+              )}
               {mark && (
                 <div className="rd-marks" aria-hidden>
                   {mark.rects.map((rect, i) => (
@@ -86,7 +107,7 @@ export function PreviewSheet({
             )
           )}
         </div>
-        {popup && !issue && !saving && (
+        {popup && !issue && !saving && !drawing && (
           <div
             className="rd-popup"
             role="group"
@@ -125,6 +146,20 @@ export function PreviewSheet({
         )}
       </section>
       <div className="actions">
+        {isTauri() && (
+          <button
+            className="btn"
+            disabled={!current || saving}
+            aria-pressed={drawing}
+            onClick={() => {
+              clearSelection()
+              draw(!drawing)
+              if (!drawing) pane.current?.focus({ preventScroll: true })
+            }}
+          >
+            {drawing ? '取消框选' : '框选识字'}
+          </button>
+        )}
         {current?.problem && (
           <span role="status" className="fill muted">
             {current.problem}
@@ -144,6 +179,15 @@ export function PreviewSheet({
           {saving ? '正在导入…' : '保留到项目'}
         </button>
       </div>
+      {reading.ocr && (
+        <TemporaryOcr
+          source={reading.ocr}
+          pdf={pdf}
+          map={current?.map}
+          add={add}
+          close={() => reading.recognize(undefined)}
+        />
+      )}
       {review && (
         <ExcerptReview
           items={items}

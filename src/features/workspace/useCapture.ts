@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { workspaceStore } from './useWorkspace'
+import { mayCapture, useCaptureShortcut } from './useCaptureShortcut'
 import { selectedText, externalText, type QuickSelection } from './quickSelection'
 import { useLatest } from '../../shared/useLatest'
+import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 
 const desktop = isTauri()
 export function useCapture(
@@ -14,19 +15,41 @@ export function useCapture(
   notify: (msg: string) => void,
 ) {
   const [seed, setSeed] = useState<QuickSelection>()
-  const state = useLatest({ enabled, selection, visible, seed })
+  const opening = useRef<'local' | 'external' | undefined>(undefined)
+  const state = useLatest({ enabled, selection, visible })
+  useCaptureShortcut(enabled, selection, notify)
+  function clear() {
+    opening.current = undefined
+    setSeed(undefined)
+  }
+  useLayoutEffect(() => {
+    if (!visible) clear()
+  }, [visible])
+  useSelectionRevocation(() => {
+    if (opening.current === 'external') {
+      clear()
+      show(undefined)
+    }
+  })
   useEffect(() => {
     let listening = true
     function open(reader: boolean, payload?: unknown) {
-      if (!listening || document.documentElement.dataset.vellLocked || state.current.visible) return
+      if (
+        !listening ||
+        document.documentElement.dataset.vellLocked ||
+        state.current.visible ||
+        opening.current
+      )
+        return
       const modal = document.querySelector('dialog[open]')
       if (modal) {
         notify('请先完成当前操作')
         return
       }
       const { enabled, selection } = state.current
-      if (reader && desktop && !enabled) return
-      const value = reader ? selectedText() : externalText(payload, enabled && selection)
+      if (reader && desktop && (!enabled || !mayCapture(false))) return
+      const value = reader ? selectedText() : externalText(payload, enabled && selection && mayCapture(true))
+      opening.current = value?.external ? 'external' : 'local'
       setSeed(value)
       show('capture')
     }
@@ -45,12 +68,6 @@ export function useCapture(
         open(true)
       }
     }
-    const clearExternal = () => {
-      if (state.current.visible && state.current.seed?.external) {
-        setSeed(undefined)
-        show(undefined)
-      }
-    }
     const cleanup = desktop
       ? [
           listen<string>('vell-quick-capture', (e) => open(false, e.payload)),
@@ -58,44 +75,15 @@ export function useCapture(
         ]
       : []
     window.addEventListener('keydown', onKey)
-    window.addEventListener('vell-cover', clearExternal)
+    for (const job of cleanup)
+      void job.catch(() => {
+        if (listening) notify('无法接收系统快捷键，请在工具中打开快速摘录。')
+      })
     return () => {
       listening = false
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('vell-cover', clearExternal)
-      for (const job of cleanup) void job.then((fn) => fn())
+      for (const job of cleanup) void job.then((fn) => fn()).catch(() => {})
     }
   }, [show, notify, state])
-  useEffect(() => {
-    if (!visible) setSeed(undefined)
-  }, [visible])
-  useEffect(() => {
-    if (!desktop) return
-    let active = true
-    void invoke('set_capture_shortcut', { enabled, selection: enabled && selection }).catch(() => {
-      if (active && !enabled) {
-        notify('未能注销快捷键，请重启 Vell')
-        return
-      }
-      if (active) {
-        notify('系统快捷键不可用，请在工具中打开快速摘录')
-        workspaceStore.edit((w) => {
-          w.desktopShortcut = false
-          w.selectionShortcut = false
-        })
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [enabled, selection, notify])
-  return { seed, clear: () => setSeed(undefined) }
-}
-
-export async function changeShortcut(enabled: boolean, selection = false) {
-  await invoke('set_capture_shortcut', { enabled, selection: enabled && selection })
-  workspaceStore.edit((w) => {
-    w.desktopShortcut = enabled
-    w.selectionShortcut = enabled && selection
-  })
+  return { seed, clear }
 }

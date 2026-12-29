@@ -10,6 +10,7 @@ import {
   type EditWorkspace,
 } from '../../shared/model'
 import type { Assistant } from './useAssistant'
+import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import { useSkills } from './useSkills'
 import { SendPreview } from './ScopePreview'
 import { localEndpoint, recentMessages } from './shared'
@@ -32,12 +33,17 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
   const [dialog, setDialog] = useState<'materials' | 'send'>()
   const skills = useSkills(project, workspace, a)
   const close = () => setDialog(undefined)
+  const externalSelection = a.materials.some((m) => m.captureOrigin === 'external')
+  useSelectionRevocation(() => {
+    if (externalSelection) close()
+  })
   const attachHistory = !a.isolated && project.assistantHistory !== false
   const rounds = attachHistory ? recentMessages(project).length : 0
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   function submit() {
     if (!a.prompt.trim() || a.running || skills.promptAgain()) return
     if (
+      externalSelection ||
       a.hasComparison ||
       a.materials.some((item) => item.memoryId || item.external) ||
       (remote && (a.include || a.materials.length))
@@ -48,7 +54,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
 
   return (
     <div className="composer">
-      <QuestionTransfer transfer={a.transfer} release={skills.release} />
+      <QuestionTransfer transfer={a.transfer} />
       {a.active && (
         <div className="row selected-quote">
           <div className="cut fill" title={a.active.quote}>

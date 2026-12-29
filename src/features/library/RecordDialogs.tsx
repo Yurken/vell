@@ -1,3 +1,4 @@
+import { FileButton } from '../../shared/FileButton'
 import { useState } from 'react'
 import { CancelEdit, Dialog } from '../../shared/ui'
 import { accessLabel, screen, statusOf, statusLabels, type Entry } from './records'
@@ -120,14 +121,16 @@ export function PairDialog(props: PairProps) {
         </label>
       )}
       {!selected && (
-        <input
-          className="field"
-          type="file"
-          accept=".pdf,application/pdf"
-          aria-label="本地 PDF"
-          disabled={busy}
-          onChange={(e) => selectFile(e.target.files?.[0])}
-        />
+        <div className="row">
+          <FileButton label="本地 PDF" accept=".pdf,application/pdf" disabled={busy} select={selectFile}>
+            选择本地 PDF
+          </FileButton>
+          {file && (
+            <span className="fill cut" title={file.name}>
+              {file.name}
+            </span>
+          )}
+        </div>
       )}
       {selected && (
         <div className="stack">

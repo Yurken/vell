@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import type { Project, EditProject, Prepare, Source, WebExcerpt, Go, Tab } from '../../shared/model'
+import type { Project, EditProject, Prepare, Workspace, Go, Tab } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { DraftManager } from '../writing/DraftManager'
 import { CaptureDialog } from '../workspace/CaptureDialog'
-import { WebClip } from '../web/WebClip'
 import { DroppedBibliography } from '../library/DroppedBibliography'
 import { importNotes, markdownNote } from '../notes/useMarkdownFiles'
 import { DroppedExperiment } from './DroppedExperiment'
@@ -17,12 +16,13 @@ type Props = {
   project: Project
   edit: EditProject
   prepare: Prepare
-  note: (text: string, source?: Source, stay?: boolean, web?: WebExcerpt) => void
+  workspace: Workspace
+  blocked: boolean
+  temporaryKey?: string
   notify: (message: string) => void
-  enabled: boolean
 }
 export function DropDialog(props: Props) {
-  const { drop, project, edit, notify, go, close, note } = props
+  const { drop, project, edit, notify, go, close, workspace, blocked } = props
   const { file } = drop
   const [target, choose] = useState(drop.target)
   const finish =
@@ -31,7 +31,6 @@ export function DropDialog(props: Props) {
       close()
       if (changed) go(tab)
     }
-  const page = (web: WebExcerpt) => note(web.quote, undefined, false, web)
   switch (target) {
     case 'references':
       return <DroppedBibliography file={file} {...{ project, edit, notify }} close={finish('papers')} />
@@ -40,27 +39,15 @@ export function DropDialog(props: Props) {
     case 'experiment':
       return <DroppedExperiment file={file} {...{ project, edit, notify }} close={finish('experiments')} />
     case 'image':
-      return (
-        <CaptureDialog
-          {...{ project, edit }}
-          image={file}
-          prepare={props.prepare}
-          enabled={props.enabled}
-          onClose={close}
-          onNote={note}
-          onPage={page}
-        />
-      )
     case 'web':
       return (
-        <WebClip
-          initial=""
-          file={file}
-          onBack={close}
-          save={(web) => {
-            close()
-            page(web)
-          }}
+        <CaptureDialog
+          {...{ workspace, blocked }}
+          temporaryKey={props.temporaryKey}
+          image={target === 'image' ? file : undefined}
+          webFile={target === 'web' ? file : undefined}
+          prepare={props.prepare}
+          onClose={close}
         />
       )
     case 'text':

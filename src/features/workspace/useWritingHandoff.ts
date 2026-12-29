@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import {
   currentDraft,
   type EditProject,
@@ -25,7 +26,13 @@ type Options = {
 }
 export function useWritingHandoff({ project, edit, nav, layout, assistant, notify }: Options) {
   const { go } = nav
-  const [insert, setInsert] = useState<Insert>()
+  const [pending, stage] = useState<{ item: Insert; onAccepted?: () => void; external?: boolean }>()
+  function setInsert(item?: Insert, onAccepted?: () => void, external = false) {
+    stage(item && { item, onAccepted, external })
+  }
+  useSelectionRevocation(() => {
+    stage((current) => (current?.external ? undefined : current))
+  })
 
   const onInsertRun = (run: Run, image?: Attachment) =>
     setInsert({ text: image ? image.name.replace(/\.png$/i, '') : run.result, run, image })
@@ -57,6 +64,7 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
       return
     }
     setInsert(undefined)
+    pending?.onAccepted?.()
     if (item.run && item.attachTo) {
       nav.pick({
         tab: 'write',
@@ -78,5 +86,5 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
     })
   }
 
-  return { note, onQuote, apply, insert, setInsert, onInsertRun }
+  return { note, onQuote, apply, insert: pending?.item, setInsert, onInsertRun }
 }

@@ -1,56 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { ScanText } from 'lucide-react'
-import type { Prepare } from '../../shared/model'
-import { recognize, type Input } from './ocr'
+import { useOcr, type OcrProps } from './useOcr'
 
-type Props = {
-  image: Input
-  append: (text: string) => void
-  action: string
-  prepare?: Prepare
-  close: () => void
-  disabled?: boolean
-}
-export function OcrPanel({ image, append, action, prepare, close, disabled }: Props) {
-  const [language, setLanguage] = useState('auto')
-  const [text, set] = useState<string>()
-  const [error, fail] = useState('')
-  const [pending, wait] = useState(false)
-  const task = useRef<AbortController | undefined>(undefined)
-  useEffect(() => () => task.current?.abort(), [])
+export function OcrPanel(props: OcrProps) {
+  const { prepare, action, disabled } = props
+  const { language, setLanguage, text, change, error, pending, stop, start, ask, accept } = useOcr(props)
   if (!isTauri()) return null
-  function stop() {
-    task.current?.abort()
-    task.current = undefined
-    wait(false)
-  }
-  async function start() {
-    if (task.current || disabled) return
-    const controller = new AbortController()
-    task.current = controller
-    wait(true)
-    fail('')
-    try {
-      const result = await recognize(image, language, controller.signal)
-      if (!controller.signal.aborted) set(result)
-    } catch (e) {
-      if (!controller.signal.aborted)
-        fail(typeof e === 'string' ? e : e instanceof Error ? e.message : '识别失败，请重新选择区域。')
-    } finally {
-      if (task.current === controller) stop()
-    }
-  }
-  function ask(translate: boolean) {
-    if (!prepare || !text?.trim()) return
-    const source = image instanceof File ? undefined : image.source
-    const label = source ? '框选识别 · 第 ' + source.page + ' 页' : '截图识别'
-    close()
-    prepare({
-      prompt: translate ? '翻译识别文本，保留文献编号、数值和单位。' : '解释识别文本，标明可能的识别错误。',
-      materials: [{ label, source, text: text.trim() }],
-    })
-  }
   return (
     <div className="stack">
       {text === undefined && (
@@ -89,10 +44,16 @@ export function OcrPanel({ image, append, action, prepare, close, disabled }: Pr
         <>
           <label>
             识别结果
-            <textarea className="field" rows={4} value={text} onChange={(e) => set(e.target.value)} />
+            <textarea
+              className="field"
+              rows={4}
+              value={text}
+              disabled={disabled}
+              onChange={(e) => change(e.target.value)}
+            />
           </label>
           <div className="row wrap">
-            <button className="ghost" onClick={() => set(undefined)}>
+            <button className="ghost" disabled={disabled} onClick={() => change(undefined)}>
               舍弃
             </button>
             {prepare && (
@@ -106,14 +67,7 @@ export function OcrPanel({ image, append, action, prepare, close, disabled }: Pr
               </>
             )}
             <div className="fill" />
-            <button
-              className="btn"
-              disabled={!text.trim() || disabled}
-              onClick={() => {
-                append(text.trim())
-                set(undefined)
-              }}
-            >
+            <button className="btn" disabled={!text.trim() || disabled} onClick={accept}>
               {action}
             </button>
           </div>

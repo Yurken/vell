@@ -27,6 +27,7 @@ export type StudyTarget = {
 export type StudyRecord = StudyTarget & { id: string; created: number; model?: string; text: string }
 export type AssistantMaterial = {
   // Local links only. The provider receives the displayed label and text.
+  captureOrigin?: 'external' | 'quick' | 'ocr'
   originRunId?: string
   runId?: string
   extraSources?: Source[]
@@ -41,7 +42,12 @@ export type AssistantMaterial = {
   source?: Source
 }
 export type PromptTemplate = { id: string; name: string; text: string; locked?: boolean; disabled?: boolean }
-export type Prepare = (input: { prompt: string; materials: AssistantMaterial[]; isolated?: boolean }) => void
+export type Prepare = (input: {
+  prompt: string
+  materials: AssistantMaterial[]
+  isolated?: boolean
+  onAccepted?: () => void
+}) => void
 export type Source = {
   paperId: string
   page: number

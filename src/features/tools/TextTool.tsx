@@ -1,5 +1,4 @@
-import { X } from 'lucide-react'
-import { CancelEdit, Dialog, IconButton } from '../../shared/ui'
+import { CancelEdit, Dialog } from '../../shared/ui'
 import { useTextTool, type TextProps } from './useTextTool'
 import './textTool.css'
 
@@ -21,16 +20,6 @@ export default function TextTool(props: TextProps) {
       baseline=""
     >
       <div className="stack text-tool">
-        {t.saved && !t.text && !t.target && (
-          <div className="row">
-            <button className="link fill" onClick={t.restore}>
-              取回上次输入
-            </button>
-            <IconButton label="清除上次输入" onClick={t.forget}>
-              <X />
-            </IconButton>
-          </div>
-        )}
         <select
           className="field"
           aria-label="填入资料"

@@ -29,9 +29,8 @@ type Submission = {
   anchors: (Source | undefined)[]
   passage?: PassageEdit
   study?: Message['study']
-  hasStudyPages: boolean
+  isolated: boolean
   matrix?: boolean
-  hasComparison?: boolean
 }
 
 export function useTask(
@@ -69,9 +68,8 @@ export function useTask(
     replyOrigin,
     passage,
     study,
-    hasStudyPages,
+    isolated,
     matrix,
-    hasComparison,
   }: Submission) {
     if (pending.current || running) return
     const id = uid()
@@ -101,10 +99,7 @@ export function useTask(
         study,
         materialLabels: materialLabels.length ? materialLabels : undefined,
         excludeFromHistory:
-          project.assistantDraftOnly ||
-          project.assistantHistory === false ||
-          materialLabels.length > 0 ||
-          undefined,
+          isolated || project.assistantHistory === false || materialLabels.length > 0 || undefined,
         answer: '',
         busy: true,
         ...webScope(webSources, !!page || anchors.some(Boolean) || !!selectedRuns.length),
@@ -149,7 +144,7 @@ export function useTask(
           taskId: id,
           attempt: 1,
           page: settings.tools === false ? undefined : page,
-          history: hasStudyPages || hasComparison ? [] : historyFor(project),
+          history: isolated ? [] : historyFor(project),
         },
         onEvent: channel,
       })

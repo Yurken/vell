@@ -3,14 +3,14 @@ import type { Project, Workspace } from '../../shared/model'
 import type { Assistant } from './useAssistant'
 import { skillList, type Skill } from './skills'
 
-type Held = { id: string; scope: Skill['scope']; session: string; lastId?: string }
+type Held = { skillSession: number; id: string; scope: Skill['scope']; session: string; lastId?: string }
 
 export function useSkills(project: Project, workspace: Workspace, assistant: Assistant) {
   const [menu, setMenu] = useState<'manage' | 'choose' | 'repeat'>()
   const [held, setHeld] = useState<Held>()
   const last = project.messages.at(-1)
   const active =
-    held?.session === project.sessionId
+    held?.session === project.sessionId && held.skillSession === assistant.skillSession
       ? skillList(project, workspace).find(
           (item) => item.scope === held.scope && item.template.id === held.id && !item.template.disabled,
         )
@@ -25,7 +25,13 @@ export function useSkills(project: Project, workspace: Workspace, assistant: Ass
     assistant.setPrompt(prompt.trim() ? prompt.trimEnd() + '\n\n' + text : text)
     setHeld(
       again
-        ? { id: item.template.id, scope: item.scope, session: project.sessionId, lastId: last?.id }
+        ? {
+            skillSession: assistant.skillSession,
+            id: item.template.id,
+            scope: item.scope,
+            session: project.sessionId,
+            lastId: last?.id,
+          }
         : undefined,
     )
     setMenu(undefined)

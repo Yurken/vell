@@ -16,19 +16,11 @@ export type TextProps = Pick<ToolProps, 'project' | 'edit' | 'prepare' | 'pick' 
   close: () => void
 }
 type Input = { text: string; target?: TextTarget; value: string }
-// A handoff can be declined if there is already a question in the assistant.
-// Keep only the typed text in this window, never a permission or a write target.
-let previous: { projectId: string; session: string; text: string } | undefined
 
 export function useTextTool({ project, edit, pick, newNote, notify, prepare, mode, close }: TextProps) {
   const [input, set] = useState<Input>({ text: '', value: '' })
   const [pending, ask] = useState<Input>()
   const [failed, fail] = useState(false)
-  const [saved, hold] = useState(() =>
-    mode === 'translation' && previous?.projectId === project.id && previous.session === project.sessionId
-      ? previous.text
-      : undefined,
-  )
   const [copyIndex, selectCopy] = useState('')
   const { text, target, value } = input
   const choices = useMemo(() => textChoices(project), [project])
@@ -52,21 +44,10 @@ export function useTextTool({ project, edit, pick, newNote, notify, prepare, mod
     if (dirty) ask(state)
     else replace(state)
   }
-  function forget() {
-    if (previous?.projectId === project.id) previous = undefined
-    hold(undefined)
-  }
-  function restore() {
-    if (!saved) return
-    replace({ text: saved, value: '' })
-    forget()
-  }
   function translate() {
     const request = translationInput(project, target, text)
     if (!request || stale) return
-    if (dirty) previous = { projectId: project.id, session: project.sessionId, text }
-    close()
-    prepare(request)
+    prepare({ ...request, onAccepted: close })
   }
   function save() {
     if (!target || stale || !cleaned.trim()) return
@@ -93,9 +74,6 @@ export function useTextTool({ project, edit, pick, newNote, notify, prepare, mod
     value,
     stale,
     choose,
-    saved,
-    restore,
-    forget,
     pending,
     change: (text: string) => set({ ...input, text }),
     cancelChange: () => ask(undefined),

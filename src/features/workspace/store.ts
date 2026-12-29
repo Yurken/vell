@@ -151,17 +151,39 @@ export class WorkspaceStore {
     if (ids.size !== base.projects.length + copies.length || !copies.some((p) => p.id === active))
       throw new Error('项目副本标识冲突，请重新选择文件。')
     const append = (w: Workspace) => ({ ...w, active, projects: [...w.projects, ...copies] })
+    return this.commitPrepared(base, append, commit)
+  }
+  async commitCapture(base: Workspace, apply: (w: Workspace) => Workspace) {
+    if (this.state.status !== 'ready' || this.dirty() || this.state.data !== base)
+      throw Error('工作区已变化，请重新选择项目。')
+    return this.commitPrepared(base, apply, this.db.save)
+  }
+  // Only publish prepared additions after a durable write. Reapply the same
+  // additions, with the same IDs, to edits made during the write.
+  private async commitPrepared(
+    base: Workspace,
+    apply: (w: Workspace) => Workspace,
+    commit: Database['save'],
+  ) {
     let failure: unknown
     this.writing = Promise.resolve()
       .then(async () => {
         try {
-          const saved = append(base)
+          const saved = apply(base)
           this.version = await commit(this.version, JSON.stringify(saved))
           this.lastSaved = saved
-          // Keep changes made to existing projects while the PDF transaction was in flight.
-          this.state = { data: append(this.state.data!), status: 'saving' }
+          const live = this.state.data!
+          this.state = { data: live === base ? saved : apply(live), status: 'saving' }
         } catch (e) {
-          failure = e || new Error('恢复失败。')
+          failure = e || new Error('保存失败。')
+          if (String(e).includes('workspace_conflict')) {
+            this.publish({
+              data: this.state.data,
+              status: 'conflict',
+              error: '另一窗口已修改工作区。本窗口的更改尚未保存。',
+            })
+            return false
+          }
         }
         return this.drain()
       })

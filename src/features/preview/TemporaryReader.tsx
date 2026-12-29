@@ -164,7 +164,10 @@ export function TemporaryReader({ workspace, onClose, initial, blocked, apiKey }
       )}
       {pending && (
         <Dialog title={pending.file ? '更换文献？' : '关闭临时阅读？'} onClose={reading.cancel}>
-          <span>尚未保留的临时摘录和译文将丢失。{translation ? '进行中的翻译也会停止。' : ''}</span>
+          <span>
+            尚未保留的临时摘录和译文将丢失。{translation ? '进行中的翻译也会停止。' : ''}
+            {reading.ocr ? '本次识字也会取消。' : ''}
+          </span>
           <div className="actions">
             <button className="btn" data-focus onClick={reading.cancel}>
               继续阅读

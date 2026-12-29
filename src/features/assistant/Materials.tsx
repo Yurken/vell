@@ -4,6 +4,7 @@ import { Dialog } from '../../shared/ui'
 import type { Project, EditProject, Workspace } from '../../shared/model'
 import { activeMaterials, materialConflicts, projectMaterials, toggleMaterial, type Material } from './shared'
 import type { Assistant } from './useAssistant'
+import { requestOnly } from './materialScope'
 import { MemoryList } from './Memory'
 import { FileMaterials } from './FileMaterials'
 import { ScopePreview } from './ScopePreview'
@@ -32,7 +33,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
   const [page, setPage] = useState(a.include)
   const match = query.trim().toLowerCase()
   const visible = items.filter((item) => (item.label + '\n' + item.text).toLowerCase().includes(match))
-  const isolated = project.assistantDraftOnly || selected.some((item) => !!item.study || !!item.matrix)
+  const isolated = requestOnly(project, selected)
   const count = selected.length + Number(page)
   function remove(item: Material) {
     setSelected(selected.filter((other) => other.id !== item.id))

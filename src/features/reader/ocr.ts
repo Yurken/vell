@@ -1,9 +1,27 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { Source } from '../../shared/model'
+import type { Prepare, Source } from '../../shared/model'
 import { areaRect } from './annotations'
 
 export type Input = File | { pdf: PDFDocumentProxy; source: Source }
+
+export function ocrQuestion(
+  image: Input,
+  text: string,
+  translate: boolean,
+  onAccepted: () => void,
+): Parameters<Prepare>[0] {
+  const anchor = image instanceof File ? undefined : image.source
+  // The result is a transcription, never a quote. Do not attach nearby captions.
+  const source = anchor && { paperId: anchor.paperId, page: anchor.page, rect: anchor.rect, quote: '' }
+  const label = source ? '框选识别 · 第 ' + source.page + ' 页' : '截图识别'
+  return {
+    prompt: translate ? '翻译识别文本，保留文献编号、数值和单位。' : '解释识别文本，标明可能的识别错误。',
+    materials: [{ label, source, text: text.trim(), captureOrigin: 'ocr' }],
+    isolated: true,
+    onAccepted,
+  }
+}
 
 export function dimensions(w: number, h: number, scale = 1) {
   if (!Number.isFinite(w * h) || w <= 0 || h <= 0) throw Error('无法识别空白区域。')

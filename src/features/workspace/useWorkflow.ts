@@ -97,8 +97,18 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     layout.showRight()
   }
   const prepare: Prepare = (input) => {
-    assistant.prepare(input)
-    showRight()
+    if (input.onAccepted) {
+      assistant.prepare({
+        ...input,
+        onAccepted: () => {
+          input.onAccepted?.()
+          showRight()
+        },
+      })
+    } else {
+      assistant.prepare(input)
+      showRight()
+    }
   }
   const research = useResearch(edit, go, notify, prepare)
   const toolLauncher = useToolLauncher(files.busy || !!assistant.running, layout, checks.controls, () =>

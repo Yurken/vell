@@ -5,8 +5,16 @@ export type Material = AssistantMaterial & {
   id: string
   memoryId?: string
   external?: boolean
+  oneTurn?: boolean
   // Set only on records selected from the current project's material picker.
   recordProjectId?: string
+}
+
+export function requestOnly(project: Project, materials: Material[]) {
+  return (
+    !!project.assistantDraftOnly ||
+    materials.some((item) => item.study || item.matrix || item.captureOrigin || item.oneTurn)
+  )
 }
 
 function matchesSelection(selected: Material, current: Material) {

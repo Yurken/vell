@@ -1,11 +1,11 @@
 import type { Project, Source } from '../../shared/model'
 import { anchorAll, noteLinks } from '../notes/links'
-import { anchorKey } from '../reader/annotations'
+import { anchorKey, areaRect } from '../reader/annotations'
 import { sourceAt } from '../reader/shared'
 import { newNote } from '../workspace/shared'
 
-export type Excerpt = { source: Source; translation?: { language: string; text: string } }
-export const excerptText = (e: Excerpt) => e.translation?.text ?? e.source.quote
+export type Excerpt = { source: Source; translation?: { language: string; text: string }; ocr?: string }
+export const excerptText = (e: Excerpt) => e.ocr ?? e.translation?.text ?? e.source.quote
 export const excerptKey = (e: Excerpt) => JSON.stringify([anchorKey(e.source), excerptText(e)])
 
 export function appendExcerpt(entries: Excerpt[], item: Excerpt) {
@@ -25,13 +25,31 @@ export async function checkExcerpts(
   let current = 0,
     text = ''
   const issue = '无法核对摘录原文，请重新选择。'
-  for (const { source, translation } of sorted) {
+  for (const { source, translation, ocr } of sorted) {
     const { paperId, page, start, end, quote } = source
     if (
       paperId !== temporaryId ||
       !Number.isSafeInteger(page) ||
       page < 1 ||
       page > pages ||
+      source.textRegion
+    )
+      throw Error(issue)
+    // Scans can have no text layer. Verify the region, never turn a transcript into a quotation.
+    if (ocr !== undefined) {
+      if (
+        !ocr.trim() ||
+        translation ||
+        quote !== '' ||
+        start !== undefined ||
+        end !== undefined ||
+        !source.rect ||
+        !areaRect(source.rect, 1, 1)
+      )
+        throw Error(issue)
+      continue
+    }
+    if (
       start === undefined ||
       end === undefined ||
       !Number.isSafeInteger(start) ||
@@ -39,7 +57,6 @@ export async function checkExcerpts(
       start < 0 ||
       start >= end ||
       source.rect ||
-      source.textRegion ||
       !quote.trim() ||
       (translation && !translation.text.trim())
     )
@@ -62,7 +79,10 @@ export function addExcerpts(p: Project, id: string, items: Excerpt[]) {
   const incoming = []
   for (const item of items) {
     const { page, quote, start, end } = item.source
-    const source: Source = { paperId: id, page, quote, start, end }
+    const source: Source =
+      item.ocr !== undefined
+        ? { paperId: id, page, quote: '', rect: item.source.rect }
+        : { paperId: id, page, quote, start, end }
     const key = excerptKey({ ...item, source })
     if (known.has(key)) continue
     known.add(key)

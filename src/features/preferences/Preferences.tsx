@@ -5,6 +5,7 @@ import type { Workspace, EditWorkspace, Tab } from '../../shared/model'
 import { pages } from './navigation'
 import { Privacy } from './Privacy'
 import { Diagnostics } from './Diagnostics'
+import { QuickSelectionSettings } from '../workspace/QuickSelectionSettings'
 
 type Props = {
   workspace: Workspace
@@ -52,6 +53,10 @@ export function Preferences({ workspace, update, onClose, configure, backup }: P
                 <option value="system">跟随系统</option>
               </select>
             </label>
+            <QuickSelectionSettings
+              enabled={!!workspace.desktopShortcut}
+              selection={workspace.selectionShortcut}
+            />
             <button className="list-row" onClick={configure}>
               <span className="fill">模型与用量</span>
               <ChevronRight />

@@ -1,59 +1,9 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import type { Workspace } from '../src/shared/model'
+import { fire, setupShortcut } from './shortcutHost'
 
-type Shortcut = { event: string; payload?: string }
-const fire = (page: Page, event: string, payload?: string) =>
-  page.evaluate((detail) => window.dispatchEvent(new CustomEvent('test-desktop', { detail })), {
-    event,
-    payload,
-  })
 test('桌面外部选区须单独启用，不持久化，锁定清空并拒收；再次关闭后只接收 Vell 内选区', async ({ page }) => {
-  await page.addInitScript(() => {
-    let counter = 0
-    const handlers = new Map<number, (e: Shortcut) => void>()
-    const events = new Map<number, string>()
-    window.addEventListener('test-desktop', (e) => {
-      const item = (e as CustomEvent<Shortcut>).detail
-      for (const [id, event] of events) if (event === item.event) handlers.get(id)?.(item)
-    })
-    Object.assign(window, {
-      isTauri: true,
-      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
-      __TAURI_INTERNALS__: {
-        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-        transformCallback(cb: (e: Shortcut) => void) {
-          handlers.set(++counter, cb)
-          return counter
-        },
-        unregisterCallback(id: number) {
-          handlers.delete(id)
-        },
-        async invoke(
-          cmd: string,
-          args: { event: string; handler: number; eventId: number; data: string; revision: number },
-        ) {
-          if (cmd === 'plugin:event|listen') {
-            events.set(args.handler, args.event)
-            return args.handler
-          }
-          if (cmd === 'plugin:event|unlisten') {
-            events.delete(args.eventId)
-            return
-          }
-          if (cmd === 'load_workspace') return { revision: 0, data: null }
-          if (cmd === 'save_workspace') {
-            sessionStorage.setItem('saved', args.data)
-            return args.revision + 1
-          }
-          if (cmd === 'set_capture_shortcut') {
-            sessionStorage.setItem('registered', JSON.stringify(args))
-            return
-          }
-          if (cmd === 'start_assistant') sessionStorage.setItem('model', 'called')
-        },
-      },
-    })
-  })
-  await page.goto('/')
+  await setupShortcut(page)
   await page.getByText('开始写作').click()
   const form = page.getByRole('dialog', { name: '快速摘录' })
   const area = form.getByLabel('摘录内容')
@@ -102,4 +52,67 @@ test('桌面外部选区须单独启用，不持久化，锁定清空并拒收�
   expect(saved[0]).toContain('正文选区')
   expect(saved[0]).not.toMatch(/外部未保存内容|未授权的选区|锁定中的内容|再次拒绝/)
   expect(saved[1]).toBeNull()
+})
+
+test('设置与摘录共用授权，注册和注销失败均拒收外部内容，恢复快捷键须重新授权', async ({ page }) => {
+  await setupShortcut(page)
+  await page.getByText('开始写作').click()
+  const rejectNext = () => page.evaluate(() => sessionStorage.setItem('reject-shortcut', '1'))
+  const open = () => page.locator('#left').getByText('设置', { exact: true }).click()
+  const settings = page.getByRole('dialog', { name: '设置' })
+  const shortcut = settings.getByLabel('系统快捷键')
+  const option = settings.getByLabel(/带入其他应用/)
+  const form = page.getByRole('dialog', { name: '快速摘录' })
+  await open()
+  await rejectNext()
+  await shortcut.click()
+  await expect(settings.getByRole('alert')).toContainText('系统快捷键不可用')
+  await expect(shortcut).not.toBeChecked()
+  await expect(option).toHaveCount(0)
+  await shortcut.check()
+  await option.check()
+  await page.keyboard.press('Escape')
+  await fire(page, 'vell-quick-capture', '可用的外部选区')
+  await expect(form.getByLabel('摘录内容')).toHaveValue('可用的外部选区')
+  await page.keyboard.press('Escape')
+  await open()
+  await rejectNext()
+  await shortcut.click()
+  await expect(settings.getByRole('alert')).toContainText('未能注销')
+  await expect(shortcut).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await fire(page, 'vell-quick-capture', '注销失败后的外部选区')
+  await expect(form.getByLabel('摘录内容')).toHaveValue('')
+  await form.getByLabel('系统快捷键').check()
+  await expect(form.getByLabel(/带入其他应用/)).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await open()
+  await expect(shortcut).toBeChecked()
+  await expect(option).not.toBeChecked()
+})
+
+test('外部选区只将校订后的笔记存入目标项目，不带入当前文稿或自动发送', async ({ page }) => {
+  await setupShortcut(page)
+  await page.getByText('开始写作').click()
+  await page.getByLabel('段落正文').fill('当前稿件留在原项目')
+  await page.locator('#left').getByText('设置', { exact: true }).click()
+  await page.getByLabel('系统快捷键').check()
+  await page.getByLabel(/带入其他应用/).check()
+  await page.keyboard.press('Escape')
+  await fire(page, 'vell-quick-capture', '外部应用原始选区')
+  const form = page.getByRole('dialog', { name: '快速摘录' })
+  await form.getByLabel('摘录内容').fill('经过校订的文字')
+  await form.getByLabel('保存到项目').selectOption({ value: '' })
+  await form.getByLabel('新项目名称').fill('另一课题')
+  await expect(form.getByRole('button', { name: /翻译|询问 Vell|用于文稿/ })).toHaveCount(0)
+  await form.getByRole('button', { name: '存为笔记' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByLabel('笔记内容')).toHaveValue('经过校订的文字')
+  const saved: Workspace = await page.evaluate(() => JSON.parse(sessionStorage.getItem('saved')!))
+  const created = saved.projects.find((p) => p.id === saved.active)!
+  expect(created.name).toBe('另一课题')
+  expect(JSON.stringify(created)).not.toContain('当前稿件留在原项目')
+  expect(JSON.stringify(saved.projects.filter((p) => p.id !== saved.active))).not.toContain('经过校订的文字')
+  expect(JSON.stringify(saved)).not.toContain('外部应用原始选区')
+  expect(await page.evaluate(() => sessionStorage.getItem('model'))).toBeNull()
 })

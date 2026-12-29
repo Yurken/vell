@@ -5,15 +5,14 @@ import { mayPause, type QuestionChange } from './questionTransfer'
 import { shorten } from './shared'
 import type { Assistant } from './useAssistant'
 
-type Props = { transfer: Assistant['transfer']; release: () => void }
+type Props = { transfer: Assistant['transfer'] }
 
-function TransferDialog({ transfer, release }: Props) {
+export function TransferDialog({ transfer }: Props) {
   const { pending, cancel, accept } = transfer
   if (!pending) return null
   const { before } = pending
-  const ordinary = pending.kind === 'incoming' && !pending.input.isolated
   function choose(action: QuestionChange['action']) {
-    if (accept(action) && action !== 'clear' && !(ordinary && action === 'replace')) release()
+    accept(action)
   }
   if (pending.kind === 'incoming') {
     const pause = mayPause(before)
@@ -76,8 +75,8 @@ function TransferDialog({ transfer, release }: Props) {
   )
 }
 
-export function QuestionTransfer({ transfer, release }: Props) {
-  const { paused, restore, clear, pending } = transfer
+export function QuestionTransfer({ transfer }: Props) {
+  const { paused, restore, clear } = transfer
   return (
     <>
       {!!paused.trim() && (
@@ -85,12 +84,7 @@ export function QuestionTransfer({ transfer, release }: Props) {
           <span className="cut fill" title={paused}>
             {shorten(paused, 96)}
           </span>
-          <button
-            className="ghost"
-            onClick={() => {
-              if (restore()) release()
-            }}
-          >
+          <button className="ghost" onClick={restore}>
             恢复问题
           </button>
           <IconButton label="清除暂存问题" onClick={clear}>
@@ -98,7 +92,6 @@ export function QuestionTransfer({ transfer, release }: Props) {
           </IconButton>
         </div>
       )}
-      {pending && <TransferDialog transfer={transfer} release={release} />}
     </>
   )
 }

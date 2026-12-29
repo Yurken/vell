@@ -4,6 +4,8 @@ import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useReducer, useState } from 'react'
 import { paperAt, uid, type EditProject, type Project, type Source, type Workspace } from '../../shared/model'
 import { activeMaterials, compose, materialIssue, materialAnchors, type Material } from './shared'
+import { requestOnly } from './materialScope'
+import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import { runSelection } from './runEvidence'
 import { studyForRequest, studyPreview } from './studyScope'
 import { useTask } from './useTask'
@@ -32,6 +34,13 @@ export function useAssistant(
   const prompt = project.assistantDraft ?? ''
   const [attachment, setAttachment] = useState<Attachment>()
   const [selection, setSelection] = useState<Selection>()
+  useSelectionRevocation(() => {
+    setSelection((current) => {
+      if (!current?.items.some((m) => m.captureOrigin === 'external')) return current
+      const items = current.items.filter((m) => m.captureOrigin !== 'external')
+      return items.length ? { items, session: current.session } : undefined
+    })
+  })
   const [archive, setArchive] = useState<string>()
   const [mode, setMode] = useState<Mode>('assist')
   const { run, running, stop, ready } = useTask(project, edit, settings, apiKey, notify)
@@ -55,6 +64,7 @@ export function useAssistant(
   const materials = selection?.session === session ? activeMaterials(project, selection.items) : []
   const active = scoped?.source.quote ? scoped.source : undefined
   const include = !!scoped?.enabled
+  const isolated = requestOnly(project, materials)
   const hasStudyPages = materials.some((item) => !!item.study)
   const hasComparison = materials.some((item) => item.matrix)
   const matrix = hasComparison && matrixScope(prompt, materials, include)
@@ -76,7 +86,9 @@ export function useAssistant(
   }
   function receive(input: Preparation) {
     setAttachment(input.source ? { source: input.source, enabled: true, session } : undefined)
-    const items = input.materials.filter((item) => item.text.trim()).map((item) => ({ ...item, id: uid() }))
+    const items = input.materials
+      .filter((item) => item.text.trim())
+      .map((item) => ({ ...item, id: uid(), oneTurn: input.isolated }))
     const preview = items.length === input.materials.length ? studyPreview(input.prompt, items) : undefined
     setSelection(items.length ? { session, items, preview } : undefined)
     if (input.reminder) notify(input.reminder)
@@ -149,9 +161,8 @@ export function useAssistant(
     return run({
       question,
       study,
-      hasStudyPages,
+      isolated,
       matrix,
-      hasComparison,
       prompt: fullPrompt,
       page,
       source: page ? scoped?.source : undefined,
@@ -183,7 +194,7 @@ export function useAssistant(
     hasStudyPages,
     matrix,
     hasComparison,
-    isolated: hasStudyPages || hasComparison || !!project.assistantDraftOnly,
+    isolated,
     active,
     mode,
     setMode,

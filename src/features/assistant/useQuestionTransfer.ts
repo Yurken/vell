@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useReducer, useState } from 'react'
+import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import type { EditProject, Message, Prepare, Project, Source } from '../../shared/model'
 import { editQuestion } from '../workspace/edits'
 import {
@@ -10,7 +11,7 @@ import {
   type QuestionChange,
 } from './questionTransfer'
 
-export type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string; isolated?: boolean }
+export type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string }
 type Transfer = { before: QuestionState } & (
   | { kind: 'incoming'; input: Preparation }
   | { kind: 'restore' | 'clear' }
@@ -26,6 +27,14 @@ export function useQuestionTransfer(
 ) {
   const state = questionState(project)
   const [next, show] = useState<Transfer>()
+  const [skillSession, release] = useReducer((n: number) => n + 1, 0)
+  useSelectionRevocation(() => {
+    show((pending) =>
+      pending?.kind === 'incoming' && pending.input.materials.some((m) => m.captureOrigin === 'external')
+        ? undefined
+        : pending,
+    )
+  })
   const pending =
     next?.before.session === state.session && next.before.projectId === state.projectId ? next : undefined
 
@@ -58,12 +67,16 @@ export function useQuestionTransfer(
     })
     show(undefined)
     if (!saved) notify('草稿已变更，请重新选择')
-    else if (input) receive(input)
+    else if (input) {
+      if (action !== 'replace' || input.isolated) release()
+      enter()
+      receive(input)
+      input.onAccepted?.()
+    }
     return saved
   }
 
   function request(input: Preparation) {
-    enter()
     const transfer = { kind: 'incoming', before: state, input } as const
     if (needsConfirmation(state, hasScope, input.prompt)) show(transfer)
     else apply(transfer, 'replace')
@@ -74,7 +87,7 @@ export function useQuestionTransfer(
     show(transfer)
     return false
   }
-  const prepare: Prepare = ({ prompt, materials, isolated }) => request({ prompt, materials, isolated })
+  const prepare: Prepare = (input) => request(input)
   function ask(source: Source) {
     request({ prompt: '解释这段原文，并说明适用条件。', source, materials: [] })
   }
@@ -92,6 +105,7 @@ export function useQuestionTransfer(
   }
   return {
     ask,
+    skillSession,
     retry,
     prepare,
     setPrompt,

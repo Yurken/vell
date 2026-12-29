@@ -59,7 +59,11 @@ export function ExcerptReview({ destination, items, back, locate, retain, select
                     set(next)
                   }}
                 />
-                {item.translation ? item.translation.language + '译文' : '原文'}
+                {item.ocr !== undefined
+                  ? '识别文字'
+                  : item.translation
+                    ? item.translation.language + '译文'
+                    : '原文'}
               </label>
               <button className="link" onClick={() => locate(item.source)}>
                 第 {item.source.page} 页
