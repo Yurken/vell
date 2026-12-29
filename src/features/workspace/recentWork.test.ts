@@ -3,7 +3,7 @@ import { emptyWorkspace, currentProject, paperTab } from '../../shared/model'
 import { createPaper, currentLocation, navigate, travel } from './shared'
 import { removePaper, restorePaper } from '../library/removal'
 import { manifest, decodeManifest } from '../backup/shared'
-import { asBib } from '../writing/shared'
+import { asBib } from '../writing/texWriter'
 import { recentPlaces, pendingChecks } from './recentWork'
 
 it('同一篇论文只出现最新位置；移除后移出续接，保留引文和 PDF，恢复后风险消失', () => {

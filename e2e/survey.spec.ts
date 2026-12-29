@@ -31,7 +31,7 @@ async function importRis(page: Page) {
   await page.goto('/')
   await nav(page, '文献库')
   await button(page, '发现文献').click()
-  await button(page, 'RIS / BibTeX').click()
+  await button(page, 'RIS / BibTeX / Zotero').click()
   await page
     .getByLabel('导入书目')
     .setInputFiles({ name: 'records.ris', mimeType: 'text/plain', buffer: Buffer.from(ris) })
@@ -55,7 +55,7 @@ test('本地书目去重、筛选与排除原因能跨重启保留', async ({ pa
   await page.getByLabel('排除理由').fill('研究范围不符')
   await button(page, '保存筛选').click()
   await button(page, '发现文献').click()
-  await button(page, 'RIS / BibTeX').click()
+  await button(page, 'RIS / BibTeX / Zotero').click()
   await page.getByLabel('书目内容').fill('@article{x,title={跨领域研究},doi={10.0000/rejected}}')
   await button(page, '预览导入').click()
   await expect(page.locator('.lib-options')).toContainText('已在书目')

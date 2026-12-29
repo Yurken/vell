@@ -60,7 +60,7 @@ fn render(input: Value) -> Result<tex::Source, String> {
 }
 
 #[test]
-fn only_web_references_can_omit_a_page_number() {
+fn only_explicit_unpaged_or_web_references_can_omit_a_page_number() {
     let mut data = example();
     data["blocks"][1]["cite"]["page"] = json!(0);
     assert!(render(data.clone()).is_err());
@@ -68,6 +68,99 @@ fn only_web_references_can_omit_a_page_number() {
     assert!(render(data.clone()).unwrap().text.contains(r"\cite{v1}"));
     data["blocks"][1]["cite"]["page"] = json!(12);
     assert!(render(data).is_err());
+    let mut data = example();
+    data["blocks"][1]["extraCites"] = json!([{"number":1,"page":0,"unpaged":true}]);
+    assert!(render(data.clone())
+        .unwrap()
+        .text
+        .contains(r"\cite[p.~7]{v1} \cite{v1}"));
+    data["blocks"][1]["extraCites"][0]["page"] = json!(4);
+    assert!(render(data).is_err());
+}
+
+fn mathematical_draft() -> Value {
+    json!({"title":"排版测试","blocks":[
+        {"text":r"损失函数 $L_2$ 见式 \eqref{eq:loss}。"},
+        {"text": r"$$\frac{1}{n}\sum_{i=1}^n(x_i-y_i)^2$$ {#eq:loss}"},
+        {"text": r"$$\sqrt{x}+\alpha$$"},
+        {"text":"| 模型 | $L_2$ |\n| --- | ---: |\n| A & B | 20% |"}
+    ], "references":[]})
+}
+
+#[test]
+fn grammar_is_local_and_equations_alone_trigger_a_second_pass() {
+    let rendered = render(mathematical_draft()).unwrap();
+    assert!(rendered.references);
+    assert!(rendered.notices.is_empty());
+    for expected in [
+        r"$L_2$",
+        r"\eqref{eq:loss}",
+        r"\begin{equation}\label{eq:loss}",
+        r"\frac{1}{n}\sum_{i=1}^n(x_i-y_i)^2",
+        r"\[\sqrt{x}+\alpha\]",
+        r"\begin{tabular}{lr}",
+        r"\toprule",
+        r"\midrule",
+        r"\bottomrule",
+        r"A \& B & 20\% \\",
+    ] {
+        assert!(rendered.text.contains(expected), "{expected}");
+    }
+    let row = rendered
+        .text
+        .lines()
+        .position(|line| line.contains("midrule"))
+        .unwrap()
+        + 1;
+    assert!(tex::diagnose(&format!("l.{row}"), &rendered).contains("第 4 段"));
+}
+
+#[test]
+fn invalid_math_and_bad_labels_cannot_break_out_of_a_paragraph_or_table() {
+    for value in [
+        r"\input{file}",
+        r"\frac{1}{\input{x}}",
+        r"\catcode",
+        r"^^5cinput",
+        r"\csname",
+        r"\frac{1}",
+        r"x^",
+        r"{x",
+        r"x_a_b",
+        r"\alphaevil",
+        r"\sqrt{}",
+        r"{{{{{{{{{x}}}}}}}}}",
+        r"\write18",
+        r"a&b",
+        r"x%y",
+    ] {
+        assert!(!math::safe(value), "{value}");
+    }
+    assert!(!math::safe(&"x".repeat(1025)));
+    let mut data = mathematical_draft();
+    data["blocks"][2]["text"] = json!(r"$$z$$ {#eq:loss}");
+    data["blocks"][3]["text"] =
+        json!("| \\\\ | $\\input{bad}$ |\n| --- | ---: |\n| \\end{tabular} | $^^5c$ |");
+    let rendered = render(data).unwrap();
+    assert!(!rendered.references);
+    assert!(!rendered.notices.is_empty());
+    for control in [r"\input", r"\label", r"\eqref", "^^"] {
+        assert!(!rendered.text.contains(control));
+    }
+    assert_eq!(rendered.text.matches(r"\end{tabular}").count(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires a system installation of TeX Live"]
+async fn installed_xelatex_resolves_numbered_equations_and_tables() {
+    let (proof, pdf) = build(
+        render(mathematical_draft()).unwrap(),
+        installation().unwrap(),
+    )
+    .await
+    .unwrap();
+    assert!(proof.warnings.is_empty(), "{:?}", proof.warnings);
+    assert!(pdf.starts_with(b"%PDF-"));
 }
 
 fn multi_source_example() -> Value {

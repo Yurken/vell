@@ -2,6 +2,7 @@ import type { Paper, Project } from '../../shared/model'
 import { absorbCandidate, doiKey, entries, hasPdf, titleKey, type Entry } from './records'
 import { tagsOf } from './shared'
 import type { Candidate } from './types'
+import { copyBib } from './bibMetadata'
 
 export const mergeFields = {
   title: '标题',
@@ -14,7 +15,7 @@ export const mergeFields = {
 }
 type Field = keyof typeof mergeFields
 export const fields = Object.keys(mergeFields) as Field[]
-export type MergePlan = { preferred: string; fields: Record<Field, string>; decision: string }
+export type MergePlan = { preferred: string; fields: Record<Field, string>; decision: string; bib?: string }
 type Group = { basis: string; items: Entry[] }
 
 function identity(item: Entry) {
@@ -52,6 +53,7 @@ export function mergePlan(preferred: Entry, other: Entry): MergePlan {
     preferred.screening && other.screening && preferred.screening.status !== other.screening.status
   return {
     preferred: preferred.id,
+    bib: preferred.bib ? preferred.id : other.bib ? other.id : undefined,
     fields: fieldsToKeep,
     decision: conflict ? '' : preferred.screening || !other.screening ? preferred.id : other.id,
   }
@@ -79,12 +81,15 @@ export function mergeEntries(p: Project, aId: string, second: string | Candidate
   const decision = choose(plan.decision)
   if (!base || fields.some((key) => !choose(plan.fields[key]))) return '请选择要保留的字段。'
   if (!decision) return '请选择要保留的筛选结论。'
+  if (plan.bib && !choose(plan.bib)?.bib) return '出版信息已变化，请重新选择。'
   if (!choose(plan.fields.title)!.title.trim()) return '标题不能为空。'
   // The PDF hash and every existing page anchor remain stable even when
   // the user prefers the candidate's bibliographic metadata.
   const kept = incoming || hasPdf(a) ? a : hasPdf(b) ? b : base
   const absorbed = kept === a ? b : a
   if (hasPdf(absorbed)) return 'PDF 需要独立保存。'
+  const bib = plan.bib ? choose(plan.bib)?.bib : (kept.bib ?? absorbed.bib)
+  if (bib) kept.bib = copyBib(bib)
   for (const key of fields) {
     const source = choose(plan.fields[key])!
     if (key === 'venue' || key === 'bibKey') kept[key] = source[key]

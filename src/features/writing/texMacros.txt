@@ -1,0 +1,9 @@
+0 alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega
+0 Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega
+0 sum prod int iint oint infty partial nabla pm mp times div cdot circ star ast bullet otimes oplus
+0 le leq ge geq neq ne approx sim simeq equiv propto ll gg in notin subset subseteq supset supseteq cap cup emptyset forall exists neg land lor
+0 to mapsto rightarrow leftarrow Rightarrow Leftarrow Leftrightarrow rightleftharpoons
+0 sin cos tan arcsin arccos arctan sinh cosh tanh log exp ln max min arg lim det gcd sup inf
+0 ldots cdots vdots ddots dots vert Vert lVert rVert lvert rvert langle rangle lceil rceil lfloor rfloor quad qquad
+1 sqrt hat bar tilde dot ddot vec overline underline mathbb mathbf mathrm mathcal mathit operatorname mod
+2 frac dfrac tfrac binom

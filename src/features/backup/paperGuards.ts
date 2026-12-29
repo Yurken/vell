@@ -1,4 +1,5 @@
 import { type Guard, str, bool, number, page, object, list, shape, anchor } from './guards'
+import { validBib } from '../library/bibMetadata'
 export const screening = shape({ status: str, reason: str })
 const cell = shape(
   { modified: number, checked: bool },
@@ -20,6 +21,7 @@ const paperFields = shape(
   {
     abstract: str,
     bibKey: str,
+    bib: validBib,
     venue: str,
     screeningHistory: list(screening),
     spread: bool,

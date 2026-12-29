@@ -4,6 +4,7 @@ import { Fragment, useLayoutEffect, useRef } from 'react'
 import {
   blockSources,
   currentDraft,
+  paperTab,
   type Block,
   type EditProject,
   type Project,
@@ -115,6 +116,28 @@ export function BlockSources({ citations, quotes, b, edit, project, openSource, 
         ))}
       {b.annotation && <AnnotationNotice record={b} project={project} edit={edit} />}
       {b.web && <WebCitation source={b.web} />}
+      {b.referenceIds?.map((id) => {
+        if (blockSources(b).some((s) => s.paperId === id)) return null
+        const ref = citations.frozen.get(id) ?? citations.files.get(id)
+        const title = ref?.title || '题名待补'
+        const label = (ref?.bibKey || '书目') + ' · ' + title
+        if (!citations.files.has(id) || project.removedPapers?.some((item) => item.paper.id === id))
+          return (
+            <span className="muted" key={id}>
+              {label} · 原文不在库中
+            </span>
+          )
+        return (
+          <button
+            className="ghost cut block-note"
+            key={id}
+            title={label}
+            onClick={() => pick({ tab: paperTab(id), title, category: '参考文献' })}
+          >
+            {label}
+          </button>
+        )
+      })}
       {blockSources(b).map((source, i) => (
         <Fragment key={i}>
           {quotes && source.quote && <blockquote className="quote">{source.quote}</blockquote>}

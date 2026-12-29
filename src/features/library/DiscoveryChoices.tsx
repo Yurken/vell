@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { AdjacentPdfs } from './AdjacentPdfs'
+import type { EvidenceTarget } from '../research/planEvidence'
 import { DiscoveryRecord } from './DiscoveryRecord'
 import type { ResultsPosition } from './discoveryResume'
 import { Dialog } from '../../shared/ui'
@@ -10,6 +12,7 @@ import type { Candidate, DiscoveryScope } from './types'
 
 export function Choices(
   props: ChoicesProps & {
+    target?: EvidenceTarget
     resolve?: (row: ImportRow, position: ResultsPosition, query?: string) => void
   },
 ) {
@@ -35,6 +38,8 @@ export function Choices(
     read,
   } = state
   const [review, setReview] = useState<{ a: Entry; b: Candidate }>()
+  const [matching, setMatching] = useState(false)
+  const [paired, setPaired] = useState(false)
   const start = page * 25
   if (!rows.length)
     return (
@@ -49,6 +54,18 @@ export function Choices(
         <Dialog title="核对书目" onClose={() => setReview(undefined)}>
           <Decisions {...review} edit={edit} notify={notify} close={() => setReview(undefined)} incoming />
         </Dialog>
+      )}
+      {matching && (
+        <AdjacentPdfs
+          key={props.project.id}
+          {...props}
+          rows={rows}
+          added={added}
+          close={(linked) => {
+            if (linked) setPaired(true)
+            setMatching(false)
+          }}
+        />
       )}
       <div className="row wrap lib-watch">
         {feed && (
@@ -72,6 +89,11 @@ export function Choices(
         {feed && !!unreadHere.length && (
           <button className="ghost" onClick={() => read(unreadHere)}>
             本范围标为已读
+          </button>
+        )}
+        {props.local && (added.length > 0 || rows.some((r) => r.status === 'candidate')) && (
+          <button className="ghost" onClick={() => setMatching(true)}>
+            匹配 PDF
           </button>
         )}
         {eligible.length > 0 && (
@@ -110,8 +132,8 @@ export function Choices(
         )}
         <div className="fill" />
         {onCancel ? (
-          <button className="btn" onClick={onCancel}>
-            取消
+          <button className="btn" onClick={paired ? props.onClose : onCancel}>
+            {paired ? '完成' : '取消'}
           </button>
         ) : (
           !!added.length && (

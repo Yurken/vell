@@ -20,7 +20,7 @@ export function ImportBibliography({
           ref={file}
           type="file"
           aria-label="导入书目"
-          accept=".ris,.bib,.bibtex"
+          accept=".ris,.bib,.bibtex,.json"
           onChange={(e) => {
             const f = e.target.files?.[0]
             if (f) {
@@ -46,7 +46,7 @@ export function ImportBibliography({
             className="field"
             rows={5}
             aria-label="书目内容"
-            placeholder="粘贴 RIS 或 BibTeX"
+            placeholder="粘贴 RIS、BibTeX 或 Zotero CSL JSON"
             disabled={!!progress}
             value={pasted}
             onChange={(e) => {

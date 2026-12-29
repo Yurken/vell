@@ -1,4 +1,5 @@
 import type { Candidate, Screening } from '../library/types'
+import { copyBib } from '../library/bibMetadata'
 import type { Paper, Project, Run, Source, WebExcerpt } from '../../shared/model'
 import type { PackageScope } from './packageScope'
 
@@ -34,6 +35,7 @@ function citation(entry: Candidate | Paper, scope: PackageScope) {
     year,
     doi,
     bibKey,
+    bib: copyBib(entry.bib),
     venue,
     tags,
     ...(scope.reviews && {

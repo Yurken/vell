@@ -1,5 +1,6 @@
 import { currentProject, type Project, type Paper, type Workspace } from '../../shared/model'
 import { restorePaper } from '../library/removal'
+import { copyBib } from '../library/bibMetadata'
 
 export type PaperCopy = { project: Project; paper: Paper; removed?: boolean }
 export type SharedPaper = { paper: Paper; projects: string[]; matches: PaperCopy[] }
@@ -42,6 +43,7 @@ export function sharePaper(f: Paper): Paper {
     id,
     title,
     bibKey: f.bibKey,
+    bib: copyBib(f.bib),
     venue: f.venue,
     authors,
     year,

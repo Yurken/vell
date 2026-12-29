@@ -138,7 +138,7 @@ test('已移除 PDF 可直接补配候选条目，保持原题名和批注', asy
   await rename(page)
   await remove(page)
   await button(page, '发现文献').click()
-  await button(page, 'RIS / BibTeX').click()
+  await button(page, 'RIS / BibTeX / Zotero').click()
   await page.getByLabel('书目内容').fill('@article{a,title={另一个题名},author={Lin},year={2024}}')
   await button(page, '预览导入').click()
   await button(page, '加入项目 · 1').click()

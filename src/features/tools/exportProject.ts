@@ -1,6 +1,7 @@
 import type { Project, Draft } from '../../shared/model'
 import { draftFigures } from '../writing/figures'
-import { asBib, asMarkdown, asTex, figurePath } from '../writing/shared'
+import { asMarkdown, figurePath } from '../writing/shared'
+import { asBib, asTex } from '../writing/texWriter'
 import { download } from '../../shared/files'
 import { downloadPackage } from './packages'
 import { noteMarkdown } from '../notes/shared'

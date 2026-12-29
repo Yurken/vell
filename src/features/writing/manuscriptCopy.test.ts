@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { createProject, currentDraft, newDraft, type Run } from '../../shared/model'
 import { createPaper, newNote } from '../workspace/shared'
 import { decodeManifest, manifest } from '../backup/shared'
-import { asBib } from './shared'
+import { asBib } from './texWriter'
 import { copyScope, manuscriptCopy } from './manuscriptCopy'
 
 function fixture() {

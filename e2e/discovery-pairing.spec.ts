@@ -38,7 +38,7 @@ function ris(title: string, doi = '', year = '', author = '') {
 async function file(page: Page, records: string[]) {
   await button(page, '发现文献').click()
   const d = discover(page)
-  await button(d, 'RIS / BibTeX').click()
+  await button(d, 'RIS / BibTeX / Zotero').click()
   await d.getByLabel('导入书目').setInputFiles({
     name: '资料.ris',
     mimeType: 'text/plain',

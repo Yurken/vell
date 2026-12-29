@@ -99,6 +99,8 @@ function merge(project: Project, draft: Draft, i: number): Change | string {
   if (right.runId) joined.runId = right.runId
   if (right.metricSummary) joined.metricSummary = right.metricSummary
   if (right.runIds?.length) joined.runIds = [...new Set([...(left.runIds ?? []), ...right.runIds])]
+  if (right.referenceIds?.length)
+    joined.referenceIds = [...new Set([...(left.referenceIds ?? []), ...right.referenceIds])]
 
   // Keep separate selections on a single page. When a web excerpt occupies
   // the primary slot, every PDF selection remains available as an extra.
@@ -148,6 +150,7 @@ function plan(
     if (
       !block.section &&
       (block.source ||
+        block.referenceIds?.length ||
         block.extraSources?.length ||
         block.web ||
         block.matrixCell ||

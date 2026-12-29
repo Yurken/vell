@@ -1,6 +1,10 @@
 //! Local, text-only XeLaTeX proof. Never invoke a shell or accept source files.
 #[path = "compile_images.rs"]
 mod images;
+#[path = "compile_math.rs"]
+mod math;
+#[path = "compile_syntax.rs"]
+mod syntax;
 #[path = "compile_tex.rs"]
 mod tex;
 
@@ -223,6 +227,7 @@ async fn build(source: tex::Source, bin: PathBuf) -> Result<(Proof, Vec<u8>), St
     }
     let bytes = read(work, "draft.pdf", 64 * 1024 * 1024).await?;
     let token = checked_digest(&bytes).map_err(|_| OUTPUT)?;
+    warnings.extend(source.notices);
     Ok((Proof { token, warnings }, bytes))
 }
 

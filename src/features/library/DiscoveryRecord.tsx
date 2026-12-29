@@ -2,6 +2,7 @@ import { uid } from '../../shared/model'
 import { mergeBlocker, fields } from './merge'
 import { citationKey, statusLabels, type ImportRow, type Entry } from './records'
 import { resultAccess, scopeLabels } from './feedScope'
+import { sameBib } from './bibMetadata'
 import type { useChoices } from './useChoices'
 import type { ResultsPosition } from './discoveryResume'
 import type { Candidate, DiscoveryFeed } from './types'
@@ -48,7 +49,9 @@ export function DiscoveryRecord({
         {arrivals.has(id) && <span className="lib-new good">新出现</span>}
         <strong>{item.title || '无标题'}</strong>
         <div className="lib-meta">
-          {[item.authors, item.venue, item.year, item.doi].filter(Boolean).join(' · ')}
+          {[item.authors, item.venue, item.year, item.doi, item.bib && '@' + item.bib.type]
+            .filter(Boolean)
+            .join(' · ')}
         </div>
         {screening && (
           <div className="lib-meta">
@@ -87,7 +90,8 @@ export function DiscoveryRecord({
         {!localOnly &&
           existing &&
           !mergeBlocker(existing, { ...item, id: 'preview' }) &&
-          [...fields, 'tags' as const].some((key) => item[key] && item[key] !== existing[key]) && (
+          ((item.bib && !sameBib(item.bib, existing.bib)) ||
+            [...fields, 'tags' as const].some((key) => item[key] && item[key] !== existing[key])) && (
             <button className="link" onClick={() => review({ a: existing, b: { ...item, id: uid() } })}>
               核对字段
             </button>

@@ -12,7 +12,10 @@ import { webDescription } from '../web/address'
 // Never substitute the live library for a missing historical reference.
 export function hasFrozenPapers(copy: Snapshot) {
   const ids = new Set(copy.papers?.map((p) => p.id))
-  return copy.blocks.every((b) => blockSources(b).every((s) => ids.has(s.paperId)))
+  return copy.blocks.every(
+    (b) =>
+      blockSources(b).every((s) => ids.has(s.paperId)) && (b.referenceIds ?? []).every((id) => ids.has(id)),
+  )
 }
 
 export function passageSources(block: Block, papers: Map<string, Reference>) {
@@ -24,7 +27,10 @@ export function passageSources(block: Block, papers: Map<string, Reference>) {
     accessed: article?.accessed ?? block.web.accessed,
   }
   const pages = citedPages(block).map((source) => ({ source, paper: papers.get(source.paperId) }))
-  return { web, pages }
+  const books = (block.referenceIds ?? [])
+    .filter((id) => !pages.some(({ source }) => source.paperId === id))
+    .map((id) => ({ id, paper: papers.get(id) }))
+  return { web, pages, books }
 }
 
 // Page labels are unique in the rendered manuscript. Keep other selections on
@@ -69,12 +75,13 @@ export function submittedContent(copy: Snapshot) {
 export function submittedMarkdown(copy: Snapshot, figures?: Map<number, string>) {
   const { paragraphs, references } = submittedContent(copy)
   const lines = ['# ' + copy.title]
-  for (const [index, { block, web, pages, run: single, related }] of paragraphs.entries()) {
+  for (const [index, { block, web, pages, books, run: single, related }] of paragraphs.entries()) {
     const image = figures?.get(index)
     if (image) lines.push('![插图](' + image + ')')
     const sources = [
       ...(web ? [webDescription(web)] : []),
       ...pages.map(({ source, paper }) => (paper?.title || '原文') + '，第 ' + source.page + ' 页'),
+      ...books.map(({ paper }) => paper?.title || '缺少书目'),
     ]
     lines.push(
       (block.section ? '## ' : '') + block.text + sources.map((label) => ' [' + label + ']').join(''),

@@ -4,13 +4,13 @@ import { useBackupDrop } from './useBackupDrop'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { workspaceStore as store } from '../workspace/useWorkspace'
-import { database, type Database } from '../workspace/storage'
+import { database } from '../workspace/storage'
 import { copies, manifest } from './shared'
 import { nativePreview, filePreview, savePreview, type Preview } from './archivePreview'
 import { saveManifest } from './saveManifest'
 import { selectedProjects } from './selection'
 import { useBackupSelection } from './useBackupSelection'
-import { convertLegacy, type Legacy } from './legacy'
+import { inspectLegacy } from './legacyPreview'
 import type { Account } from './WebDavPanel'
 export type { BackupSelection } from './useBackupSelection'
 
@@ -100,30 +100,11 @@ export function useBackup(onClose: () => void) {
 
   const migrate = () =>
     run('正在只读核对旧库…', async () => {
-      const base = await synced()
-      const path = await open({
-        multiple: false,
-        filters: [{ name: '小妍 SQLite', extensions: ['db', 'sqlite', 'sqlite3'] }],
-      })
-      if (!path) return
-      const report = await invoke<Legacy>('preview_migration', { path, pdfs, attachments })
-      const { project, issues, source, mapped, attachments: reportResult } = convertLegacy(report)
-      const commit: Database['save'] = (revision, data) =>
-        invoke('apply_migration', { path, pdfs, attachments, token: report.token, revision, data })
-      setPreview({
-        base,
-        ...copies(base, { projects: [project], active: project.id }),
-        commit,
-        legacy: {
-          title: source,
-          issues,
-          counts: report.counts,
-          bytes: report.bytes,
-          mapped,
-          attachments: reportResult,
-        },
-      })
+      await inspectLegacy(await synced(), pdfs, attachments, setPreview)
     })
+
+  const regroup = (grouped: boolean) =>
+    run('正在核对项目归属…', async () => preview?.legacy?.regroup?.(grouped))
 
   const apply = (targetId?: string) =>
     run(targetId ? '正在加入文稿…' : '正在保存副本…', async () => {
@@ -164,6 +145,7 @@ export function useBackup(onClose: () => void) {
     save,
     read,
     migrate,
+    regroup,
     apply,
     upload,
     list,

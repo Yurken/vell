@@ -3,7 +3,8 @@ import { createProject, currentDraft } from '../../shared/model'
 import { parseBibliography } from '../library/bibliography'
 import { addCandidates, pairPdf } from '../library/records'
 import { citationKeys } from '../library/keys'
-import { asTex, asBib, makeSnapshot, restoreDraft } from './shared'
+import { makeSnapshot, restoreDraft } from './shared'
+import { asTex, asBib } from './texWriter'
 
 it('BibTeX 键随全文配对、文稿、版本和导出保持一致', () => {
   const p = createProject('项目'),
@@ -14,8 +15,8 @@ it('BibTeX 键随全文配对、文稿、版本和导出保持一致', () => {
   d.blocks[0].source = { paperId: 'abcdef', quote: '文献', page: 3 }
   const restored = restoreDraft(makeSnapshot(d, p))
   p.papers[0].bibKey = 'NewKey'
-  expect(asBib(p, d)).toContain('@misc{NewKey,')
-  expect(asBib(p, restored)).toContain('@misc{Lin:2018_a,')
+  expect(asBib(p, d)).toContain('@article{NewKey,')
+  expect(asBib(p, restored)).toContain('@article{Lin:2018_a,')
   expect(asTex(p, restored)).toContain('\\cite[p.~3]{Lin:2018_a}')
   expect(asTex(p, restored)).toContain('\\bibitem{Lin:2018_a}')
 })

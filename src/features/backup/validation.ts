@@ -14,6 +14,7 @@ import {
   cursor,
 } from './guards'
 import { annotationLink } from './annotationGuard'
+import { validBib } from '../library/bibMetadata'
 import { screening, study, paper } from './paperGuards'
 import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
@@ -177,6 +178,11 @@ const block: Guard = (x) =>
     {
       image: validAttachment,
       embedded: (v) => v === true,
+      referenceIds: (v) =>
+        Array.isArray(v) &&
+        v.length > 0 &&
+        v.every((id) => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)) &&
+        new Set(v).size === v.length,
       annotation: annotationLink,
       noteAt: number,
       extraSources: list(anchor),
@@ -198,7 +204,7 @@ const blocks: Guard = (x) => Array.isArray(x) && x.length > 0 && x.every(block)
 const papers = list(
   shape(
     { id: str, title: str, authors: str, year: str, doi: str },
-    { bibKey: str, venue: str, url: str, accessed: str },
+    { bibKey: str, venue: str, bib: validBib, url: str, accessed: str },
   ),
 )
 const runs = list(shape({ id: str, name: str, result: str }, { source: anchor }))
@@ -283,7 +289,7 @@ const submission = shape(
 
 const citation = shape(
   { title: str, authors: str, year: str, doi: str, tags: str, abstract: str },
-  { venue: str, bibKey: str },
+  { venue: str, bibKey: str, bib: validBib },
 )
 const feed = shape(
   { query: str, records: list(citation), unread: strList },
@@ -327,7 +333,9 @@ export const validExtensions = shape(
     noteId: str,
     noteFilter: str,
     compareRuns: strList,
-    candidates: list(shape({}, { screening, bibKey: str, venue: str, screeningHistory: list(screening) })),
+    candidates: list(
+      shape({}, { screening, bibKey: str, bib: validBib, venue: str, screeningHistory: list(screening) }),
+    ),
     libraryFilter: str,
     deletedNotes: list(shape({ note, deleted: number, position: number })),
     paperVersions: list(shape({ a: str, b: str })),

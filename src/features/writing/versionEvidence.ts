@@ -16,7 +16,7 @@ export const runIds = (b: Block) => [...new Set([...(b.runId ? [b.runId] : []), 
 export const locationKey = (s?: Source) => s && [anchorKey(s), !!s.textRegion]
 export const runKey = (r: SavedRun) => JSON.stringify([r.name, r.result, locationKey(r.source)])
 export const referenceKey = (p: Reference) =>
-  JSON.stringify([p.title, p.authors, p.venue, p.year, p.doi, p.bibKey, p.url, p.accessed])
+  JSON.stringify([p.title, p.authors, p.venue, p.year, p.doi, p.bibKey, p.url, p.accessed, p.bib])
 export const description = (r: Reference) =>
   [r.title, r.authors, r.venue, r.year, r.doi, r.bibKey, r.url, r.accessed].filter(Boolean).join(' · ')
 
@@ -60,7 +60,10 @@ type Update = {
 
 export function updates(p: Project, d: Draft) {
   const { papers, runs, issue } = lookup(p)
-  const cites = locations(d.blocks, (b) => blockSources(b).map((s) => s.paperId))
+  const cites = locations(d.blocks, (b) => [
+    ...blockSources(b).map((s) => s.paperId),
+    ...(b.referenceIds ?? []),
+  ])
   const related = locations(d.blocks, runIds)
   const rows: Update[] = []
   for (const saved of d.frozenPapers ?? []) {

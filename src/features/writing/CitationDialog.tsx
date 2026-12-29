@@ -17,13 +17,18 @@ export function CitationDialog({ project, edit, block, close }: Props) {
   const [experiments, toggle] = useState(!project.papers.length)
   const [runs, change] = useState(noRunChanges)
   const [selection, set] = useState<Source[]>(baseline.extraSources ?? [])
+  const [removeBooks, remove] = useState<string[]>([])
   const [error, fail] = useState('')
   const draft = currentDraft(project)
   const linked = !baseline.metricSummary && !!runIds(baseline).length
   const canPick = !baseline.metricSummary && !!project.runs.length
   const runChanges = runs.add.length + runs.remove.length
   const issue = runChanges ? resolveRunLinks(project, draft, baseline, runs).issue : undefined
-  const changed = !!runChanges || JSON.stringify(selection) !== JSON.stringify(baseline.extraSources ?? [])
+  const books = (baseline.referenceIds ?? []).filter((id) => !removeBooks.includes(id))
+  const changed =
+    !!runChanges ||
+    !!removeBooks.length ||
+    JSON.stringify(selection) !== JSON.stringify(baseline.extraSources ?? [])
   function label(s: Source) {
     return (
       (draft.frozenPapers?.find((f) => f.id === s.paperId)?.title ??
@@ -38,7 +43,7 @@ export function CitationDialog({ project, edit, block, close }: Props) {
     let done = false
     edit((p) => {
       if (p.id !== origin.projectId || p.draftId !== origin.draftId) return
-      done = replaceCitations(p, currentDraft(p), baseline, selection, runs)
+      done = replaceCitations(p, currentDraft(p), baseline, selection, runs, removeBooks)
     })
     if (!done) return fail('段落或来源已变更，请重新选择。')
     close()
@@ -48,8 +53,26 @@ export function CitationDialog({ project, edit, block, close }: Props) {
       <div className="cut" title={baseline.text}>
         {blockPreview(baseline)}
       </div>
-      {(baseline.source || baseline.web || selection.length > 0 || linked || !!runs.add.length) && (
+      {(baseline.source ||
+        baseline.web ||
+        !!books.length ||
+        selection.length > 0 ||
+        linked ||
+        !!runs.add.length) && (
         <div className="scroller citation-list">
+          {books.map((id) => {
+            const ref =
+              draft.frozenPapers?.find((r) => r.id === id) ?? project.papers.find((r) => r.id === id)
+            const name = (ref?.bibKey || '书目') + ' · ' + (ref?.title || '题名待补')
+            return (
+              <div className="row" key={id}>
+                <span className="fill cut">{name}</span>
+                <IconButton label={'移除引用 · ' + name} onClick={() => remove([...removeBooks, id])}>
+                  <X />
+                </IconButton>
+              </div>
+            )
+          })}
           {baseline.source && (
             <div className="row">
               <span className="muted">原出处</span>

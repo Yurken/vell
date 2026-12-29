@@ -41,7 +41,7 @@ async function begin(page: Page, copies = false) {
 }
 async function paste(page: Page, text = source) {
   const d = discovery(page)
-  await button(d, 'RIS / BibTeX').click()
+  await button(d, 'RIS / BibTeX / Zotero').click()
   await d.getByLabel('书目内容').fill(text)
   await button(d, '预览导入').click()
   await expect(d.locator('.lib-choice')).toHaveCount(1)

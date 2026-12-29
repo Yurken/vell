@@ -6,7 +6,7 @@ test('BibTeX 关联全文，摘录入稿时可补全书目且保留编辑中的�
   await page.locator('#left .nav').filter({ hasText: '文献库' }).first().click()
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await click('发现文献')
-  await click('RIS / BibTeX')
+  await click('RIS / BibTeX / Zotero')
   await page.getByLabel('书目内容').fill('@article{Vell:2026_a,title={科研写作}}')
   await click('预览导入')
   await click('加入项目 · 1')

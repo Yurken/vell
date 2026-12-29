@@ -10,7 +10,7 @@ async function importRecords(page: Page) {
   await page.goto('/')
   await nav(page, '文献库')
   await button(page, '发现文献').click()
-  await button(page, 'RIS / BibTeX').click()
+  await button(page, 'RIS / BibTeX / Zotero').click()
   await page
     .getByLabel('书目内容')
     .fill(

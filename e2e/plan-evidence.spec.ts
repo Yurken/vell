@@ -71,7 +71,7 @@ test('由假设查找项目全文和书目已有全文，两条同文异源的�
   await link(page, '支持')
   await button(page, '查找依据').click()
   const discovery = modal(page, '发现文献')
-  await button(discovery, 'RIS / BibTeX').click()
+  await button(discovery, 'RIS / BibTeX / Zotero').click()
   await discovery.getByLabel('书目内容').fill('TY  - JOUR\nTI  - 来源乙\nER  -')
   await button(discovery, '预览导入').click()
   await expect(button(discovery, '打开全文')).toHaveCount(0)

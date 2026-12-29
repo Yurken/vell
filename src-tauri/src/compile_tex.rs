@@ -1,5 +1,5 @@
-//! Generate one closed template. No string supplied by the renderer becomes TeX syntax,
-//! an executable name, a file name, a bibliography key or a command-line option.
+//! Generate a closed template. The native parser accepts a limited math grammar,
+//! never arbitrary TeX, file names, bibliography keys or command-line options.
 use serde::Deserialize;
 use std::{collections::HashSet, fmt::Write};
 
@@ -28,9 +28,11 @@ struct Citation {
     page: u32,
     #[serde(default)]
     web: bool,
+    #[serde(default)]
+    unpaged: bool,
 }
 
-fn escaped(raw: &str) -> String {
+pub(super) fn escaped(raw: &str) -> String {
     let mut text = String::with_capacity(raw.len());
     for c in raw.chars() {
         match c {
@@ -53,6 +55,7 @@ pub struct Source {
     pub figures: Vec<Vec<u8>>,
     pub paragraphs: Vec<(usize, usize)>,
     pub references: bool,
+    pub notices: Vec<String>,
 }
 
 pub fn render(draft: &Manuscript) -> Result<Source, String> {
@@ -72,6 +75,17 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
     let mut text = String::from("\\documentclass[UTF8,fontset=fandol]{ctexart}\n\\date{}\n");
     let mut images = super::images::Images::default();
     let mut line = 6;
+    let mut layout = super::syntax::Layout::new(
+        draft
+            .blocks
+            .iter()
+            .filter(|b| !b.section)
+            .map(|b| b.text.as_str()),
+    );
+    if draft.blocks.iter().any(|b| b.text.contains(['$', '|'])) {
+        text.push_str("\\usepackage{amsmath,amssymb,booktabs}\n");
+        line += 1;
+    }
     if draft.blocks.iter().any(|b| b.figure.is_some()) {
         text.push_str("\\usepackage{graphicx}\n");
         line += 1;
@@ -91,16 +105,26 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
         if b.section {
             write!(text, "\\section*{{{}}}", escaped(&b.text)).unwrap();
         } else {
-            let parts = b.text.split('\n').map(escaped).collect::<Vec<_>>();
-            text.push_str(&parts.join("\n\n"));
-            line += 2 * (parts.len() - 1);
+            let body = layout.paragraph(&b.text, i + 1);
+            line += body.matches('\n').count();
+            text.push_str(&body);
         }
         if b.extra_cites.iter().any(|c| c.web) {
             return Err(format!("第 {} 段的附加引用需要 PDF 页码。", i + 1));
         }
         let mut seen = HashSet::new();
-        for &Citation { number, page, web } in b.cite.iter().chain(&b.extra_cites) {
-            if number == 0 || number > draft.references.len() || (page == 0) != web {
+        for &Citation {
+            number,
+            page,
+            web,
+            unpaged,
+        } in b.cite.iter().chain(&b.extra_cites)
+        {
+            if number == 0
+                || number > draft.references.len()
+                || (page == 0) != (web || unpaged)
+                || (web && unpaged)
+            {
                 return Err(format!("第 {} 段的引用缺少来源或页码。", i + 1));
             }
             if !seen.insert((number, page)) {
@@ -110,7 +134,7 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
             if seen.len() > 1 {
                 text.push(' ');
             }
-            if web {
+            if web || unpaged {
                 write!(text, "\\cite{{v{number}}}").unwrap();
             } else {
                 write!(text, "\\cite[p.~{page}]{{v{number}}}").unwrap();
@@ -140,7 +164,8 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
         text,
         figures: images.files,
         paragraphs,
-        references: !draft.references.is_empty(),
+        references: !draft.references.is_empty() || layout.numbered(),
+        notices: layout.warnings,
     })
 }
 

@@ -15,7 +15,7 @@ export function route(files: Input[]) {
   const name = names[0]
   // A backup is streamed by its own reader, never through read_drop_file.
   if (/\.vell$/i.test(name)) return 'backup' as const
-  if (/\.(bib|bibtex|ris)$/i.test(name)) return 'references' as const
+  if (/\.(bib|bibtex|ris|json)$/i.test(name)) return 'references' as const
   if (/\.(docx)$/i.test(name)) return 'draft' as const
   if (/\.(txt|md|markdown|mdown)$/i.test(name)) return 'text' as const
   if (/\.(csv|tsv|log)$/i.test(name)) return 'experiment' as const

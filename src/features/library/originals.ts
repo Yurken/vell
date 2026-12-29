@@ -1,6 +1,7 @@
 import type { Draft, Paper, Project, Reference, Source, Workspace } from '../../shared/model'
 import { blockSources } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
+import { copyBib } from './bibMetadata'
 
 export type Locator = Pick<Source, 'paperId' | 'page'>
 export type OriginalRequest = { source: Locator; reference?: Reference; title?: string; order?: number }
@@ -60,7 +61,7 @@ function fromCitation({ source, reference, title }: OriginalRequest, file: Match
   paper.title = ref?.title || title || paper.title
   if (ref) {
     const { authors, year, doi, venue, bibKey } = ref
-    Object.assign(paper, { authors, year, doi, venue, bibKey })
+    Object.assign(paper, { authors, year, doi, venue, bibKey, bib: copyBib(ref.bib) })
   }
   return paper
 }

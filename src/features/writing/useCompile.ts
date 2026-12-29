@@ -28,10 +28,16 @@ export async function compileManuscript(project: Project, draft: Draft, resized?
           image.width * image.height > texPixels)
       )
         throw Error('第 ' + (i + 1) + ' 段插图超过排版上限，请缩小至 8 MiB、800 万像素以内。')
-      const pages = citedPages(block).map(({ paperId, page }) => ({
-        number: numbers.get(paperId) ?? 0,
-        page,
-      }))
+      const anchors = citedPages(block)
+      const pages: { number: number; page: number; unpaged?: boolean }[] = anchors.map(
+        ({ paperId, page }) => ({
+          number: numbers.get(paperId) ?? 0,
+          page,
+        }),
+      )
+      for (const id of new Set(block.referenceIds))
+        if (!anchors.some((s) => s.paperId === id))
+          pages.push({ number: numbers.get(id) ?? 0, page: 0, unpaged: true })
       // Keep the original single-citation payload for manuscripts without extra pages.
       const cite = block.web ? { number: numbers.get(block.web.id) ?? 0, page: 0, web: true } : pages.shift()
       return {

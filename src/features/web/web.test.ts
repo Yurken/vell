@@ -1,17 +1,10 @@
+import { asTex, asBib } from '../writing/texWriter'
 import { expect, it } from 'vitest'
 import { emptyWorkspace, currentDraft, currentProject, type WebExcerpt } from '../../shared/model'
 import { manifest, decodeManifest } from '../backup/shared'
 import { newNote } from '../workspace/shared'
 import { noteMarkdown } from '../notes/shared'
-import {
-  applyInsert,
-  asTex,
-  asBib,
-  asMarkdown,
-  makeSnapshot,
-  restoreDraft,
-  references,
-} from '../writing/shared'
+import { applyInsert, asMarkdown, makeSnapshot, restoreDraft, references } from '../writing/shared'
 import { submittedMarkdown } from '../submission/shared'
 import { links } from '../research/shared'
 import { extractPage } from './extractPage'

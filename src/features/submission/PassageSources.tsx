@@ -11,11 +11,16 @@ type Props = {
   openSource: (source: Source) => void
 }
 
-export function PassageSources({ project, block, sources: { web, pages }, openSource }: Props) {
-  if (!web && !pages.length) return null
+export function PassageSources({ project, block, sources: { web, pages, books }, openSource }: Props) {
+  if (!web && !pages.length && !books.length) return null
   return (
     <div className="row wrap">
       {web && <WebCitation source={web} />}
+      {books.map(({ id, paper }) => (
+        <span key={id} className="muted">
+          {paper?.bibKey || '书目'} · {paper?.title || '未保存当时书目'}
+        </span>
+      ))}
       {pages.map(({ source, paper }) => {
         const title = paper?.title || '原文'
         const key = source.paperId + ':' + source.page

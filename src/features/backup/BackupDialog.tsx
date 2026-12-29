@@ -5,6 +5,7 @@ import { DraftPicker } from './DraftPicker'
 import { WebDavPanel } from './WebDavPanel'
 import { BackupProjects } from './BackupProjects'
 import { BackupPreview } from './BackupPreview'
+import { LegacyLocations } from './LegacyLocations'
 import { useInitialFile } from '../imports/useInitialFile'
 
 export function BackupDialog({ onClose, initial }: { onClose: () => void; initial?: File | string }) {
@@ -86,6 +87,7 @@ export function BackupDialog({ onClose, initial }: { onClose: () => void; initia
               <div className="sep" />
               <strong>小妍试迁移</strong>
               <div>关闭小妍后，选择 research_copilot.db 或 xiaoyan.db 副本。只读检查，确认后导入新项目。</div>
+              <LegacyLocations />
               <label className="row">
                 <input
                   type="checkbox"

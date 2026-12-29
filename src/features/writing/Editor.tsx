@@ -19,13 +19,14 @@ import {
 import { Dialog, IconButton } from '../../shared/ui'
 import { DraftVersions } from './DraftVersions'
 import type { Hit } from '../workspace/shared'
-import { asTex, snapshot } from './shared'
+import { snapshot } from './shared'
 import './editor.css'
 
 const CompileDialog = lazy(() => import('./CompileDialog').then((m) => ({ default: m.CompileDialog })))
 const WritingActions = lazy(() => import('./WritingActions').then((m) => ({ default: m.WritingActions })))
 const DraftManager = lazy(() => import('./DraftManager').then((m) => ({ default: m.DraftManager })))
 const ExportDraft = lazy(() => import('./ExportDraft').then((m) => ({ default: m.ExportDraft })))
+const TexSource = lazy(() => import('./TexSource'))
 type Props = {
   history: DraftHistory
   project: Project
@@ -125,7 +126,19 @@ export function Editor({
         </button>
       </div>
       {code ? (
-        <pre className="tex">{asTex(project, d)}</pre>
+        <Suspense fallback={null}>
+          <TexSource
+            key={d.id}
+            project={project}
+            draft={d}
+            edit={edit}
+            done={(id) => {
+              setRange(undefined)
+              setCode(false)
+              focusPassage(id)
+            }}
+          />
+        </Suspense>
       ) : (
         <Manuscript
           key={d.id}

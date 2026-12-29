@@ -1,6 +1,6 @@
 import { ManuscriptDestination } from './ManuscriptDestination'
 import { inventory } from './shared'
-import { LegacyReview } from './LegacyReview'
+import { LegacyGrouping, LegacyReview } from './LegacyReview'
 import type { useBackup } from './useBackup'
 import { BackupProjects } from './BackupProjects'
 import { size, summary } from './backupSummary'
@@ -62,6 +62,7 @@ export function BackupPreview({ backup: b }: { backup: ReturnType<typeof useBack
               {p.legacy.title} · {size(p.legacy.bytes)} · 可导入 {p.legacy.mapped} 条记录
             </strong>
             <div className="muted">{counts}</div>
+            <LegacyGrouping report={p.legacy} change={b.regroup} busy={!!b.busy} />
           </>
         )}
         {selection ? (
@@ -78,7 +79,7 @@ export function BackupPreview({ backup: b }: { backup: ReturnType<typeof useBack
           <LegacyReview
             report={p.legacy}
             counts={counts}
-            summary={p.projects.map((x) => summary(x, true)).join('\n')}
+            summary={p.projects.map((x) => x.name + ' · ' + summary(x, true)).join('\n')}
           />
         )}
         {p.legacy?.issues.map((item) => <div key={item}>{item}</div>)}

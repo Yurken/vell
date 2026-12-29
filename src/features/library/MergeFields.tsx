@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { accessLabel, hasPdf, statusLabels, statusOf, type Entry } from './records'
 import { fields, mergeBlocker, mergeEntries, mergeFields, mergePlan } from './merge'
 import { tagsOf, type LibraryProps } from './shared'
+import { sameBib } from './bibMetadata'
 
 export function Decisions({
   a,
@@ -67,6 +68,31 @@ export function Decisions({
               ))}
             </div>
           ))}
+        {!sameBib(a.bib, b.bib) && (
+          <div className="lib-merge-row">
+            <span>出版信息</span>
+            {pair.map((entry, i) => (
+              <label key={entry.id}>
+                <input
+                  type="radio"
+                  name="bib"
+                  checked={plan.bib === entry.id}
+                  aria-label={'出版信息 · 第 ' + (i + 1) + ' 条'}
+                  disabled={!entry.bib}
+                  onChange={() => setPlan({ ...plan, bib: entry.id })}
+                />
+                <span>
+                  {entry.bib
+                    ? [
+                        '@' + entry.bib.type,
+                        ...Object.entries(entry.bib.fields).map(([k, v]) => k + ' ' + v),
+                      ].join(' · ')
+                    : '—'}
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
         {!incoming && (a.screening || b.screening) && (
           <div className="lib-merge-row">
             <span>筛选</span>

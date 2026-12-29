@@ -13,7 +13,8 @@ import { changes } from './changes'
 import { draftReference, referenceProblem, saveReference } from './draftReference'
 import { DraftHistory } from './history'
 import { copyScope } from './manuscriptCopy'
-import { asBib, asMarkdown, asTex, makeSnapshot, references, restoreDraft } from './shared'
+import { asMarkdown, makeSnapshot, references, restoreDraft } from './shared'
+import { asBib, asTex } from './texWriter'
 import { applyUpdates, updates } from './versionEvidence'
 
 const id = 'a'.repeat(64)

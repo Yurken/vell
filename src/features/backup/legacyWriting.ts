@@ -1,6 +1,9 @@
 import { newBlock, newDraft, type Draft, type Project, type Submission } from '../../shared/model'
 import { date, key, type Legacy, type Row } from './legacyShared'
 import { importReviewHistory } from './legacyRounds'
+import { createPaper } from '../workspace/shared'
+import type { LegacyPapers } from './legacyBibliography'
+import { legacyBody } from './legacyTex'
 
 function blocks(row: Row) {
   const text = [
@@ -28,15 +31,60 @@ function stage(value: string): Submission['status'] {
   }
 }
 
-export function importWriting(project: Project, rows: Legacy['rows'], issues: string[]) {
+export function importWriting(
+  project: Project,
+  rows: Legacy['rows'],
+  issues: string[],
+  library: LegacyPapers,
+) {
   const drafts = new Map<string, Draft>()
+  const files = new Set(project.papers.map((p) => p.id))
+  let sections = 0,
+    links = 0,
+    unresolved = 0,
+    shared = 0,
+    originals = 0
   let orphan = 0
   for (const row of rows.writing_drafts ?? []) {
     const draft = newDraft(row.project_name || '未命名文稿')
     draft.id = key('draft', row)
-    draft.blocks = blocks(row)
+    draft.modified = date(row)
+    const body = legacyBody(row, library)
+    if (body) {
+      sections += body.sections
+      links += body.links
+      unresolved += body.unresolved
+      // The original source, bibliography and companion files remain recoverable together.
+      draft.versions.push({
+        id: key('tex-original', row),
+        created: draft.modified,
+        title: draft.title,
+        label: '小妍原稿 · TeX',
+        blocks: blocks(row),
+      })
+      draft.blocks = body.blocks
+      if (row.notes) draft.memo = row.notes
+      if (body.refs.length) draft.frozenPapers = body.refs
+      for (const ref of body.refs) {
+        if (files.has(ref.id)) continue
+        const other = library.files.get(ref.id)
+        if (!other) continue
+        // Share the verified PDF, never a different topic's reading notes or annotations.
+        const file = createPaper(ref.id, other.pdfName, Number(other.pdfSize))
+        project.papers.push({ ...file, ...ref, added: date(other) })
+        files.add(ref.id)
+        shared++
+      }
+    } else {
+      draft.blocks = blocks(row)
+      if (row.main_tex?.trim()) originals++
+    }
     drafts.set(row.id, draft)
   }
+  if (sections || links) issues.push('已识别 ' + sections + ' 个章节、' + links + ' 处书目引用，未推定页码。')
+  if (unresolved) issues.push(unresolved + ' 处引用未能唯一匹配已导入的 PDF，保留原引用命令。')
+  if (originals) issues.push(originals + ' 篇文稿未拆分，保留原始文本。')
+  if (shared) issues.push(shared + ' 篇引用文献跨主题共用原件，批注保留在原主题。')
   for (const row of rows.writing_versions ?? []) {
     const draft = drafts.get(row.draft_id)
     if (!draft) {

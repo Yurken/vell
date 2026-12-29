@@ -1,13 +1,14 @@
 import { blockSources, type Draft, type Project, type Reference } from '../../shared/model'
 import { bibliographyForm, bibliographyValue } from '../library/bibliographicForm'
+import { copyBib } from '../library/bibMetadata'
 import { citationKeys, citeKey, validBibKey } from '../library/keys'
 import { references, snapshot } from './shared'
 import { referenceKey } from './versionEvidence'
 
 // A PDF record can contain annotations, filenames and reading history. Neither the
 // editor nor a saved draft receives the original object or any non-bibliographic field.
-function fields({ id, title, authors, year, doi, venue, bibKey }: Reference): Reference {
-  return { id, title, authors, year, doi, venue, bibKey }
+function fields({ id, title, authors, year, doi, venue, bibKey, bib }: Reference): Reference {
+  return { id, title, authors, year, doi, venue, bibKey, bib: copyBib(bib) }
 }
 
 export function draftReference(p: Project, d: Draft, paperId: string) {
@@ -19,9 +20,10 @@ export function draftReference(p: Project, d: Draft, paperId: string) {
     d.blocks.some((b) => b.web?.id === paperId)
   )
     return
-  const locations = d.blocks.flatMap((b) =>
-    blockSources(b).flatMap((s, i) => (s.paperId === paperId ? [[b.id, i, s.page]] : [])),
-  )
+  const locations = d.blocks.flatMap((b) => [
+    ...blockSources(b).flatMap((s, i) => (s.paperId === paperId ? [[b.id, i, s.page]] : [])),
+    ...(b.referenceIds?.includes(paperId) ? [[b.id, 'reference']] : []),
+  ])
   if (!locations.length) return
 
   const saved = d.frozenPapers?.filter((r) => r.id === paperId) ?? []
@@ -48,7 +50,7 @@ export function draftReference(p: Project, d: Draft, paperId: string) {
 export type ReferenceEdit = NonNullable<ReturnType<typeof draftReference>>
 
 function clean(ref: Reference): Reference {
-  return { id: ref.id, ...bibliographyValue(bibliographyForm(ref)) }
+  return { id: ref.id, ...bibliographyValue(bibliographyForm(ref)), bib: copyBib(ref.bib) }
 }
 
 function conflict(p: Project, d: Draft, id: string, bibKey: string) {
@@ -83,7 +85,7 @@ function resolve(p: Project, base: ReferenceEdit, next: Reference) {
   const values = [next.title, next.authors, next.year, next.doi, next.venue ?? '', next.bibKey ?? '']
   if (values.some((value) => typeof value !== 'string' || /\p{Cc}/u.test(value.trim())))
     return '请检查书目字段。'
-  const item = clean(next)
+  const item = clean({ ...next, bib: fresh.reference.bib })
   if (!item.title) return '请填写标题。'
   const before = clean(fresh.reference)
   if (referenceKey(item) === referenceKey(before)) return '书目未修改。'

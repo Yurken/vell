@@ -9,7 +9,7 @@ export async function readBibliographyFile(file: File) {
   })
   if (text.includes('\uFFFD') || text.includes('\0'))
     throw new Error('书目包含无法识别的字符，请另存为 UTF-8。')
-  return parseBibliography(text)
+  return parseBibliography(text, /\.json$/i.test(file.name))
 }
 
 type Result = { file: File } & ({ records: Citation[]; error?: never } | { error: string; records?: never })
@@ -21,7 +21,8 @@ export function useBibliographyFile(file: File) {
     async function preview() {
       if (!current) return
       try {
-        if (!/\.(bib|bibtex|ris)$/i.test(file.name)) throw new Error('请选择 RIS 或 BibTeX 书目文件。')
+        if (!/\.(bib|bibtex|ris|json)$/i.test(file.name))
+          throw new Error('请选择 RIS 或 BibTeX 书目，或 Zotero CSL JSON 文件。')
         const records = await readBibliographyFile(file)
         if (current) setResult({ file, records })
       } catch (cause) {

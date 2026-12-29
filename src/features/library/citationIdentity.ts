@@ -1,4 +1,5 @@
 import { cleanDoi } from './bibliography'
+import { copyBib, sameBib } from './bibMetadata'
 import { tagsOf } from './shared'
 import type { Citation } from './types'
 
@@ -23,14 +24,17 @@ export function datedTitle(item: Reference) {
 
 type CitationFields = Omit<Citation, 'abstract'> & { abstract?: string }
 export function sameCitation(a: CitationFields, b: CitationFields) {
-  return (['title', 'authors', 'year', 'doi', 'tags', 'abstract', 'venue', 'bibKey'] as const).every(
-    (key) => (a[key] ?? '') === (b[key] ?? ''),
+  return (
+    sameBib(a.bib, b.bib) &&
+    (['title', 'authors', 'year', 'doi', 'tags', 'abstract', 'venue', 'bibKey'] as const).every(
+      (key) => (a[key] ?? '') === (b[key] ?? ''),
+    )
   )
 }
 
 export function copyCitation(item: Citation): Citation {
   const { title, authors, year, doi, tags, abstract, venue, bibKey } = item
-  return { title, authors, year, doi, tags, abstract, venue, bibKey }
+  return { title, authors, year, doi, tags, abstract, venue, bibKey, bib: copyBib(item.bib) }
 }
 
 function index<T>(map: Map<string, T[]>, key: string, item: T) {
@@ -72,6 +76,7 @@ export function indexedMatches<T extends Reference>(items: T[]) {
 function enrich(target: Citation, other: Citation) {
   target.abstract ||= other.abstract
   target.bibKey ||= other.bibKey
+  target.bib ||= copyBib(other.bib)
   target.doi ||= other.doi
   target.year ||= other.year
   target.authors ||= other.authors

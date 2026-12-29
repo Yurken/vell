@@ -1,5 +1,6 @@
 import { blockSources, type Attachment, type Project, type Reference } from '../../shared/model'
 import { publicAddress } from '../web/address'
+import { sameBib, validBib } from '../library/bibMetadata'
 import { validImageBlock } from '../writing/figureRules'
 import { copyScope } from '../writing/manuscriptCopy'
 import { anchor } from './guards'
@@ -19,14 +20,16 @@ const projectFields = only(
   'id name question papers notes runs submissions drafts draftId sessionId messages view tabs filter scrolls assistantHistory',
 )
 const draftFields = only('id title blocks versions frozenPapers frozenRuns')
-const blockFields = only('id text section source extraSources web figure embedded image runId runIds')
+const blockFields = only(
+  'id text section source extraSources web figure embedded image runId runIds referenceIds',
+)
 const pageFields = only('paperId page quote rect textRegion')
 const regionFields = only('x y w h')
 const imageFields = only('id name kind size')
-const refFields = only('id title authors year doi bibKey venue accessed url')
+const refFields = only('id title authors year doi bibKey bib venue accessed url')
 const webFields = only('id title authors year doi accessed url quote')
 const paperFields = only(
-  'id title fileName size page zoom scroll authors year doi tags method dataset result added bibKey venue',
+  'id title fileName size page zoom scroll authors year doi tags method dataset result added bibKey bib venue',
 )
 const runFields = only('id name result created config log')
 const frozenFields = only('id name result')
@@ -42,6 +45,14 @@ function filesFor(p: Project, refs: Map<string, Reference>) {
   const draft = p.drafts[0]
   for (const [i, block] of draft.blocks.entries()) {
     check(blockFields(block) && typeof block.section === 'boolean')
+    if (block.referenceIds !== undefined) {
+      const ids = block.referenceIds
+      check(Array.isArray(ids) && ids.length && new Set(ids).size === ids.length)
+      for (const id of ids) {
+        check(typeof id === 'string' && pdfId.test(id) && refs.has(id))
+        cited.add(id)
+      }
+    }
     for (const s of blockSources(block)) {
       check(pageFields(s) && anchor(s) && pdfId.test(s.paperId) && s.quote === '')
       if (s.rect) check(regionFields(s.rect))
@@ -98,6 +109,8 @@ function filesFor(p: Project, refs: Map<string, Reference>) {
         paper.year === ref.year &&
         paper.doi === ref.doi &&
         paper.bibKey === ref.bibKey &&
+        (paper.bib === undefined || validBib(paper.bib)) &&
+        sameBib(ref.bib, paper.bib) &&
         paper.venue === ref.venue,
     )
   }
@@ -134,6 +147,7 @@ export function manuscriptShape(p: Project) {
   for (const ref of refs.values()) {
     check(
       refFields(ref) &&
+        (ref.bib === undefined || validBib(ref.bib)) &&
         (webId.test(ref.id) || pdfId.test(ref.id)) &&
         (!ref.url || publicAddress(ref.url) === ref.url),
     )

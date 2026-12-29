@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { download } from '../../shared/files'
 import type { AttachmentReview } from './legacyAttachments'
 export type MigrationReport = {
+  grouped?: boolean
+  regroup?: (grouped: boolean) => void
   title: string
   issues: string[]
   counts: Record<string, number>
@@ -9,11 +11,35 @@ export type MigrationReport = {
   mapped: number
   attachments: AttachmentReview[]
 }
+
+export function LegacyGrouping({
+  report,
+  change,
+  busy,
+}: {
+  report: MigrationReport
+  change: (grouped: boolean) => void
+  busy: boolean
+}) {
+  if (!report.regroup) return null
+  return (
+    <label className="row">
+      <input
+        type="checkbox"
+        disabled={busy}
+        checked={!!report.grouped}
+        onChange={(e) => change(e.target.checked)}
+      />
+      按顶层研究主题拆分项目
+    </label>
+  )
+}
 type Props = { report: MigrationReport; summary: string; counts: string }
 export function inspectionText({ report: r, summary, counts }: Props) {
   return [
     'Vell · 试迁移预览',
     r.title + ' · 可导入 ' + r.mapped + ' 条记录',
+    r.grouped ? '按顶层研究主题拆分项目' : '合并为一个项目',
     counts,
     '',
     summary,

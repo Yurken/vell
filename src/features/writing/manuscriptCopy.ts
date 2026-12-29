@@ -15,6 +15,7 @@ import {
 import { createPaper } from '../workspace/shared'
 import { hasResult } from '../experiments/comparisonData'
 import { publicAddress } from '../web/address'
+import { copyBib } from '../library/bibMetadata'
 import { references } from './shared'
 import { runIds } from './versionEvidence'
 
@@ -22,7 +23,9 @@ export function copyScope(project: Project, draft: Draft) {
   const refs = references(project, draft)
   const files = new Map(project.papers.map(({ id, size }) => [id, size]))
   const byId = new Map(refs.map((ref) => [ref.id, ref]))
-  const pdfIds = new Set(draft.blocks.flatMap((b) => blockSources(b).map((s) => s.paperId)))
+  const pdfIds = new Set(
+    draft.blocks.flatMap((b) => [...blockSources(b).map((s) => s.paperId), ...(b.referenceIds ?? [])]),
+  )
   const pdfs = [...pdfIds].flatMap((id) => {
     const size = files.get(id),
       ref = byId.get(id)
@@ -60,7 +63,18 @@ function location({ paperId, page, rect, textRegion }: Source): Source {
 
 function citation(ref: Reference, id: string): Reference {
   const { title, authors, year, doi, venue, bibKey, accessed, url } = ref
-  return { id, title, authors, year, doi, venue, bibKey, accessed, url: url ? publicAddress(url) : undefined }
+  return {
+    id,
+    title,
+    authors,
+    year,
+    doi,
+    venue,
+    bibKey,
+    bib: copyBib(ref.bib),
+    accessed,
+    url: url ? publicAddress(url) : undefined,
+  }
 }
 
 function webLink(ref: Reference): WebExcerpt {
@@ -105,6 +119,7 @@ export function manuscriptCopy(
       doi,
       venue,
       bibKey,
+      bib: copyBib(bibliography.get(id)!.bib),
     })
   }
   const linked = new Map<string, string>()
@@ -119,6 +134,11 @@ export function manuscriptCopy(
     const item = newBlock(b.text, !!b.section)
     if (b.source) item.source = location(b.source)
     if (b.extraSources?.length) item.extraSources = b.extraSources.map(location)
+    if (b.referenceIds?.length) {
+      if (b.referenceIds.some((id) => !bibliography.has(id) || !/^[a-f0-9]{64}$/.test(id)))
+        throw Error('第 ' + (i + 1) + ' 段的引用书目缺失。')
+      item.referenceIds = [...new Set(b.referenceIds)]
+    }
     if (b.web) item.web = webLink(bibliography.get(b.web.id)!)
     if (b.figure || b.image) {
       const image = figures.get(i)

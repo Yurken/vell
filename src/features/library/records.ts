@@ -1,6 +1,7 @@
 import { uid, type Paper, type Project } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
 import { restorePaper } from './removal'
+import { copyBib } from './bibMetadata'
 import {
   batchRows,
   copyCitation,
@@ -128,6 +129,7 @@ export function pairPdf(project: Project, candidateId: string, file: FileInfo) {
   // Only replace a filename-derived placeholder. Keep matrix fields, excerpts and edits.
   if (!existing || paper.title === paper.fileName.replace(/\.pdf$/i, '')) paper.title = item.title
   paper.bibKey ||= item.bibKey
+  paper.bib ||= copyBib(item.bib)
   paper.doi ||= item.doi
   paper.authors ||= item.authors
   paper.venue ||= item.venue

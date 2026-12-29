@@ -18,7 +18,7 @@ export function DiscoveryTabs({
   const unread = project.discoveryFeeds?.reduce((n, feed) => n + feed.unread.length, 0) ?? 0
   const options: [DiscoveryTab, string][] = [
     ['online', 'Crossref'],
-    ['file', 'RIS / BibTeX'],
+    ['file', 'RIS / BibTeX / Zotero'],
   ]
   if (project.savedSearches?.length) options.push(['watch', '领域动态' + (unread ? ' · ' + unread : '')])
   if (fromPlan && (project.papers.length || project.candidates?.length))
@@ -30,6 +30,7 @@ export function DiscoveryTabs({
           key={id}
           disabled={loading}
           aria-pressed={tab === id}
+          title={id === 'file' ? '导入 RIS、BibTeX 或 Zotero CSL JSON' : undefined}
           onClick={() => {
             if (tab !== id) change(id)
           }}

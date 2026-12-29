@@ -43,7 +43,9 @@ export function hasFigure(block: FigureInput) {
 }
 
 export function canCite(block: Block | undefined): block is Block {
-  return !!block && !block.section && (!!block.text.trim() || hasFigure(block))
+  return (
+    !!block && !block.section && (!!block.text.trim() || !!block.referenceIds?.length || hasFigure(block))
+  )
 }
 
 export function blockPreview(block: Block, limit = block.text.length, start = 0) {

@@ -1,7 +1,9 @@
 import type { Source } from '../../shared/model'
 
 export type Screening = { status: 'included' | 'excluded'; reason: string }
+export type BibMetadata = { type: string; fields: Record<string, string> }
 export type Citation = {
+  bib?: BibMetadata
   venue?: string
   bibKey?: string
   title: string

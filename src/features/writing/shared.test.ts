@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { createProject, currentDraft, newDraft, type Message } from '../../shared/model'
 import { createPaper } from '../workspace/shared'
-import { applyInsert, asBib, asMarkdown, asTex, undo, snapshot, restoreDraft, makeSnapshot } from './shared'
+import { applyInsert, asMarkdown, undo, snapshot, restoreDraft, makeSnapshot } from './shared'
+import { asBib, asTex } from './texWriter'
 
 function scenario() {
   const p = createProject('研究')

@@ -13,7 +13,8 @@ import { exportWord } from '../word/export'
 import { createPaper } from '../workspace/shared'
 import { checkAnswerEvidence, type AnswerEvidence } from './answerEvidence'
 import { DraftHistory } from './history'
-import { applyInsert, asBib, asMarkdown, asTex, makeSnapshot, references, type Insert } from './shared'
+import { applyInsert, asMarkdown, makeSnapshot, references, type Insert } from './shared'
+import { asBib, asTex } from './texWriter'
 
 function setup() {
   const p = createProject('研究')

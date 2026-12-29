@@ -260,6 +260,11 @@
   font-size: 13px;
   font-weight: 500;
 }
+.lib-match-file {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .lib-choice p {
   font-size: 13px;
   line-height: 1.75;

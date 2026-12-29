@@ -9,7 +9,7 @@ function checkId(id: string) {
   if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw Error('文献标识无效。')
 }
 
-async function checkedId(bytes: Uint8Array, size: number, expectedId?: string) {
+export async function checkedId(bytes: Uint8Array, size: number, expectedId?: string) {
   if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) || bytes.length !== size)
     throw Error(mismatch)
   if (size > maxPdf) throw Error('单份 PDF 不能超过 128 MiB')

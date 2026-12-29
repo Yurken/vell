@@ -32,7 +32,7 @@ test('离线识别可取消，逐字段合并后保留筛选记录和原 PDF 摘
   await page.goto('/')
   await library(page)
   await button(page, '发现文献').click()
-  await button(page, 'RIS / BibTeX').click()
+  await button(page, 'RIS / BibTeX / Zotero').click()
   await page
     .getByLabel('书目内容')
     .fill('@article{x,title={Curated Title},author={Lin},year={2024},journal={Journal A},doi={' + doi + '}}')
@@ -115,7 +115,7 @@ test('重复导入的书目须核对后才补入刊会并保留原筛选', async
   await library(page)
   async function preview(text: string) {
     await button(page, '发现文献').click()
-    await button(page, 'RIS / BibTeX').click()
+    await button(page, 'RIS / BibTeX / Zotero').click()
     await page.getByLabel('书目内容').fill(text)
     await button(page, '预览导入').click()
   }

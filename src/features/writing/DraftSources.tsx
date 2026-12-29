@@ -12,7 +12,14 @@ type Props = {
 export function DraftSources({ project: p, edit, openSource, pick, openRun }: Props) {
   const citations = useCitations(p, currentDraft(p))
   const blocks = currentDraft(p).blocks.filter(
-    (b) => b.web || b.source || b.extraSources?.length || b.noteId || b.runId || b.runIds?.length,
+    (b) =>
+      b.web ||
+      b.source ||
+      b.extraSources?.length ||
+      b.referenceIds?.length ||
+      b.noteId ||
+      b.runId ||
+      b.runIds?.length,
   )
 
   return (

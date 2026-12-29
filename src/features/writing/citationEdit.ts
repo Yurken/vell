@@ -33,6 +33,7 @@ export function replaceCitations(
   baseline: Block,
   next: Source[],
   runs?: RunChanges,
+  removeBooks: string[] = [],
 ) {
   const target = draft.blocks.find((b) => b.id === baseline.id)
   if (
@@ -47,8 +48,13 @@ export function replaceCitations(
       : undefined
   if (update?.issue) return false
   const edited = JSON.stringify(target.extraSources ?? []) !== JSON.stringify(next)
-  if (edited ? !validSources(project, target, next) : !update) return false
+  if (edited ? !validSources(project, target, next) : !update && !removeBooks.length) return false
+  if (removeBooks.some((id) => !target.referenceIds?.includes(id))) return false
   const before = structuredClone(target)
+  if (removeBooks.length && target.referenceIds) {
+    target.referenceIds = target.referenceIds.filter((id) => !removeBooks.includes(id))
+    if (!target.referenceIds.length) delete target.referenceIds
+  }
   if (edited) {
     if (next.length) target.extraSources = structuredClone(next)
     else delete target.extraSources

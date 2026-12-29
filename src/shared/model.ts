@@ -89,6 +89,7 @@ export interface Paper {
   scroll: number
   authors: string
   bibKey?: string
+  bib?: Candidate['bib']
   venue?: string
   screeningHistory?: Screening[]
   year: string
@@ -140,7 +141,10 @@ export type WebExcerpt = {
   accessed: string
   quote: string
 }
-export type Reference = Pick<Paper, 'id' | 'title' | 'authors' | 'year' | 'doi' | 'bibKey' | 'venue'> & {
+export type Reference = Pick<
+  Paper,
+  'id' | 'title' | 'authors' | 'year' | 'doi' | 'bibKey' | 'venue' | 'bib'
+> & {
   url?: string
   accessed?: string
 }
@@ -171,6 +175,8 @@ export function citedPages(b: Pick<Block, 'source' | 'extraSources'>): Source[] 
 }
 export type Attachment = { id: string; size: number; name: string; kind: 'png' | 'pdf' }
 export interface Block {
+  // Bibliography only. An imported citation key does not identify a PDF page or quotation.
+  referenceIds?: string[]
   annotation?: AnnotationLink
   noteAt?: number
   image?: Attachment

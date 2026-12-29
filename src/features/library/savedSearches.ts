@@ -1,5 +1,6 @@
 import type { Project } from '../../shared/model'
 import type { Citation, DiscoveryFeed } from './types'
+import { copyBib } from './bibMetadata'
 import {
   batchRows,
   citationKey,
@@ -123,6 +124,7 @@ export function stashResults(project: Project, query: string, records: Citation[
       item.abstract ||= existing.abstract ?? ''
       item.authors ||= existing.authors
       item.venue ||= existing.venue
+      item.bib ||= copyBib(existing.bib)
     }
     const id = citationKey(item)
     if (result.has(id)) continue
