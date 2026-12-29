@@ -1,0 +1,221 @@
+use super::*;
+
+fn invoke(request: &Value, name: &str, args: Value, proposals: &mut Proposals) -> ToolResult {
+    run(
+        request,
+        &Call {
+            id: "test".into(),
+            name: name.into(),
+            args: args.to_string(),
+        },
+        proposals,
+    )
+}
+
+fn rejected(result: ToolResult) {
+    assert!(result.error && result.events.is_empty());
+    assert!(result.text.starts_with("Error: "));
+    assert!(!result.text.contains("PRIVATE"));
+}
+
+fn corpus() -> Value {
+    json!({"tools":true,"corpus":{
+        "pages":[{"paperId":"P1","page":2,"label":"A","text":"PRIVATE"},
+                 {"paperId":"P2","page":7,"label":"B","text":"实验Dataset一"}],
+        "runs":[{"label":"实验一","text":"PRIVATE RUN"}]
+    }})
+}
+
+#[test]
+fn tool_descriptions_match_the_per_turn_scope() {
+    assert_eq!(allowed(&json!({})), ["propose_draft"]);
+    assert_eq!(allowed(&json!({"page":{}})), ["propose_draft", "read_page"]);
+    assert_eq!(
+        allowed(&json!({"matrix":[{"code":"E1","text":"原文"}]})),
+        ["propose_matrix_patch"]
+    );
+    let request = corpus();
+    let names = allowed(&request);
+    assert_eq!(
+        names,
+        [
+            "inspect_selected_runs",
+            "propose_draft",
+            "read_selected_page",
+            "search_selected_papers"
+        ]
+    );
+    let tools = definitions(&names);
+    assert_eq!(
+        tools[0]["parameters"],
+        json!({"type":"object","properties":{},"additionalProperties":false})
+    );
+    assert_eq!(
+        tools[2]["parameters"]["required"],
+        json!(["paperId", "page"])
+    );
+    assert_eq!(
+        tools[2]["parameters"]["properties"]["page"]["type"],
+        "integer"
+    );
+    assert!(!json!(tools).to_string().contains("PRIVATE"));
+}
+
+#[test]
+fn read_page_requires_consent_and_no_arguments() {
+    let mut proposals = Proposals::default();
+    let mut request = json!({"tools":false,"page":{"number":7,"text":"PRIVATE","title":"标题","extra":"private path"}});
+    assert!(allowed(&request).is_empty());
+    rejected(invoke(&request, "read_page", json!({}), &mut proposals));
+    request["tools"] = json!(true);
+    for args in [
+        json!({"page":7}),
+        json!({"file":"x"}),
+        json!(null),
+        json!([]),
+    ] {
+        rejected(invoke(&request, "read_page", args, &mut proposals));
+    }
+    let result = invoke(&request, "read_page", json!({}), &mut proposals);
+    assert!(!result.error);
+    assert_eq!(result.events, [json!({"type":"tool","name":"read_page"})]);
+    assert_eq!(
+        serde_json::from_str::<Value>(&result.text).unwrap(),
+        json!({"number":7,"text":"PRIVATE","title":"标题"})
+    );
+}
+
+#[test]
+fn one_valid_draft_per_request() {
+    let mut proposals = Proposals::default();
+    let mut draft = |args| invoke(&json!({}), "propose_draft", args, &mut proposals);
+    for invalid in [
+        json!({"text":"\u{feff}  "}),
+        json!({"text":"🦀".repeat(12001)}),
+        json!({"text":"hello","file":"x"}),
+        json!({"text":123}),
+    ] {
+        rejected(draft(invalid));
+    }
+    let first = draft(json!({"text":" 正文 "}));
+    assert_eq!(first.events.len(), 2);
+    assert_eq!(first.events[0]["type"], "tool");
+    assert_eq!(first.events[1]["type"], "proposal");
+    assert_eq!(first.events[1]["text"], "正文");
+    assert!(uuid::Uuid::parse_str(first.events[1]["proposalId"].as_str().unwrap()).is_ok());
+    rejected(draft(json!({"text":"另一份"})));
+}
+
+#[test]
+fn only_access_pages_or_runs_named_in_the_grant() {
+    let request = corpus();
+    let mut proposals = Proposals::default();
+    for args in [
+        json!({"paperId":"P1","page":7}),
+        json!({"paperId":"P1","page":2.3}),
+        json!({"paperId":"P1","page":"2"}),
+        json!({"paperId":"P1","page":2,"file":"x"}),
+        json!({"paperId":"P1","path":2}),
+    ] {
+        rejected(invoke(&request, "read_selected_page", args, &mut proposals));
+    }
+    rejected(invoke(&request, "read_page", json!({}), &mut proposals));
+    rejected(invoke(
+        &request,
+        "inspect_selected_runs",
+        json!({"extra":true}),
+        &mut proposals,
+    ));
+    let page = invoke(
+        &request,
+        "read_selected_page",
+        json!({"paperId":"P2","page":7}),
+        &mut proposals,
+    );
+    assert_eq!(page.events[0]["pages"], json!([1]));
+    assert_eq!(page.text, request["corpus"]["pages"][1].to_string());
+    assert_eq!(
+        invoke(
+            &request,
+            "read_selected_page",
+            json!({"paperId":"P2","page":7.0}),
+            &mut proposals
+        )
+        .text,
+        page.text
+    );
+    let runs = invoke(&request, "inspect_selected_runs", json!({}), &mut proposals);
+    assert_eq!(runs.text, request["corpus"]["runs"].to_string());
+    assert!(runs.events[0].get("pages").is_none());
+}
+
+#[test]
+fn search_caps_hits_and_never_marks_a_directory_listing_as_read() {
+    let mut request = corpus();
+    let mut proposals = Proposals::default();
+    let name = "search_selected_papers";
+    rejected(invoke(
+        &request,
+        name,
+        json!({"query":"q".repeat(201)}),
+        &mut proposals,
+    ));
+    let hit = invoke(&request, name, json!({"query":" DATASET "}), &mut proposals);
+    assert_eq!(hit.events[0]["pages"], json!([1]));
+    assert_eq!(
+        serde_json::from_str::<Value>(&hit.text).unwrap(),
+        json!([{"paperId":"P2","page":7,"label":"B","excerpt":"实验Dataset一"}])
+    );
+    for i in 8..18 {
+        request["corpus"]["pages"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"paperId":"P2","page":i,"label":"B","text":"dataset"}));
+    }
+    let listing = invoke(&request, name, json!({"query":" "}), &mut proposals);
+    assert_eq!(listing.events[0]["pages"], json!([]));
+    assert!(!listing.text.contains("PRIVATE"));
+    assert_eq!(
+        serde_json::from_str::<Vec<Value>>(&listing.text)
+            .unwrap()
+            .len(),
+        12
+    );
+    let result = invoke(&request, name, json!({"query":"dataset"}), &mut proposals);
+    assert_eq!(result.events[0]["pages"], json!([1, 2, 3, 4, 5, 6, 7, 8]));
+    assert_eq!(
+        serde_json::from_str::<Vec<Value>>(&result.text)
+            .unwrap()
+            .len(),
+        8
+    );
+}
+
+#[test]
+fn matrix_quotes_must_match_their_own_source_and_cannot_repeat_a_cell() {
+    let request =
+        json!({"matrix":[{"code":"E1","text":"采用了对照研究。"},{"code":"E2","text":"仅访谈"}]});
+    let mut proposals = Proposals::default();
+    rejected(invoke(
+        &request,
+        "propose_draft",
+        json!({"text":"正文"}),
+        &mut proposals,
+    ));
+    let mut submit = |code: &str, column: &str, text: &str, quote: &str| {
+        invoke(
+            &request,
+            "propose_matrix_patch",
+            json!({"code":code,"column":column,"text":text,"quote":quote}),
+            &mut proposals,
+        )
+    };
+    rejected(submit("E1", "方法", "研究", "仅访谈"));
+    rejected(submit("E1", "方法", "研究｜结果", "对照研究"));
+    rejected(submit("E1", "方法", "研究\n结果", "对照研究"));
+    rejected(submit("E1", "其他", "研究", "对照研究"));
+    let result = submit("E1", "方法", "研究", "对照研究");
+    assert_eq!(result.events[0]["row"], "E1｜方法｜研究｜对照研究");
+    rejected(submit("E1", "方法", "改写研究", "对照研究"));
+    assert!(!submit("E1", "结果", "另列", "对照研究").error);
+}

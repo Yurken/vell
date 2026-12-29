@@ -1,0 +1,161 @@
+use super::super::Call;
+use super::*;
+
+fn task(provider: &str) -> Value {
+    json!({
+        "model":"test-chat","provider":provider,"tools":true,"prompt":"核对原文",
+        "history":[{"role":"user","content":"我们只讨论样本量。","private":"local-only"},
+            {"role":"assistant","content":"好的。"}],
+        "page":{"number":7,"text":"local-only","title":"local-only"},
+        "apiKey":"local-only","credentialToken":"local-only","projectId":"local-only"
+    })
+}
+
+fn definitions() -> Vec<Value> {
+    vec![
+        json!({"name":"read_page","description":"授权页","parameters":{"type":"object","properties":{}}}),
+    ]
+}
+
+fn turn() -> Turn {
+    Turn {
+        text: String::new(),
+        reasoning: "private-trace".into(),
+        replay: vec![],
+        calls: vec![Call {
+            id: "c1".into(),
+            name: "read_page".into(),
+            args: "{}".into(),
+        }],
+    }
+}
+
+fn result(error: bool) -> ToolResult {
+    ToolResult {
+        text: "result".into(),
+        error,
+        events: vec![json!({"type":"tool","context":"local-only"})],
+    }
+}
+
+#[test]
+fn text_only_excludes_definitions_and_private_fields_on_all_routes() {
+    for provider in ["openai", "responses", "anthropic"] {
+        let mut req = task(provider);
+        req["tools"] = json!(false);
+        let body = payload(&req, &definitions(), &[]);
+        assert!(body.get("tools").is_none());
+        assert!(!body.to_string().contains("read_page"));
+        assert!(!body.to_string().contains("local-only"));
+        assert!(body.to_string().contains("仅文本模式"));
+    }
+}
+
+#[test]
+fn chat_keeps_task_history_before_prompt_and_replays_reasoning_and_call_ids() {
+    let req = task("openai");
+    let previous = replay("openai", &turn(), &[result(false)]).unwrap();
+    let body = payload(&req, &definitions(), &previous);
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert_eq!(
+        body["messages"][1],
+        json!({"role":"user","content":"我们只讨论样本量。"})
+    );
+    assert_eq!(body["messages"][2], req["history"][1]);
+    assert_eq!(
+        body["messages"][3],
+        json!({"role":"user","content":"核对原文"})
+    );
+    assert_eq!(
+        body["messages"][4],
+        json!({"role":"assistant","content":null,"reasoning_content":"private-trace",
+        "tool_calls":[{"id":"c1","type":"function","function":{"name":"read_page","arguments":"{}"}}]})
+    );
+    assert_eq!(
+        body["messages"][5],
+        json!({"role":"tool","tool_call_id":"c1","content":"result"})
+    );
+    assert_eq!(body["stream_options"]["include_usage"], true);
+    assert_eq!(
+        body["tools"][0]["function"]["parameters"]["additionalProperties"],
+        false
+    );
+    assert!(!body.to_string().contains("local-only"));
+    assert!(!payload(&req, &definitions(), &[])
+        .to_string()
+        .contains("private-trace"));
+}
+
+#[test]
+fn anthropic_groups_result_blocks_and_keeps_failure_flags() {
+    let mut batch = turn();
+    batch.text = "正在核对".into();
+    batch.calls.push(Call {
+        id: "c2".into(),
+        name: "propose_draft".into(),
+        args: r#"{"text":"片段"}"#.into(),
+    });
+    let previous = replay("anthropic", &batch, &[result(false), result(true)]).unwrap();
+    let body = payload(&task("anthropic"), &definitions(), &previous);
+    assert_eq!(body["max_tokens"], 4096);
+    assert_eq!(
+        body["messages"][2]["content"],
+        json!([{"type":"text","text":"核对原文"}])
+    );
+    assert_eq!(
+        body["messages"][3],
+        json!({"role":"assistant","content":[
+        {"type":"text","text":"正在核对"},{"type":"tool_use","id":"c1","name":"read_page","input":{}},
+        {"type":"tool_use","id":"c2","name":"propose_draft","input":{"text":"片段"}}]})
+    );
+    assert_eq!(
+        body["messages"][4],
+        json!({"role":"user","content":[
+        {"type":"tool_result","tool_use_id":"c1","content":"result","is_error":false},
+        {"type":"tool_result","tool_use_id":"c2","content":"result","is_error":true}]})
+    );
+    assert_eq!(
+        body["tools"][0]["input_schema"]["additionalProperties"],
+        false
+    );
+    assert!(!body.to_string().contains("private-trace"));
+    batch.calls[0].args = "{".into();
+    assert!(replay("anthropic", &batch, &[result(false), result(true)]).is_err());
+}
+
+#[test]
+fn responses_replays_decoded_items_verbatim_with_separate_output_and_storage_off() {
+    let mut batch = turn();
+    batch.replay = vec![
+        json!({"type":"reasoning","id":"rs","encrypted_content":"encrypted","summary":[]}),
+        json!({"type":"function_call","id":"fc","call_id":"c1","name":"read_page","arguments":"{}"}),
+    ];
+    let previous = replay("responses", &batch, &[result(false)]).unwrap();
+    let body = payload(&task("responses"), &definitions(), &previous);
+    assert_eq!(body["store"], false);
+    assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
+    assert_eq!(body["tools"][0]["strict"], false);
+    assert_eq!(body["tools"][0]["name"], "read_page");
+    assert_eq!(body["input"][3], batch.replay[0]);
+    assert_eq!(body["input"][4], batch.replay[1]);
+    assert_eq!(
+        body["input"][5],
+        json!({"type":"function_call_output","call_id":"c1","output":"result"})
+    );
+    assert!(!body.to_string().contains("private-trace"));
+    assert!(!body.to_string().contains("local-only"));
+    assert!(replay("responses", &batch, &[]).is_err());
+}
+
+#[test]
+fn granted_corpus_and_matrix_have_distinct_instructions_and_no_eager_contents() {
+    let mut req = json!({"model":"demo","provider":"openai","prompt":"问题","tools":true});
+    assert!(system(&req).ends_with("本次未附原文。"));
+    req["corpus"] = json!({"pages":[{"text":"local-only"}],"runs":[]});
+    assert!(system(&req).contains("search_selected_papers"));
+    assert!(!payload(&req, &[], &[]).to_string().contains("local-only"));
+    req["corpus"] = Value::Null;
+    req["matrix"] = json!([{"code":"E1","text":"local-only"}]);
+    assert!(system(&req).contains("propose_matrix_patch"));
+    assert!(!payload(&req, &[], &[]).to_string().contains("local-only"));
+}

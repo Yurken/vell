@@ -1,23 +1,14 @@
-//! Rust → bundled Node/DSH → loopback model. All inputs and credentials are synthetic.
-use super::{dev_node, execute, validate};
+//! Rust → loopback model. All inputs and credentials are synthetic.
+use super::native::{execute, prepare, Request};
 use serde_json::{json, Value};
-use std::{cell::RefCell, path::PathBuf, time::Duration};
+use std::{cell::RefCell, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
     time::timeout,
 };
 
-fn script() -> PathBuf {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../runtime/dist/vell.mjs");
-    assert!(
-        path.is_file(),
-        "Build the sidecar with npm --prefix runtime run build"
-    );
-    path
-}
-
-fn start(listener: &TcpListener) -> Value {
+fn start(listener: &TcpListener) -> Request {
     let request = json!({
         "v": 1, "type": "start", "projectId": "paper", "sessionId": "a",
         "taskId": "t", "attempt": 1, "model": "local-test", "offline": true,
@@ -25,8 +16,7 @@ fn start(listener: &TcpListener) -> Value {
         "apiKey": "fixture-only", "prompt": "为此页起草一段讨论。",
         "page": { "number": 7, "title": "Test", "text": "Sample size: 32" }
     });
-    validate(&request).unwrap();
-    request
+    prepare(request).unwrap()
 }
 
 async fn read_request(listener: &TcpListener) -> (TcpStream, Value) {
@@ -90,8 +80,8 @@ async fn reply(socket: &mut TcpStream, frames: &[(Value, Option<&str>)]) {
     }
 }
 
-async fn three_steps(listener: TcpListener) {
-    let (mut socket, first) = read_request(&listener).await;
+async fn three_steps(listener: &TcpListener) {
+    let (mut socket, first) = read_request(listener).await;
     assert!(!first.to_string().contains("Sample size: 32"));
     assert_eq!(first["tools"].as_array().unwrap().len(), 2);
     reply(
@@ -99,7 +89,7 @@ async fn three_steps(listener: TcpListener) {
         &[(tool("read", "read_page", json!({})), Some("tool_calls"))],
     )
     .await;
-    let (mut socket, second) = read_request(&listener).await;
+    let (mut socket, second) = read_request(listener).await;
     let result = second["messages"].as_array().unwrap().last().unwrap();
     assert_eq!(result["tool_call_id"], "read");
     let page: Value = serde_json::from_str(result["content"].as_str().unwrap()).unwrap();
@@ -113,7 +103,7 @@ async fn three_steps(listener: TcpListener) {
         )],
     )
     .await;
-    let (mut socket, third) = read_request(&listener).await;
+    let (mut socket, third) = read_request(listener).await;
     let result = third["messages"].as_array().unwrap().last().unwrap();
     assert_eq!(result["tool_call_id"], "draft");
     assert!(result["content"].as_str().unwrap().contains("尚未写入"));
@@ -128,18 +118,18 @@ async fn three_steps(listener: TcpListener) {
 }
 
 #[tokio::test]
-#[ignore = "requires built DSH runtime, Node and a loopback socket"]
+#[ignore = "requires a loopback socket"]
 async fn page_read_and_draft_proposal() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let request = start(&listener);
     let events = RefCell::new(Vec::new());
-    let host = execute(dev_node().unwrap(), script(), &request, |event| {
+    let host = execute(&request, |event| {
         assert!(!event.to_string().contains("fixture-only"));
         events.borrow_mut().push(event);
         Ok(())
     });
     timeout(Duration::from_secs(10), async {
-        let (result, ()) = tokio::join!(host, three_steps(listener));
+        let (result, ()) = tokio::join!(host, three_steps(&listener));
         result.unwrap();
     })
     .await
@@ -166,14 +156,14 @@ async fn page_read_and_draft_proposal() {
 }
 
 #[tokio::test]
-#[ignore = "requires built DSH runtime, Node and a loopback socket"]
+#[ignore = "requires a loopback socket"]
 async fn cancelling_host_disconnects_inflight_provider() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let request = start(&listener);
     let events = RefCell::new(Vec::new());
     let signal = tokio::sync::Notify::new();
     let stopped = signal.notified();
-    let host = execute(dev_node().unwrap(), script(), &request, |event| {
+    let host = execute(&request, |event| {
         if event["type"] == "delta" {
             signal.notify_one();
         }
@@ -204,4 +194,68 @@ async fn cancelling_host_disconnects_inflight_provider() {
     .await
     .unwrap();
     assert_eq!(events.into_inner(), ["started", "delta"]);
+}
+
+#[tokio::test]
+#[ignore = "requires a loopback socket"]
+async fn desktop_command_channel_stops_live_stream_then_permits_a_new_turn() {
+    use super::{start_assistant, stop_assistant, AssistantState};
+    use std::sync::{Arc, Mutex};
+    use tauri::{
+        ipc::Channel,
+        test::{mock_builder, mock_context, noop_assets},
+        Manager,
+    };
+
+    let app = mock_builder()
+        .manage(AssistantState::default())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let request = start(&listener).data;
+    let events = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let signal = Arc::new(tokio::sync::Notify::new());
+    let receive = || {
+        let events = events.clone();
+        let signal = signal.clone();
+        Channel::new(move |body| {
+            let event: Value = body.deserialize().unwrap();
+            assert_eq!(event["taskId"], "t");
+            assert_eq!(event["sessionId"], "a");
+            assert!(!event.to_string().contains("fixture-only"));
+            if event["type"] == "delta" {
+                signal.notify_one();
+            }
+            events.lock().unwrap().push(event);
+            Ok(())
+        })
+    };
+    let host = start_assistant(app.state(), request.clone(), receive());
+    let interrupt = async {
+        signal.notified().await;
+        stop_assistant(app.state(), "wrong".into()).unwrap();
+        assert!(start_assistant(app.state(), request.clone(), receive())
+            .await
+            .is_err());
+        stop_assistant(app.state(), "t".into()).unwrap();
+    };
+    let provider = async {
+        let (mut socket, _) = read_request(&listener).await;
+        reply(&mut socket, &[(json!({"content":"部分结果"}), None)]).await;
+        assert!(matches!(socket.read(&mut [0]).await, Ok(0) | Err(_)));
+    };
+    timeout(Duration::from_secs(10), async {
+        let (result, _, _) = tokio::join!(host, interrupt, provider);
+        assert_eq!(result, Err("任务已停止".into()));
+        let next = start_assistant(app.state(), request.clone(), receive());
+        let (result, _) = tokio::join!(next, three_steps(&listener));
+        result.unwrap();
+    })
+    .await
+    .unwrap();
+    let all = events.lock().unwrap();
+    assert_eq!(all[1]["text"], "部分结果");
+    assert_eq!(all[2]["type"], "started");
+    assert_eq!(all[2]["seq"], 1);
+    assert_eq!(all.last().unwrap()["type"], "done");
 }

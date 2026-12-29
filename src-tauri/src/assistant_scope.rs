@@ -1,6 +1,6 @@
 //! Match a tool event to this request before forwarding it to the UI.
 use serde_json::Value;
-pub(super) const NAMES: [&str; 6] = [
+pub(crate) const NAMES: [&str; 6] = [
     "read_page",
     "propose_draft",
     "search_selected_papers",
