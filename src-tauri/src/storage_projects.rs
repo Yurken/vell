@@ -224,6 +224,23 @@ pub(super) async fn patch(
     mut edit: Delta,
 ) -> Result<(), String> {
     let id = &edit.id;
+    for (key, value) in &edit.fields {
+        if edit.remove.contains(key)
+            || (matches!(
+                key.as_str(),
+                "papers"
+                    | "drafts"
+                    | "messages"
+                    | "notes"
+                    | "tabs"
+                    | "runs"
+                    | "submissions"
+                    | "codeSnapshots"
+            ) && !value.is_array())
+        {
+            return Err(INVALID.into());
+        }
+    }
     let valid: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM project_rows WHERE id=? AND revision<=?)")
             .bind(id)
@@ -282,6 +299,18 @@ pub(super) async fn patch(
     let mut body = object(&raw)?;
     if edit.keep_versions {
         reuse_versions(&mut body, &mut edit.fields)?
+    }
+    if edit.fields.get("drafts").is_some_and(|items| {
+        items.as_array().is_none_or(|rows| {
+            rows.is_empty()
+                || rows.iter().any(|row| {
+                    !row["id"].is_string()
+                        || !row["versions"].is_array()
+                        || !row["blocks"].is_array()
+                })
+        })
+    }) {
+        return Err(INVALID.into());
     }
     let mut parts = Vec::new();
     let mut prune = false;

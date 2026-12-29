@@ -4,7 +4,7 @@ fn sample() -> Value {
     let v = json!({"id":"snap","blocks":[{"text":"archived sentence"}]});
     json!({"schema":1,"active":"a","theme":"system","projects":[
       {"id":"a","name":"A","scrolls":{"notes":15},"papers":[{"id":"p","page":5,"scroll":22,"zoom":2,"studies":[{"text":"this is a long study"}]}],
-       "drafts":[{"id":"d","versions":[v],"title":"稿件"}],"submissions":[{"snapshot":v}],
+       "drafts":[{"id":"d","blocks":[],"versions":[v],"title":"稿件"}],"submissions":[{"snapshot":v}],
        "codeSnapshots":[{"id":"c","files":[{"text":"shared code","path":"main.rs"}]}]},
       {"id":"b","name":"B","papers":[],"codeSnapshots":[{"id":"c2","files":[{"text":"shared code","path":"file.rs"}]}]}
     ]})
@@ -78,7 +78,7 @@ async fn upgrades_in_place_preserving_revision_and_links() {
             .unwrap();
     assert_eq!((data, rev), (body, 7));
     let update = edit(
-        json!({"id":"a","fields":{"drafts":[{"id":"d","title":"新稿"}]},"remove":[],"keepVersions":true}),
+        json!({"id":"a","fields":{"drafts":[{"id":"d","blocks":[],"title":"新稿"}]},"remove":[],"keepVersions":true}),
     );
     assert_eq!(store.delta(8, vec![update], None).await, Ok(9));
     store.db.close().await;
@@ -167,4 +167,32 @@ async fn blobs_are_cleaned_only_after_last_reference_and_checked_before_read() {
         .await
         .unwrap();
     assert!(db.load().await.is_err());
+}
+
+#[tokio::test]
+async fn running_legacy_writer_and_invalid_deltas_cannot_damage_an_upgraded_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("live.db");
+    legacy(&path, &sample()).await;
+    let old = SqlitePoolOptions::new()
+        .connect_with(SqliteConnectOptions::new().filename(&path))
+        .await
+        .unwrap();
+    let db = Storage::open(&path).await.unwrap();
+    assert!(
+        sqlx::query("UPDATE workspace SET data=?,revision=revision+1 WHERE revision=7")
+            .bind(sample().to_string())
+            .execute(&old)
+            .await
+            .is_err()
+    );
+    for data in [
+        json!({"fields":{"drafts":null},"id":"a","remove":[]}),
+        json!({"fields":{},"id":"a","remove":[],"view":{"positions":[{"id":"wrong"}]}}),
+        json!({"fields":{"drafts":[{"id":"d2"}]},"id":"a","remove":[],"keepVersions":true}),
+    ] {
+        assert!(db.delta(7, vec![edit(data)], None).await.is_err());
+    }
+    assert_eq!(read(&db).await, sample());
+    assert_eq!(db.load().await.unwrap().revision, 7);
 }

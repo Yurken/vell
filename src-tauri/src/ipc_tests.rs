@@ -111,6 +111,7 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
         .invoke_handler(tauri::generate_handler![
             load_workspace,
             save_workspace,
+            storage::save_workspace_delta,
             store_pdf,
             read_pdf,
             import_pdf
@@ -135,6 +136,40 @@ fn workspace_and_pdf_round_trip_through_tauri_ipc() {
         call(&window, "load_workspace", json!({})),
         Ok(json!({"revision":1,"data":"{\"projects\":[]}","incremental":true}))
     );
+
+    let mut project = json!({"schema":1,"active":"p","projects":[{"id":"p","papers":[],
+         "drafts":[{"id":"d","blocks":[],"versions":[{"blocks":[]}]}]}]});
+    assert_eq!(
+        call(
+            &window,
+            "save_workspace",
+            json!({"revision":1,"data":project.to_string()})
+        ),
+        Ok(json!(2))
+    );
+    // Like the webview, omit the optional active project on a view-only edit.
+    let delta = json!({"revision":2,"updates":[{"id":"p","fields":{},"remove":[],
+       "view":{"positions":[],"scrolls":{"notes":42}}}]});
+    assert_eq!(call(&window, "save_workspace_delta", delta), Ok(json!(3)));
+    let draft = json!({"id":"d","blocks":[{"text":"正文"}]});
+    let delta = json!({"revision":3,"active":"p","updates":[{"id":"p","fields":{"drafts":[draft]},
+      "keepVersions":true,"remove":[]}]});
+    assert_eq!(call(&window, "save_workspace_delta", delta), Ok(json!(4)));
+    project["projects"][0]["scrolls"] = json!({"notes":42});
+    project["projects"][0]["drafts"][0]["blocks"] = draft["blocks"].clone();
+    let loaded = call(&window, "load_workspace", json!({})).unwrap();
+    assert_eq!(loaded["revision"], 4);
+    assert_eq!(
+        serde_json::from_str::<Value>(loaded["data"].as_str().unwrap()).unwrap(),
+        project
+    );
+    assert!(call(
+        &window,
+        "save_workspace",
+        json!({"revision":4,"data":"{\"projects\":[]}"})
+    )
+    .is_err());
+    assert_eq!(call(&window, "load_workspace", json!({})).unwrap(), loaded);
 
     let bytes = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),

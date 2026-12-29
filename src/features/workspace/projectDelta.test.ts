@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { currentProject, createProject, emptyWorkspace } from '../../shared/model'
 import { createPaper } from './shared'
+import { reconcileProjects, recoverSession } from './projectRecovery'
 import { workspaceDelta } from './projectDelta'
 import { WorkspaceStore } from './store'
 import { writeDraft } from './edits'
@@ -79,4 +80,23 @@ it('不同项目并发保存后重载最新数据，再保存设置不会覆盖�
   })
   expect(await store.flush()).toBe(true)
   expect(save).toHaveBeenCalledWith(3, expect.stringContaining('B 编辑'))
+})
+
+it('合并并发保存期间继续输入的段落，保留本机任务并隔离另一窗口的中断状态', () => {
+  const writing = workspace()
+  const task = { id: 'mine', question: 'q', answer: 'a', busy: true }
+  writing.projects[0].messages.push(task)
+  const remote = structuredClone(writing)
+  remote.projects[1].messages.push({ ...task, id: 'other' })
+  const live = structuredClone(writing)
+  live.projects[0].drafts[0].blocks[0].text = '继续写'
+  const result = reconcileProjects(writing, live, remote)
+  expect(result.keep).toEqual([live.projects[0]])
+  expect(result.data.projects[0].drafts[0].blocks[0].text).toBe('继续写')
+  expect(result.data.projects[0].messages[0].busy).toBe(true)
+  expect(result.data.projects[1].messages[0].busy).toBe(false)
+  expect(remote.projects[1].messages[0].busy).toBe(true)
+  live.projects[1].name = '另一处手改'
+  expect(() => reconcileProjects(writing, live, remote)).toThrow('workspace_conflict')
+  expect(workspaceDelta(remote, recoverSession(remote))!.updates).toHaveLength(2)
 })

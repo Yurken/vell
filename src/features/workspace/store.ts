@@ -3,6 +3,7 @@ import { baseForEdit } from './edits'
 import { DraftHistory } from '../writing/history'
 import { updateDraftTimes } from '../research/timeline'
 import { refreshReviews } from '../submission/reviewState'
+import { reconcileProjects, recoverSession } from './projectRecovery'
 import { workspaceDelta } from './projectDelta'
 import type { Database } from './storage'
 import type { ConflictPlan } from './conflict'
@@ -40,10 +41,11 @@ export class WorkspaceStore {
     try {
       const { data, revision, incremental } = await this.db.load()
       this.incremental = !!incremental
-      const workspace = parseWorkspace(data)
+      const saved = parseWorkspace(data, false)
+      const workspace = recoverSession(saved)
       this.draftHistory.clear()
       this.version = revision
-      this.lastSaved = workspace
+      this.lastSaved = saved
       this.publish({ data: workspace, status: 'ready' })
     } catch {
       this.publish({
@@ -122,14 +124,13 @@ export class WorkspaceStore {
               // Another instance saved an unrelated project. Never advance
               // the global CAS baseline on a stale in-memory copy.
               const record = await this.db.load()
-              if (this.pending || record.revision !== revision || !record.data)
-                throw Error('workspace_conflict')
+              if (record.revision !== revision || !record.data) throw Error('workspace_conflict')
               const current = parseWorkspace(record.data, false)
-              current.active = writing.active
-              this.state = { data: current, status: 'saving' }
+              const { data, keep } = reconcileProjects(writing, this.state.data, current)
+              this.state = { data, status: 'saving' }
               this.lastSaved = current
               this.version = revision
-              this.draftHistory.clear()
+              this.draftHistory.prune(keep)
               continue
             }
             this.version = revision

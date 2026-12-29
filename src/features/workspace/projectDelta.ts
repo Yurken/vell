@@ -20,9 +20,10 @@ function same(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b))
     return false
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => same(v, b[i]))
-  const keys = Object.keys(a)
+  const present = (v: object) => Object.keys(v).filter((k) => (v as Fields)[k] !== undefined)
+  const keys = present(a)
   return (
-    keys.length === Object.keys(b).length &&
+    keys.length === present(b).length &&
     keys.every((k) => Object.hasOwn(b, k) && same((a as Fields)[k], (b as Fields)[k]))
   )
 }
@@ -41,7 +42,7 @@ function projectDelta(before: Project, after: Project): ProjectDelta | undefined
   for (const key of keys) {
     if (reserved.has(key) || before[key] === after[key]) continue
     if (key === 'papers') {
-      if (same(before.papers,after.papers))continue
+      if (same(before.papers, after.papers)) continue
       dirtyView = true
       if (
         before.papers.length === after.papers.length &&
