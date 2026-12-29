@@ -71,6 +71,7 @@ test('暗色窄窗直接关闭后右栏回到主窗口，重新分离时沿用�
   await popup.close()
   await expect(question(page)).toHaveValue('核对样本量')
   await question(page).fill('重新计算样本量')
+  await expect(question(page)).toHaveValue('重新计算样本量')
   const reopened = await detach(page)
   await expect(question(reopened)).toHaveValue('重新计算样本量')
   await button(reopened, '收回右栏').click()

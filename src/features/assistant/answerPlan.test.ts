@@ -38,6 +38,8 @@ describe('回答转研究计划', () => {
     const excerpt = '核对指标\n复测阈值'
     const seed = planFromAnswer(project, message, excerpt, rendered)!
     expect(seed.text).toBe(excerpt)
+    const list = '实验建议\n\n核对指标\n\n复测阈值'
+    expect(planFromAnswer(project, message, excerpt, list)?.text).toBe(excerpt)
     expect(seed.answer).toBe(message.answer)
     expect(planFromAnswer(project, message, excerpt)?.text).toBe(message.answer)
     expect(planFromAnswer(project, message, '其他消息', rendered)?.text).toBe(message.answer)

@@ -1,8 +1,7 @@
 import type { KeyboardEvent } from 'react'
 
-// A read-only textarea may have no visible caret on initial keyboard focus.
-// Start a selection at the caret. Once a range exists, leave extension,
-// scrolling and direction changes to the platform.
+// Some WebKit builds leave the focus edge fixed after the first Shift+Arrow
+// in a read-only field. Extend from the active end without splitting a grapheme.
 export function beginQuoteSelection(event: KeyboardEvent<HTMLTextAreaElement>) {
   if (
     event.defaultPrevented ||
@@ -15,11 +14,20 @@ export function beginQuoteSelection(event: KeyboardEvent<HTMLTextAreaElement>) {
   )
     return
   const el = event.currentTarget
-  if (el.selectionStart !== el.selectionEnd || typeof Intl.Segmenter !== 'function') return
+  if (typeof Intl.Segmenter !== 'function') return
+  const { selectionStart: start, selectionEnd: end } = el
+  const backward = el.selectionDirection === 'backward'
+  const anchor = backward ? end : start
+  const focus = backward ? start : end
   const previous = event.key === 'ArrowLeft'
-  const at = el.selectionStart - (previous ? 1 : 0)
+  const at = previous ? focus - 1 : focus
   const glyph = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(el.value).containing(at)
   if (!glyph) return
   event.preventDefault()
-  el.setSelectionRange(glyph.index, glyph.index + glyph.segment.length, previous ? 'backward' : 'forward')
+  if (start === end) {
+    el.setSelectionRange(glyph.index, glyph.index + glyph.segment.length, previous ? 'backward' : 'forward')
+    return
+  }
+  const next = previous ? glyph.index : glyph.index + glyph.segment.length
+  el.setSelectionRange(Math.min(anchor, next), Math.max(anchor, next), next < anchor ? 'backward' : 'forward')
 }

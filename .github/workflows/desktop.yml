@@ -12,7 +12,11 @@ permissions:
 jobs:
   verify:
     if: github.event_name != 'push' || github.event.created
-    name: Frontend, runtime and browser workflows
+    name: Frontend, runtime and browsers · shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -33,13 +37,16 @@ jobs:
           npm pkg set "version=${GITHUB_REF_NAME#v}"
           pnpm version:sync
       - run: pnpm version:check
-      - run: node --test scripts/*.test.mjs
       - run: pnpm install --frozen-lockfile
-      - run: npm --prefix runtime ci --no-audit --no-fund
-      - run: pnpm lint
-      - run: pnpm test
-      - run: npm --prefix runtime run type-check
-      - run: npm --prefix runtime test
+      - name: Check scripts, frontend and runtime once
+        if: matrix.shard == 1
+        run: |
+          node --test scripts/*.test.mjs
+          npm --prefix runtime ci --no-audit --no-fund
+          pnpm lint
+          pnpm test
+          npm --prefix runtime run type-check
+          npm --prefix runtime test
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium webkit
       - name: Test the production frontend with isolated browser data
@@ -51,8 +58,8 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent --show-error "$VELL_TEST_URL" -o /dev/null
           kill -0 "$server"
-          pnpm exec playwright test --browser=chromium --workers=2
-          pnpm exec playwright test --browser=webkit --workers=2
+          pnpm exec playwright test --browser=chromium --workers=2 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          pnpm exec playwright test --browser=webkit --workers=2 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   native:
     if: github.event_name == 'pull_request'

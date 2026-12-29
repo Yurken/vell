@@ -24,7 +24,14 @@ export function PanelHost({ popup, children }: { popup?: Window; children: React
       popup.focus()
       host.querySelector<HTMLElement>('#question, .context-list .field')?.focus({ preventScroll: true })
     }
-    return () => host.remove()
+    // WebKit clears event listeners on nodes still owned by a closing window.
+    // Move the portal back before it tears down the document.
+    const reclaim = () => home.append(host)
+    popup?.addEventListener('pagehide', reclaim)
+    return () => {
+      popup?.removeEventListener('pagehide', reclaim)
+      host.remove()
+    }
   }, [host, popup])
 
   // A confirmation in the main window (e.g. granting access to a project)

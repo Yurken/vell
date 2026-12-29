@@ -27,12 +27,19 @@ function anchors(message: Message): Source[] {
 export function planFromAnswer(project: Project, message: Message, selection?: string, rendered?: string) {
   if (!completeAnswer(message) || !project.messages.includes(message)) return
   const { answer, id, sessionId } = message
+  // WebKit separates list items with one newline in Selection and two in innerText.
+  const excerpt = selection?.trim()
+  const matches =
+    excerpt &&
+    (rendered === undefined
+      ? answer.includes(excerpt)
+      : rendered.replace(/\n+/g, '\n').includes(excerpt.replace(/\n+/g, '\n')))
   return {
     projectId: project.id,
     id,
     sessionId,
     answer,
-    text: selection?.trim() && (rendered ?? answer).includes(selection) ? selection.trim() : answer,
+    text: matches ? excerpt : answer,
     choices: anchors(message).filter((s) => project.papers.some((p) => p.id === s.paperId)),
   }
 }
