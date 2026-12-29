@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { CancelEdit, Dialog } from '../../shared/ui'
+import { BibliographicFields } from './BibliographicFields'
+import { bibliographyForm, bibliographyValue } from './bibliographicForm'
 import { hasPdf, type Entry } from './records'
-import { Recognition } from './RecognitionDialog'
+import { Recognition } from './RecognizeMetadata'
 import { tagsOf, type Metadata, type LibraryProps } from './shared'
 import { ConfirmRemoval } from './RemovedPapers'
 
@@ -16,17 +18,7 @@ export function MetadataDialog({
   onClose: () => void
   save: (metadata: Metadata) => void
 }) {
-  const { title, authors, year, doi, tags } = paper
-  const initial = {
-    title,
-    authors,
-    year,
-    doi,
-    tags,
-    venue: paper.venue ?? '',
-    bibKey: paper.bibKey ?? '',
-    abstract: paper.abstract ?? '',
-  }
+  const initial = { ...bibliographyForm(paper), tags: paper.tags, abstract: paper.abstract ?? '' }
   const [form, setForm] = useState(initial)
   const [removing, remove] = useState(false)
   const [reading, setReading] = useState(false)
@@ -53,11 +45,6 @@ export function MetadataDialog({
         }}
       />
     )
-  const bind = (key: keyof Metadata) => ({
-    value: form[key],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value }),
-    className: 'field',
-  })
   return (
     <Dialog draft={form} baseline={initial} title="编辑文献信息" onClose={onClose}>
       <form
@@ -66,55 +53,21 @@ export function MetadataDialog({
           e.preventDefault()
           if (!form.title.trim()) return
           save({
-            title: form.title.trim(),
-            authors: form.authors.trim(),
-            venue: form.venue.trim() || undefined,
-            bibKey: form.bibKey.trim() || undefined,
-            year: form.year.trim(),
-            doi: form.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''),
+            ...bibliographyValue(form),
             tags: tagsOf(form.tags).join('，'),
             abstract: form.abstract.trim(),
           })
         }}
       >
-        <label>
-          标题
-          <input {...bind('title')} data-focus required />
-        </label>
-        <div className="row">
-          <label className="fill">
-            作者
-            <input {...bind('authors')} />
-          </label>
-          <label className="fill">
-            期刊或会议
-            <input {...bind('venue')} />
-          </label>
-        </div>
-        <div className="row">
-          <label className="lib-year">
-            年份
-            <input {...bind('year')} inputMode="numeric" />
-          </label>
-          <label className="fill">
-            DOI
-            <input {...bind('doi')} spellCheck={false} />
-          </label>
-        </div>
-        <label>
-          引用键
-          <input
-            {...bind('bibKey')}
-            maxLength={80}
-            pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,79}"
-            title="以字母或数字开头，可含句点、连字符、下划线和冒号"
-            spellCheck={false}
-            placeholder="留空时自动生成"
-          />
-        </label>
+        <BibliographicFields form={form} change={(patch) => setForm({ ...form, ...patch })} />
         <label>
           标签
-          <input {...bind('tags')} placeholder="用逗号分隔" />
+          <input
+            className="field"
+            value={form.tags}
+            onChange={(e) => setForm({ ...form, tags: e.target.value })}
+            placeholder="用逗号分隔"
+          />
         </label>
         <label>
           摘要

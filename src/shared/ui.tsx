@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { type ReactNode, type Ref } from 'react'
 import { BookOpen } from 'lucide-react'
 import type { Source, Project, Reference } from './model'
 import { RecoverOriginal } from '../features/library/RecoverOriginal'
@@ -15,12 +15,14 @@ export { Dialog, CancelEdit } from './Dialog'
 export function Cite({
   project,
   title: suppliedTitle,
+  buttonRef,
   order,
   source,
   reference,
   onOpen,
 }: {
   project: Project
+  buttonRef?: Ref<HTMLButtonElement>
   title?: string
   order?: number
   source: Source
@@ -49,7 +51,13 @@ export function Cite({
     )
   }
   return (
-    <button type="button" className="cite" title={source.quote} onClick={() => onOpen(source)}>
+    <button
+      ref={buttonRef}
+      type="button"
+      className="cite"
+      title={source.quote}
+      onClick={() => onOpen(source)}
+    >
       <BookOpen />
       <span className="cut">
         {order && '[' + order + '] '}

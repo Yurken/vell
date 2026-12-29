@@ -1,6 +1,7 @@
 import type { useCitations } from './useCitations'
-import { Fragment } from 'react'
+import { Fragment, useLayoutEffect, useRef } from 'react'
 import { blockSources, currentDraft, type Block, type Project, type Source } from '../../shared/model'
+import { RestoreQuote } from './RestoreQuote'
 import { VersionRun } from './VersionSources'
 import { WebCitation } from '../web/WebCitation'
 import { Cite } from '../../shared/ui'
@@ -38,6 +39,45 @@ export function BlockSources({ citations, quotes, b, project, openSource, openRu
       <RunLink key={id} project={project} runId={id} openRun={openRun} />
     )
   }
+  const repaired = useRef<number | undefined>(undefined)
+  const linkAfterRepair = useRef<HTMLButtonElement | null>(null)
+  useLayoutEffect(() => {
+    if (repaired.current === undefined) return
+    linkAfterRepair.current?.focus({ preventScroll: true })
+    linkAfterRepair.current = null
+    repaired.current = undefined
+  }, [b])
+  function citation(source: Source, index: number) {
+    const link = (
+      <Cite
+        project={project}
+        buttonRef={(node) => {
+          if (node && repaired.current === index) linkAfterRepair.current = node
+        }}
+        reference={citations.frozen.get(source.paperId)}
+        order={citations.duplicates.get(source.paperId)}
+        source={source}
+        onOpen={openSource}
+      />
+    )
+    if (source.quote?.trim() || source.rect || source.textRegion || !citations.files.has(source.paperId))
+      return link
+    return (
+      <div className="row cite-line">
+        {link}
+        <RestoreQuote
+          project={project}
+          draft={draft}
+          blockId={b.id}
+          block={b}
+          source={source}
+          onSaved={() => {
+            repaired.current = index
+          }}
+        />
+      </div>
+    )
+  }
   const note = b.noteId && project.notes.find((n) => n.id === b.noteId)
   const cell = b.matrixCell
   const label = cell && { method: '方法', dataset: '数据集', result: '结果' }[cell.field]
@@ -68,13 +108,7 @@ export function BlockSources({ citations, quotes, b, project, openSource, openRu
       {blockSources(b).map((source, i) => (
         <Fragment key={i}>
           {quotes && source.quote && <blockquote className="quote">{source.quote}</blockquote>}
-          <Cite
-            project={project}
-            reference={citations.frozen.get(source.paperId)}
-            order={citations.duplicates.get(source.paperId)}
-            source={source}
-            onOpen={openSource}
-          />
+          {citation(source, i)}
         </Fragment>
       ))}
       {b.metricSummary ? (

@@ -61,7 +61,17 @@
 .paragraph:focus-within .delete-block {
   opacity: 1;
 }
-.paragraph .cite {
+.cite-line {
+  max-width: 100%;
+}
+.cite-line .cite {
+  min-width: 0;
+}
+.cite-line > button:not(.cite) {
+  flex-shrink: 0;
+}
+.paragraph .cite:not(.cite-line .cite),
+.paragraph .cite-line {
   margin-top: 6px;
 }
 

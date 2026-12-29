@@ -1,0 +1,10 @@
+.restore-quote-text {
+  min-height: 7em;
+  max-height: 38vh;
+  line-height: 1.7;
+  resize: vertical;
+}
+.restore-quote-preview {
+  max-height: 15vh;
+  margin: 0;
+}

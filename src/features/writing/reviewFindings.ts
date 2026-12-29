@@ -13,7 +13,7 @@ import type { Hit } from '../workspace/shared'
 import { hasResult } from '../experiments/comparisonData'
 import { metricEdited, metricMaterial, metricText, observationChanged } from '../experiments/metricEvidence'
 import { anchorKey } from '../reader/annotations'
-import { exactQuote } from '../tools/citationFindings'
+import { exactQuote, type CitationRepair } from '../tools/citationFindings'
 import { references } from './shared'
 import { runKey } from './versionEvidence'
 import { canCite } from './figureRules'
@@ -25,6 +25,7 @@ export type Evidence = {
   numericBasis?: string
   open?: Source
   recover?: Pick<Source, 'paperId' | 'page'>
+  repair?: CitationRepair
   material?: AssistantMaterial
 }
 export type ReviewRow = {
@@ -49,7 +50,40 @@ const reasons = new Set([
 ])
 
 export function reviewRows(p: Project, draft = currentDraft(p)) {
-  return inspectRows(draft, draftIssues(draft, p), p)
+  const basic = draftIssues(draft, p)
+  const rows = inspectRows(draft, basic, p)
+  const incomplete = new Set<string>()
+  const pages = new Set<string>()
+  const frozen = new Map(draft.frozenPapers?.map((ref) => [ref.id, ref]))
+  for (const { category, passage } of basic) {
+    if (!passage?.citation) continue
+    const { paperId, page } = passage.citation
+    if (category === '书目信息不全') incomplete.add(paperId)
+    if (category === '仅有页码') pages.add(JSON.stringify([passage.blockId, paperId, page]))
+  }
+  // A reference applies to the whole manuscript, a quote to one page of one
+  // paragraph. Don't repeat controls for several selections on that page.
+  for (const row of rows) {
+    const seen = new Set<string>()
+    for (const e of row.evidence) {
+      const source = e.recover ?? e.open
+      if (!source) continue
+      const { paperId, page } = source
+      const metadata = incomplete.has(paperId) && !seen.has(paperId)
+      seen.add(paperId)
+      const excerpt = e.info === '仅有页码' && pages.delete(JSON.stringify([row.block.id, paperId, page]))
+      if (e.recover || metadata || excerpt) {
+        e.repair = {
+          source: { paperId, page },
+          frozen: frozen.get(paperId),
+          original: !!e.recover,
+          metadata,
+          excerpt,
+        }
+      }
+    }
+  }
+  return rows
 }
 
 function inspectRows(draft: Draft, basic: Hit[], p?: Project) {
@@ -81,23 +115,23 @@ function inspectRows(draft: Draft, basic: Hit[], p?: Project) {
       }
     }
     const anchors = new Map(blockSources(block).map((s) => [anchorKey(s), s]))
-    const pages = new Set<string>()
+    const pages = new Map<string, number>()
     for (const source of anchors.values()) {
-      const label = (titles.get(source.paperId) || '文献') + ' · 第 ' + source.page + ' 页'
+      const name = (titles.get(source.paperId) || '文献') + ' · 第 ' + source.page + ' 页'
       const available = papers.has(source.paperId)
       const open = available || removed.has(source.paperId) ? source : undefined
       const { paperId, page } = source
       const key = paperId + ':' + page
       if (p && !open && pages.has(key)) continue
-      pages.add(key)
+      if (!pages.has(key)) pages.set(key, pages.size + 1)
+      const label = block.extraSources?.length ? '引用 ' + pages.get(key) + ' · ' + name : name
       if (p && !open) {
-        const prefix = block.extraSources?.length ? '引用 ' + pages.size + ' · ' : ''
-        evidence.push({ label: prefix + label, recover: { paperId, page }, info: '原文缺失' })
+        evidence.push({ label, recover: { paperId, page }, info: '原文缺失' })
       } else if (p && !available) {
         evidence.push({ label, open, info: '原文已移除' })
       } else if (!exactQuote(source)) {
         evidence.push({ label, open, info: source.rect ? '仅有框选' : '仅有页码' })
-      } else evidence.push({ label, open, material: { label, text: source.quote, source } })
+      } else evidence.push({ label, open, material: { label: name, text: source.quote, source } })
     }
     if (p && block.noteId && !notes.has(block.noteId)) issues.add('关联笔记已删除')
     if (p && block.matrixCell && !papers.has(block.matrixCell.paperId)) issues.add('原对比项已移除')

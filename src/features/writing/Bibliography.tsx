@@ -1,8 +1,9 @@
 import { useState, useSyncExternalStore } from 'react'
-import { currentDraft, type Project, type EditProject, type Source } from '../../shared/model'
+import { blockSources, currentDraft, type Project, type EditProject, type Source } from '../../shared/model'
 import { workspaceStore as store } from '../workspace/useWorkspace'
 import { RecoverOriginal, RecoverOriginals } from '../library/RecoverOriginal'
 import { availableOriginals, missingOriginals, type OriginalRequest } from '../library/originals'
+import { EditDraftReference } from './EditDraftReference'
 import { references } from './shared'
 import { VersionUpdates } from './VersionUpdates'
 import { runIds } from './versionEvidence'
@@ -39,43 +40,49 @@ export function Bibliography({ project, edit, onClose, editReference, locate }: 
   const needed = new Map(missing.map((row) => [row.source.paperId, row]))
   const pinned = new Set(d.frozenPapers?.map((r) => r.id))
   const files = new Set(project.papers.map((p) => p.id))
-  const visible = refs.map((ref) => ({ ref, row: needed.get(ref.id) }))
+  const anchors = new Map<string, Pick<Source, 'paperId' | 'page'>>()
+  for (const block of d.blocks)
+    for (const { paperId, page } of blockSources(block)) {
+      if (!anchors.has(paperId)) anchors.set(paperId, { paperId, page })
+    }
+  const absent = Array.from(anchors.values()).filter((s) => !order.has(s.paperId))
+  const visible = refs.map((ref) => ({ ref, row: needed.get(ref.id), anchor: anchors.get(ref.id) }))
   return (
     <>
-      {!refs.length && !pinnedRuns && !missing.length && <div className="muted">正文还没有引用文献</div>}
+      {!refs.length && !pinnedRuns && !absent.length && <div className="muted">正文还没有引用文献</div>}
       {missing.length > 1 && <LocalOriginals project={project} missing={missing} />}
-      {visible.map(({ ref: f, row }, i) => (
+      {visible.map(({ ref: f, row, anchor }, i) => (
         <div className="list-row" key={f.id}>
           <span className="fill cut" title={f.title}>
-            [{i + 1}] {f.title}
+            [{i + 1}] {f.title || '题名待补'}
             <br />
             <span className="muted">
               {[f.authors || '作者待补', f.year || '年份待补', f.doi].filter(Boolean).join(' · ')}
             </span>
           </span>
-          {row ? (
-            <RecoverOriginal project={project} {...row} />
-          ) : pinned.has(f.id) ? (
-            <span className="muted">版本书目</span>
-          ) : f.url ? (
+          {row && <RecoverOriginal project={project} {...row} />}
+          {f.url ? (
             <span className="muted">网页</span>
-          ) : !files.has(f.id) ? (
-            <span className="muted">原文不可用</span>
           ) : (
-            <button className="btn" onClick={() => editReference(f.id)}>
-              编辑书目
-            </button>
+            anchor && (
+              <EditDraftReference
+                project={project}
+                draft={d}
+                source={anchor}
+                label={f.title.trim() && f.authors.trim() && f.year.trim() ? '编辑书目' : '补全书目'}
+                editLibrary={!pinned.has(f.id) && files.has(f.id) ? () => editReference(f.id) : undefined}
+              />
+            )
           )}
         </div>
       ))}
-      {missing
-        .filter((r) => !r.reference)
-        .map((row) => (
-          <div className="list-row" key={row.source.paperId}>
-            <span className="fill">书目缺失 · 第 {row.source.page} 页</span>
-            <RecoverOriginal project={project} {...row} />
-          </div>
-        ))}
+      {absent.map((source) => (
+        <div className="list-row" key={source.paperId}>
+          <span className="fill">书目缺失 · 第 {source.page} 页</span>
+          <RecoverOriginal project={project} source={source} />
+          <EditDraftReference project={project} draft={d} source={source} />
+        </div>
+      ))}
       {(pinnedRuns || refs.some((f) => !f.url && pinned.has(f.id))) && (
         <button className="btn" onClick={() => update(true)}>
           更新版本依据

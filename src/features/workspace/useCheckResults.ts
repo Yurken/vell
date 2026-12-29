@@ -18,7 +18,7 @@ export function useCheckResults(
     active?.review?.submissionId === submissionId ? resumeCheck(items, active, project.id) : undefined
   const frozen = new Map(draft?.frozenPapers?.map((ref) => [ref.id, ref]))
 
-  // The recovery button disappears on success. Focus the next surviving
+  // The action button can disappear on success. Focus the next surviving
   // finding, or the result summary when nothing remains to check.
   useLayoutEffect(() => {
     if (!repair || !root.current) return
@@ -30,17 +30,28 @@ export function useCheckResults(
   }, [repair])
 
   function rowProps(item: Hit) {
-    const source = item.passage?.citation
-    const recovery =
-      item.category === '原文缺失' && source
-        ? {
-            project,
-            source,
-            reference: frozen.get(source.paperId),
-            onRecovered: () => remember(markCheck(project, item, items, submissionId)),
-          }
-        : undefined
-    return { item, current, recovery }
+    const passage = item.passage
+    const source = passage?.citation
+    const row = { item, current }
+    if (!draft || item.draftId !== draft.id || !passage || !source) return row
+    const original = item.category === '原文缺失'
+    const metadata = item.category === '书目信息不全'
+    const excerpt = item.category === '仅有页码'
+    if (!original && !metadata && !excerpt) return row
+    return {
+      ...row,
+      actions: {
+        project,
+        draft,
+        blockId: passage.blockId,
+        source,
+        original,
+        metadata,
+        excerpt,
+        frozen: frozen.get(source.paperId),
+        onSaved: () => remember(markCheck(project, item, items, submissionId)),
+      },
+    }
   }
   return { root, rowProps }
 }

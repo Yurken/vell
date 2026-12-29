@@ -11,6 +11,61 @@ const b = 'b'.repeat(64)
 const page = (paperId: string, number = 4): Source => ({ paperId, page: number, quote: '' })
 const book = (id: string) => ({ id, title: '同一篇名', authors: '作者', year: '2024', doi: '' })
 
+it('没有 PDF 和书目时允许先补书目，未保存过的送审条目仍然只读', () => {
+  const p = createProject('缺件稿')
+  const d = p.drafts[0]
+  d.blocks = [{ ...newBlock('方法'), source: page(a) }]
+  const copy = makeSnapshot(d, p)
+  expect(reviewIssues(p, d).map((h) => h.category)).toEqual(['原文缺失', '书目信息不全', '仅有页码'])
+  const repair = () => reviewRows(p)[0].evidence[0].repair
+  expect(repair()).toMatchObject({
+    source: { paperId: a, page: 4 },
+    original: true,
+    metadata: true,
+    excerpt: false,
+  })
+  d.frozenPapers = [book(a)]
+  expect(repair()).toMatchObject({ original: true, metadata: false, excerpt: false })
+  p.papers = [createPaper(a, '本地文件.pdf', 300)]
+  expect(repair()).toMatchObject({ original: false, metadata: false, excerpt: true })
+  d.blocks[0].source!.quote = '人工核对过的原句'
+  expect(repair()).toBeUndefined()
+  const saved = archivedChecks(copy)[2].items
+  expect(saved.map((hit) => hit.category)).toEqual(['未留存书目', '仅有页码'])
+  expect(saved.every((hit) => hit.archived && !('repair' in hit))).toBe(true)
+})
+
+it('核对引用按文献提供一次书目操作，按不同页提供原句操作，框选不抹去，同页已有原句不重复要求', () => {
+  const p = createProject('引用')
+  const d = p.drafts[0]
+  p.papers = [a, b].map((id) => createPaper(id, '同题.pdf', 123))
+  d.frozenPapers = [{ ...book(a), authors: '' }, book(b)]
+  d.blocks = [
+    {
+      ...newBlock('方法'),
+      source: page(a),
+      extraSources: [
+        page(a),
+        page(a, 5),
+        { ...page(a, 6), rect: { x: 0, y: 0, w: 1, h: 1 } },
+        page(b),
+        { ...page(b), quote: '仅供手动勾选' },
+      ],
+    },
+  ]
+  const [row] = reviewRows(p)
+  const repairs = row.evidence.flatMap((e) => e.repair ?? [])
+  expect(repairs.filter((r) => r.metadata)).toHaveLength(1)
+  expect(repairs.filter((r) => r.excerpt).map((r) => r.source)).toEqual([
+    { paperId: a, page: 4 },
+    { paperId: a, page: 5 },
+  ])
+  expect(row.issues).toEqual(['仅有页码', '选区无原句'])
+  expect(row.evidence.at(-1)?.label).toBe('引用 4 · 同一篇名 · 第 4 页')
+  expect(row.evidence.at(-1)?.material?.label).toBe('同一篇名 · 第 4 页')
+  expect(reviewRequest(row, []).materials).toEqual([{ label: '正文 · 第 1 段', text: '方法' }])
+})
+
 it('旧稿没有附带原句和年份时仍列缺项，PDF 已有也不构造可发送内容', () => {
   const p = createProject('旧稿')
   const d = p.drafts[0]

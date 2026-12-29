@@ -34,6 +34,7 @@ test('不带整篇 PDF 也能把框选图和书目交到另一工作区，改写
   browser,
 }) => {
   await p.goto('/')
+  await expect(p.getByText('开始写作')).toBeVisible()
   await p.keyboard.press('Alt+Shift+v')
   await p.getByRole('dialog').locator('input[type=file]').setInputFiles('src-tauri/icons/128x128.png')
   await p.getByLabel('截图标题').fill('观测点地图')

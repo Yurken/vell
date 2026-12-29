@@ -23,5 +23,5 @@ export function useCitations({ papers, removedPapers }: Project, { frozenPapers,
     [papers, removedPapers, frozenPapers],
   )
   const duplicates = useMemo(() => duplicateTitles(orderedReferences(blocks, index)), [blocks, index])
-  return { frozen: index.frozen, duplicates }
+  return { frozen: index.frozen, files: index.files, duplicates }
 }

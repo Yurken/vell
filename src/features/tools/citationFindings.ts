@@ -1,5 +1,13 @@
-import { blockSources, type Block, type Source } from '../../shared/model'
+import { blockSources, type Block, type Source, type Reference } from '../../shared/model'
 import { hasCaption } from '../reader/captions'
+
+export type CitationRepair = {
+  source: Pick<Source, 'paperId' | 'page'>
+  frozen?: Reference
+  original?: boolean
+  metadata?: boolean
+  excerpt?: boolean
+}
 
 export function exactQuote(s: Source) {
   return (

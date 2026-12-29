@@ -79,9 +79,8 @@ export function draftIssues(draft: Draft, p?: Project, quickNumbers = false) {
       const warn = (category: string) =>
         issues.push(findingHit(draft, i, category, undefined, label, citation))
       if (p && !available.has(paperId)) warn(removed.has(paperId) ? '原文已移除' : '原文缺失')
-      if (paper && (!paper.title?.trim() || !paper.authors?.trim() || !paper.year?.trim()))
-        warn('书目信息不全')
       if (!p && !paper) warn('未留存书目')
+      else if (!paper?.title?.trim() || !paper.authors?.trim() || !paper.year?.trim()) warn('书目信息不全')
       if (onlyPage) warn('仅有页码')
       if (noQuote) warn('选区无原句')
       if (invalidPage) warn('页码待核对')

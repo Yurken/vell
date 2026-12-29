@@ -67,6 +67,13 @@ dialog:has(> .modal > .cr-review) {
 .cr-choice .link {
   flex: none;
 }
+.cr-repairs {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cr-repairs:empty {
+  display: none;
+}
 .cr-match {
   max-width: 36%;
 }
