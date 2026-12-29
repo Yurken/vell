@@ -47,6 +47,7 @@ export function VersionUpdates({ project, edit, close, done, open }: Props) {
             <div>版本 · {row.saved}</div>
             {row.savedSource && (
               <VersionCitation
+                recover={false}
                 project={project}
                 historic
                 source={row.savedSource}
@@ -56,7 +57,12 @@ export function VersionUpdates({ project, edit, close, done, open }: Props) {
             )}
             {row.latest && <div>当前 · {row.latest}</div>}
             {row.latestSource && (
-              <VersionCitation project={project} source={row.latestSource} openSource={open} />
+              <VersionCitation
+                recover={false}
+                project={project}
+                source={row.latestSource}
+                openSource={open}
+              />
             )}
             {row.issue && <span className="muted">{row.issue}，保留版本记录</span>}
           </div>

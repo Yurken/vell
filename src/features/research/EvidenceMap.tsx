@@ -1,6 +1,8 @@
 import { WebCitation } from '../web/WebCitation'
 import { anchorKey } from '../reader/annotations'
-import type { Project, Prepare, Source } from '../../shared/model'
+import { exactQuote } from '../writing/reviewFindings'
+import { Cite } from '../../shared/ui'
+import type { Project, Prepare, Reference, Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import type { Link } from './shared'
 
@@ -20,34 +22,43 @@ export function EvidenceMap({ project: p, rows, openSource, pick, prepare }: Pro
     grouped.set(key, group)
   }
   const titles = new Map(p.papers.map((f) => [f.id, f.title]))
-  for (const { paper } of p.removedPapers ?? []) titles.set(paper.id, '已移除 · ' + paper.title)
+  const removed = new Map(p.removedPapers?.map(({ paper }) => [paper.id, paper.title]))
   return (
     <div className="evidence-map">
       {Array.from(grouped, ([key, group]) => {
         const source = group[0].source
-        const title = source && titles.get(source.paperId)
-        const origin = source ? (title || '缺少文献') + ' · 第 ' + source.page + ' 页' : '未关联原文'
+        const current = source && (titles.get(source.paperId) || removed.get(source.paperId))
+        const name = (row: Link) => row.reference?.title || current || '缺少文献'
+        const editions = new Map<string, Reference | undefined>()
+        for (const row of group) {
+          const title = name(row)
+          if (!editions.has(title) || !editions.get(title)) editions.set(title, row.reference)
+        }
         return (
           <div className="ev-group" key={key}>
             <div className="ev-root">
               {group[0].web ? (
                 <WebCitation source={group[0].web} />
+              ) : source ? (
+                Array.from(editions, ([title, reference]) => (
+                  <Cite
+                    key={title}
+                    project={p}
+                    title={reference?.title}
+                    reference={reference}
+                    source={source}
+                    onOpen={openSource}
+                  />
+                ))
               ) : (
-                <button
-                  className="cut link"
-                  title={origin}
-                  disabled={!source || !title}
-                  onClick={() => source && openSource(source)}
-                >
-                  {origin}
-                </button>
+                <span className="muted">未关联原文</span>
               )}
               {source && (
                 <p className="ev-excerpt">
                   {source.quote || (source.textRegion ? '文字标注' : source.rect ? '原文框选' : '页码引用')}
                 </p>
               )}
-              {source?.quote && (
+              {source && titles.has(source.paperId) && exactQuote(source) && (
                 <button
                   className="ghost"
                   onClick={() =>
@@ -55,7 +66,11 @@ export function EvidenceMap({ project: p, rows, openSource, pick, prepare }: Pro
                       prompt:
                         '根据所选原文逐项核对引用，指出证据不足或表述超出原文的地方。分别列出支持与反例。',
                       materials: [
-                        { label: origin, text: source.quote, source },
+                        {
+                          label: name(group[0]) + ' · 第 ' + source.page + ' 页',
+                          text: source.quote,
+                          source,
+                        },
                         ...group.map((row) => ({ label: row.label, text: row.detail })),
                       ],
                     })
@@ -73,6 +88,7 @@ export function EvidenceMap({ project: p, rows, openSource, pick, prepare }: Pro
                       {row.label}
                       {row.frozen ? ' · 已冻结' : ''}
                     </span>
+                    {editions.size > 1 && <span className="muted ev-excerpt">{name(row)}</span>}
                     <span className="ev-excerpt">{row.detail || '查看记录'}</span>
                   </button>
                 </li>

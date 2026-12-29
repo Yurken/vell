@@ -76,7 +76,7 @@ test('不带整篇 PDF 也能把框选图和书目交到另一工作区，改写
     const body = target.getByLabel('段落正文')
     await expect(body).toHaveValue('图 1　北区三处采样点')
     await expect(target.getByAltText(/嵌入插图/)).toBeVisible()
-    await expect(target.locator('.paragraph .cite')).toBeDisabled()
+    await expect(target.locator('.paragraph .cite')).toContainText('补入原件')
     await body.fill('图 1　更新地点')
     await expect(target.locator('.save-state')).toHaveText('已保存到本机')
     await target.reload()

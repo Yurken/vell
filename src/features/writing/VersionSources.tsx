@@ -1,5 +1,6 @@
 import type { Project, Reference, Source, Run } from '../../shared/model'
 import { Cite } from '../../shared/ui'
+import { RecoverOriginal } from '../library/RecoverOriginal'
 import { runKey, type SavedRun } from './versionEvidence'
 import './versions.css'
 
@@ -8,12 +9,13 @@ type View = {
   openSource?: (s: Source) => void
   restoreAvailable?: boolean
 }
-type Citation = View & { source: Source; paper?: Reference; historic?: boolean }
+type Citation = View & { source: Source; paper?: Reference; historic?: boolean; recover?: boolean }
 export function VersionCitation({
   project,
   source,
   paper,
   historic,
+  recover = true,
   openSource,
   restoreAvailable = true,
 }: Citation) {
@@ -29,6 +31,9 @@ export function VersionCitation({
           <span className="muted">
             {title} · 第 {source.page} 页{!active && ' · ' + (removed ? '原文已移除' : '原文缺失')}
           </span>
+        )}
+        {recover && restoreAvailable && openSource && !active && !removed && (
+          <RecoverOriginal project={project} source={source} reference={paper} />
         )}
         {historic && !paper && <span className="muted">未保存当时书目</span>}
       </div>

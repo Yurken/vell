@@ -34,7 +34,7 @@ async fn duplicate_imports_share_bytes_across_projects_and_restart() {
     let store = Storage::open(&db).await.unwrap();
     let p = dir.path().join("第 1 篇.PDF");
     std::fs::write(&p, SAMPLE).unwrap();
-    let meta = store.import_selected(&p, granted).await.unwrap();
+    let meta = store.import_selected(&p, None, granted).await.unwrap();
     assert_eq!(meta.name, "第 1 篇.PDF");
     assert_eq!(meta.size, SAMPLE.len());
     assert_eq!(meta.id.len(), 64);
@@ -59,13 +59,13 @@ async fn unselected_non_pdf_and_large_files_are_rejected() {
         .unwrap();
     let path = dir.path().join("paper.pdf");
     std::fs::write(&path, SAMPLE).unwrap();
-    assert!(store.import_selected(&path, |_| None).await.is_err());
+    assert!(store.import_selected(&path, None, |_| None).await.is_err());
     assert!(store
-        .import_selected(Path::new("paper.pdf"), granted)
+        .import_selected(Path::new("paper.pdf"), None, granted)
         .await
         .is_err());
     std::fs::write(&path, b"This is text, not a PDF.").unwrap();
-    assert!(store.import_selected(&path, granted).await.is_err());
+    assert!(store.import_selected(&path, None, granted).await.is_err());
     assert!(store
         .put_pdf(b"%PDF-1.7 truncated".to_vec(), None)
         .await
@@ -75,7 +75,10 @@ async fn unselected_non_pdf_and_large_files_are_rejected() {
         .set_len(MAX_SIZE + 1)
         .unwrap();
     assert_eq!(
-        store.import_selected(&path, granted).await.unwrap_err(),
+        store
+            .import_selected(&path, None, granted)
+            .await
+            .unwrap_err(),
         TOO_LARGE
     );
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pdf")

@@ -39,7 +39,7 @@ export type Hit = {
   candidateId?: string
   planId?: string
   review?: Project['review']
-  passage?: { blockId: string; offset: number; length: number }
+  passage?: { blockId: string; offset: number; length: number; citation?: Pick<Source, 'paperId' | 'page'> }
 }
 export function find(p: Project, query: string): Hit[] {
   const q = query.trim().toLocaleLowerCase()

@@ -1,4 +1,5 @@
 import { BlockSources } from './BlockSources'
+import { useCitations } from './useCitations'
 import { currentDraft, type Project, type Source } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 type Props = {
@@ -8,6 +9,7 @@ type Props = {
   pick: (hit: Hit) => void
 }
 export function DraftSources({ project: p, openSource, pick, openRun }: Props) {
+  const citations = useCitations(p, currentDraft(p))
   const blocks = currentDraft(p).blocks.filter(
     (b) => b.web || b.source || b.extraSources?.length || b.noteId || b.runId || b.runIds?.length,
   )
@@ -32,7 +34,15 @@ export function DraftSources({ project: p, openSource, pick, openRun }: Props) {
           >
             定位段落
           </button>
-          <BlockSources quotes b={b} project={p} openSource={openSource} openRun={openRun} pick={pick} />
+          <BlockSources
+            citations={citations}
+            quotes
+            b={b}
+            project={p}
+            openSource={openSource}
+            openRun={openRun}
+            pick={pick}
+          />
         </div>
       ))}
     </div>

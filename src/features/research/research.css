@@ -121,6 +121,13 @@
 .ev-group li button:hover {
   background: var(--chosen);
 }
+.ev-root .cite,
+.moment details {
+  max-width: 100%;
+}
+.ev-root .cite + .cite {
+  margin-top: 5px;
+}
 .ev-root .link {
   max-width: 100%;
   display: block;

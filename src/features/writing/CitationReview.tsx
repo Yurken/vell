@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { currentDraft, type Project, type EditProject, type Prepare, type Source } from '../../shared/model'
 import { reviewRequest, reviewRows, type ReviewRow } from './reviewFindings'
+import { RecoverOriginal } from '../library/RecoverOriginal'
 import { ReviewExcerpts } from './ReviewExcerpts'
 import type { NumericSpan } from './citationNumbers'
 import './citationReview.css'
@@ -19,12 +20,23 @@ export function CitationReview(props: Props) {
   const pending = rows.filter((row) => row.issues.length)
   const [all, includeAll] = useState(!pending.length)
   const [chosen, select] = useState(currentDraft(project).cursor?.blockId)
+  const [repair, recovered] = useState<{ index: number }>()
+  const index = useRef<HTMLDivElement>(null)
   const visible = all ? rows : pending
-  const current = visible.find((row) => row.block.id === chosen) ?? visible[0]
+  const current =
+    visible.find((row) => row.block.id === chosen) ??
+    visible[Math.min(repair?.index ?? 0, visible.length - 1)]
+  useLayoutEffect(() => {
+    if (!repair) return
+    const pane = index.current
+    const target =
+      pane?.querySelector<HTMLButtonElement>('[aria-current="true"]') ?? pane?.querySelector('button')
+    target?.focus()
+  }, [repair])
   if (!rows.length) return <p className="muted">文稿还没有正文</p>
   return (
     <div className="cr-review">
-      <div className="cr-index">
+      <div className="cr-index" ref={index}>
         <div className="row">
           <button className="ghost" aria-pressed={!all} onClick={() => includeAll(false)}>
             待核对 · {pending.length}
@@ -56,6 +68,10 @@ export function CitationReview(props: Props) {
           key={JSON.stringify([project.id, project.draftId, current.block.id])}
           {...props}
           row={current}
+          onRecovered={() => {
+            select(current.block.id)
+            recovered({ index: visible.indexOf(current) })
+          }}
         />
       ) : (
         <span className="muted">未发现需要核对的数值或缺失的来源。</span>
@@ -64,8 +80,8 @@ export function CitationReview(props: Props) {
   )
 }
 
-type RowProps = Props & { row: ReviewRow }
-function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps) {
+type RowProps = Props & { row: ReviewRow; onRecovered: () => void }
+function ReviewParagraph({ project, edit, prepare, locate, jump, row, onRecovered }: RowProps) {
   const { block, issues, evidence, missing } = row
   const hasText = !!block.text.trim()
   const [adding, add] = useState(false)
@@ -90,8 +106,8 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps
         {!!missing.length && (
           <p className="cr-missing">未在所附原句或结果中找到相同数值 · {missing.join('、')}</p>
         )}
-        {evidence.map(({ label, material, open, info }, i) => (
-          <div className="cr-choice stack" key={i}>
+        {evidence.map(({ label, material, open, info, recover }, i) => (
+          <div className="cr-choice stack" key={recover ? JSON.stringify(recover) : i}>
             <div className="row">
               {hasText && material ? (
                 <label className="row fill">
@@ -116,6 +132,14 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps
                 </span>
               )}
               {info && <span className="muted">{info}</span>}
+              {recover && (
+                <RecoverOriginal
+                  project={project}
+                  source={recover}
+                  reference={currentDraft(project).frozenPapers?.find((ref) => ref.id === recover.paperId)}
+                  onRecovered={onRecovered}
+                />
+              )}
               {open && locate && (
                 <button className="link" onClick={() => locate(open)}>
                   查看原文

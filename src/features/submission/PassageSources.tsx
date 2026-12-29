@@ -22,25 +22,20 @@ export function PassageSources({ project, block, sources: { web, pages }, openSo
         const available =
           project.papers.some((p) => p.id === source.paperId) ||
           project.removedPapers?.some((item) => item.paper.id === source.paperId)
-        if (!available)
-          return (
-            <span key={key} className="muted">
-              {title} · 第 {source.page} 页
-            </span>
-          )
         return (
           <Fragment key={key}>
-            <Cite project={project} title={title} source={source} onOpen={openSource} />
-            {otherSelections(block, source).map((item, i) => (
-              <button
-                key={i}
-                className="link"
-                aria-label={title + ' · 第 ' + source.page + ' 页 · 第 ' + (i + 2) + ' 处'}
-                onClick={() => openSource(item)}
-              >
-                第 {i + 2} 处
-              </button>
-            ))}
+            <Cite project={project} reference={paper} title={title} source={source} onOpen={openSource} />
+            {available &&
+              otherSelections(block, source).map((item, i) => (
+                <button
+                  key={i}
+                  className="link"
+                  aria-label={title + ' · 第 ' + source.page + ' 页 · 第 ' + (i + 2) + ' 处'}
+                  onClick={() => openSource(item)}
+                >
+                  第 {i + 2} 处
+                </button>
+              ))}
           </Fragment>
         )
       })}

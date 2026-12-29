@@ -75,11 +75,19 @@ export const escapeTex = (s: string) =>
       })[ch] ?? '\\' + ch,
   )
 export function references(p: Pick<Project, 'papers' | 'removedPapers'>, draft: Draft) {
-  const frozen = new Map(draft.frozenPapers?.map((f) => [f.id, f]))
+  return orderedReferences(draft.blocks, referenceIndex(p, draft.frozenPapers))
+}
+
+export function referenceIndex(p: Pick<Project, 'papers' | 'removedPapers'>, saved: Draft['frozenPapers']) {
+  const frozen = new Map(saved?.map((f) => [f.id, f]))
   const files = new Map(p.papers.map((f) => [f.id, f]))
   for (const item of p.removedPapers ?? []) files.set(item.paper.id, item.paper)
+  return { frozen, files }
+}
+
+export function orderedReferences(blocks: Block[], { frozen, files }: ReturnType<typeof referenceIndex>) {
   const refs = new Map<string, Reference>()
-  for (const b of draft.blocks) {
+  for (const b of blocks) {
     if (b.web && !refs.has(b.web.id)) {
       const { id, title, authors, year, doi, url, accessed } = b.web
       refs.set(id, frozen.get(id) ?? { id, title, authors, year, doi, url, accessed })

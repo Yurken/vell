@@ -21,7 +21,7 @@ export function useCheckTrail(p: Project, pick: (hit: Hit) => void) {
       remember(markCheck(p, hit, items, id))
       pick(hit)
     },
-    resume,
+    resume: resume?.projectId === p.id ? resume : undefined,
     clear: () => returning(undefined),
   }
   const target = trail && p.view === 'write' && p.draftId === trail.draftId && checkDestination(p, trail)

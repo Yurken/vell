@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import { projectNames } from '../workspace/projectNames'
 import { currentDraft, type Project } from '../../shared/model'
-import { resumeCheck } from '../workspace/checkTrail'
+import { checkKey } from '../workspace/checkTrail'
+import { useCheckResults } from '../workspace/useCheckResults'
 import type { CheckControls } from '../workspace/useCheckTrail'
 import { CheckItem } from '../writing/CheckItem'
 import { reviewIssues } from '../writing/reviewFindings'
@@ -16,11 +17,12 @@ export function DraftCheck({
   checks: CheckControls
   close: () => void
 }) {
-  const [selected, select] = useState(checks.resume?.draftId ?? project.draftId)
+  const resume = checks.resume?.projectId === project.id && !checks.resume.review ? checks.resume : undefined
+  const [selected, select] = useState(resume?.draftId ?? project.draftId)
   const draft = project.drafts.find((d) => d.id === selected) ?? currentDraft(project)
   const labels = projectNames(project.drafts.map((d) => ({ id: d.id, name: d.title || '未命名文稿' })))
   const items = reviewIssues(project, draft)
-  const current = resumeCheck(items, checks.resume)
+  const { root, rowProps } = useCheckResults(project, draft, items, resume)
   return (
     <Dialog title="文稿校验" onClose={close}>
       <select
@@ -35,12 +37,11 @@ export function DraftCheck({
           </option>
         ))}
       </select>
-      <div className="scroller results">
-        {items.map((item, i) => (
+      <div ref={root} tabIndex={-1} className="scroller results">
+        {items.map((item) => (
           <CheckItem
-            key={i}
-            item={item}
-            current={current}
+            key={checkKey(item)}
+            {...rowProps(item)}
             open={() => {
               close()
               checks.inspect(item, items)

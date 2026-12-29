@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { createHash } from 'node:crypto'
+import { projectArchive } from './projectArchive'
 import { createProject } from '../src/shared/model'
 import { button } from './assistantFixture'
 import { drop } from './dropFile'
@@ -14,21 +14,7 @@ function fixture() {
   source.drafts[0].blocks[0].text = '独立稿件'
   source.view = 'write'
   source.tabs.push('write')
-  const raw = JSON.stringify({
-    version: 1,
-    active: source.id,
-    projects: [source],
-    files: [],
-    created: Date.now(),
-  })
-  const length = Buffer.alloc(4)
-  length.writeUInt32LE(Buffer.byteLength(raw))
-  const digest = createHash('sha256').update(raw).digest()
-  return {
-    raw,
-    token: digest.toString('hex'),
-    bytes: Buffer.concat([Buffer.from('VELL01\n'), length, digest, Buffer.from(raw)]),
-  }
+  return projectArchive(source)
 }
 
 test('空白工作区拖入大写 .VELL 只预览，确认后增加独立项目并恢复编辑位置', async ({ page }) => {

@@ -1,25 +1,13 @@
 import { restorePaper } from '../library/removal'
 import { useEffect, useState, useRef } from 'react'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { database } from './storage'
+import { importOne } from './original'
 import { createPaper } from './shared'
 import { paperTab, type EditProject, type Project, type Go } from '../../shared/model'
 
-type Import = { id: string; name: string; size: number }
-export async function importOne(file: File | string): Promise<Import> {
-  if (typeof file === 'string') return invoke<Import>('import_pdf', { path: file })
-  if (file.size > 128 * 1024 * 1024) throw new Error('单份 PDF 不能超过 128 MiB')
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  const head = new TextDecoder().decode(bytes.subarray(0, 10))
-  const tail = new TextDecoder().decode(bytes.slice(-4096))
-  if (!/^%PDF-[12]\.\d/.test(head) || !tail.includes('startxref') || !tail.includes('%%EOF'))
-    throw new Error('文件不是有效的 PDF')
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  const id = Array.from(hash, (v) => v.toString(16).padStart(2, '0')).join('')
-  await database.storePdf(id, bytes)
-  return { id, name: file.name, size: bytes.length }
-}
+export { importOne, verifyOriginal } from './original'
 
 export function usePapers(project: Project, edit: EditProject, go: Go, notify: (text: string) => void) {
   const [busy, setBusy] = useState(false)

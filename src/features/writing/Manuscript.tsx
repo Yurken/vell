@@ -11,6 +11,7 @@ import { Paragraph } from './Paragraph'
 import { Figure } from './Figure'
 import { canCite } from './figureRules'
 import { BlockSources } from './BlockSources'
+import { useCitations } from './useCitations'
 
 const CitationDialog = lazy(() => import('./CitationDialog').then((m) => ({ default: m.CitationDialog })))
 type Props = {
@@ -36,6 +37,7 @@ export function Manuscript({
   remove,
 }: Props) {
   const d = currentDraft(project)
+  const citations = useCitations(project, d)
   const cursor =
     d.cursor?.end !== undefined && d.cursor.selectionAt !== (d.modified ?? 0)
       ? { blockId: d.cursor.blockId, offset: d.cursor.offset }
@@ -89,7 +91,14 @@ export function Manuscript({
                   edit(writeDraft(d.id, { blockId: b.id, offset, end, backward }))
               }}
             />
-            <BlockSources b={b} project={project} openSource={openSource} openRun={openRun} pick={pick} />
+            <BlockSources
+              citations={citations}
+              b={b}
+              project={project}
+              openSource={openSource}
+              openRun={openRun}
+              pick={pick}
+            />
             {canCite(b) && (
               <IconButton label="管理段落引用" className="block-citations" onClick={() => show(b.id)}>
                 <Quote />

@@ -1,11 +1,5 @@
-import {
-  blockSources,
-  citedPages,
-  currentDraft,
-  type Draft,
-  type Project,
-  type Source,
-} from '../../shared/model'
+import { currentDraft, type Draft, type Project, type Source } from '../../shared/model'
+import { citationPages } from './citationFindings'
 import { references } from '../writing/shared'
 import { firstNumber } from '../writing/citationNumbers'
 import { blockPreview, hasFigure } from '../writing/figureRules'
@@ -13,7 +7,14 @@ import type { Hit } from '../workspace/shared'
 
 type Span = { offset: number; length: number }
 
-export function findingHit(draft: Draft, index: number, category: string, range?: Span, label = ''): Hit {
+export function findingHit(
+  draft: Draft,
+  index: number,
+  category: string,
+  range?: Span,
+  label = '',
+  citation?: Pick<Source, 'paperId' | 'page'>,
+): Hit {
   const block = draft.blocks[index]
   const offset = range?.offset ?? 0
   const start = Math.max(0, offset - 18)
@@ -23,7 +24,7 @@ export function findingHit(draft: Draft, index: number, category: string, range?
     category,
     tab: 'write',
     draftId: draft.id,
-    passage: { blockId: block.id, offset, length: range?.length ?? 0 },
+    passage: { blockId: block.id, offset, length: range?.length ?? 0, ...(citation && { citation }) },
   }
 }
 
@@ -46,17 +47,13 @@ export function draftIssues(draft: Draft, p?: Project, quickNumbers = false) {
     return !runs.has(id)
   }
   for (const [i, b] of draft.blocks.entries()) {
-    const pages = citedPages(b)
-    const report = (category: string, source?: Source, range?: Span) => {
-      const label =
-        source && b.extraSources?.length
-          ? (papers.get(source.paperId)?.title || '原文') + ' · 第 ' + source.page + ' 页 · '
-          : ''
-      issues.push(findingHit(draft, i, category, range, label))
+    const pages = citationPages(b)
+    const report = (category: string, range?: Span) => {
+      issues.push(findingHit(draft, i, category, range))
     }
     if (!b.text.trim()) report(hasFigure(b) ? '缺少图题' : '空白段落')
     const marker = /\b(?:TODO|FIXME|TBD)\b|待补|待核对/u.exec(b.text)
-    if (marker) report('待补内容', undefined, { offset: marker.index, length: marker[0].length })
+    if (marker) report('待补内容', { offset: marker.index, length: marker[0].length })
     if (
       quickNumbers &&
       !b.web &&
@@ -68,18 +65,26 @@ export function draftIssues(draft: Draft, p?: Project, quickNumbers = false) {
       /\p{Number}/u.test(b.text)
     ) {
       const number = firstNumber(b.text)
-      if (number) report('数字未关联来源', undefined, number)
+      if (number) report('数字未关联来源', number)
     }
-    const anchors = blockSources(b)
-    for (const source of pages) {
-      const { paperId, page } = source
+    for (const [index, { citation, onlyPage, noQuote, invalidPage }] of pages.entries()) {
+      const { paperId, page } = citation
       const paper = papers.get(paperId)
-      if (!p && !paper) report('未留存书目', source)
-      else if (removed.has(paperId)) report('原文已移除', source)
-      else if ((p && !available.has(paperId)) || !paper) report('原文缺失', source)
-      else if (!paper.authors || !paper.year) report('书目信息不全', source)
-      if (!anchors.some((a) => a.paperId === paperId && a.page === page && (a.quote.trim() || a.rect)))
-        report('仅有页码', source)
+      const label =
+        (pages.length > 1 ? '引用 ' + (index + 1) + ' · ' : '') +
+        (paper?.title?.trim() || '文献') +
+        ' · 第 ' +
+        page +
+        ' 页 · '
+      const warn = (category: string) =>
+        issues.push(findingHit(draft, i, category, undefined, label, citation))
+      if (p && !available.has(paperId)) warn(removed.has(paperId) ? '原文已移除' : '原文缺失')
+      if (paper && (!paper.title?.trim() || !paper.authors?.trim() || !paper.year?.trim()))
+        warn('书目信息不全')
+      if (!p && !paper) warn('未留存书目')
+      if (onlyPage) warn('仅有页码')
+      if (noQuote) warn('选区无原句')
+      if (invalidPage) warn('页码待核对')
     }
     if ((b.runId && missingRun(b.runId)) || b.runIds?.some(missingRun)) report('实验记录缺失')
   }

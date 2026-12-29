@@ -1,7 +1,8 @@
 import { WebCitation } from '../web/WebCitation'
 import { EvidenceMap } from './EvidenceMap'
 import { Timeline } from './ActivityTimeline'
-import { timeline, momentPapers, filterTimeline } from './timeline'
+import { timeline, filterTimeline } from './timeline'
+import { evidenceIndex, filterLinks } from './evidenceReferences'
 import { Cite, Title } from '../../shared/ui'
 import type { Project, EditProject, Source, Prepare } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -25,23 +26,12 @@ export function Evidence({
   const moments = time ? timeline(p) : []
   const all = time ? [] : links(p)
   const id = p.evidenceFilter
-  const shown = all.filter(
-    (x) =>
-      (!id || x.source?.paperId === id) &&
-      [x.detail, x.label, x.source?.quote, x.web?.title, x.web?.url, x.web?.quote]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(term.trim().toLocaleLowerCase()),
-  )
+  const { rows, files } = evidenceIndex(p, all, moments)
+  const shown = filterLinks(all, files, term, id)
   const select = (paperId?: string) =>
     edit((x) => {
       x.evidenceFilter = paperId
     })
-  const totals = new Map<string, number>()
-  for (const moment of moments)
-    for (const id of momentPapers(moment)) totals.set(id, (totals.get(id) ?? 0) + 1)
-  for (const row of all)
-    if (row.source) totals.set(row.source.paperId, (totals.get(row.source.paperId) ?? 0) + 1)
   return (
     <div className="page">
       <Title
@@ -70,7 +60,7 @@ export function Evidence({
         className="field"
         type="search"
         aria-label="筛选证据"
-        placeholder="原句、结论或引用位置"
+        placeholder="题名、原句、结论或引用位置"
         value={term}
         onChange={(e) =>
           edit((x) => {
@@ -84,7 +74,7 @@ export function Evidence({
             {time ? '全部活动' : '全部来源'}{' '}
             <span className="count">{time ? moments.length : all.length}</span>
           </button>
-          {p.papers.map((f) => (
+          {rows.map((f) => (
             <button
               className="list-row"
               key={f.id}
@@ -92,8 +82,9 @@ export function Evidence({
               aria-current={id === f.id}
               onClick={() => select(f.id)}
             >
-              <span className="cut">{f.title}</span>
-              <span className="count">{totals.get(f.id) ?? 0}</span>
+              <span className="fill cut">{f.title}</span>
+              {f.status && <span className="muted">{f.status}</span>}
+              <span className="count">{f.count}</span>
             </button>
           ))}
         </div>
@@ -102,7 +93,7 @@ export function Evidence({
             <Timeline
               project={p}
               edit={edit}
-              rows={filterTimeline(moments, term, id)}
+              rows={filterTimeline(moments, term, id, files)}
               pick={pick}
               openSource={openSource}
             />
@@ -120,7 +111,15 @@ export function Evidence({
                 </button>
                 {link.web && <WebCitation source={link.web} />}
                 {link.source?.quote && <p className="quote">{link.source.quote}</p>}
-                {link.source && <Cite project={p} source={link.source} onOpen={openSource} />}
+                {link.source && (
+                  <Cite
+                    project={p}
+                    source={link.source}
+                    title={link.reference?.title}
+                    reference={link.reference}
+                    onOpen={openSource}
+                  />
+                )}
               </div>
             ))
           )}

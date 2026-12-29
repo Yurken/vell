@@ -13,7 +13,7 @@ import type { Hit } from '../workspace/shared'
 import { hasResult } from '../experiments/comparisonData'
 import { metricEdited, metricMaterial, metricText, observationChanged } from '../experiments/metricEvidence'
 import { anchorKey } from '../reader/annotations'
-import { hasCaption } from '../reader/captions'
+import { exactQuote } from '../tools/citationFindings'
 import { references } from './shared'
 import { runKey } from './versionEvidence'
 import { canCite } from './figureRules'
@@ -24,6 +24,7 @@ export type Evidence = {
   info?: string
   numericBasis?: string
   open?: Source
+  recover?: Pick<Source, 'paperId' | 'page'>
   material?: AssistantMaterial
 }
 export type ReviewRow = {
@@ -35,16 +36,17 @@ export type ReviewRow = {
   evidence: Evidence[]
 }
 
-export function exactQuote(s: Source) {
-  return (
-    Number.isSafeInteger(s.page) &&
-    s.page > 0 &&
-    !!s.quote.trim() &&
-    (!s.rect || s.textRegion || hasCaption(s))
-  )
-}
+export { exactQuote }
 
-const reasons = new Set(['仅有页码', '原文已移除', '原文缺失', '实验记录缺失', '缺少图题'])
+const reasons = new Set([
+  '仅有页码',
+  '选区无原句',
+  '页码待核对',
+  '原文已移除',
+  '原文缺失',
+  '实验记录缺失',
+  '缺少图题',
+])
 
 export function reviewRows(p: Project, draft = currentDraft(p)) {
   return inspectRows(draft, draftIssues(draft, p), p)
@@ -79,15 +81,21 @@ function inspectRows(draft: Draft, basic: Hit[], p?: Project) {
       }
     }
     const anchors = new Map(blockSources(block).map((s) => [anchorKey(s), s]))
+    const pages = new Set<string>()
     for (const source of anchors.values()) {
       const label = (titles.get(source.paperId) || '文献') + ' · 第 ' + source.page + ' 页'
       const available = papers.has(source.paperId)
       const open = available || removed.has(source.paperId) ? source : undefined
-      if (p && !available) {
-        evidence.push({ label, open, info: open ? '原文已移除' : '原文缺失' })
+      const { paperId, page } = source
+      const key = paperId + ':' + page
+      if (p && !open && pages.has(key)) continue
+      pages.add(key)
+      if (p && !open) {
+        const prefix = block.extraSources?.length ? '引用 ' + pages.size + ' · ' : ''
+        evidence.push({ label: prefix + label, recover: { paperId, page }, info: '原文缺失' })
+      } else if (p && !available) {
+        evidence.push({ label, open, info: '原文已移除' })
       } else if (!exactQuote(source)) {
-        if (source.rect) issues.add('选区无原句')
-        else if (source.quote.trim()) issues.add('页码待核对')
         evidence.push({ label, open, info: source.rect ? '仅有框选' : '仅有页码' })
       } else evidence.push({ label, open, material: { label, text: source.quote, source } })
     }

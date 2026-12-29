@@ -18,7 +18,7 @@ mod presence;
 mod storage;
 mod web_clip;
 
-use pdf::{import_pdf, preview_pdf, read_pdf, store_pdf};
+use pdf::{import_pdf, preview_pdf, read_pdf, store_pdf, verify_pdf};
 use storage::{load_workspace, save_workspace, Storage};
 use tauri::Manager;
 
@@ -80,6 +80,7 @@ pub fn run() {
             save_workspace,
             store_pdf,
             read_pdf,
+            verify_pdf,
             attachment::store_image,
             attachment::read_image,
             preview_pdf,

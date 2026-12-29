@@ -36,6 +36,71 @@ pub(crate) fn call(
 }
 
 #[test]
+fn original_pdf_import_and_verification_require_matching_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let db =
+        tauri::async_runtime::block_on(Storage::open(&dir.path().join("vell.sqlite3"))).unwrap();
+    let app = mock_builder()
+        .plugin(tauri_plugin_fs::init())
+        .manage(db)
+        .invoke_handler(tauri::generate_handler![verify_pdf, import_pdf])
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let path = dir.path().join("原件.PDF");
+    let id = crate::pdf::checked_digest(PDF_SAMPLE).unwrap();
+    let import = |file: &std::path::Path, expected: &str| {
+        call(
+            &window,
+            "import_pdf",
+            json!({"path":file, "expectedId":expected}),
+        )
+    };
+    let verify = |expected: &str, size: usize| {
+        call(&window, "verify_pdf", json!({"id":expected, "size":size}))
+    };
+    let mut other = PDF_SAMPLE.to_vec();
+    other[7] = b'6';
+    let other_id = crate::pdf::checked_digest(&other).unwrap();
+    std::fs::write(&path, &other).unwrap();
+    assert!(import(&path, &other_id).is_err());
+    window.fs_scope().allow_directory(dir.path(), true).unwrap();
+    assert!(import(&path, &other_id).is_err());
+    window.fs_scope().allow_file(&path).unwrap();
+    assert!(import(&dir.path().join("x/../原件.PDF"), &other_id).is_err());
+    assert!(import(std::path::Path::new("原件.PDF"), &other_id).is_err());
+    assert!(import(&path, "").is_err());
+    assert!(import(&path, &id).is_err());
+    assert!(verify(&other_id, other.len()).is_err());
+    assert!(verify(&id, PDF_SAMPLE.len()).is_err());
+
+    std::fs::write(&path, PDF_SAMPLE).unwrap();
+    assert_eq!(
+        import(&path, &id).unwrap(),
+        json!({"id":id, "name":"原件.PDF", "size":PDF_SAMPLE.len()})
+    );
+    assert_eq!(verify(&id, PDF_SAMPLE.len()).unwrap(), Value::Null);
+    assert!(verify(&id, 0).is_err());
+    assert!(verify(&id, PDF_SAMPLE.len() + 1).is_err());
+    assert!(verify("../原件.PDF", PDF_SAMPLE.len()).is_err());
+
+    // A same-size local file under the expected key must also pass the hash check.
+    let storage = app.state::<Storage>();
+    tauri::async_runtime::block_on(
+        sqlx::query("UPDATE pdf SET bytes = ? WHERE id = ?")
+            .bind(other)
+            .bind(&id)
+            .execute(&storage.db),
+    )
+    .unwrap();
+    assert!(verify(&id, PDF_SAMPLE.len()).is_err());
+    import(&path, &id).unwrap();
+    verify(&id, PDF_SAMPLE.len()).unwrap();
+}
+
+#[test]
 fn workspace_and_pdf_round_trip_through_tauri_ipc() {
     let dir = tempfile::tempdir().unwrap();
     let db =

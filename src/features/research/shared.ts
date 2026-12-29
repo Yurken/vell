@@ -2,11 +2,13 @@ import {
   uid,
   type WebExcerpt,
   type Project,
+  type Reference,
   type Source,
   type PlanItem,
   type PlanVersion,
 } from '../../shared/model'
-import { blockOrigins } from './timeline'
+import { blockOrigins, draftRunOrigins } from './timeline'
+import { frozenReferences } from './evidenceReferences'
 import type { Hit } from '../workspace/shared'
 
 export function savePlan(
@@ -34,6 +36,7 @@ export type Link = {
   detail: string
   hit: Hit
   source?: Source
+  reference?: Reference
   web?: WebExcerpt
   frozen?: boolean
 }
@@ -46,8 +49,17 @@ export function links(p: Project): Link[] {
     source?: Source,
     frozen = false,
     web?: WebExcerpt,
+    reference?: Reference,
   ) {
-    rows.push({ web, label, detail, source, hit: { ...hit, title: detail, category: label }, frozen })
+    rows.push({
+      web,
+      label,
+      detail,
+      source,
+      reference,
+      hit: { ...hit, title: detail, category: label },
+      frozen,
+    })
   }
   for (const plan of p.plans ?? [])
     for (const entry of plan.versions[0].sources)
@@ -75,8 +87,8 @@ export function links(p: Project): Link[] {
     if (run.source) add('实验', run.name, { tab: 'experiments', runId: run.id }, run.source)
   const live = new Map(p.runs.map((r) => [r.id, r.source]))
   for (const draft of p.drafts) {
-    const runs = draft.frozenRuns?.length ? new Map(live) : live
-    for (const r of draft.frozenRuns ?? []) runs.set(r.id, r.source)
+    const runs = draftRunOrigins(draft, live)
+    const refs = frozenReferences(draft.frozenPapers)
     for (const b of draft.blocks) {
       const sources = blockOrigins(b, runs)
       if (!b.web && !sources.length && !b.runId && !b.runIds?.length) continue
@@ -88,11 +100,13 @@ export function links(p: Project): Link[] {
           source,
           false,
           source ? undefined : b.web,
+          source && refs?.get(source.paperId),
         )
     }
   }
   for (const s of p.submissions) {
     const frozen = new Map(s.snapshot?.runs?.map((r) => [r.id, r.source]))
+    const refs = frozenReferences(s.snapshot?.papers)
     for (const b of s.snapshot?.blocks ?? []) {
       const sources = blockOrigins(b, frozen)
       if (!b.web && !sources.length && !b.runId && !b.runIds?.length) continue
@@ -104,6 +118,7 @@ export function links(p: Project): Link[] {
           source,
           true,
           source ? undefined : b.web,
+          source && refs?.get(source.paperId),
         )
     }
     for (const c of s.comments) {

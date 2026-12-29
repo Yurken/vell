@@ -1,3 +1,4 @@
+import type { useCitations } from './useCitations'
 import { Fragment } from 'react'
 import { blockSources, currentDraft, type Block, type Project, type Source } from '../../shared/model'
 import { VersionRun } from './VersionSources'
@@ -9,6 +10,7 @@ import type { Hit } from '../workspace/shared'
 import { noteTitle } from '../notes/markdown'
 
 type Props = {
+  citations: ReturnType<typeof useCitations>
   quotes?: boolean
   b: Block
   project: Project
@@ -16,7 +18,7 @@ type Props = {
   openRun: (id: string) => void
   pick: (h: Hit) => void
 }
-export function BlockSources({ quotes, b, project, openSource, openRun, pick }: Props) {
+export function BlockSources({ citations, quotes, b, project, openSource, openRun, pick }: Props) {
   const draft = currentDraft(project)
   const frozen = draft?.frozenPapers
   const savedRuns = draft?.frozenRuns
@@ -68,7 +70,8 @@ export function BlockSources({ quotes, b, project, openSource, openRun, pick }: 
           {quotes && source.quote && <blockquote className="quote">{source.quote}</blockquote>}
           <Cite
             project={project}
-            title={frozen?.find((f) => f.id === source.paperId)?.title}
+            reference={citations.frozen.get(source.paperId)}
+            order={citations.duplicates.get(source.paperId)}
             source={source}
             onOpen={openSource}
           />

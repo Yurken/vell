@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 import { BookOpen } from 'lucide-react'
-import type { Source, Project } from './model'
+import type { Source, Project, Reference } from './model'
+import { RecoverOriginal } from '../features/library/RecoverOriginal'
 
 export function Logo() {
   return (
@@ -13,27 +14,45 @@ export { IconButton } from './IconButton'
 export { Dialog, CancelEdit } from './Dialog'
 export function Cite({
   project,
-  title,
+  title: suppliedTitle,
+  order,
   source,
+  reference,
   onOpen,
 }: {
   project: Project
   title?: string
+  order?: number
   source: Source
+  reference?: Reference
   onOpen: (s: Source) => void
 }) {
+  const title = suppliedTitle ?? reference?.title
   const paper = project.papers.find((f) => f.id === source.paperId)
   const removed = !paper && project.removedPapers?.find((item) => item.paper.id === source.paperId)?.paper
+  if (!paper && !removed) {
+    if (!/^[a-f0-9]{64}$/.test(source.paperId))
+      return (
+        <span className="muted">
+          {title || '原文'} · 第 {source.page} 页 · 原文缺失
+        </span>
+      )
+    return (
+      <RecoverOriginal
+        project={project}
+        source={source}
+        reference={reference}
+        title={title}
+        order={order}
+        citation
+      />
+    )
+  }
   return (
-    <button
-      type="button"
-      className="cite"
-      title={source.quote}
-      disabled={!paper && !removed}
-      onClick={() => onOpen(source)}
-    >
+    <button type="button" className="cite" title={source.quote} onClick={() => onOpen(source)}>
       <BookOpen />
       <span className="cut">
+        {order && '[' + order + '] '}
         {removed ? '已移除 · ' + (title || removed.title) : title || paper?.title || '缺少文献'}
       </span>{' '}
       · 第 {source.page} 页

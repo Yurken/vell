@@ -223,8 +223,12 @@ impl Storage {
     async fn import_selected(
         &self,
         path: &Path,
+        expected: Option<&str>,
         allowed: impl FnOnce(&Path) -> Option<PathBuf>,
     ) -> Result<ImportedPdf, String> {
+        if let Some(id) = expected {
+            check_id(id)?;
+        }
         let bytes = selected_bytes(path, allowed).await?;
         let size = bytes.len();
         let name = path
@@ -232,7 +236,7 @@ impl Storage {
             .ok_or(BAD_FILE)?
             .to_string_lossy()
             .into_owned();
-        let id = self.put_pdf(bytes, None).await?;
+        let id = self.put_pdf(bytes, expected).await?;
         Ok(ImportedPdf { id, name, size })
     }
 }
@@ -259,6 +263,15 @@ pub async fn read_pdf(storage: State<'_, Storage>, id: String) -> Result<Respons
     storage.get_pdf(&id).await.map(Response::new)
 }
 
+// Recheck the stored document without transferring its contents to the webview.
+#[tauri::command]
+pub async fn verify_pdf(storage: State<'_, Storage>, id: String, size: u64) -> Result<(), String> {
+    if size == 0 || size > MAX_SIZE || storage.get_pdf(&id).await?.len() as u64 != size {
+        return Err(INTEGRITY_ERROR.into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn preview_pdf<R: tauri::Runtime>(
     window: tauri::Window<R>,
@@ -275,9 +288,10 @@ pub async fn import_pdf<R: tauri::Runtime>(
     window: tauri::Window<R>,
     storage: State<'_, Storage>,
     path: PathBuf,
+    expected_id: Option<String>,
 ) -> Result<ImportedPdf, String> {
     storage
-        .import_selected(&path, |p| granted_path(&window, p))
+        .import_selected(&path, expected_id.as_deref(), |p| granted_path(&window, p))
         .await
 }
 

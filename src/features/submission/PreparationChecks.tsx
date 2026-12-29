@@ -1,5 +1,6 @@
 import type { Draft, Project, Submission } from '../../shared/model'
-import { resumeCheck } from '../workspace/checkTrail'
+import { checkKey } from '../workspace/checkTrail'
+import { useCheckResults } from '../workspace/useCheckResults'
 import type { CheckControls } from '../workspace/useCheckTrail'
 import { CheckItem } from '../writing/CheckItem'
 import { archivedChecks, checks } from './materials'
@@ -15,8 +16,13 @@ type Props = {
 export function PreparationChecks({ entry, draft, project, locked, trail, close }: Props) {
   const live = !locked && draft ? checks(project, draft) : []
   const items = live.flatMap((group) => group.items)
-  const current =
-    trail.resume?.review?.submissionId === entry.id ? resumeCheck(items, trail.resume) : undefined
+  const { root, rowProps } = useCheckResults(
+    project,
+    locked ? undefined : draft,
+    items,
+    trail.resume,
+    entry.id,
+  )
   const groups = locked && entry.snapshot ? archivedChecks(entry.snapshot) : live
   return (
     <>
@@ -26,7 +32,7 @@ export function PreparationChecks({ entry, draft, project, locked, trail, close 
         </p>
       )}
       {groups.length > 0 && (
-        <div className="sub-audit">
+        <div className="sub-audit" ref={root} tabIndex={-1}>
           {groups.map((group) => (
             <details key={group.label} open={!!group.items.length}>
               <summary>
@@ -40,9 +46,8 @@ export function PreparationChecks({ entry, draft, project, locked, trail, close 
                   </div>
                 ) : (
                   <CheckItem
-                    key={i}
-                    item={hit}
-                    current={current}
+                    key={checkKey(hit)}
+                    {...rowProps(hit)}
                     open={() => {
                       close()
                       trail.inspect(hit, items, entry.id)
