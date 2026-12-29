@@ -1,4 +1,5 @@
 import type { Block, Draft, Project, Run } from '../../shared/model'
+import { runImage } from './figureRules'
 
 type Check = { id: string; state?: string; imageId?: string }
 type Fallback = { rewrite?: Check[]; replaced?: Check[] }
@@ -37,7 +38,7 @@ function live(blocks: Block[], pins: Draft['frozenRuns']) {
   for (const block of blocks) {
     const id = block.runId
     if (id && !frozen.has(id)) {
-      const imageId = block.image?.id
+      const imageId = runImage(block)?.id
       links.set(JSON.stringify(imageId ? [id, imageId] : [id]), { id, imageId })
     }
     for (const related of block.runIds ?? [])

@@ -1,0 +1,19 @@
+.manuscript-content {
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.manuscript-options {
+  min-height: 60px;
+  overflow-wrap: anywhere;
+}
+.manuscript-options:empty {
+  display: none;
+}
+.manuscript-options .backup-items {
+  max-height: none;
+}
+.manuscript-result {
+  display: block;
+  white-space: pre-wrap;
+  margin-top: 4px;
+}

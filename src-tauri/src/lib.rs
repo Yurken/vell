@@ -60,6 +60,7 @@ pub fn run() {
             experiment::export_code_snapshot,
             backup::export_backup,
             backup::preview_backup,
+            drop_file::revoke_backup_preview,
             backup::restore_backup,
             backup::list_webdav,
             backup::upload_webdav,

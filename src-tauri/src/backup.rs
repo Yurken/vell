@@ -8,8 +8,8 @@ use tauri::{State, Window};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
 use tokio::{
-    fs::{self, File, OpenOptions},
-    io::{AsyncReadExt, AsyncWriteExt},
+    fs::{self, File},
+    io::AsyncReadExt,
 };
 
 const MAGIC: &[u8; 7] = b"VELL01\n";
@@ -39,55 +39,9 @@ pub(crate) async fn selected<R: tauri::Runtime>(
     Ok(())
 }
 
-async fn write_file(storage: &Storage, raw: &str, path: &Path) -> Result<(), String> {
-    if !path.is_absolute()
-        || !path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("vell"))
-    {
-        return Err("请使用 .vell 扩展名。".into());
-    }
-    let files = entries(raw)?;
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    options.mode(0o600);
-    let mut out = options.open(path).await.map_err(|e| {
-        if e.kind() == std::io::ErrorKind::AlreadyExists {
-            "该文件已存在，请另存为新备份。"
-        } else {
-            IO
-        }
-    })?;
-    let result = async {
-        out.write_all(MAGIC).await.map_err(|_| IO)?;
-        out.write_u32_le(raw.len() as u32).await.map_err(|_| IO)?;
-        out.write_all(&Sha256::digest(raw.as_bytes()))
-            .await
-            .map_err(|_| IO)?;
-        out.write_all(raw.as_bytes()).await.map_err(|_| IO)?;
-        // A fixed project snapshot references immutable files by digest. Never export other blobs.
-        for item in files {
-            let bytes: Vec<u8> =
-                sqlx::query_scalar("SELECT bytes FROM pdf WHERE id=? AND length(bytes)=?")
-                    .bind(&item.id)
-                    .bind(item.size as i64)
-                    .fetch_one(&storage.db)
-                    .await
-                    .map_err(|_| "原始文件缺失或大小不符，请重新导入后备份。")?;
-            let bytes = item.verify(bytes).await?;
-            out.write_all(&bytes).await.map_err(|_| IO)?;
-        }
-        out.sync_all().await.map_err(|_| IO)?;
-        Ok(())
-    }
-    .await;
-    drop(out);
-    if result.is_err() {
-        let _ = fs::remove_file(path).await;
-    }
-    result
-}
+#[path = "backup_writer.rs"]
+mod writer;
+use writer::write_file;
 
 pub(crate) use add_blob as add_pdf;
 
@@ -112,10 +66,19 @@ async fn scan(
 async fn scan_selected(
     path: &Path,
     expected: Option<&str>,
-    mut target: Option<&mut Transaction<'_, Sqlite>>,
+    target: Option<&mut Transaction<'_, Sqlite>>,
     project_indices: Option<&[usize]>,
 ) -> Result<String, String> {
     let mut file = File::open(path).await.map_err(|_| INVALID)?;
+    scan_open(&mut file, expected, target, project_indices).await
+}
+
+async fn scan_open(
+    file: &mut File,
+    expected: Option<&str>,
+    mut target: Option<&mut Transaction<'_, Sqlite>>,
+    project_indices: Option<&[usize]>,
+) -> Result<String, String> {
     let mut magic = [0; 7];
     file.read_exact(&mut magic).await.map_err(|_| INVALID)?;
     if &magic != MAGIC {
@@ -157,14 +120,24 @@ pub async fn export_backup<R: tauri::Runtime>(
     window: Window<R>,
     storage: State<'_, Storage>,
     manifest: String,
+    figures: Option<writer::Figures>,
 ) -> Result<bool, String> {
+    let manuscript = figures.is_some();
     let selected = tauri::async_runtime::spawn_blocking(move || {
         window
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("备份所选项目")
-            .set_file_name("Vell.vell")
+            .set_title(if manuscript {
+                "保存可编辑文稿"
+            } else {
+                "备份所选项目"
+            })
+            .set_file_name(if manuscript {
+                "Vell-文稿.vell"
+            } else {
+                "Vell.vell"
+            })
             .add_filter("Vell", &["vell"])
             .blocking_save_file()
     })
@@ -173,7 +146,13 @@ pub async fn export_backup<R: tauri::Runtime>(
     let Some(file) = selected else {
         return Ok(false);
     };
-    write_file(&storage, &manifest, &file.into_path().map_err(|_| IO)?).await?;
+    writer::write_archive(
+        &storage,
+        &manifest,
+        &file.into_path().map_err(|_| IO)?,
+        figures,
+    )
+    .await?;
     Ok(true)
 }
 
@@ -181,12 +160,27 @@ pub async fn export_backup<R: tauri::Runtime>(
 pub async fn preview_backup<R: tauri::Runtime>(
     window: Window<R>,
     path: PathBuf,
+    drop_id: Option<String>,
 ) -> Result<String, String> {
+    if let Some(id) = drop_id {
+        uuid::Uuid::try_parse(&id).map_err(|_| INVALID)?;
+        let mut reader = crate::drop_file::archive::Reader::open(&window, &path, None).await?;
+        let raw = scan_open(&mut reader.file, None, None, None).await?;
+        reader.verify().await?;
+        reader.remember(
+            &window,
+            id,
+            path,
+            format!("{:x}", Sha256::digest(raw.as_bytes())),
+        )?;
+        return Ok(raw);
+    }
     selected(&window, &path, &["vell"]).await?;
     scan(&path, None, None).await
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn restore_backup<R: tauri::Runtime>(
     window: Window<R>,
     storage: State<'_, Storage>,
@@ -195,7 +189,24 @@ pub async fn restore_backup<R: tauri::Runtime>(
     revision: i64,
     data: String,
     project_indices: Option<Vec<usize>>,
+    drop_id: Option<String>,
 ) -> Result<i64, String> {
+    if let Some(id) = drop_id {
+        let mut reader =
+            crate::drop_file::archive::Reader::open(&window, &path, Some((&id, &token))).await?;
+        let mut tx = storage.db.begin().await.map_err(|_| STORE)?;
+        scan_open(
+            &mut reader.file,
+            Some(&token),
+            Some(&mut tx),
+            project_indices.as_deref(),
+        )
+        .await?;
+        reader.verify().await?;
+        let next = commit(tx, revision, &data).await?;
+        reader.finish(&window);
+        return Ok(next);
+    }
     selected(&window, &path, &["vell"]).await?;
     restore_file(
         &storage,

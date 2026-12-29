@@ -2,7 +2,7 @@ import type { EditProject, Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { RecordDialog } from '../experiments/RunDialogs'
 import { SourceCellAction } from '../library/SourceCellAction'
-import { PlanDialog } from './PlanDialog'
+import { PlanDialog } from './LazyPlanDialog'
 import { usePlanLookup, type useResearch } from './useResearch'
 export function ResearchDialogs({
   project,

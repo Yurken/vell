@@ -1,6 +1,7 @@
 import type { Block, Draft, Project, Run } from '../../shared/model'
 import { runEvidenceState } from '../assistant/runEvidence'
 import { runIds, runKey } from './versionEvidence'
+import { canCite, runImage } from './figureRules'
 
 export type RunChoice = { id: string; state: string }
 export type RunChanges = { add: RunChoice[]; remove: string[] }
@@ -23,10 +24,10 @@ export function resolveRunLinks(
   block: Block | undefined,
   { add, remove }: RunChanges,
 ): Resolution {
-  if (!block || block.section || !block.text.trim()) return { issue: '请选择已有正文的段落。' }
+  if (!canCite(block)) return { issue: '请选择已有正文的段落。' }
   if (block.metricSummary) return { issue: '指标汇总的实验由计算记录确定。' }
-  if (block.image && (!block.runId || remove.includes(block.runId)))
-    return { issue: '不能移除图片所属的实验。' }
+  const image = runImage(block)
+  if (image && (!block.runId || remove.includes(block.runId))) return { issue: '不能移除图片所属的实验。' }
   const original = runIds(block)
   const next = new Set(original)
   for (const id of remove) if (!next.delete(id)) return { issue: '引用已变化，请重新选择。' }
@@ -39,7 +40,7 @@ export function resolveRunLinks(
     next.add(id)
   }
   const links: Links = {}
-  if (block.image && block.runId) {
+  if (image && block.runId) {
     links.runId = block.runId
     next.delete(block.runId)
   }

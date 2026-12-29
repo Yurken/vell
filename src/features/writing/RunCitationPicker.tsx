@@ -7,6 +7,7 @@ import { hasResult } from '../experiments/comparisonData'
 import { numberTerms } from './citationNumbers'
 import { runChoice, runVersionIssue, type RunChanges, type RunChoice } from './runCitations'
 import { runIds } from './versionEvidence'
+import { runImage } from './figureRules'
 
 type Props = { project: Project; block: Block }
 export function CitationKinds({
@@ -41,7 +42,7 @@ export function ExistingRuns({
     const run = project.runs.find((row) => row.id === id)
     const saved = draft.frozenRuns?.find((r) => r.id === id)
     const title = names.get(id) ?? saved?.name ?? run?.name ?? '记录缺失'
-    const locked = block.image && block.runId === id
+    const locked = runImage(block) && block.runId === id
     const removed = changes.remove.includes(id)
     return (
       <div className="row" key={id}>

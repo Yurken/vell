@@ -162,6 +162,7 @@ export type Attachment = { id: string; size: number; name: string; kind: 'png' |
 export interface Block {
   noteAt?: number
   image?: Attachment
+  embedded?: true
   extraSources?: Source[]
   matrixCell?: { paperId: string; field: 'method' | 'dataset' | 'result' }
   surveyText?: string

@@ -5,9 +5,11 @@ import { DraftPicker } from './DraftPicker'
 import { WebDavPanel } from './WebDavPanel'
 import { BackupProjects } from './BackupProjects'
 import { BackupPreview } from './BackupPreview'
+import { useInitialFile } from '../imports/useInitialFile'
 
-export function BackupDialog({ onClose }: { onClose: () => void }) {
+export function BackupDialog({ onClose, initial }: { onClose: () => void; initial?: File | string }) {
   const b = useBackup(onClose)
+  useInitialFile(initial, b.read)
   const p = b.preview
   const selection = b.exportSelection
   const disabled = !selection.selected.size || !!selection.error

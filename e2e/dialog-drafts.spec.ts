@@ -161,3 +161,30 @@ test('嵌套的刊会和投稿都有编辑时，退出先保护顶层，明确�
   await expect(p.getByRole('dialog')).toHaveCount(0)
   expect(await exit()).toBe(true)
 })
+
+test('打开计划表单期间可以按 Escape 取消，加载完成不会重新打开或丢失已有内容', async ({ page: p }) => {
+  await nav(p, '研究计划')
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await p.route(/\/PlanDialog(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/, async (route) => {
+    await ready
+    await route.continue()
+  })
+  try {
+    await button(p, '添加计划').click()
+    await expect(modal(p, '研究计划').getByRole('status')).toBeVisible()
+    await escape(p)
+    await expect(p.getByRole('dialog')).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await button(p, '添加计划').click()
+  const text = modal(p, '添加计划').getByLabel('计划内容')
+  await expect(text).toBeFocused()
+  await text.fill('确认原文范围')
+  await escape(p)
+  await button(guard(p), '继续编辑').click()
+  await expect(text).toHaveValue('确认原文范围')
+})

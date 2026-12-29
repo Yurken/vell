@@ -11,6 +11,8 @@ use tauri::{
     DragDropEvent, Manager, RunEvent, Runtime, Window, WindowEvent,
 };
 
+#[path = "drop_backup.rs"]
+pub(crate) mod archive;
 #[path = "drop_source.rs"]
 mod source;
 #[cfg(test)]
@@ -55,7 +57,13 @@ impl Drops {
         *pending = None;
         let [path] = paths else { return };
         // PDFs and unsupported types belong to other flows. Do not retain them.
-        let Ok(size) = limit(path) else { return };
+        // Backups have their own streaming limits and never enter the byte IPC.
+        let size = if archive::matches(path) {
+            u64::MAX
+        } else {
+            let Ok(size) = limit(path) else { return };
+            size
+        };
         let issued = Instant::now();
         *pending = Some(Ticket {
             original: path.clone(),
@@ -94,6 +102,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("vell-drop")
         .setup(|app, _| {
             app.manage(Drops::default());
+            app.manage(archive::Previews::default());
             Ok(())
         })
         .on_event(|app, event| {
@@ -115,11 +124,18 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 }
 
 #[tauri::command]
+pub fn revoke_backup_preview<R: Runtime>(window: Window<R>, drop_id: String) {
+    if window.label() == "main" {
+        archive::revoke(&window, &drop_id);
+    }
+}
+
+#[tauri::command]
 pub async fn read_drop_file<R: Runtime>(
     window: Window<R>,
     path: PathBuf,
 ) -> Result<Response, String> {
-    if window.label() != "main" {
+    if window.label() != "main" || archive::matches(&path) {
         return Err(REDROP.into());
     }
     let ticket = window.state::<Drops>().claim(&path)?;

@@ -1,6 +1,7 @@
 import { citedPages, type Draft, type Project, type Reference } from '../../shared/model'
 import { publicAddress, referenceText } from '../web/address'
 import { references } from '../writing/shared'
+import { imageFile } from '../writing/figureRules'
 import { wordPixels } from '../tools/scaleFigure'
 import { wordDocument, type Manuscript } from './document'
 import { embeddedFigure, wordPackage, type Figure } from './package'
@@ -49,11 +50,10 @@ function manuscript(project: Project, draft: Draft): Manuscript {
 export async function exportWord(project: Project, draft: Draft): Promise<Uint8Array> {
   const content = manuscript(project, draft)
   const figures = new Map<number, Figure>()
-  if (draft.blocks.some((block) => block.figure || block.image)) {
+  if (draft.blocks.some((block) => block.figure || block.image || block.embedded !== undefined)) {
     for (const block of draft.blocks) {
-      if (block.image) {
-        if (!block.figure || block.image.kind !== 'png' || !block.runId || block.source)
-          throw Error('实验插图关联无效，请重新插入。')
+      if (block.image || block.embedded !== undefined) {
+        imageFile(block)
         continue
       }
       if (!block.figure) continue

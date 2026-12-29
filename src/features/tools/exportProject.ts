@@ -3,10 +3,19 @@ import { draftFigures } from '../writing/figures'
 import { asBib, asMarkdown, asTex, figurePath } from '../writing/shared'
 import { download } from '../../shared/files'
 import { downloadPackage } from './packages'
-import { noteMarkdown, noteTitle } from '../notes/shared'
+import { noteMarkdown } from '../notes/shared'
 import { database } from '../workspace/storage'
 import { packageWriter, type PutFile } from './packageWriter'
-import { packageIndex, stem } from './packageIndex'
+import { packageIndex, packageNoteTitle, stem } from './packageIndex'
+import { originalLimit, packageScope, type PackageOptions } from './packageScope'
+import {
+  candidateFields,
+  groupFields,
+  paperFields,
+  runFields,
+  sourceFields,
+  webFields,
+} from './packageFields'
 
 async function addDraft(
   put: PutFile,
@@ -48,9 +57,10 @@ export async function exportTexSource(project: Project, draft: Draft) {
   await downloadPackage('zip', bytes, draft.title + '-TeX')
 }
 
-export async function exportProject(project: Project, files: boolean) {
+export async function exportProject(project: Project, options: PackageOptions | boolean) {
+  const scope = packageScope(project, options)
   const { put, finish } = packageWriter()
-  if (files && project.papers.reduce((n, f) => n + f.size, 0) > 160 * 1024 ** 2)
+  if (scope.originals && scope.bytes > originalLimit)
     throw Error('原文超过 160 MiB。请改用备份与恢复，或取消附带 PDF。')
   put(
     '研究计划.md',
@@ -63,78 +73,27 @@ export async function exportProject(project: Project, files: boolean) {
   const docs = []
   for (const [i, f] of project.papers.entries()) {
     const path = '原文/' + stem(i, f.title) + '.pdf'
-    if (files) {
+    if (scope.originals) {
       const bytes = await database.readPdf(f.id)
       if (bytes.length !== f.size) throw Error('PDF 与导入时的大小不符，请重新导入。')
       put(path, bytes, f.id)
     }
-    docs.push({
-      id: f.id,
-      title: f.title,
-      authors: f.authors,
-      year: f.year,
-      doi: f.doi,
-      bibKey: f.bibKey,
-      venue: f.venue,
-      tags: f.tags,
-      file: files ? path : undefined,
-      method: f.method,
-      dataset: f.dataset,
-      result: f.result,
-      evidence: f.evidence,
-      annotations: f.annotations,
-    })
+    docs.push(paperFields(f, scope, path))
   }
   put('文献.json', JSON.stringify(docs, null, 2))
-  if (project.topics?.length || project.paperVersions?.length)
-    put('文献归类.json', JSON.stringify({ topics: project.topics, versions: project.paperVersions }, null, 2))
-  put('候选书目.json', JSON.stringify(project.candidates ?? [], null, 2))
+  if (scope.classification) put('文献归类.json', JSON.stringify(groupFields(project), null, 2))
+  const candidates = (project.candidates ?? []).map((entry) => candidateFields(entry, scope))
+  put('候选书目.json', JSON.stringify(candidates, null, 2))
   put(
     '实验.json',
     JSON.stringify(
-      project.runs.map(
-        ({
-          id,
-          name,
-          result,
-          config,
-          source,
-          reported,
-          revision,
-          dataVersion,
-          environment,
-          group,
-          unit,
-          seed,
-          sampleCount,
-          interpretation,
-          status,
-          failure,
-        }) => ({
-          id,
-          name,
-          result,
-          config,
-          source,
-          reported,
-          revision,
-          dataVersion,
-          environment,
-          group,
-          unit,
-          seed,
-          sampleCount,
-          interpretation,
-          status,
-          failure,
-        }),
-      ),
+      project.runs.map((run) => runFields(run, scope)),
       null,
       2,
     ),
   )
   for (const [i, n] of project.notes.entries())
-    put('笔记/' + stem(i, noteTitle(n)) + '.md', noteMarkdown(n, project.papers))
+    put('笔记/' + stem(i, packageNoteTitle(n)) + '.md', noteMarkdown(n, project.papers))
   const images: Map<number, string>[] = []
   for (const [i, d] of project.drafts.entries()) {
     const prefix = '文稿/' + stem(i, d.title)
@@ -146,9 +105,9 @@ export async function exportProject(project: Project, files: boolean) {
         d.blocks.map(({ id, source, extraSources, web, runId, runIds, noteId, image }, index) => ({
           id,
           image: image && { id: image.id, kind: image.kind, size: image.size, file: paths.get(index) },
-          source,
-          extraSources,
-          web,
+          source: sourceFields(source),
+          extraSources: extraSources?.map(sourceFields),
+          web: webFields(web),
           runId,
           runIds,
           noteId,
@@ -158,5 +117,5 @@ export async function exportProject(project: Project, files: boolean) {
       ),
     )
   }
-  return finish(packageIndex(project, files, images))
+  return finish(packageIndex(project, scope, images))
 }

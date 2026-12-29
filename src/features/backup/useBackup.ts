@@ -1,12 +1,14 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { useDraftPicker } from './useDraftPicker'
+import { useBackupDrop } from './useBackupDrop'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { workspaceStore as store } from '../workspace/useWorkspace'
 import { database, type Database } from '../workspace/storage'
 import type { Project, Workspace } from '../../shared/model'
 import { copies, decodeManifest, manifest } from './shared'
-import { pack, restoreBrowser, token, unpack } from './archive'
+import { restoreBrowser, token, unpack } from './archive'
+import { saveManifest } from './saveManifest'
 import { backupSubset, selectedProjects, type BackupSubset } from './selection'
 import { useBackupSelection } from './useBackupSelection'
 import { convertLegacy, type Legacy } from './legacy'
@@ -38,7 +40,7 @@ async function selectedManifest(ids: Set<string>) {
   return manifest(selectedProjects(await synced(), selected))
 }
 
-type NativeSource = { path: string } | { account: Account; name: string }
+type NativeSource = { path: string; dropId?: string } | { account: Account; name: string }
 async function nativePreview(base: Workspace, source: NativeSource): Promise<Preview> {
   const remote = 'account' in source
   const raw = await invoke<string>(remote ? 'preview_webdav' : 'preview_backup', source)
@@ -68,6 +70,7 @@ function explain(error: unknown) {
 }
 
 export function useBackup(onClose: () => void) {
+  const drop = useBackupDrop()
   const desktop = isTauri()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState('')
@@ -112,24 +115,17 @@ export function useBackup(onClose: () => void) {
   const save = () =>
     run('正在创建备份…', async () => {
       const raw = await selectedManifest(exportSelection.selected)
-      if (desktop) {
-        const saved = await invoke<boolean>('export_backup', { manifest: raw })
-        if (saved) setNotice('备份已保存。')
-      } else {
-        const blob = await pack(raw, database.readPdf)
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = 'Vell-' + new Date().toISOString().slice(0, 10) + '.vell'
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(url), 30000)
-        setNotice('已生成备份，请查看浏览器下载记录。')
-      }
+      if (await saveManifest(raw)) setNotice(desktop ? '备份已保存。' : '已生成备份，请查看浏览器下载记录。')
     })
 
-  const read = (file?: File) =>
+  const read = (file?: File | string) =>
     run('正在核验备份…', async () => {
       const base = await synced()
+      if (typeof file === 'string') {
+        if (!desktop) throw Error('请重新选择本地备份。')
+        await drop.preview((dropId) => nativePreview(base, { path: file, dropId }), setPreview)
+        return
+      }
       if (file) {
         const { archive, pdfs } = await unpack(file)
         setPreview({
@@ -221,6 +217,7 @@ export function useBackup(onClose: () => void) {
     list,
     remote,
     back: () => {
+      drop.close()
       setPreview(undefined)
       setError('')
     },

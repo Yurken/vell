@@ -51,6 +51,9 @@ fn drop_one(window: &WebviewWindow<MockRuntime>, path: &Path) {
         .record(&window.as_ref().window(), &[path.to_owned()]);
 }
 
+#[path = "drop_backup_tests.rs"]
+mod backups;
+
 #[test]
 fn enforces_limits_per_extension_and_keeps_pdf_on_its_existing_path() {
     for (mib, extensions) in [

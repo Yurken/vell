@@ -9,6 +9,7 @@ import type { Hit } from '../workspace/shared'
 import type { PassageRange } from './passage'
 import { Paragraph } from './Paragraph'
 import { Figure } from './Figure'
+import { canCite } from './figureRules'
 import { BlockSources } from './BlockSources'
 
 const CitationDialog = lazy(() => import('./CitationDialog').then((m) => ({ default: m.CitationDialog })))
@@ -65,8 +66,7 @@ export function Manuscript({
                 (e.metaKey || e.ctrlKey) &&
                 e.altKey &&
                 e.code === 'KeyC' &&
-                !b.section &&
-                b.text.trim()
+                canCite(b)
               ) {
                 e.preventDefault()
                 show(b.id)
@@ -90,7 +90,7 @@ export function Manuscript({
               }}
             />
             <BlockSources b={b} project={project} openSource={openSource} openRun={openRun} pick={pick} />
-            {!b.section && !!b.text.trim() && (
+            {canCite(b) && (
               <IconButton label="管理段落引用" className="block-citations" onClick={() => show(b.id)}>
                 <Quote />
               </IconButton>

@@ -17,6 +17,7 @@ import { screening, study, paper } from './paperGuards'
 import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
 import { validMetricBlock } from '../experiments/metricValidation'
+import { validImageBlock } from '../writing/figureRules'
 
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
 const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
@@ -166,6 +167,7 @@ const block: Guard = (x) =>
     { text: str, id: str },
     {
       image: validAttachment,
+      embedded: (v) => v === true,
       noteAt: number,
       extraSources: list(anchor),
       matrixCell: shape({ paperId: str, field: (v) => v === 'method' || v === 'dataset' || v === 'result' }),
@@ -181,16 +183,7 @@ const block: Guard = (x) =>
   )(x) &&
   object(x) &&
   (!('metricSummary' in x) || validMetricBlock(x)) &&
-  (x.image
-    ? object(x.image) &&
-      x.image.kind === 'png' &&
-      x.figure === true &&
-      typeof x.runId === 'string' &&
-      !!x.runId &&
-      !x.section &&
-      !x.source &&
-      !x.web
-    : !x.figure || (object(x.source) && rect(x.source.rect)))
+  (x.image || x.embedded ? validImageBlock(x) : !x.figure || (object(x.source) && rect(x.source.rect)))
 const blocks: Guard = (x) => Array.isArray(x) && x.length > 0 && x.every(block)
 const papers = list(
   shape(

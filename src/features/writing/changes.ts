@@ -23,7 +23,7 @@ function locationText(s: Source, refs: Map<string, string>) {
 }
 function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, string>) {
   return [
-    b.image && '实验插图 · ' + b.image.name + ' · ' + b.image.id.slice(0, 12),
+    b.image && (b.embedded ? '嵌入插图 · ' : '实验插图 · ') + b.image.name + ' · ' + b.image.id.slice(0, 12),
     b.web && b.web.title + ' · ' + b.web.quote,
     b.metricSummary &&
       [
@@ -40,7 +40,7 @@ function sourceText(b: Block, refs: Map<string, string>, runs: Map<string, strin
 }
 const signature = (b: Block) =>
   JSON.stringify([
-    b.image && [b.image.id, b.image.kind, b.image.size, b.image.name],
+    b.image && [b.image.id, b.image.kind, b.image.size, b.image.name, b.embedded],
     b.web,
     locationKey(b.source),
     b.extraSources?.map(locationKey) ?? [],

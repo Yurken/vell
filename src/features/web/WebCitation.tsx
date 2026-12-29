@@ -55,7 +55,7 @@ export function WebCitation({ source: s }: { source: WebExcerpt }) {
             </div>
           )}
           {error && <p role="alert">{error}</p>}
-          <blockquote className="quote">{s.quote}</blockquote>
+          {s.quote && <blockquote className="quote">{s.quote}</blockquote>}
         </Dialog>
       )}
     </>

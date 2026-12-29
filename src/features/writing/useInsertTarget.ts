@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { currentDraft, type Block, type Draft, type Project } from '../../shared/model'
 import { citationIssue } from './citationEdit'
+import { canCite } from './figureRules'
 import { canAttach, additionalCitations } from './insertSources'
 import type { Insert } from './insert'
 import { resolveRunLinks, runChoice } from './runCitations'
@@ -23,8 +24,7 @@ export function useInsertTarget(project: Project, insert: Insert) {
         !insert.extraSources?.length &&
         !insert.text &&
         !insert.source.rect &&
-        target?.text.trim() &&
-        !target.section
+        canCite(target)
       ),
   )
   const [baseline, setBaseline] = useState<Block | undefined>(() =>

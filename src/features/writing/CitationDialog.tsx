@@ -4,6 +4,7 @@ import { currentDraft, type Block, type Project, type EditProject, type Source }
 import { Dialog, IconButton } from '../../shared/ui'
 import { anchorKey } from '../reader/annotations'
 import { replaceCitations } from './citationEdit'
+import { blockPreview } from './figureRules'
 import { PdfCitationPicker } from './PdfCitationPicker'
 import { CitationKinds, ExistingRuns, RunCitationPicker } from './RunCitationPicker'
 import { noRunChanges, resolveRunLinks } from './runCitations'
@@ -45,7 +46,7 @@ export function CitationDialog({ project, edit, block, close }: Props) {
   return (
     <Dialog title="段落引用" onClose={close}>
       <div className="cut" title={baseline.text}>
-        {baseline.text}
+        {blockPreview(baseline)}
       </div>
       {(baseline.source || baseline.web || selection.length > 0 || linked || !!runs.add.length) && (
         <div className="scroller citation-list">

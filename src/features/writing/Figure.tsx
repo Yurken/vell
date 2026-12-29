@@ -31,9 +31,10 @@ function useFigure(key: string) {
 export function Figure(props: Props) {
   // Workspace edits can replace the whole block. A caption change alone never
   // needs to decode the image again, and a replacement never shows the old PNG.
-  const { source, image, figure, runId, section }: FigureInput = 'block' in props ? props.block : props
+  const { source, image, figure, runId, section, embedded, web }: FigureInput =
+    'block' in props ? props.block : props
   const key = JSON.stringify(
-    'block' in props ? { block: { image, source, figure, runId, section } } : { source },
+    'block' in props ? { block: { image, source, figure, runId, section, embedded, web } } : { source },
   )
   const { result, failed } = useFigure(key)
   if (!result) return <p className="muted">正在读取插图…</p>
@@ -49,7 +50,11 @@ export function Figure(props: Props) {
       }}
       src={result.data}
       onError={failed}
-      alt={image ? '实验插图 · ' + image.name : '原文插图 · 第 ' + source?.page + ' 页'}
+      alt={
+        image
+          ? (embedded ? '嵌入插图 · ' : '实验插图 · ') + image.name
+          : '原文插图 · 第 ' + source?.page + ' 页'
+      }
     />
   )
 }

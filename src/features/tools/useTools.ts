@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import type { Project } from '../../shared/model'
 import { slidePackage } from './slides'
 import { downloadPackage } from './packages'
+import type { PackageOptions } from './packageScope'
 
 export async function openResource(url: string) {
   if (isTauri()) await invoke('open_resource', { url })
@@ -28,13 +29,13 @@ export function useTools(p: Project, notify: (s: string) => void) {
       active.current = false
     }
   }
-  const save = (format: 'pptx' | 'zip', files = false, draftId?: string) =>
+  const save = (format: 'pptx' | 'zip', options: PackageOptions | boolean = false, draftId?: string) =>
     run(async () => {
       if (format === 'pptx') {
         const { data, name } = await slidePackage(p, draftId)
         return downloadPackage(format, data, name)
       }
-      const data = await (await import('./exportProject')).exportProject(p, files)
+      const data = await (await import('./exportProject')).exportProject(p, options)
       await downloadPackage(format, data, p.name)
     })
   const github = () =>

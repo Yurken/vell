@@ -1,9 +1,10 @@
 import { blockSources, type Block, type Draft, type Project, type Source } from '../../shared/model'
 import { anchorKey } from '../reader/annotations'
+import { canCite } from './figureRules'
 import { resolveRunLinks, type RunChanges } from './runCitations'
 
 export function citationIssue(block: Block | undefined, source: Source) {
-  if (!block || block.section || !block.text.trim()) return '请选择已有正文的段落。'
+  if (!canCite(block)) return '请选择已有正文的段落。'
   if (blockSources(block).some((s) => anchorKey(s) === anchorKey(source))) return '本段已引用这处原文。'
   return ''
 }
@@ -36,9 +37,7 @@ export function replaceCitations(
   const target = draft.blocks.find((b) => b.id === baseline.id)
   if (
     !project.drafts.includes(draft) ||
-    !target ||
-    target.section ||
-    !target.text.trim() ||
+    !canCite(target) ||
     JSON.stringify(target) !== JSON.stringify(baseline)
   )
     return false

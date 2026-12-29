@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import { currentDraft, type Block, type EditProject, type Project, type Source } from '../../shared/model'
 import { attachExcerpt, relatedExcerpts, savedExcerpts } from './excerptSuggestions'
+import { blockPreview } from './figureRules'
 import { CitationKinds, RunCitationPicker } from './RunCitationPicker'
 import { resolveRunLinks, type RunChoice } from './runCitations'
 import { replaceCitations } from './citationEdit'
@@ -52,7 +53,7 @@ export function ReviewExcerpts({ project, block, edit, close, saved, locate }: P
   }
   return (
     <Dialog title="补充引用" onClose={close}>
-      <p className="quote">{target.block.text}</p>
+      <p className="quote">{blockPreview(target.block)}</p>
       {canPick && (
         <CitationKinds
           experiments={experiments}

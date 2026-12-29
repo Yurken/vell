@@ -23,7 +23,7 @@ export function replaceMaterial(p: Project, t: SubmissionTarget, before: string,
   fields[t.field] = text.trim()
   return true
 }
-const textIssues = new Set(['空白段落', '待补内容'])
+const textIssues = new Set(['空白段落', '待补内容', '缺少图题'])
 const sourceIssues = new Set([
   '书目信息不全',
   '原文已移除',

@@ -39,11 +39,17 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   const { go, openSource } = nav
   const checks = useCheckTrail(project, nav.pick)
   const [dropped, drop] = useState<File | string>()
+  const [archive, setArchive] = useState<File | string>()
   const starter = isStarter(workspace)
   const files = usePapers(project, edit, go, notify)
   const drops = useDrops({
     disabled: files.busy || !!overlay,
     notify,
+    backup: (file) => {
+      if (project.messages.some((m) => m.busy)) return notify('请先停止当前任务，再恢复副本。')
+      setArchive(file)
+      setOverlay('backup')
+    },
     pdf: (items) => {
       if (starter && items.length === 1) {
         drop(items[0])
@@ -153,6 +159,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
   }
   const close = () => {
     drop(undefined)
+    setArchive(undefined)
     setOverlay(undefined)
   }
   return {
@@ -161,6 +168,7 @@ export function useWorkflow(workspace: Workspace, apiKey: string) {
     ...writing,
     captureSeed,
     dropped,
+    archive,
     drops,
     starter,
     close,

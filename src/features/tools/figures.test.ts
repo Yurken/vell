@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
 import { createProject, newBlock, type Attachment } from '../../shared/model'
 import * as files from '../attachments/files'
+import { pack, unpack } from '../backup/archive'
+import { manifest } from '../backup/shared'
 import { submittedMarkdown } from '../submission/citations'
 import { exportWord } from '../word/export'
 import { createPaper } from '../workspace/shared'
@@ -78,6 +80,54 @@ async function setup() {
   d.blocks = [newBlock('研究设计', true), block, newBlock('下一段')]
   return { p, d, block, read, image }
 }
+describe('文稿副本中的嵌入插图', () => {
+  it('没有实验和 PDF 时仍能从副本恢复嵌入图，保留页码引用，Word 和排版只读取已打包的 PNG', async () => {
+    const { p, d, image, read } = await setup()
+    const id = 'f'.repeat(64)
+    p.papers = []
+    p.runs = []
+    d.frozenPapers = [{ id, title: '冻结的期刊文章', authors: '作者', year: '2024', doi: '' }]
+    const source = { paperId: id, page: 3, quote: '', rect: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } }
+    const file = { ...image, name: '插图-1.png' }
+    d.blocks = [
+      { ...newBlock('图一'), figure: true, embedded: true, image: file, source },
+      { ...newBlock('图二'), figure: true, embedded: true, image: file },
+    ]
+    const raw = manifest({ active: p.id, projects: [p] })
+    const { archive, pdfs } = await unpack(await pack(raw, database.readPdf))
+    expect(archive.files).toEqual([{ id: file.id, kind: 'png', size: file.size }])
+    expect(pdfs.get(file.id)).toEqual(bytes)
+    const restored = archive.projects[0]
+    const copy = restoreDraft(makeSnapshot(restored.drafts[0], restored))
+    expect(copy.blocks[0]).toMatchObject({ source, embedded: true, image: file })
+    const inline = await inlineFigures(copy)
+    expect(inline.get(0)).toBe(data)
+    expect(inline.get(1)).toBe(data)
+    expect(asMarkdown(restored, copy, inline)).toContain('[冻结的期刊文章，第 3 页]')
+    const doc = unzipSync(await exportWord(restored, copy))
+    expect(doc['word/media/figure1.png']).toEqual(bytes)
+    const xml = strFromU8(doc['word/document.xml'])
+    expect(xml).toContain('冻结的期刊文章')
+    expect(xml).toContain('第 3 页')
+    expect(xml).not.toContain('private-')
+    const compiled = await compileManuscript(restored, copy)
+    expect(compiled.blocks[0]).toMatchObject({ figure: png, cite: { number: 1, page: 3 } })
+    expect(read.mock.calls.every(([key]) => key === file.id)).toBe(true)
+  })
+
+  it('嵌入图损坏时不改用 PDF 重新裁图，不把错误归因于实验', async () => {
+    const { p, d, image, read, block } = await setup()
+    d.blocks = [{ ...newBlock('图题'), figure: true, embedded: true, image, source: block.extraSources[0] }]
+    read.mockResolvedValue(new Uint8Array(bytes.length))
+    await expect(exportWord(p, d)).rejects.toThrow('嵌入插图不可用')
+    await expect(draftFigures(d)).rejects.toThrow('嵌入插图不可用')
+    expect(read.mock.calls.every(([key]) => key === image.id)).toBe(true)
+    d.blocks[0].source!.textRegion = true
+    await expect(exportWord(p, d)).rejects.toThrow('嵌入插图信息无效')
+    await expect(draftFigures(d)).rejects.toThrow('嵌入插图信息无效')
+  })
+})
+
 describe('实验插图贯通文稿和导出', () => {
   it('按冻结的插图内容读取，不用附加引用作图；正文、排版和送审副本保留图题与页码', async () => {
     const { p, d, block, image, read } = await setup()

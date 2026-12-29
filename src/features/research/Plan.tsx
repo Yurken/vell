@@ -5,7 +5,7 @@ import { type Project, type EditProject, type Source, type PlanItem, type Prepar
 import type { RunInput } from '../experiments/shared'
 import type { Hit } from '../workspace/shared'
 import { useAgendaTarget } from './useAgendaTarget'
-import { PlanDialog } from './PlanDialog'
+import { PlanDialog } from './LazyPlanDialog'
 import type { EvidenceTarget } from './planEvidence'
 import './research.css'
 

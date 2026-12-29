@@ -6,6 +6,7 @@ import { route, readDrop, type Drop } from './files'
 
 type Options = {
   disabled: boolean
+  backup: (file: File | string) => void
   pdf: (files: (string | File)[]) => void | Promise<void>
   notify: (message: string) => void
 }
@@ -26,6 +27,10 @@ export function useDrops(options: Options) {
       reading = true
       try {
         const target = route(files)
+        if (target === 'backup') {
+          latest.current.backup(files[0])
+          return
+        }
         if (target === 'pdf') {
           await latest.current.pdf(files)
           return

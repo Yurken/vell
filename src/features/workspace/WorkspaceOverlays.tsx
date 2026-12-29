@@ -113,7 +113,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             onClose={close}
           />
         )}
-        {overlay === 'backup' && <BackupDialog onClose={close} />}
+        {overlay === 'backup' && <BackupDialog onClose={close} initial={workflow.archive} />}
         <ResearchDialogs project={project} edit={edit} research={research} />
         {overlay === 'global' && <GlobalLibrary workspace={workspace} edit={edit} go={go} onClose={close} />}
         {workflow.toolLauncher.mode && (
@@ -212,11 +212,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
           e.target.value = ''
         }}
       />
-      {workflow.drops.dropping && (
-        <div className="drop">
-          {workflow.starter ? '松开以打开文件' : '在「' + project.name + '」中打开文件'}
-        </div>
-      )}
+      {workflow.drops.dropping && <div className="drop">松开以打开文件</div>}
       {toast && (
         <div role="status" className="toast">
           {toast}

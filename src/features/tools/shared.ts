@@ -8,6 +8,7 @@ import {
 } from '../../shared/model'
 import { references } from '../writing/shared'
 import { firstNumber } from '../writing/citationNumbers'
+import { blockPreview, hasFigure } from '../writing/figureRules'
 import type { Hit } from '../workspace/shared'
 
 type Span = { offset: number; length: number }
@@ -16,9 +17,9 @@ export function findingHit(draft: Draft, index: number, category: string, range?
   const block = draft.blocks[index]
   const offset = range?.offset ?? 0
   const start = Math.max(0, offset - 18)
-  const excerpt = (start ? '…' : '') + block.text.slice(start, start + 64)
+  const excerpt = blockPreview(block, 64, start)
   return {
-    title: '第 ' + (index + 1) + ' 段 · ' + label + (excerpt || '空白段落'),
+    title: '第 ' + (index + 1) + ' 段 · ' + label + excerpt,
     category,
     tab: 'write',
     draftId: draft.id,
@@ -53,7 +54,7 @@ export function draftIssues(draft: Draft, p?: Project, quickNumbers = false) {
           : ''
       issues.push(findingHit(draft, i, category, range, label))
     }
-    if (!b.text.trim()) report('空白段落')
+    if (!b.text.trim()) report(hasFigure(b) ? '缺少图题' : '空白段落')
     const marker = /\b(?:TODO|FIXME|TBD)\b|待补|待核对/u.exec(b.text)
     if (marker) report('待补内容', undefined, { offset: marker.index, length: marker[0].length })
     if (

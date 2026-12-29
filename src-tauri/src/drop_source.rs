@@ -172,7 +172,7 @@ pub(super) fn capture<R: Runtime>(
 }
 
 impl Source {
-    async fn check(&self, file: &File) -> Result<(), &'static str> {
+    pub(super) async fn check(&self, file: &File) -> Result<(), &'static str> {
         #[cfg(any(target_os = "macos", windows))]
         if !crate::pdf::matches_handle(file, &self.target) {
             return Err(CHANGED);
@@ -188,11 +188,11 @@ impl Source {
         Ok(())
     }
 
-    pub(super) async fn read<R: Runtime>(
+    pub(super) async fn open<R: Runtime>(
         &self,
         window: &Window<R>,
         original: &Path,
-    ) -> Result<Vec<u8>, &'static str> {
+    ) -> Result<File, &'static str> {
         check_parent(original)?;
         if !fs::symlink_metadata(original).is_ok_and(|meta| meta.is_file())
             || granted_path(window, original).as_ref() != Some(&self.target)
@@ -206,12 +206,21 @@ impl Source {
         );
         #[cfg(windows)]
         options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
-        let mut file = options
+        let file = options
             .read(true)
             .open(&self.target)
             .await
             .map_err(|_| CHANGED)?;
         self.check(&file).await?;
+        Ok(file)
+    }
+
+    pub(super) async fn read<R: Runtime>(
+        &self,
+        window: &Window<R>,
+        original: &Path,
+    ) -> Result<Vec<u8>, &'static str> {
+        let mut file = self.open(window, original).await?;
         let mut bytes = Vec::with_capacity(self.identity.len as usize + 1);
         (&mut file)
             .take(self.limit + 1)

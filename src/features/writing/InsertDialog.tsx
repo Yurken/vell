@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import type { EditProject, Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { useInsertTarget } from './useInsertTarget'
+import { blockPreview } from './figureRules'
 import { duplicateRunNames } from '../experiments/runNames'
 import { BatchPreview, previewRows } from './BatchPreview'
 import { readyForDraft, type Insert } from './shared'
@@ -154,7 +155,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           )}
           {draft.blocks.map((b, i) => (
             <option key={b.id} value={b.id}>
-              第 {i + 1} 段{!attach && '后'} · {b.text.slice(0, 36) || '空白段落'}
+              第 {i + 1} 段{!attach && '后'} · {blockPreview(b, 36)}
             </option>
           ))}
         </select>

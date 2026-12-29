@@ -84,7 +84,7 @@ export function useCompile(project: Project, draft: Draft) {
       })
       const buffer = await invoke<ArrayBuffer>('read_compiled_pdf', { token: result.token })
       const warnings = scaled
-        ? [...result.warnings, scaled + ' 张实验插图已按比例缩小，原图保留。']
+        ? [...result.warnings, scaled + ' 张插图已按比例缩小，原图保留。']
         : result.warnings
       setProof({ ...result, warnings, bytes: new Uint8Array(buffer) })
     })

@@ -1,5 +1,7 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import type { Source, Draft, Block, Attachment } from '../../shared/model'
+import type { Source, Draft, Attachment } from '../../shared/model'
+import { imageFile, type FigureInput } from './figureRules'
+export type { FigureInput } from './figureRules'
 import { imageFigure } from '../attachments/files'
 import { database } from '../workspace/storage'
 import { areaRect, anchorKey } from '../reader/annotations'
@@ -14,18 +16,13 @@ const cache = new Map<string, Promise<Figure>>()
 let rendering = Promise.resolve()
 const decoding = new Map<string, Promise<Figure>>()
 
-// A full-resolution experiment image may occupy 64 MB when decoded. Coalesce
+// A full-resolution PNG may occupy 64 MB when decoded. Coalesce
 // concurrent views, but verify the file afresh on each subsequent export.
-function experimentFigure(file: Attachment) {
+function storedFigure(file: Attachment) {
   const key = JSON.stringify([file.id, file.size])
   const existing = decoding.get(key)
   if (existing) return existing
-  const task = rendering
-    .then(() => imageFigure(file))
-    .catch(() => {
-      throw Error('实验插图不可用，请检查原始附件或从备份恢复。')
-    })
-    .finally(() => decoding.delete(key))
+  const task = rendering.then(() => imageFigure(file)).finally(() => decoding.delete(key))
   rendering = task.then(
     () => {},
     () => {},
@@ -88,16 +85,20 @@ export function figureFor(source: Source) {
   return pending
 }
 
-export type FigureInput = Pick<Block, 'image' | 'source' | 'section' | 'figure' | 'runId'>
-
 export async function blockFigure(block: FigureInput): Promise<Figure> {
   const { image, source } = block
-  if (!block.figure || block.section) throw Error('插图必须单独放在正文段落中。')
-  if (image) {
-    if (image.kind !== 'png' || source || !block.runId) throw Error('实验插图关联无效，请重新插入。')
-    // Do not look up the current experiment when displaying a frozen copy.
-    return experimentFigure(image)
+  if (image || block.embedded !== undefined) {
+    // The PDF area only locates the original. Always show the verified copy,
+    // even if the original PDF or an experiment with other attachments exists.
+    return storedFigure(imageFile(block)).catch(() => {
+      throw Error(
+        block.embedded
+          ? '嵌入插图不可用，请从文稿副本或备份恢复。'
+          : '实验插图不可用，请检查原始附件或从备份恢复。',
+      )
+    })
   }
+  if (!block.figure || block.section) throw Error('插图必须单独放在正文段落中。')
   if (!source?.rect || source.textRegion || !areaRect(source.rect, 1, 1))
     throw Error('插图缺少有效选区，请重新框选。')
   return figureFor(source)
@@ -108,7 +109,7 @@ export async function draftFigures(d: Pick<Draft, 'blocks'>, format: FigureForma
   let size = 0,
     pixels = 0
   for (const [i, b] of d.blocks.entries()) {
-    if (!b.figure && !b.image) continue
+    if (!b.figure && !b.image && b.embedded === undefined) continue
     if (result.size >= 64) throw Error('插图超过 64 张，请按章节导出。')
     const original = await blockFigure(b).catch((error: Error) => {
       throw Error('第 ' + (i + 1) + ' 段，' + error.message)

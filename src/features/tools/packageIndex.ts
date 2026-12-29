@@ -1,7 +1,13 @@
-import { citedPages, type Project, type Source, type WebExcerpt } from '../../shared/model'
+import { citedPages, type Note, type Project, type Source, type WebExcerpt } from '../../shared/model'
 import { indexNotes } from '../notes/links'
 import { noteTitle } from '../notes/markdown'
 import { safeName } from './shared'
+import type { PackageScope } from './packageScope'
+
+export function packageNoteTitle({ id, text, modified, source }: Note) {
+  // Imported file names may contain a private directory or device label.
+  return noteTitle({ id, text, modified, source })
+}
 
 const invisible = /[\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/gu
 const fields = { method: '方法', dataset: '数据集', result: '结果' }
@@ -38,8 +44,10 @@ function web(item: WebExcerpt) {
   return join(['网页', label(item.title), item.accessed ? '访问于 ' + label(item.accessed) : undefined])
 }
 
-export function packageIndex(p: Project, originals: boolean, images: Map<number, string>[]) {
-  const lines: string[] = ['# ' + label(p.name)]
+export function packageIndex(p: Project, scope: PackageScope, images: Map<number, string>[]) {
+  const { originals, summary, optional, count } = scope
+  const lines: string[] = ['# ' + label(p.name), summary + ' · 共 ' + count + ' 个文件']
+  if (optional) lines.push('另附 ' + optional)
   const problems = new Set<string>()
   const warn = (where: string, what: string) => {
     problems.add(where + ' · ' + what)
@@ -52,7 +60,10 @@ export function packageIndex(p: Project, originals: boolean, images: Map<number,
   )
   const removed = new Set(p.removedPapers?.map(({ paper }) => paper.id))
   const notes = new Map(
-    p.notes.map((note, i) => [note.id, { n: i + 1, path: '笔记/' + stem(i, noteTitle(note)) + '.md' }]),
+    p.notes.map((note, i) => [
+      note.id,
+      { n: i + 1, path: '笔记/' + stem(i, packageNoteTitle(note)) + '.md' },
+    ]),
   )
   const plans = new Map(p.plans?.map((plan, i) => [plan.id, i + 1]))
   const runs = new Map(p.runs.map((run, i) => [run.id, i + 1]))
@@ -86,7 +97,7 @@ export function packageIndex(p: Project, originals: boolean, images: Map<number,
       link('研究计划', '研究计划.md'),
       link('文献资料', '文献.json'),
       link('候选书目', '候选书目.json'),
-      p.topics?.length || p.paperVersions?.length ? link('文献归类', '文献归类.json') : undefined,
+      scope.classification ? link('文献归类', '文献归类.json') : undefined,
       link('实验记录', '实验.json'),
     ]),
   )
@@ -121,7 +132,7 @@ export function packageIndex(p: Project, originals: boolean, images: Map<number,
         else warn(where, '未确定笔记链接「' + label(title) + '」')
       }
       return join([
-        link(label(noteTitle(n)), notes.get(n.id)!.path),
+        link(label(packageNoteTitle(n)), notes.get(n.id)!.path),
         n.source && cite(n.source, where),
         n.web && web(n.web),
         ...refs,

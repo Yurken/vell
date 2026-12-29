@@ -45,7 +45,7 @@ export function CitationReview(props: Props) {
                 <span className="cut">
                   第 {row.number} 段{row.issues[0] && ' · ' + row.issues[0]}
                 </span>
-                <span className="cut muted">{row.block.text}</span>
+                {row.block.text.trim() && <span className="cut muted">{row.block.text}</span>}
               </span>
             </button>
           ))}
@@ -67,6 +67,7 @@ export function CitationReview(props: Props) {
 type RowProps = Props & { row: ReviewRow }
 function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps) {
   const { block, issues, evidence, missing } = row
+  const hasText = !!block.text.trim()
   const [adding, add] = useState(false)
   const [approvals, check] = useState<{ index: number; value: string }[]>([])
   // Keep a choice only while the visible material and its source are unchanged.
@@ -84,7 +85,7 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps
         </button>
       </div>
       <div className="scroller stack">
-        <p className="quote">{block.text}</p>
+        {hasText && <p className="quote">{block.text}</p>}
         {!!flags.length && <div>{flags.join(' · ')}</div>}
         {!!missing.length && (
           <p className="cr-missing">未在所附原句或结果中找到相同数值 · {missing.join('、')}</p>
@@ -92,7 +93,7 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps
         {evidence.map(({ label, material, open, info }, i) => (
           <div className="cr-choice stack" key={i}>
             <div className="row">
-              {material ? (
+              {hasText && material ? (
                 <label className="row fill">
                   <input
                     type="checkbox"
@@ -129,10 +130,16 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row }: RowProps
         <button className="btn" onClick={() => add(true)}>
           补充引用
         </button>
-        <span className="fill muted">{selected.length ? '正文 + ' + selected.length + ' 项' : '仅正文'}</span>
-        <button className="btn primary" onClick={() => prepare(reviewRequest(row, selected))}>
-          交给 Vell
-        </button>
+        {hasText && (
+          <>
+            <span className="fill muted">
+              {selected.length ? '正文 + ' + selected.length + ' 项' : '仅正文'}
+            </span>
+            <button className="btn primary" onClick={() => prepare(reviewRequest(row, selected))}>
+              交给 Vell
+            </button>
+          </>
+        )}
       </div>
       {adding && (
         <ReviewExcerpts

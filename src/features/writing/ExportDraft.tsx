@@ -5,12 +5,14 @@ import { Dialog } from '../../shared/ui'
 import { download } from '../../shared/files'
 import { downloadPackage } from '../tools/packages'
 import { asBib, asMarkdown } from './shared'
+import { ManuscriptCopyDialog } from './ManuscriptCopyDialog'
 import { inlineFigures } from './figures'
 
 type Props = { project: Project; draft: Draft; onClose: () => void }
 type Format = 'zip' | 'docx' | 'tex' | 'md'
 export function ExportDraft({ project, draft: d, onClose }: Props) {
   const [saving, setSaving] = useState<Format>()
+  const [copy, setCopy] = useState(false)
   const busy = !!saving
   const [error, setError] = useState('')
   const illustrated = d.blocks.some((b) => b.figure || b.image)
@@ -40,6 +42,8 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
       setSaving(undefined)
     }
   }
+  if (copy)
+    return <ManuscriptCopyDialog project={project} draft={d} back={() => setCopy(false)} done={onClose} />
   return (
     <Dialog
       title="导出文稿"
@@ -47,6 +51,9 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
         if (!busy) onClose()
       }}
     >
+      <button className="list-row" disabled={busy} onClick={() => setCopy(true)}>
+        可编辑文稿（.vell）
+      </button>
       <button className="list-row" disabled={busy} onClick={() => void save('docx')}>
         {saving === 'docx' ? '正在生成 Word…' : 'Word 文稿（.docx）'}
       </button>
@@ -71,7 +78,7 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
         BibTeX 书目
       </button>
       {d.blocks.some((b) => b.image) && (
-        <p className="muted">Word 和 TeX 会按比例缩小超限插图的副本，保留实验原图。</p>
+        <p className="muted">Word 和 TeX 会按比例缩小超限插图的副本，保留原图。</p>
       )}
       {error && <div role="alert">{error}</div>}
       <button className="btn" disabled={busy} onClick={onClose}>

@@ -1,12 +1,12 @@
-import { useState, type RefObject } from 'react'
+import { lazy, Suspense, useState, type RefObject } from 'react'
 import { ListPlus } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
 import type { Message, Project, EditProject } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
-import { PlanDialog } from '../research/PlanDialog'
-import { PlanMaterials } from './PlanMaterials'
+import { PlanDialog } from '../research/LazyPlanDialog'
 import { completeAnswer, planFromAnswer, saveAnswerPlan, type AnswerPlan } from './answerPlan'
 
+const PlanMaterials = lazy(() => import('./PlanMaterials').then((m) => ({ default: m.PlanMaterials })))
 type Props = {
   project: Project
   message: Message
@@ -43,9 +43,12 @@ export function PlanAction({ project, message, answer, edit, pick }: Props) {
             kind: '任务',
             text: draft.text,
             original: draft.answer,
-            picker: (selected, add) => (
-              <PlanMaterials project={project} choices={draft.choices} selected={selected} add={add} />
-            ),
+            picker: (selected, add) =>
+              draft.choices.length > 0 && (
+                <Suspense fallback={null}>
+                  <PlanMaterials project={project} choices={draft.choices} selected={selected} add={add} />
+                </Suspense>
+              ),
             create: (fields, version) => {
               let planId: string | undefined
               edit((p) => {

@@ -16,6 +16,7 @@ function paragraph(b?: Block) {
   // Empty extraSources and old blocks without the field are equivalent.
   const signature: unknown[] = [b.text, b.section, b.figure, b.source, b.runId, b.runIds]
   if (b.image) signature.push(b.image.id)
+  if (b.embedded) signature.push('embedded')
   if (b.extraSources?.length) signature.push(b.extraSources)
   return JSON.stringify(signature)
 }

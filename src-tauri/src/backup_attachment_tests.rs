@@ -197,3 +197,51 @@ async fn corrupted_image_or_workspace_conflict_rolls_back_all_files() {
     assert!(write_file(&source, &raw, &missing).await.is_err());
     assert!(!missing.exists());
 }
+
+#[tokio::test]
+async fn manuscript_embeds_only_verified_crops_without_storing_them_or_falling_back_to_originals() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let dir = tempfile::tempdir().unwrap();
+    let db = Storage::open(&dir.path().join("manuscript.db"))
+        .await
+        .unwrap();
+    let png = attachment::tests::sample();
+    let id = format!("{:x}", Sha256::digest(&png));
+    let file = json!({"id":id,"size":png.len(),"kind":"png"});
+    let mut image = file.clone();
+    image["name"] = json!("figure-1.png");
+    let block = json!({"figure":true,"embedded":true,"image":image});
+    let path = dir.path().join("draft.vell");
+    let raw=json!({"version":2,"files":[file],"projects":[{"papers":[],"drafts":[{"blocks":[block,block]}]}]}).to_string();
+    let figures = writer::Figures::from([(id.clone(), STANDARD.encode(&png))]);
+    let save = |figures| writer::write_archive(&db, &raw, &path, Some(figures));
+    assert!(save(writer::Figures::new()).await.is_err());
+    let mut extra = figures.clone();
+    extra.insert("unrelated".into(), STANDARD.encode(&png));
+    assert!(save(extra).await.is_err());
+    assert!(save(writer::Figures::from([(
+        id.clone(),
+        STANDARD.encode(vec![0; png.len()])
+    )]))
+    .await
+    .is_err());
+    assert!(!path.exists());
+    save(figures.clone()).await.unwrap();
+    assert_eq!(
+        &fs::read(&path).await.unwrap()[43 + raw.len()..],
+        png.as_slice()
+    );
+    assert_byte_roundtrip(&path).await;
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM pdf")
+        .fetch_one(&db.db)
+        .await
+        .unwrap();
+    assert_eq!(stored, 0);
+    let full = seed_pdf(&db).await;
+    let raw_with_pdf=json!({"version":2,"files":[full,file],"projects":[{"papers":[full],"drafts":[{"blocks":[block]}]}]}).to_string();
+    let second = dir.path().join("with-source.vell");
+    writer::write_archive(&db, &raw_with_pdf, &second, Some(figures))
+        .await
+        .unwrap();
+    assert_byte_roundtrip(&second).await;
+}

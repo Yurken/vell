@@ -16,6 +16,7 @@ import { anchorKey } from '../reader/annotations'
 import { hasCaption } from '../reader/captions'
 import { references } from './shared'
 import { runKey } from './versionEvidence'
+import { canCite } from './figureRules'
 import { numericSpans, unmatchedSpans, type NumericSpan } from './citationNumbers'
 
 export type Evidence = {
@@ -43,7 +44,7 @@ export function exactQuote(s: Source) {
   )
 }
 
-const reasons = new Set(['仅有页码', '原文已移除', '原文缺失', '实验记录缺失'])
+const reasons = new Set(['仅有页码', '原文已移除', '原文缺失', '实验记录缺失', '缺少图题'])
 
 export function reviewRows(p: Project, draft = currentDraft(p)) {
   return inspectRows(draft, draftIssues(draft, p), p)
@@ -65,7 +66,7 @@ function inspectRows(draft: Draft, basic: Hit[], p?: Project) {
   const frozen = new Map(draft.frozenRuns?.map((r) => [r.id, r]))
   const rows: ReviewRow[] = []
   for (const [i, block] of draft.blocks.entries()) {
-    if (block.section || !block.text.trim()) continue
+    if (!canCite(block)) continue
     const evidence: Evidence[] = []
     const issues = reports.get(block.id) ?? new Set<string>()
     const web = block.web
