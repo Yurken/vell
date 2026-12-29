@@ -59,8 +59,13 @@ jobs:
         with:
           node-version: '24.16.0'
           package-manager-cache: false
-      - run: npm --prefix runtime ci --no-audit --no-fund
-      - run: npm --prefix runtime run build
+      - run: node scripts/test-native-assistant.mjs
+      - name: Compare all three protocols with the reference implementation
+        if: runner.os == 'macOS'
+        run: |
+          npm --prefix runtime ci --no-audit --no-fund
+          npm --prefix runtime run build
+          node scripts/test-native-assistant.mjs --compare
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib assistant::integration -- --ignored
 
@@ -79,14 +84,23 @@ jobs:
             target: x86_64-pc-windows-msvc
             arch: x64
             bundle: nsis
-            runtime: runtime
+            resources: .
+            artifact: bundle/nsis/*-setup.exe
+          # Keep the offline installer available for machines without WebView2.
+          - label: Windows-x64-compact
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            arch: x64
+            bundle: nsis
+            resources: .
+            extra: --config src-tauri/windows-compact.json
             artifact: bundle/nsis/*-setup.exe
           - label: macOS-arm64
             runner: macos-15
             target: aarch64-apple-darwin
             arch: arm64
             bundle: app
-            runtime: bundle/macos/Vell.app/Contents/Resources/runtime
+            resources: bundle/macos/Vell.app/Contents/Resources
             artifact: Vell-macOS-arm64-unsigned.zip
     env:
       RUSTUP_TOOLCHAIN: stable
@@ -106,55 +120,23 @@ jobs:
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} --no-self-update
 
-      # prepare-runtime.mjs needs Windows bsdtar for the official Node ZIP.
-      - name: Prefer Windows curl and tar over Git tools
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $bin = Join-Path $env:SystemRoot 'System32'
-          foreach ($tool in 'curl.exe', 'tar.exe') {
-            if (!(Test-Path (Join-Path $bin $tool))) { throw "Missing $tool" }
-          }
-          Add-Content -Path $env:GITHUB_PATH -Value $bin
-
       - run: pnpm install --frozen-lockfile
-      - run: npm --prefix runtime ci --no-audit --no-fund
-
-      # Tauri runs pnpm build:desktop, including the Node checksum and frontend type check.
       - name: Build unsigned development package
-        run: pnpm tauri build --ci --no-sign --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} -- --locked
+        run: pnpm tauri build --ci --no-sign --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} ${{ matrix.extra }} -- --locked
       - name: Test local storage and IPC
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release --target ${{ matrix.target }} --lib
       - name: Test the assistant against a loopback model
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release --target ${{ matrix.target }} --lib assistant::integration -- --ignored
 
-      - name: Check bundled Node and Vell startup without model credentials
+      - name: Verify native assistant packaging
         shell: bash
-        env:
-          RUNTIME_DIR: ${{ env.OUTPUT_DIR }}/${{ matrix.runtime }}
-          EXPECTED_ARCH: ${{ matrix.arch }}
+        working-directory: ${{ env.OUTPUT_DIR }}/${{ matrix.resources }}
         run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict'
-          import { spawnSync } from 'node:child_process'
-          import { statSync } from 'node:fs'
-          import { resolve } from 'node:path'
-          const dir = process.env.RUNTIME_DIR
-          const node = resolve(dir, process.platform === 'win32' ? 'node.exe' : 'node')
-          const run = (...args) => {
-            const child = spawnSync(node, args, {
-              cwd: dir, input: '', encoding: 'utf8', timeout: 15000,
-              env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}
-            })
-            assert.equal(child.status, 0, 'The bundled Node process failed during startup')
-            return child.stdout.trim()
-          }
-          assert.ok(statSync(resolve(dir, 'LICENSE.node')).size > 0)
-          assert.equal(run('-p', 'process.version + "/" + process.arch'), 'v24.16.0/' + process.env.EXPECTED_ARCH)
-          assert.deepEqual(JSON.parse(run('vell.mjs')), {
-            v: 1, type: 'ready', tools: ['read_page', 'propose_draft', 'search_selected_papers', 'read_selected_page', 'inspect_selected_runs', 'propose_matrix_patch']
-          })
-          JS
+          test -s notices/THIRD_PARTY_LICENSES.txt
+          test ! -e runtime
+          test ! -e node
+          test ! -e node.exe
+          test ! -e vell.mjs
 
       - name: Preserve macOS executables and bundle structure
         if: runner.os == 'macOS'

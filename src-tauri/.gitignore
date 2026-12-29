@@ -2,4 +2,4 @@
 /gen/
 /icons/build/
 /runtime/*
-!/runtime/.gitkeep
+/notices/THIRD_PARTY_LICENSES.txt

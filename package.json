@@ -1,7 +1,7 @@
 {
   "name": "vell",
   "private": true,
-  "version": "0.35.0",
+  "version": "0.36.0",
   "type": "module",
   "packageManager": "pnpm@9.0.0",
   "engines": {
@@ -12,16 +12,18 @@
     "version:check": "node scripts/sync-version.mjs --check",
     "prepare:pdf": "node scripts/pdf-assets.mjs",
     "dev": "pnpm prepare:pdf && vite",
-    "desktop": "npm --prefix runtime run build && tauri dev",
+    "desktop": "tauri dev",
     "tauri": "tauri",
     "type-check": "tsc --noEmit",
     "lint": "eslint src e2e scripts vite.config.ts playwright.config.ts",
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "build": "pnpm type-check && pnpm prepare:pdf && vite build",
-    "prepare:runtime": "npm --prefix runtime run build && node scripts/prepare-runtime.mjs",
+    "prepare:notices": "node scripts/prepare-notices.mjs",
+    "test:assistant-parity": "npm --prefix runtime run build && node scripts/test-native-assistant.mjs --compare",
+    "test:native-assistant": "node scripts/test-native-assistant.mjs",
     "package:signed": "pnpm version:check && node scripts/signed-package.mjs",
-    "build:desktop": "pnpm version:check && pnpm prepare:runtime && pnpm build"
+    "build:desktop": "pnpm version:check && pnpm prepare:notices && pnpm build"
   },
   "dependencies": {
     "@tauri-apps/api": "2.10.1",
