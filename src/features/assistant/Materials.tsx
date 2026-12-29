@@ -6,11 +6,13 @@ import { activeMaterials, materialConflicts, projectMaterials, toggleMaterial, t
 import type { Assistant } from './useAssistant'
 import { requestOnly } from './materialScope'
 import { MemoryList } from './Memory'
+import { appendAttachments, type ChatFiles } from './chatFiles'
 import { FileMaterials } from './FileMaterials'
 import { modelDestination } from './profiles'
 import { ScopePreview } from './ScopePreview'
 
 type Props = {
+  incoming?: ChatFiles
   project: Project
   settings: Workspace['settings']
   assistant: Assistant
@@ -18,16 +20,25 @@ type Props = {
   onClose: () => void
 }
 
-export function Materials({ project, assistant: a, settings, edit, onClose }: Props) {
+export function Materials({ incoming, project, assistant: a, settings, edit, onClose }: Props) {
   const items = useMemo(() => projectMaterials(project), [project])
-  const [pending, setSelected] = useState(a.materials)
+  const [pending, setSelected] = useState(() =>
+    incoming ? appendAttachments(a.materials, incoming.items) : a.materials,
+  )
   const selected = useMemo(() => activeMaterials(project, pending), [project, pending])
   const issues = useMemo(() => materialConflicts(project, selected, items), [project, selected, items])
-  const [tab, setTab] = useState(a.materials.length || a.include ? '范围预览' : '项目资料')
+  const [tab, setTab] = useState(
+    incoming ? '文件' : a.materials.length || a.include ? '范围预览' : '项目资料',
+  )
   const [history, setHistory] = useState(project.assistantHistory !== false)
   const [page, setPage] = useState(a.include)
   const isolated = requestOnly(project, selected)
   const count = selected.length + Number(page)
+  const [reading, setReading] = useState(false)
+  const disabled =
+    !!issues.size ||
+    reading ||
+    (!!incoming && !selected.some((item) => !a.materials.some((previous) => previous.id === item.id)))
   function remove(item: Material) {
     setSelected(selected.filter((other) => other.id !== item.id))
   }
@@ -41,7 +52,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
     }
   }
   function apply() {
-    if (issues.size) return
+    if (disabled) return
     a.setMaterials(selected)
     if (!page && a.include) a.setInclude(false)
     if (history !== (project.assistantHistory !== false))
@@ -49,6 +60,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
         p.assistantHistory = history
       })
     onClose()
+    if (incoming) a.focusInput()
   }
 
   return (
@@ -82,18 +94,18 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
       )}
       {tab === '文件' && (
         <FileMaterials
+          pdfs={incoming?.pdfs}
           papers={project.papers}
           selected={selected}
           toggle={toggle}
-          add={
-            settings.tools === false
-              ? undefined
-              : (items) =>
-                  setSelected((current) => {
-                    const byId = new Map(current.map((m) => [m.id, m]))
-                    for (const item of items) byId.set(item.id, item)
-                    return [...byId.values()]
-                  })
+          onReading={setReading}
+          allowProjectRange={settings.tools !== false}
+          add={(items) =>
+            setSelected((current) => {
+              const byId = new Map(current.map((m) => [m.id, m]))
+              for (const item of items) byId.set(item.id, item)
+              return [...byId.values()]
+            })
           }
         />
       )}
@@ -134,7 +146,7 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
         <button className="btn" onClick={onClose}>
           取消
         </button>
-        <button className="btn primary" onClick={apply} disabled={!!issues.size}>
+        <button className="btn primary" onClick={apply} disabled={disabled}>
           确认范围
         </button>
       </div>

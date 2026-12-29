@@ -1,45 +1,55 @@
 import { useEffect, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { indexPage } from '../reader/shared'
-import { uid } from '../../shared/model'
+import { nameOf } from '../imports/files'
+import { readAttachment, readPdf, type LocalFile } from './chatFiles'
 
-type LoadedFile = { file: File; name: string; id: string; data?: Uint8Array; text?: string; error?: string }
+type LoadedFile = {
+  file: LocalFile
+  name: string
+  id: string
+  data?: Uint8Array
+  text?: string
+  error?: string
+  captureOrigin?: 'ocr'
+}
 
-export function useLocalFile(file?: File) {
+export function useLocalFile(file?: LocalFile) {
   const [loaded, setLoaded] = useState<LoadedFile>()
   useEffect(() => {
+    setLoaded(undefined)
     if (!file) return
-    let active = true
-    const result = { file, name: file.name, id: uid() }
-    const pdf = /\.pdf$/i.test(file.name)
-    if (!pdf && !/\.(md|txt|markdown|csv|tsv)$/i.test(file.name)) {
-      setLoaded({ ...result, error: '请选择 PDF、Markdown、TXT、CSV 或 TSV 文件。' })
-      return
-    }
-    const limit = pdf ? 128 : 2
-    if (file.size > limit * 1024 * 1024) {
-      setLoaded({ ...result, error: '文件大小超过 ' + limit + ' MiB。' })
-      return
-    }
-    void file
-      .arrayBuffer()
-      .then((buffer) => {
-        if (!active) return
-        if (pdf) return setLoaded({ ...result, data: new Uint8Array(buffer) })
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer)
-        if (text.includes('\0')) throw Error()
-        setLoaded({ ...result, text })
-      })
-      .catch(() => {
-        if (active)
+    const controller = new AbortController()
+    const { signal } = controller
+    const result = { file, name: nameOf(file.input), id: file.id }
+    async function read(input: LocalFile['input']) {
+      try {
+        if (/\.pdf$/i.test(result.name)) {
+          const data = await readPdf(input)
+          if (!signal.aborted) setLoaded({ ...result, data })
+        } else {
+          const { label, text, captureOrigin } = await readAttachment(input, signal)
+          if (!signal.aborted)
+            setLoaded({
+              ...result,
+              name: label,
+              text,
+              captureOrigin: captureOrigin === 'ocr' ? 'ocr' : undefined,
+            })
+        }
+      } catch (err) {
+        if (!signal.aborted)
           setLoaded({
             ...result,
-            error: pdf ? '文件无法读取，请重新选择。' : '文件无法读取，请选择 UTF-8 文本。',
+            error:
+              err instanceof Error && !(err instanceof DOMException)
+                ? err.message
+                : '文件无法读取，请重新选择。',
           })
-      })
-    return () => {
-      active = false
+      }
     }
+    void read(file.input)
+    return () => controller.abort()
   }, [file])
   return file && loaded?.file === file ? loaded : undefined
 }

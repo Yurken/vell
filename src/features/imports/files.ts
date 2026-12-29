@@ -2,8 +2,8 @@ import { invoke } from '@tauri-apps/api/core'
 
 type Target = 'draft' | 'experiment' | 'text' | 'image' | 'web' | 'references'
 export type Drop = { target: Target; file: File }
-type Input = File | string
-function nameOf(file: Input) {
+export type Input = File | string
+export function nameOf(file: Input) {
   return typeof file === 'string' ? file.split(/[\\/]/).at(-1)! : file.name
 }
 
@@ -25,11 +25,14 @@ export function route(files: Input[]) {
 }
 
 const limits: Record<Target, number> = { draft: 32, experiment: 2, text: 2, web: 2, references: 8, image: 16 }
-export async function readDrop(input: Input, target: Target): Promise<Drop> {
+export async function readDrop(input: Input, target: Target, batch?: string[]): Promise<Drop> {
   const name = nameOf(input)
   const file =
     typeof input === 'string'
-      ? new File([await invoke<ArrayBuffer>('read_drop_file', { path: input })], name)
+      ? new File(
+          [await invoke<ArrayBuffer>('read_drop_file', { path: input, ...(batch && { batch }) })],
+          name,
+        )
       : input
   if (file.size > limits[target] * 1024 ** 2)
     throw Error('文件超过 ' + limits[target] + ' MiB，请拆分后导入。')

@@ -123,8 +123,8 @@ fn two_simultaneous_reads_can_only_claim_one_drop_in_the_main_window() {
     let main = window.as_ref().window();
     let (a, b) = tauri::async_runtime::block_on(async {
         tokio::join!(
-            read_drop_file(main.clone(), path.clone()),
-            read_drop_file(main, path.clone())
+            read_drop_file(main.clone(), path.clone(), None),
+            read_drop_file(main, path.clone(), None)
         )
     });
     assert_ne!(a.is_ok(), b.is_ok());
@@ -152,6 +152,44 @@ fn expired_superseded_and_multi_file_drops_do_not_grant_access() {
     state.record(&window.as_ref().window(), &[a.clone(), b.clone()]);
     assert!(read(&window, &a).is_err());
     assert!(read(&window, &b).is_err());
+}
+
+#[test]
+fn mixed_chat_drop_requires_the_exact_batch_and_consumes_each_grant_once() {
+    let (_app, window) = mock();
+    let dir = tempfile::tempdir().unwrap();
+    let paths = ["one.md", "two.pdf", "data.csv"].map(|name| {
+        let path = dir.path().join(name);
+        fs::write(&path, name).unwrap();
+        window.fs_scope().allow_file(&path).unwrap();
+        path
+    });
+    let main = window.as_ref().window();
+    let state = window.state::<Drops>();
+    state.record(&main, &paths);
+    let [a, pdf, b] = &paths;
+    assert!(state.claim(a).is_err());
+    assert!(state.claim_from(a, Some(&paths[..2])).is_err());
+    let mut changed = paths.clone();
+    changed.swap(0, 2);
+    assert!(state.claim_from(b, Some(&changed)).is_err());
+    assert!(state.claim_from(pdf, Some(&paths)).is_err());
+    assert!(state.claim_from(a, Some(&paths)).is_ok());
+    assert!(state.claim_from(a, Some(&paths)).is_err());
+    assert!(state.claim(b).is_err());
+    let response = tauri::async_runtime::block_on(read_drop_file(
+        main.clone(),
+        b.clone(),
+        Some(paths.to_vec()),
+    ));
+    assert!(response.is_ok());
+    assert!(state.claim_from(b, Some(&paths)).is_err());
+    state.record(&main, &paths);
+    drop_one(&window, a);
+    assert!(state.claim_from(b, Some(&paths)).is_err());
+    let mixed = [a.clone(), dir.path().join("private.vell")];
+    state.record(&main, &mixed);
+    assert!(state.claim_from(a, Some(&mixed)).is_err());
 }
 
 #[test]

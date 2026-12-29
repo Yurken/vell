@@ -69,7 +69,24 @@
   gap: 4px;
   margin-inline-start: -7px;
 }
+.chat-drop {
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  border: 1px dashed var(--accent);
+  border-radius: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--soft) 85%, var(--base));
+  font-size: 13px;
+  font-weight: 500;
+}
 .composer {
+  position: relative;
   flex: none;
   padding: 11px;
   margin: 0 14px 16px;

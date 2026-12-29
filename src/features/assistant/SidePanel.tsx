@@ -15,6 +15,7 @@ import {
   type Workspace,
 } from '../../shared/model'
 import type { Insert } from '../writing/shared'
+import type { ChatDrop } from '../imports/useDrops'
 import type { Mode, Assistant } from './useAssistant'
 import { Composer } from './Composer'
 import { Exchange } from './Exchange'
@@ -22,6 +23,7 @@ import './side.css'
 const HistoryDialog = lazy(() => import('./HistoryDialog').then((m) => ({ default: m.HistoryDialog })))
 
 type Props = {
+  drop: ChatDrop
   workspace: Workspace
   update: EditWorkspace
   project: Project
@@ -36,6 +38,7 @@ type Props = {
   pick: (hit: Hit) => void
 }
 export function SidePanel({
+  drop,
   project: p,
   workspace,
   update,
@@ -64,7 +67,7 @@ export function SidePanel({
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [messages.length, a.running?.answer, a.mode, session])
   return (
-    <aside id="right" aria-label="Vell 与资料">
+    <aside id="right" aria-label="Vell 与资料" data-chat-drop={a.mode === 'assist' ? '' : undefined}>
       <nav className="panel-tabs" {...dragRegion}>
         {tabs.map(([value, label]) => (
           <button key={value} aria-pressed={a.mode === value} onClick={() => a.setMode(value)}>
@@ -152,6 +155,8 @@ export function SidePanel({
             </div>
           ) : (
             <Composer
+              key={p.sessionId}
+              drop={drop}
               workspace={workspace}
               update={update}
               project={p}

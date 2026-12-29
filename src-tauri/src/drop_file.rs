@@ -22,7 +22,8 @@ mod source;
 mod tests;
 
 const TTL: Duration = Duration::from_secs(60);
-const REDROP: &str = "请重新拖入单个文件。";
+const REDROP: &str = "请重新拖入文件。";
+const MAX_BATCH: usize = 12;
 const CHANGED: &str = "文件已变更或无法读取，请重新拖入。";
 const UNSUPPORTED: &str = "不支持此文件格式。";
 const REGULAR: &str = "请直接拖入本机文件，不能使用目录或链接。";
@@ -42,10 +43,14 @@ fn limit(path: &Path) -> Result<u64, &'static str> {
     Ok(mib * 1024 * 1024)
 }
 
-struct Ticket {
+struct Dropped {
     original: PathBuf,
+    permitted: Option<Result<source::Source, &'static str>>,
+}
+
+struct Ticket {
     issued: Instant,
-    permitted: Result<source::Source, &'static str>,
+    files: Vec<Dropped>,
 }
 
 #[derive(Default)]
@@ -57,21 +62,37 @@ impl Drops {
             return;
         };
         *pending = None;
-        let [path] = paths else { return };
-        // PDFs and unsupported types belong to other flows. Do not retain them.
-        // Backups have their own streaming limits and never enter the byte IPC.
-        let size = if archive::matches(path) {
-            u64::MAX
-        } else {
-            let Ok(size) = limit(path) else { return };
-            size
-        };
+        if paths.is_empty() || paths.len() > MAX_BATCH {
+            return;
+        }
         let issued = Instant::now();
-        *pending = Some(Ticket {
-            original: path.clone(),
-            issued,
-            permitted: source::capture(window, path, size),
-        });
+        let mut files = Vec::with_capacity(paths.len());
+        for path in paths {
+            // PDFs always use preview_pdf / import_pdf. Keep their position in
+            // mixed drops so a caller cannot claim a subset as a new drop.
+            let permitted = if path
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("pdf"))
+            {
+                None
+            } else {
+                let size = if paths.len() == 1 && archive::matches(path) {
+                    u64::MAX
+                } else {
+                    let Ok(size) = limit(path) else { return };
+                    size
+                };
+                Some(source::capture(window, path, size))
+            };
+            files.push(Dropped {
+                original: path.clone(),
+                permitted,
+            });
+        }
+        if files.iter().all(|file| file.permitted.is_none()) {
+            return;
+        }
+        *pending = Some(Ticket { issued, files });
         // Neither an ignored drop nor an old timer keeps a path or app alive.
         let weak = Arc::downgrade(&self.0);
         tauri::async_runtime::spawn(async move {
@@ -87,14 +108,38 @@ impl Drops {
     }
 
     fn claim(&self, path: &Path) -> Result<source::Source, &'static str> {
+        self.claim_from(path, None)
+    }
+
+    fn claim_from(
+        &self,
+        path: &Path,
+        batch: Option<&[PathBuf]>,
+    ) -> Result<source::Source, &'static str> {
         let mut pending = self.0.lock().map_err(|_| REDROP)?;
-        let ticket = pending.as_ref().ok_or(REDROP)?;
-        // Path equality normalizes separators and ".". IPC must echo the actual
-        // string from the native drop, even when two paths resolve identically.
-        if ticket.original.as_os_str() != path.as_os_str() || ticket.issued.elapsed() >= TTL {
+        let ticket = pending.as_mut().ok_or(REDROP)?;
+        // Match raw path spellings, not normalized Path equality. A batch
+        // must echo the entire drop, in order. Each file is single-use.
+        let matches = match batch {
+            Some(paths) => paths
+                .iter()
+                .map(|p| p.as_os_str())
+                .eq(ticket.files.iter().map(|f| f.original.as_os_str())),
+            None => ticket.files.len() == 1,
+        };
+        if !matches || ticket.issued.elapsed() >= TTL {
             return Err(REDROP);
         }
-        pending.take().ok_or(REDROP)?.permitted
+        let file = ticket
+            .files
+            .iter_mut()
+            .find(|f| f.original.as_os_str() == path.as_os_str())
+            .ok_or(REDROP)?;
+        let granted = file.permitted.take().ok_or(REDROP)?;
+        if ticket.files.iter().all(|f| f.permitted.is_none()) {
+            *pending = None;
+        }
+        granted
     }
 }
 
@@ -155,11 +200,14 @@ pub fn revoke_backup_preview<R: Runtime>(window: Window<R>, drop_id: String) {
 pub async fn read_drop_file<R: Runtime>(
     window: Window<R>,
     path: PathBuf,
+    batch: Option<Vec<PathBuf>>,
 ) -> Result<Response, String> {
     if window.label() != "main" || archive::matches(&path) {
         return Err(REDROP.into());
     }
-    let ticket = window.state::<Drops>().claim(&path)?;
+    let ticket = window
+        .state::<Drops>()
+        .claim_from(&path, batch.as_deref())?;
     let bytes = tokio::time::timeout(Duration::from_secs(20), ticket.read(&window, &path))
         .await
         .map_err(|_| "读取超时，请重新拖入本机文件。")??;

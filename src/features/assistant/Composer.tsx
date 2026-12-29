@@ -1,3 +1,5 @@
+import { useChatDrop } from './useChatDrop'
+import type { ChatDrop } from '../imports/useDrops'
 import { ArrowUp, BookOpen, Eye, NotebookTabs, Paperclip, Square, X } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { IconButton } from '../../shared/ui'
@@ -21,6 +23,7 @@ const Materials = lazy(() => import('./Materials').then((m) => ({ default: m.Mat
 const Templates = lazy(() => import('./Templates').then((m) => ({ default: m.Templates })))
 
 type Props = {
+  drop: ChatDrop
   workspace: Workspace
   update: EditWorkspace
   project: Project
@@ -30,11 +33,24 @@ type Props = {
   assistant: Assistant
 }
 
-export function Composer({ project, edit, settings, configure, assistant: a, workspace, update }: Props) {
+export function Composer({
+  drop,
+  project,
+  edit,
+  settings,
+  configure,
+  assistant: a,
+  workspace,
+  update,
+}: Props) {
   const paper = paperAt(project)
   const [dialog, setDialog] = useState<'materials' | 'send'>()
   const skills = useSkills(project, workspace, a)
-  const close = () => setDialog(undefined)
+  const files = useChatDrop(drop, a, () => setDialog('materials'))
+  const close = () => {
+    setDialog(undefined)
+    files.clear()
+  }
   const externalSelection = a.materials.some((m) => m.captureOrigin === 'external')
   useSelectionRevocation(() => {
     if (externalSelection) close()
@@ -46,7 +62,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
     : undefined
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   function submit() {
-    if (!a.prompt.trim() || a.running || skills.promptAgain()) return
+    if (files.reading || !a.prompt.trim() || a.running || skills.promptAgain()) return
     if (
       externalSelection ||
       a.hasComparison ||
@@ -59,7 +75,13 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
   }
 
   return (
-    <div className="composer">
+    <div className="composer" aria-busy={files.reading}>
+      {(drop.over || files.reading) && (
+        <div role="status" className="chat-drop">
+          <Paperclip />
+          {files.reading ? '正在读取文件…' : '松开以添加到本次对话'}
+        </div>
+      )}
       <QuestionTransfer transfer={a.transfer} />
       {a.active && (
         <div className="row selected-quote">
@@ -131,7 +153,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
         }}
       />
       <div className="row composer-tools">
-        <IconButton label="本次资料" onClick={() => setDialog('materials')}>
+        <IconButton label="本次资料" disabled={files.reading} onClick={() => setDialog('materials')}>
           <Paperclip />
         </IconButton>
         <IconButton
@@ -144,7 +166,7 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
         </IconButton>
         <IconButton
           label="发送预览"
-          disabled={!!a.running}
+          disabled={files.reading || !!a.running}
           onClick={() => {
             if (!skills.promptAgain()) setDialog('send')
           }}
@@ -184,14 +206,26 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
             <Square />
           </IconButton>
         ) : (
-          <IconButton label="发送" className="send" disabled={!a.prompt.trim()} onClick={submit}>
+          <IconButton
+            label="发送"
+            className="send"
+            disabled={files.reading || !a.prompt.trim()}
+            onClick={submit}
+          >
             <ArrowUp />
           </IconButton>
         )}
       </div>
       <Suspense fallback={null}>
         {dialog === 'materials' && (
-          <Materials project={project} assistant={a} settings={settings} edit={edit} onClose={close} />
+          <Materials
+            incoming={files.incoming}
+            project={project}
+            assistant={a}
+            settings={settings}
+            edit={edit}
+            onClose={close}
+          />
         )}
         {dialog === 'send' && (
           <SendPreview project={project} assistant={a} settings={settings} onClose={close} />

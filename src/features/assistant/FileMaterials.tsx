@@ -3,7 +3,9 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
-import type { Paper } from '../../shared/model'
+import { acceptFiles, type LocalFile } from './chatFiles'
+import { nameOf } from '../imports/files'
+import { uid, type Paper } from '../../shared/model'
 import { usePaperBytes } from '../workspace/usePapers'
 import { usePdfDocument } from '../reader/usePdfDocument'
 import type { Material } from './shared'
@@ -11,11 +13,12 @@ import { useLocalFile, useMaterialPage } from './useMaterials'
 
 type Choice = {
   add?: (items: Material[]) => void
+  onReading?: (value: boolean) => void
   selected: Material[]
   toggle: (item: Material) => void
 }
 
-function Excerpt({ selected, toggle, id, label, text, source }: Choice & Material) {
+function Excerpt({ selected, toggle, id, label, text, source, captureOrigin }: Choice & Material) {
   if (!text.trim())
     return (
       <p role="status" className="muted">
@@ -35,7 +38,7 @@ function Excerpt({ selected, toggle, id, label, text, source }: Choice & Materia
           type="checkbox"
           aria-label={label}
           checked={selected.some((item) => item.id === id)}
-          onChange={() => toggle({ id, label, text, source, external: true })}
+          onChange={() => toggle({ id, label, text, source, captureOrigin, external: true })}
         />
         <span className="fill cut" title={label}>
           {label}
@@ -54,13 +57,17 @@ function PageRange({
   id,
   name,
   add,
+  projectFile,
+  onReading,
 }: {
+  onReading?: Choice['onReading']
+  projectFile: boolean
   pdf: PDFDocumentProxy
   id: string
   name: string
   add: NonNullable<Choice['add']>
 }) {
-  const state = usePageRange(pdf, id, name, add)
+  const state = usePageRange(pdf, id, name, add, projectFile, onReading)
   return (
     <>
       <div className="row">
@@ -79,6 +86,11 @@ function PageRange({
         >
           勾选多页
         </button>
+        {!projectFile && pdf.numPages <= 64 && (
+          <button className="btn" disabled={state.busy} onClick={() => void state.read('1-' + pdf.numPages)}>
+            勾选全文
+          </button>
+        )}
       </div>
       {state.status && (
         <span className="muted" role="status">
@@ -139,7 +151,16 @@ function Pages({ data, id, name, initial, projectFile, ...choice }: PdfProps) {
           {name}
         </span>
       </div>
-      {projectFile && choice.add && <PageRange pdf={pdf} id={id} name={name} add={choice.add} />}
+      {choice.add && (
+        <PageRange
+          pdf={pdf}
+          id={id}
+          name={name}
+          add={choice.add}
+          projectFile={projectFile}
+          onReading={choice.onReading}
+        />
+      )}
       {!valid ? (
         <p className="red" role="alert">
           请输入有效页码
@@ -165,8 +186,13 @@ function Pages({ data, id, name, initial, projectFile, ...choice }: PdfProps) {
   )
 }
 
-export function FileMaterials({ papers, ...choice }: Choice & { papers: Paper[] }) {
-  const [file, setFile] = useState<File>()
+export function FileMaterials({
+  papers,
+  pdfs = [],
+  allowProjectRange,
+  ...choice
+}: Choice & { papers: Paper[]; pdfs?: LocalFile[]; allowProjectRange: boolean }) {
+  const [file, setFile] = useState<LocalFile | undefined>(pdfs[0])
   const [paperId, setPaperId] = useState('')
   const paper = papers.find((item) => item.id === paperId)
   const local = useLocalFile(file)
@@ -183,12 +209,12 @@ export function FileMaterials({ papers, ...choice }: Choice & { papers: Paper[] 
           ref={input}
           hidden
           type="file"
-          accept=".pdf,.txt,.md,.markdown,.csv,.tsv"
+          accept={acceptFiles}
           aria-label="选择本次文件"
           onChange={(e) => {
             const selected = e.target.files?.[0]
             if (!selected) return
-            setFile(selected)
+            setFile({ input: selected, id: uid() })
             setPaperId('')
             e.target.value = ''
           }}
@@ -216,8 +242,28 @@ export function FileMaterials({ papers, ...choice }: Choice & { papers: Paper[] 
           </select>
         )}
       </div>
+      {pdfs.length > 1 && (
+        <select
+          className="field"
+          aria-label="拖入的 PDF"
+          value={file?.id ?? ''}
+          onChange={(e) => {
+            setFile(pdfs.find((p) => p.id === e.target.value))
+            setPaperId('')
+          }}
+        >
+          <option value="" disabled>
+            选择拖入的 PDF
+          </option>
+          {pdfs.map((pdf, index) => (
+            <option key={pdf.id} value={pdf.id}>
+              {index + 1} · {nameOf(pdf.input)}
+            </option>
+          ))}
+        </select>
+      )}
       {!file && !paper ? (
-        <p className="muted">支持 PDF、Markdown、TXT、CSV 和 TSV。文件在本机解析，仅发送勾选的名称和文字。</p>
+        <p className="muted">支持 PDF、DOCX、文本、表格、书目和图片。仅发送勾选的文件名和提取的文字。</p>
       ) : error ? (
         <p className="red" role="alert">
           {error}
@@ -231,9 +277,16 @@ export function FileMaterials({ papers, ...choice }: Choice & { papers: Paper[] 
           initial={paper?.page ?? 1}
           projectFile={!!paper}
           {...choice}
+          add={paper && !allowProjectRange ? undefined : choice.add}
         />
       ) : local?.text !== undefined ? (
-        <Excerpt {...choice} id={local.id} label={local.name} text={local.text} />
+        <Excerpt
+          {...choice}
+          id={local.id}
+          label={local.name}
+          text={local.text}
+          captureOrigin={local.captureOrigin}
+        />
       ) : (
         <p role="status" className="muted">
           正在读取文件…

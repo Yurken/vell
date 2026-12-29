@@ -227,6 +227,7 @@ function WorkArea({
       {split && <SplitPane paper={split} workflow={workflow} />}
       {layout.right && !split && (
         <SidePanel
+          drop={workflow.drops.chat}
           workspace={workspace}
           update={store.edit}
           {...common}
