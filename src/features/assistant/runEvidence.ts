@@ -1,4 +1,5 @@
 import type { AssistantMaterial, Message, Project, Run } from '../../shared/model'
+import { measuredFragment } from '../search/runExcerpt'
 import { contentKey } from '../../shared/contentKey'
 import { analysisRequest, comparisonRows, hasResult } from '../experiments/comparisonData'
 
@@ -22,6 +23,14 @@ export function runEvidenceState(run: Run) {
 // Analysis may include failed or planned records, but only an actual measurement is citable.
 // A review grant covers the result alone and must never expand to the full analysis.
 export function matchesRunMaterial(item: AssistantMaterial, run: Run) {
+  if (item.searchOrigin && !item.searchOrigin.literal) {
+    return (
+      item.searchOrigin.hit.runId === run.id &&
+      item.runId === run.id &&
+      item.label === '实验 · ' + run.name &&
+      measuredFragment(run, item.searchOrigin.id, item.text)
+    )
+  }
   if (item.originRunId) {
     if (item.originRunId !== run.id) return false
     const current = analysisRequest([run]).materials[0]

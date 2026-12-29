@@ -21,10 +21,12 @@ export function WorkspaceResults({
   onClose: () => void
 }) {
   const { projects, blocked, visit, consumed } = search
-  const { query, current, update, move, list, page } = useWorkspaceQuery(projects, initial)
+  const disabled = (row: WorkspaceResult) => blocked && row.projectId !== projectId
+  const { query, update, list, page, listId, rowId, activeIndex, inputProps, navigate, invalid } =
+    useWorkspaceQuery(projects, initial, disabled)
   useLayoutEffect(() => consumed(), [consumed])
   function choose(row: WorkspaceResult) {
-    if (blocked && row.projectId !== projectId) return
+    if (disabled(row)) return
     visit(row, { query, current: row.key, top: list.current?.scrollTop ?? 0 })
   }
   return (
@@ -35,20 +37,12 @@ export function WorkspaceResults({
           type="search"
           data-focus
           aria-label="搜索全部项目内容"
+          {...inputProps}
           maxLength={500}
           placeholder="搜索本机项目和资料"
           value={query}
           onChange={(e) => update(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || !page?.items.length) return
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              choose(page.items.find((row) => row.key === current) ?? page.items[0])
-            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              move(e.key === 'ArrowDown' ? 1 : -1)
-            }
-          }}
+          onKeyDown={(e) => navigate(e, choose)}
         />
         <button className="ghost" onClick={() => local(query)}>
           当前项目
@@ -64,17 +58,24 @@ export function WorkspaceResults({
           请先停止当前任务或等待导入完成，再切换项目。
         </p>
       )}
-      <div className="scroller results search-results" ref={list} aria-busy={!page}>
-        {page?.items.map((row) => {
+      {invalid && !blocked && (
+        <span className="muted" role="status">
+          原结果已失效，请重新选择。
+        </span>
+      )}
+      <div className="scroller results search-results" id={listId} ref={list} aria-busy={!page}>
+        {page?.items.map((row, index) => {
           const { hit, projectId: id, projectName, key } = row
           return (
-            <div className="search-entry" key={key} aria-current={key === current ? 'location' : undefined}>
+            <div
+              className="search-entry"
+              key={key}
+              id={rowId(index)}
+              data-search-row=""
+              aria-current={index === activeIndex ? 'location' : undefined}
+            >
               <div className="row">
-                <button
-                  className="list-row fill"
-                  onClick={() => choose(row)}
-                  disabled={blocked && id !== projectId}
-                >
+                <button className="list-row fill" onClick={() => choose(row)} disabled={disabled(row)}>
                   <TabIcon id={hit.tab} />
                   <span className="cut fill">{hit.title}</span>
                   <span className="cut muted" title={projectName + ' · ' + hit.category}>

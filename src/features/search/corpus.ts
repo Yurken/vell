@@ -1,3 +1,6 @@
+import { sections } from './sections'
+import { runExcerptText } from './runExcerpt'
+export { sections } from './sections'
 import {
   paperTab,
   type Project,
@@ -34,23 +37,6 @@ export function within(hit: Hit, scope: Scope) {
     : hit.tab === scope
 }
 
-// Keep all offsets in the PDF text layer's original UTF-16 coordinate space.
-export function sections(text: string, max = 460) {
-  const out: { start: number; end: number }[] = []
-  for (let from = 0; from < text.length; ) {
-    let end = Math.min(text.length, from + max)
-    if (end < text.length) {
-      if (/[\uDC00-\uDFFF]/u.test(text[end])) end--
-      const cut = text.slice(from, end).search(/[。！？.\n][^。！？.\n]{0,136}$/u)
-      if (cut >= max / 2) end = from + cut + 1
-    }
-    const chunk = text.slice(from, end)
-    if (chunk.trim())
-      out.push({ start: from + chunk.length - chunk.trimStart().length, end: from + chunk.trimEnd().length })
-    from = end
-  }
-  return out
-}
 export function pagePassages(paper: IndexedPaper, number: number) {
   const label = paper.title + ' · 第 ' + number + ' 页'
   const text = paper.pages[number - 1]
@@ -187,13 +173,7 @@ export function projectPassages(p: Project, scope: Scope) {
         b.extraSources,
       )
   for (const r of p.runs)
-    add(
-      'run:' + r.id,
-      [r.name, r.status, r.result, r.failure].filter(Boolean).join('\n'),
-      '实验 · ' + r.name,
-      { tab: 'experiments', runId: r.id },
-      r.source,
-    )
+    add('run:' + r.id, runExcerptText(r), '实验 · ' + r.name, { tab: 'experiments', runId: r.id }, r.source)
   for (const s of p.submissions)
     for (const c of s.comments)
       add(

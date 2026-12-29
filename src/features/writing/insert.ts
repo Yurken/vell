@@ -10,6 +10,14 @@ import {
   type WebExcerpt,
 } from '../../shared/model'
 import { replaceCitations } from './citationEdit'
+import {
+  canAttach,
+  canAddFigure,
+  additionalCitations,
+  batchIssue,
+  insertIssue,
+  insertLinks,
+} from './insertSources'
 import { runChoice } from './runCitations'
 import { answerLinks, checkAnswerEvidence, type AnswerEvidence } from './answerEvidence'
 import { markProposal } from './history'
@@ -18,6 +26,7 @@ export type InsertItem = {
   text: string
   web?: WebExcerpt
   source?: Source
+  extraSources?: Source[]
   noteId?: string
   runId?: string
   figure?: boolean
@@ -35,6 +44,7 @@ export type Insert = {
   figure?: boolean
   text: string
   source?: Source
+  extraSources?: Source[]
   run?: Run
   proposalId?: string
   draftId?: string
@@ -44,25 +54,7 @@ export type Insert = {
 }
 
 export function readyForDraft(p: Project, items: InsertItem[]) {
-  return (
-    items.length > 0 &&
-    items.every(
-      (item) =>
-        item.text.trim() &&
-        (!item.image ||
-          (!item.source &&
-            !item.web &&
-            item.image.kind === 'png' &&
-            p.runs
-              .find((run) => run.id === item.runId)
-              ?.attachments?.some(
-                (a) => a.kind === 'png' && a.id === item.image?.id && a.size === item.image.size,
-              ))) &&
-        (!item.source || p.papers.some((f) => f.id === item.source?.paperId)) &&
-        (!item.noteId || p.notes.some((n) => n.id === item.noteId)) &&
-        (!item.runId || p.runs.some((r) => r.id === item.runId)),
-    )
-  )
+  return items.length > 0 && items.every((item) => !!item.text.trim() && !insertIssue(p, item))
 }
 export function applyInsert(p: Project, insert: Insert, after: string): boolean {
   if (insert.projectId && insert.projectId !== p.id) return false
@@ -70,23 +62,22 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
   if (!d) return false
   const at = d.blocks.findIndex((b) => b.id === after)
   const answer = checkAnswerEvidence(p, d, insert)
-  if (answer?.issue) return false
+  if (answer?.issue || batchIssue(insert)) return false
   if (insert.attachTo) {
-    if (insert.items || insert.proposalId || insert.attachTo.id !== after || insert.image) return false
+    if (!canAttach(insert) || insert.attachTo.id !== after || insertIssue(p, insert)) return false
     if (insert.run) {
-      if (insert.source || insert.web || insert.noteId || !insert.draftId || insert.projectId !== p.id)
-        return false
+      if (!insert.draftId || insert.projectId !== p.id) return false
       return replaceCitations(p, d, insert.attachTo, insert.attachTo.extraSources ?? [], {
         add: [runChoice(insert.run)],
         remove: [],
       })
     }
-    const anchor = insert.source
-    if (!anchor || !p.papers.some((f) => f.id === anchor.paperId)) return false
-    return replaceCitations(p, d, insert.attachTo, [...(insert.attachTo.extraSources ?? []), anchor])
+    const additions = additionalCitations(insert.attachTo, insert)
+    if (!additions.length) return false
+    return replaceCitations(p, d, insert.attachTo, [...(insert.attachTo.extraSources ?? []), ...additions])
   }
   const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]
-  if (at < 0 || !readyForDraft(p, items) || (insert.proposalId && insert.items)) return false
+  if (at < 0 || !readyForDraft(p, items)) return false
   if (insert.proposalId) {
     const message = p.messages.find(
       (m) =>
@@ -101,19 +92,18 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
     markProposal(d, proposal.id)
     proposal.status = 'applied'
   }
-  const blocks = items.map(({ text, source, runId, noteId, figure, web, image }) => ({
-    ...(image && { image: structuredClone(image) }),
-    web: !source
-      ? structuredClone(web ?? (noteId ? p.notes.find((n) => n.id === noteId)?.web : undefined))
-      : undefined,
-    ...newBlock(text.trim()),
-    source: source && structuredClone(source),
-    runId,
-    noteId,
-    ...(noteId && { noteAt: p.notes.find((n) => n.id === noteId)?.modified }),
-    figure: !!image || !!(source?.rect && !source.textRegion && figure),
-    ...(answer?.selected && answerLinks(answer.selected)),
-  }))
+  const blocks = items.map((item) => {
+    const { text, runId, noteId, figure, image } = item
+    return {
+      ...newBlock(text.trim()),
+      ...(image && { image: structuredClone(image) }),
+      runId,
+      noteId,
+      ...(noteId && { noteAt: p.notes.find((n) => n.id === noteId)?.modified }),
+      figure: !!image || !!(figure && canAddFigure(item)),
+      ...(answer?.selected ? answerLinks(answer.selected) : insertLinks(p, item)),
+    }
+  })
   p.draftId = d.id
   const replaced = takePlaceholder(d)
   d.blocks.splice(replaced ? 0 : at + 1, 0, ...blocks)

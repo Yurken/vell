@@ -63,7 +63,7 @@ async function nativePreview(base: Workspace, source: NativeSource): Promise<Pre
 
 function explain(error: unknown) {
   const reason = error instanceof Error ? error.message : String(error)
-  if (reason.includes('workspace_conflict')) return '另一窗口已修改工作区，未恢复副本。请重新打开 Vell。'
+  if (reason.includes('workspace_conflict')) return '另一窗口已修改工作区，未恢复副本。请关闭预览后处理冲突。'
   return /[\u4e00-\u9fff]/.test(reason) ? reason : '操作未完成，请检查文件和可用空间后重试。'
 }
 

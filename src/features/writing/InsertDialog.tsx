@@ -9,6 +9,14 @@ import { readyForDraft, type Insert } from './shared'
 import { MetadataDialog } from '../library/LibraryDialogs'
 import { checkAnswerEvidence } from './answerEvidence'
 import { InsertEvidence } from './InsertEvidence'
+import {
+  batchIssue,
+  canAttach,
+  canAddFigure,
+  previewFigure,
+  insertEvidence,
+  insertIssue,
+} from './insertSources'
 
 type Props = {
   project: Project
@@ -20,7 +28,7 @@ type Props = {
 export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
   const preview = useImagePreview(insert.image)
   const [items, change] = useState(() => previewRows(insert.items))
-  const [figure, setFigure] = useState(!!insert.source?.rect && !insert.source.textRegion)
+  const [figure, setFigure] = useState(() => previewFigure(insert))
   const [text, setText] = useState(insert.text)
   const {
     projectId,
@@ -39,11 +47,13 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
     setReviewedText,
   } = useInsertTarget(project, insert)
   const answer = useMemo(() => checkAnswerEvidence(project, draft, insert), [project, draft, insert])
-  const evidence = answer?.selected ?? {
-    sources: insert.source ? [insert.source] : [],
-    web: insert.web ?? (insert.noteId ? project.notes.find((n) => n.id === insert.noteId)?.web : undefined),
-    runs: [],
-  }
+  const item = { ...insert, runId: insert.run?.id }
+  const evidence = answer?.selected ?? insertEvidence(project, item)
+  const warning =
+    answer?.issue ||
+    batchIssue(insert) ||
+    (!items && !answer && insertIssue(project, item)) ||
+    (!attach && issue)
   const cited = !!(evidence.web || evidence.sources.length || evidence.runs.length)
   const [editing, changeMetadata] = useState<string>()
   const paper = project.papers.find((f) => f.id === editing)
@@ -63,14 +73,15 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
     )
   return (
     <Dialog title="用于文稿" onClose={onClose}>
-      {answer?.issue ? (
-        <p className="red" role="alert">
-          {answer.issue}
-        </p>
-      ) : (
+      {!answer?.issue && !items && (
         <InsertEvidence project={project} draft={draft} evidence={evidence} editPaper={changeMetadata} />
       )}
-      {(insert.source || insert.run) && !insert.image && !insert.proposalId && !items && (
+      {warning && (
+        <p className="red" role="alert">
+          {warning}
+        </p>
+      )}
+      {canAttach(insert) && (
         <div className="segments">
           <button aria-pressed={!attach} onClick={() => attachOnly(false)}>
             插入新段落
@@ -80,7 +91,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           </button>
         </div>
       )}
-      {!attach && insert.source?.rect && !insert.source.textRegion && (
+      {!attach && canAddFigure(insert) && (
         <label className="row">
           <input type="checkbox" checked={figure} onChange={(e) => setFigure(e.target.checked)} />
           附上框选图片
@@ -168,7 +179,7 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
           {issue && <span className="muted">{issue}</span>}
         </>
       ) : items ? (
-        <BatchPreview project={project} items={items} change={change} />
+        <BatchPreview project={project} draft={draft} items={items} change={change} />
       ) : (
         <label>
           {insert.image ? '图题' : '段落预览'}
@@ -191,11 +202,8 @@ export function InsertDialog({ project, edit, insert, apply, onClose }: Props) {
             !!issue ||
             (!attach && (items ? !readyForDraft(project, items) : !text.trim())) ||
             !target ||
-            !!answer?.issue ||
-            (!!insert.source && !project.papers.some((f) => f.id === insert.source?.paperId)) ||
-            (!!insert.image &&
-              (!preview?.src ||
-                !readyForDraft(project, [{ image: insert.image, runId: insert.run?.id, text }]))) ||
+            !!warning ||
+            (!!insert.image && !preview?.src) ||
             (stale && !reviewed)
           }
           onClick={() =>

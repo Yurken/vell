@@ -1,25 +1,32 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
-import type { Project } from '../../shared/model'
+import { duplicateRunNames } from '../experiments/runNames'
+import type { Draft, Project } from '../../shared/model'
 import type { InsertItem } from './shared'
+import { PdfEvidence, WebEvidence } from './InsertEvidence'
+import { canAddFigure, insertEvidence, insertIssue, previewFigure } from './insertSources'
 
 export type Row = InsertItem & { key: number }
 export function previewRows(items?: InsertItem[]): Row[] | undefined {
   return items?.map((x, key) => ({
     ...x,
     key,
-    figure: x.figure ?? (!!x.source?.rect && !x.source.textRegion),
+    figure: previewFigure(x),
   }))
 }
 export function BatchPreview({
   project,
+  draft,
   items,
   change,
 }: {
   project: Project
+  draft: Draft
   items: Row[]
   change: (rows: Row[]) => void
 }) {
+  const papers = new Map([...project.papers, ...(draft.frozenPapers ?? [])].map((p) => [p.id, p.title]))
+  const names = duplicateRunNames(project.runs)
   function move(i: number, offset: number) {
     const next = items.slice()
     const [item] = next.splice(i, 1)
@@ -32,16 +39,20 @@ export function BatchPreview({
   return (
     <div className="stack">
       {items.map((item, i) => {
-        const s = item.source
-        const paper = project.papers.find((p) => p.id === s?.paperId)
+        const { sources, web } = insertEvidence(project, item)
+        const count = sources.length + Number(!!web)
+        const s = sources[0]
+        const issue = insertIssue(project, item)
         const note = project.notes.find((n) => n.id === item.noteId)
-        const web = item.web ?? note?.web
         const run = project.runs.find((r) => r.id === item.runId)
+        const localName = run && !item.image && names.get(run.id)
         const label = s
-          ? (paper?.title ?? '原件缺失') + ' · 第 ' + s.page + ' 页'
+          ? (papers.get(s.paperId) ?? '原件缺失') + ' · 第 ' + s.page + ' 页'
           : web
             ? '网页 · ' + web.title
-            : item.label || run?.name || note?.text.split('\n')[0] || '资料'
+            : localName
+              ? '实验 · ' + localName
+              : item.label || run?.name || note?.text.split('\n')[0] || '资料'
         return (
           <div key={item.key}>
             <div className="row">
@@ -73,19 +84,30 @@ export function BatchPreview({
               value={item.text}
               onChange={(e) => patch(i, { text: e.target.value })}
             />
-            {web && web.quote !== item.text && (
+            {count > 1 && (
+              <details>
+                <summary>查看出处 · {count}</summary>
+                <div className="stack">
+                  {web && <WebEvidence web={web} />}
+                  {sources.map((source, j) => (
+                    <PdfEvidence key={j} source={source} title={papers.get(source.paperId)} />
+                  ))}
+                </div>
+              </details>
+            )}
+            {count === 1 && web && web.quote !== item.text && (
               <details>
                 <summary>查看网页摘录</summary>
                 <blockquote className="quote">{web.quote}</blockquote>
               </details>
             )}
-            {s?.quote && s.quote !== item.text && (
+            {count === 1 && s?.quote && s.quote !== item.text && (
               <details>
                 <summary>查看原文</summary>
                 <blockquote className="quote">{s.quote}</blockquote>
               </details>
             )}
-            {s?.rect && !s.textRegion && (
+            {canAddFigure(item) && (
               <label className="row">
                 <input
                   type="checkbox"
@@ -95,9 +117,7 @@ export function BatchPreview({
                 附上框选图片
               </label>
             )}
-            {((s && !paper) || (item.noteId && !note) || (item.runId && !run)) && (
-              <p role="alert">关联资料已移除，请重新选择。</p>
-            )}
+            {issue && <p role="alert">{issue}</p>}
           </div>
         )
       })}

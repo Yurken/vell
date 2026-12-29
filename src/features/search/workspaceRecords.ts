@@ -1,3 +1,4 @@
+import { duplicateRunNames } from '../experiments/runNames'
 import { paperTab, type Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 
@@ -80,10 +81,11 @@ export function* workspaceRecords(project: Project, namesOnly: boolean): Generat
       hit: { category: '计划 · ' + plan.kind, tab: 'plan', planId: plan.id },
     }
   }
+  const names = duplicateRunNames(project.runs)
   for (const r of project.runs) {
     yield {
       id: 'run:' + r.id,
-      title: r.name,
+      title: names.get(r.id) ?? r.name,
       fields: [r.result, r.interpretation],
       hit: { category: '实验', tab: 'experiments', runId: r.id },
     }

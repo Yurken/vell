@@ -1,4 +1,4 @@
-import { duplicateRunNames } from '../experiments/runNames'
+import { MaterialPicker } from './MaterialPicker'
 import { useMemo, useState } from 'react'
 import { Dialog } from '../../shared/ui'
 import type { Project, EditProject, Workspace } from '../../shared/model'
@@ -19,20 +19,12 @@ type Props = {
 
 export function Materials({ project, assistant: a, settings, edit, onClose }: Props) {
   const items = useMemo(() => projectMaterials(project), [project])
-  const names = useMemo(() => duplicateRunNames(project.runs), [project.runs])
-  function optionLabel(item: Material) {
-    const name = item.originRunId && names.get(item.originRunId)
-    return name ? '实验 · ' + name : item.label
-  }
-  const [query, setQuery] = useState('')
   const [pending, setSelected] = useState(a.materials)
-  const selected = activeMaterials(project, pending)
-  const issues = materialConflicts(project, selected, items)
+  const selected = useMemo(() => activeMaterials(project, pending), [project, pending])
+  const issues = useMemo(() => materialConflicts(project, selected, items), [project, selected, items])
   const [tab, setTab] = useState(a.materials.length || a.include ? '范围预览' : '项目资料')
   const [history, setHistory] = useState(project.assistantHistory !== false)
   const [page, setPage] = useState(a.include)
-  const match = query.trim().toLowerCase()
-  const visible = items.filter((item) => (item.label + '\n' + item.text).toLowerCase().includes(match))
   const isolated = requestOnly(project, selected)
   const count = selected.length + Number(page)
   function remove(item: Material) {
@@ -70,41 +62,14 @@ export function Materials({ project, assistant: a, settings, edit, onClose }: Pr
           ))}
         </div>
       </div>
-      {tab === '项目资料' && (
-        <>
-          <input
-            className="field"
-            type="search"
-            data-focus
-            aria-label="查找项目资料"
-            placeholder="查找笔记、实验、段落或审稿意见"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <div className="scroller results">
-            {!visible.length && (
-              <p className="muted">{items.length ? '没有匹配的资料' : '当前项目暂无可选资料'}</p>
-            )}
-            {visible.map((item) => (
-              <label key={item.id} className="list-row material-option">
-                <input
-                  type="checkbox"
-                  aria-label={optionLabel(item)}
-                  checked={!issues.has(item.id) && selected.some((s) => s.id === item.id)}
-                  onChange={() => toggle(item)}
-                />
-                <span className="fill">
-                  <span className="cut">
-                    {optionLabel(item)}
-                    {issues.has(item.id) && ' · 已变更'}
-                  </span>
-                  <span className="muted cut">{item.text}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </>
-      )}
+      <MaterialPicker
+        shown={tab === '项目资料'}
+        items={items}
+        runs={project.runs}
+        selected={selected}
+        issues={issues}
+        toggle={toggle}
+      />
       {tab === '项目记忆' && (
         <MemoryList
           items={project.assistantMemories ?? []}

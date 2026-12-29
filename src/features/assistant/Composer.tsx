@@ -11,6 +11,7 @@ import {
 } from '../../shared/model'
 import type { Assistant } from './useAssistant'
 import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
+import { duplicateRunNames } from '../experiments/runNames'
 import { useSkills } from './useSkills'
 import { SendPreview } from './ScopePreview'
 import { localEndpoint, recentMessages } from './shared'
@@ -39,6 +40,9 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
   })
   const attachHistory = !a.isolated && project.assistantHistory !== false
   const rounds = attachHistory ? recentMessages(project).length : 0
+  const runNames = a.materials.some((item) => item.searchOrigin && item.runId)
+    ? duplicateRunNames(project.runs)
+    : undefined
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   function submit() {
     if (!a.prompt.trim() || a.running || skills.promptAgain()) return
@@ -77,7 +81,11 @@ export function Composer({ project, edit, settings, configure, assistant: a, wor
           {a.materials.map((item) => (
             <div className="row selected-quote" key={item.id}>
               <button className="fill" title={item.text} onClick={() => setDialog('materials')}>
-                <span className="cut">{item.label}</span>
+                <span className="cut">
+                  {item.searchOrigin && item.runId && runNames?.has(item.runId)
+                    ? '实验 · ' + runNames.get(item.runId)
+                    : item.label}
+                </span>
               </button>
               <IconButton
                 label={'移除 ' + item.label}

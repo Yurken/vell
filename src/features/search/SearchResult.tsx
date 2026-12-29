@@ -1,14 +1,18 @@
 import { ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
 import type { Project, Source, WebExcerpt } from '../../shared/model'
 import { IconButton } from '../../shared/ui'
+import { duplicateRunNames } from '../experiments/runNames'
 import { hasResult } from '../experiments/comparisonData'
 import { TabIcon } from '../workspace/Navigation'
 import type { Insert } from '../writing/shared'
 import type { Passage } from './corpus'
+import { measuredFragment } from './runExcerpt'
+import { insertItem } from './transfer'
 import type { Result } from './continuation'
 
 type Props = {
   disabled?: boolean
+  rowId: string
   row: Result
   project: Project
   current: boolean
@@ -28,6 +32,7 @@ type Props = {
 
 export function SearchResult({
   row,
+  rowId,
   disabled,
   project,
   current,
@@ -46,18 +51,29 @@ export function SearchResult({
 }: Props) {
   const { hit, item, match } = row
   const run = hit.runId ? project.runs.find((r) => r.id === hit.runId) : undefined
-  const unavailable = !!hit.runId && (!run || !hasResult(run))
+  const unavailable =
+    !!hit.runId &&
+    (!run ||
+      !hasResult(run) ||
+      (item && !item.literal && !measuredFragment(run, item.id, item.material.text)))
+  const duplicate = run && !item?.literal && item && duplicateRunNames(project.runs).get(run.id)
+  const category = duplicate ? '实验 · ' + duplicate : hit.category
   const chosen = targets[target] ?? targets[0]
   const multiple = targets.length > 1
   return (
-    <div className="search-entry" aria-current={current ? 'location' : undefined}>
+    <div
+      className="search-entry"
+      data-search-row=""
+      id={rowId}
+      aria-current={current ? 'location' : undefined}
+    >
       <div className="row">
         <button className="list-row fill" onClick={pick} disabled={disabled}>
           <TabIcon id={hit.tab} />
           <span className="cut fill">{hit.title}</span>
-          <span className="muted cut" title={hit.category}>
+          <span className="muted cut" title={category}>
             {match ? match + ' · ' : ''}
-            {hit.category}
+            {category}
           </span>
         </button>
         {!isOpen && split && chosen && !multiple && (
@@ -100,22 +116,21 @@ export function SearchResult({
             )}
             <button
               className="ghost"
-              onClick={() => onNote(item.material.text, item.material.source, false, item.web)}
+              onClick={() =>
+                onNote(
+                  item.material.text,
+                  item.extraSources?.length ? chosen?.source : item.material.source,
+                  false,
+                  item.web,
+                )
+              }
             >
               存为笔记
             </button>
             <button
               className="ghost"
               disabled={unavailable}
-              onClick={() =>
-                onInsert({
-                  web: item.web,
-                  text: item.material.text,
-                  noteId: hit.noteId,
-                  source: item.material.source,
-                  run,
-                })
-              }
+              onClick={() => onInsert({ ...insertItem(item), run })}
             >
               用于文稿
             </button>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import type { Project } from '../../shared/model'
-import { withTools } from '../tools/catalog'
+import { unavailable, withTools } from '../tools/catalog'
 import { find } from '../workspace/shared'
 import { useFullText } from './useFullText'
 import { usePageMatches } from './usePageMatches'
@@ -9,12 +9,21 @@ import { literalPassages } from './transfer'
 import { useHybrid } from './useHybrid'
 import { forgetSearch, resultKey, resumeSearch, saveSearch, type Result } from './continuation'
 import { splitTargets } from './split'
+import { useSearchCursor } from './useSearchCursor'
 
-export function useProjectSearch(p: Project, initial?: string) {
+export function useProjectSearch(p: Project, initial?: string, blocked = false) {
   const [saved] = useState(() => {
     const last = resumeSearch(p)
     if (!last || initial === undefined || initial === last.q) return last
-    return { ...last, q: initial, ranked: undefined, expanded: undefined, current: undefined, top: 0 }
+    return {
+      ...last,
+      q: initial,
+      ranked: undefined,
+      expanded: undefined,
+      current: undefined,
+      staleCurrent: false,
+      top: 0,
+    }
   })
   const [q, setQ] = useState(initial ?? saved?.q ?? '')
   const [scope, setScope] = useState<Scope>(saved?.scope ?? 'all')
@@ -58,23 +67,20 @@ export function useProjectSearch(p: Project, initial?: string) {
 
   const choices = useMemo(() => splitTargets(p), [p])
   const input = useRef<HTMLInputElement>(null)
-  const list = useRef<HTMLDivElement>(null)
-  const top = useRef(saved?.top ?? 0)
-  const [current, mark] = useState(saved?.current)
+  const cursor = useSearchCursor(
+    result,
+    saved,
+    resultKey,
+    (row) => !!row.hit.tool && unavailable(row.hit.tool, blocked),
+    pending,
+  )
   const [lost, setLost] = useState(saved?.lost ?? 0)
   useEffect(() => {
     if (saved?.q) input.current?.select()
   }, [saved])
-  useEffect(() => {
-    if (!list.current || !top.current) return
-    list.current.scrollTop = top.current
-    if (Math.abs(list.current.scrollTop - top.current) < 1) top.current = 0
-  }, [result.length, pending])
   function reset() {
-    top.current = 0
-    if (list.current) list.current.scrollTop = 0
+    cursor.resetCursor()
     expand(undefined)
-    mark(undefined)
     setLost(0)
     hybrid.reset()
     confirmClear(false)
@@ -93,6 +99,7 @@ export function useProjectSearch(p: Project, initial?: string) {
   }
   const dirty = !!(q || scope !== 'all' || include || advanced || picked.length || selected || lost)
   function save(row?: Result) {
+    const focus = row ?? result[cursor.activeIndex]
     saveSearch(p.id, {
       q,
       scope,
@@ -100,9 +107,14 @@ export function useProjectSearch(p: Project, initial?: string) {
       advanced,
       selected,
       paused: scan.stopped,
-      top: list.current?.scrollTop ?? 0,
-      current: row ? resultKey(row) : current,
-      visited: row ? row.item : current ? saved?.visited : undefined,
+      top: cursor.list.current?.scrollTop ?? 0,
+      current: row ? resultKey(row) : cursor.current,
+      staleCurrent: !row && cursor.staleCurrent,
+      visited: focus
+        ? focus.item
+        : cursor.current && cursor.current === saved?.current
+          ? saved.visited
+          : undefined,
       splitIndex,
       expanded: expanded ? result.find((r) => r.item?.id === expanded)?.item : undefined,
       ranked: hybrid.items,
@@ -149,11 +161,10 @@ export function useProjectSearch(p: Project, initial?: string) {
     reset,
     startOver,
     save,
-    current,
+    ...cursor,
     lost,
     dirty,
     input,
-    list,
     choices,
   }
 }

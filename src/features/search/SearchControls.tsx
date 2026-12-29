@@ -4,7 +4,7 @@ import type { Project } from '../../shared/model'
 import { HybridControls } from './HybridControls'
 import { cap } from './usePageMatches'
 import { scopes, type Scope } from './corpus'
-import { forgetSearch, resultKey, type Result } from './continuation'
+import { forgetSearch, type Result } from './continuation'
 import type { useProjectSearch } from './useProjectSearch'
 
 export function SearchControls({
@@ -37,7 +37,6 @@ export function SearchControls({
     scan,
     pages,
     corpus,
-    result,
     ready,
     reset,
     startOver,
@@ -52,6 +51,7 @@ export function SearchControls({
           className="field fill"
           type="search"
           aria-label="搜索项目内容"
+          {...state.inputProps}
           data-focus
           ref={input}
           maxLength={500}
@@ -62,10 +62,7 @@ export function SearchControls({
             reset()
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing && result.length && !hybrid.pending) {
-              e.preventDefault()
-              visit(result.find((row) => state.current === resultKey(row)) ?? result[0])
-            }
+            if (!hybrid.pending) state.navigate(e, visit)
           }}
         />
         <select
@@ -112,6 +109,11 @@ export function SearchControls({
           </IconButton>
         )}
       </div>
+      {state.invalid && (
+        <span className="muted" role="status">
+          原结果已失效，请重新选择。
+        </span>
+      )}
       {allowPdf && (
         <div className="row wrap search-fulltext">
           <label className="row">

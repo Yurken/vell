@@ -65,6 +65,7 @@ it('恢复时复核原文锚点、网页和选中项顺序，同名的其他项�
   expect(resume.picked.map((x) => x.material.text)).toEqual(['原句四', '原句三'])
   expect(resume.lost).toBe(2)
   expect(resume.current).toBeUndefined()
+  expect(resume.staleCurrent).toBe(true)
   expect(resume.expanded).toBeUndefined()
   forgetSearch(p.id)
   expect(resumeSearch(p)).toBeUndefined()

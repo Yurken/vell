@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { currentDraft, type Block, type Draft, type Project } from '../../shared/model'
 import { citationIssue } from './citationEdit'
+import { canAttach, additionalCitations } from './insertSources'
 import type { Insert } from './insert'
 import { resolveRunLinks, runChoice } from './runCitations'
 
 const last = (draft: Draft) => draft.cursor?.blockId ?? draft.blocks.at(-1)!.id
 
 export function useInsertTarget(project: Project, insert: Insert) {
-  const [projectId] = useState(project.id)
+  const [projectId] = useState(insert.projectId ?? project.id)
   const [draftId, setDraft] = useState(insert.draftId || project.draftId)
   const chosen = project.drafts.find((d) => d.id === draftId)
   const draft = chosen ?? currentDraft(project)
@@ -17,9 +18,9 @@ export function useInsertTarget(project: Project, insert: Insert) {
     () =>
       !!(
         project.split &&
+        canAttach(insert) &&
         insert.source &&
-        !insert.items &&
-        !insert.proposalId &&
+        !insert.extraSources?.length &&
         !insert.text &&
         !insert.source.rect &&
         target?.text.trim() &&
@@ -44,11 +45,13 @@ export function useInsertTarget(project: Project, insert: Insert) {
     if (project.id !== projectId) return '项目已切换，请重新打开。'
     if (!attach) return ''
     if (!baseline || JSON.stringify(target) !== JSON.stringify(baseline)) return '段落已变化，请重新选择。'
+    if (!canAttach(insert)) return '请改为插入新段落。'
     if (insert.run)
       return (
         resolveRunLinks(project, draft, baseline, { add: [runChoice(insert.run)], remove: [] }).issue ?? ''
       )
-    return insert.source ? citationIssue(baseline, insert.source) : ''
+    const source = additionalCitations(baseline, insert)[0]
+    return source ? citationIssue(baseline, source) : '本段已引用这处原文。'
   }
   const stale =
     insert.baseline !== undefined &&

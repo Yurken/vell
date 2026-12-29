@@ -86,10 +86,12 @@ export function useAssistant(
   }
   function receive(input: Preparation) {
     setAttachment(input.source ? { source: input.source, enabled: true, session } : undefined)
-    const items = input.materials
+    const incoming = input.materials
       .filter((item) => item.text.trim())
       .map((item) => ({ ...item, id: uid(), oneTurn: input.isolated }))
-    const preview = items.length === input.materials.length ? studyPreview(input.prompt, items) : undefined
+    const items = input.keep ? [...input.keep, ...incoming] : incoming
+    const preview =
+      !input.keep && items.length === input.materials.length ? studyPreview(input.prompt, items) : undefined
     setSelection(items.length ? { session, items, preview } : undefined)
     if (input.reminder) notify(input.reminder)
     focusInput()
@@ -97,7 +99,8 @@ export function useAssistant(
   const questions = useQuestionTransfer(
     project,
     edit,
-    include || !!active || materials.length > 0,
+    include || !!active,
+    materials,
     () => {
       setMode('assist')
       setArchive(undefined)

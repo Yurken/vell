@@ -1,4 +1,5 @@
 import { blockSources, type AssistantMaterial, type Project, type Source } from '../../shared/model'
+import { resolvePassages } from '../search/resolvePassages'
 import { matchesRunMaterial } from './runEvidence'
 
 export type Material = AssistantMaterial & {
@@ -17,7 +18,39 @@ export function requestOnly(project: Project, materials: Material[]) {
   )
 }
 
-function matchesSelection(selected: Material, current: Material) {
+// Preserve existing one-use grants and omit only the same search hit. Two
+// experiments with identical text can still refer to different measurements.
+export function additionalSearchItems(projectId: string, current: Material[], incoming: AssistantMaterial[]) {
+  if (!incoming.length || !incoming.every((item) => item.searchOrigin?.projectId === projectId)) return
+  if (
+    current.some(
+      (item) =>
+        (item.searchOrigin && item.searchOrigin.projectId !== projectId) ||
+        item.study ||
+        item.matrix ||
+        item.passage ||
+        item.replyOrigin ||
+        item.submissionTarget,
+    )
+  )
+    return
+  const byId = new Map(incoming.map((item) => [item.searchOrigin!.id, item]))
+  let updated = 0
+  const keep = current.filter((item) => {
+    const id = item.searchOrigin?.id
+    const next = id && byId.get(id)
+    if (!id || !next) return true
+    if (matchesSelection(item, next)) {
+      byId.delete(id)
+      return true
+    }
+    updated++
+    return false
+  })
+  return { keep, updated, incoming: [...byId.values()] }
+}
+
+function matchesSelection(selected: Material, current: AssistantMaterial & { recordProjectId?: string }) {
   return (
     selected.recordProjectId === current.recordProjectId &&
     selected.label === current.label &&
@@ -31,7 +64,26 @@ export function materialConflicts(project: Project, selected: Material[], record
   const issues = new Map<string, string>()
   const current = new Map(records.map((item) => [item.id, item]))
   const runs = new Map(project.runs.map((run) => [run.id, run]))
+  let resolve: ReturnType<typeof resolvePassages> | undefined
   for (const item of selected) {
+    const origin = item.searchOrigin
+    if (origin) {
+      resolve ??= resolvePassages(project)
+      const current =
+        origin.projectId === project.id &&
+        resolve({
+          id: origin.id,
+          literal: origin.literal,
+          hit: origin.hit,
+          material: item,
+          extraSources: item.extraSources,
+          web: item.web,
+        })
+      if (!current || current.material.label !== item.label || current.hit.runId !== item.runId) {
+        issues.set(item.id, '检索片段或出处已变化，请移除后重新选择。')
+        continue
+      }
+    }
     const runId = item.originRunId ?? item.runId
     if (runId) {
       const run = runs.get(runId)

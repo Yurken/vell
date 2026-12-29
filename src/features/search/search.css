@@ -73,3 +73,25 @@ dialog:has(.search-controls) {
 .search-fulltext .muted {
   font-size: 12px;
 }
+.search-selection {
+  justify-content: flex-start;
+  min-width: max-content;
+}
+.search-picked {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.search-picked:empty {
+  display: none;
+}
+.search-picked li + li {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.search-picked p {
+  margin: 4px 0 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}

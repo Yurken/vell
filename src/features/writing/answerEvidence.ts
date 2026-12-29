@@ -31,6 +31,7 @@ export function checkAnswerEvidence(project: Project, draft: Draft, insert: Inse
   if (!input) return
   if (
     insert.source ||
+    insert.extraSources?.length ||
     insert.web ||
     insert.run ||
     insert.items ||

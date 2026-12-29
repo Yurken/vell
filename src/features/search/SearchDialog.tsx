@@ -7,11 +7,12 @@ import { unavailable, type ToolId } from '../tools/catalog'
 import { Dialog } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { Insert } from '../writing/shared'
-import { insertItem } from './transfer'
-import { resultKey, type Result } from './continuation'
+import { insertItem, materialForQuestion } from './transfer'
+import type { Result } from './continuation'
 import { useSearchDismiss } from './useSearchDismiss'
 import { useProjectSearch } from './useProjectSearch'
 import { SearchControls } from './SearchControls'
+import { SearchSelection } from './SearchSelection'
 import { SearchResult } from './SearchResult'
 import './search.css'
 
@@ -23,7 +24,7 @@ type Props = {
   onPick: (hit: Hit) => void
   onClose: () => void
   prepare: Prepare
-  onInsert: (item: Insert) => void
+  onInsert: (item: Insert, onAccepted: () => void) => void
   onNote: (text: string, s?: Source, stay?: boolean, web?: WebExcerpt) => void
 }
 
@@ -72,9 +73,8 @@ function ProjectSearch({
   cancel,
   searchAll,
 }: LocalProps) {
-  const state = useProjectSearch(p, localQuery)
-  const { q, picked, select, expanded, expand, list, pending, current, result, choices, lost, toggle, save } =
-    state
+  const state = useProjectSearch(p, localQuery, workspaceSearch.blocked)
+  const { q, picked, select, expanded, expand, list, pending, result, choices, lost, toggle, save } = state
   function leave(row?: Result) {
     save(row)
     onClose()
@@ -97,7 +97,7 @@ function ProjectSearch({
           {lost} 段资料已变更或移除，请重新选择
         </span>
       )}
-      <div className="scroller results search-results" ref={list}>
+      <div className="scroller results search-results" ref={list} id={state.listId}>
         {result.map((row, i) => {
           const { item } = row
           const isOpen = !!item && expanded === item.id
@@ -110,7 +110,8 @@ function ProjectSearch({
               isOpen={isOpen}
               checked={!!item && picked.some((x) => x.id === item.id)}
               full={picked.length >= 12}
-              current={!!current && resultKey(row) === current}
+              current={state.activeIndex === i}
+              rowId={state.rowId(i)}
               pick={() => visit(row)}
               expand={() => expand(isOpen ? undefined : item?.id)}
               toggle={toggle}
@@ -129,10 +130,7 @@ function ProjectSearch({
                 leave(row)
                 onNote(...args)
               }}
-              onInsert={(insertion) => {
-                leave(row)
-                onInsert(insertion)
-              }}
+              onInsert={(insertion) => onInsert(insertion, () => leave(row))}
             />
           )
         })}
@@ -140,28 +138,24 @@ function ProjectSearch({
       </div>
       {!!picked.length && (
         <div className="row wrap">
-          <div className="fill cut" title={picked.map((x) => x.material.label).join('\n')}>
-            已选 {picked.length} 段资料
-          </div>
+          <SearchSelection project={p} picked={picked} select={select} />
           <button className="ghost" onClick={() => select([])}>
             清空选择
           </button>
           <button
             className="btn"
-            onClick={() => {
-              leave()
-              onInsert({ text: '', items: picked.map(insertItem) })
-            }}
+            onClick={() => onInsert({ text: '', items: picked.map(insertItem) }, () => leave())}
           >
             批量入稿
           </button>
           <button
             className="btn primary"
             onClick={() => {
-              leave()
               prepare({
+                onAccepted: () => leave(),
+                isolated: true,
                 prompt: q.trim() || '核对所选资料及其依据。',
-                materials: picked.map((x) => ({ ...x.material, web: x.web })),
+                materials: picked.map((item) => materialForQuestion(p, item)),
               })
             }}
           >

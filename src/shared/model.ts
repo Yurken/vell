@@ -27,6 +27,12 @@ export type StudyTarget = {
 export type StudyRecord = StudyTarget & { id: string; created: number; model?: string; text: string }
 export type AssistantMaterial = {
   // Local links only. The provider receives the displayed label and text.
+  searchOrigin?: {
+    projectId: string
+    id: string
+    literal?: boolean
+    hit: import('../features/workspace/find').Hit
+  }
   captureOrigin?: 'external' | 'quick' | 'ocr'
   originRunId?: string
   runId?: string

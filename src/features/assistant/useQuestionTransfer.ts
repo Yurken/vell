@@ -1,6 +1,7 @@
 import { useReducer, useState } from 'react'
 import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import type { EditProject, Message, Prepare, Project, Source } from '../../shared/model'
+import { additionalSearchItems, type Material } from './materialScope'
 import { editQuestion } from '../workspace/edits'
 import {
   changeQuestion,
@@ -11,7 +12,7 @@ import {
   type QuestionChange,
 } from './questionTransfer'
 
-export type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string }
+export type Preparation = Parameters<Prepare>[0] & { source?: Source; reminder?: string; keep?: Material[] }
 type Transfer = { before: QuestionState } & (
   | { kind: 'incoming'; input: Preparation }
   | { kind: 'restore' | 'clear' }
@@ -20,11 +21,13 @@ type Transfer = { before: QuestionState } & (
 export function useQuestionTransfer(
   project: Project,
   edit: EditProject,
-  hasScope: boolean,
+  hasAnchor: boolean,
+  materials: Material[],
   enter: () => void,
   receive: (input: Preparation) => void,
   notify: (message: string) => void,
 ) {
+  const hasScope = hasAnchor || materials.length > 0
   const state = questionState(project)
   const [next, show] = useState<Transfer>()
   const [skillSession, release] = useReducer((n: number) => n + 1, 0)
@@ -37,6 +40,22 @@ export function useQuestionTransfer(
   })
   const pending =
     next?.before.session === state.session && next.before.projectId === state.projectId ? next : undefined
+
+  const additions =
+    pending?.kind === 'incoming' && pending.before.draft.trim() && !hasAnchor
+      ? additionalSearchItems(project.id, materials, pending.input.materials)
+      : undefined
+  function addToDraft() {
+    if (!additions || pending?.kind !== 'incoming') return
+    const input = {
+      ...pending.input,
+      materials: additions.incoming,
+      prompt: pending.before.draft,
+      keep: additions.keep,
+      isolated: true,
+    }
+    apply({ ...pending, input }, 'replace')
+  }
 
   function setPrompt(text: string) {
     if (state.isolated && !text.trim()) {
@@ -111,6 +130,11 @@ export function useQuestionTransfer(
     setPrompt,
     transfer: {
       pending,
+      addition: additions && {
+        count: additions.incoming.length,
+        updated: additions.updated,
+        add: addToDraft,
+      },
       restore,
       paused: state.paused,
       clear: () => show({ kind: 'clear', before: state }),

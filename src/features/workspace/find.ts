@@ -1,3 +1,4 @@
+import { duplicateRunNames } from '../experiments/runNames'
 import { paperTab, currentDraft, type Project, type Source, type Tab } from '../../shared/model'
 const labels = {
   home: '项目概览',
@@ -148,13 +149,15 @@ export function find(p: Project, query: string): Hit[] {
     const text = item.versions[0].text
     if (includes(text)) hits.push({ title: text, tab: 'plan', category: item.kind, planId: item.id })
   }
+  const names = duplicateRunNames(p.runs)
   for (const r of p.runs) {
+    const title = names.get(r.id) ?? r.name
     if (q)
       for (const a of r.attachments ?? []) {
         if (includes(a.name))
           hits.push({
             title: a.name,
-            category: '实验附件 · ' + r.name,
+            category: '实验附件 · ' + title,
             tab: 'experiments',
             runId: r.id,
             attachmentId: a.id,
@@ -163,7 +166,7 @@ export function find(p: Project, query: string): Hit[] {
     if (
       includes(
         [
-          r.name,
+          title,
           r.config,
           r.result,
           r.log,
@@ -175,7 +178,7 @@ export function find(p: Project, query: string): Hit[] {
         ].join(' '),
       )
     )
-      hits.push({ title: r.name, category: '实验', tab: 'experiments', runId: r.id })
+      hits.push({ title, category: '实验', tab: 'experiments', runId: r.id })
   }
   for (const entry of p.submissions) {
     if (q && entry.materials) {

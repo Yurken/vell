@@ -1,15 +1,27 @@
 import { hasResult } from '../experiments/comparisonData'
-import type { Project } from '../../shared/model'
+import type { AssistantMaterial, Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import type { InsertItem } from '../writing/shared'
 import type { Passage } from './corpus'
 
-export function insertItem({ material, hit, web }: Passage): InsertItem {
+export function materialForQuestion(project: Project, item: Passage): AssistantMaterial {
+  const { material, hit, id, literal, web, extraSources } = item
+  return {
+    ...material,
+    web,
+    extraSources,
+    runId: hit.runId,
+    searchOrigin: { projectId: project.id, id, literal, hit: { ...hit, title: '' } },
+  }
+}
+
+export function insertItem({ material, hit, web, extraSources }: Passage): InsertItem {
   return {
     web,
     text: material.text,
     label: material.label,
     source: material.source,
+    extraSources,
     noteId: hit.noteId,
     runId: hit.runId,
   }
