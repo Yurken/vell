@@ -109,6 +109,17 @@ export function cursorCount(total: number, requested: number) {
   return Math.min(Math.max(1, total), requested || auto)
 }
 
+// Pace real strokes against the last model interval. No generated frames or
+// timers block the next batch. A complete proposal always takes the fast path.
+export function previewPace(total: number, interval?: number) {
+  const count = Math.max(1, total)
+  const automatic = cursorCount(count, 0)
+  if (interval === undefined) return { cursors: automatic, duration: Math.min(300, 1100 / count) }
+  const target = clamp(interval * 0.94, 60000, 900)
+  const cursors = clamp(Math.round((count * 800) / target), automatic, 1)
+  return { cursors, duration: clamp(target / Math.ceil(count / cursors), 1050, 65) }
+}
+
 // Recursively split along the longest side. Keep a balanced queue per region,
 // so a cursor stays near its last action and no two cursors own the same item.
 function regions(group: Step[], count: number): Step[][] {

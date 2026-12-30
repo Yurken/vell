@@ -151,6 +151,11 @@ function SentExchange({
             {drawing.part ? '已收到第 ' + drawing.part + ' 批' : '已收到完整草图'} ·{' '}
             {drawing.diagram.nodes.length} 个元素 · {drawing.diagram.edges.length} 条连线
           </p>
+          {(drawing.background || p.view !== 'plots') && (
+            <button className="btn" onClick={() => a.backgroundDrawing(false)}>
+              查看绘制
+            </button>
+          )}
           {p.view !== 'plots' && (
             <Suspense fallback={null}>
               <PartialDiagram diagram={drawing.diagram} />
@@ -171,10 +176,16 @@ function SentExchange({
       {!m.busy &&
         !m.error &&
         m.visuals?.map((proposal) =>
-          proposal.kind === 'diagram' && p.view === 'plots' && a.drawingPreview?.id === m.id ? (
-            <p key={proposal.kind} className="muted">
-              草图已显示在主画布上，确认后即可编辑。
-            </p>
+          proposal.kind === 'diagram' && a.drawingPreview?.id === m.id ? (
+            a.drawingPreview.background || p.view !== 'plots' ? (
+              <button key={proposal.kind} className="btn" onClick={() => a.backgroundDrawing(false)}>
+                查看草图
+              </button>
+            ) : (
+              <p key={proposal.kind} className="muted">
+                草图已显示在主画布上，确认后即可编辑。
+              </p>
+            )
           ) : (
             <Suspense key={proposal.kind} fallback={<p>{proposal.input.title}</p>}>
               <VisualAction proposal={proposal} message={m} project={p} edit={edit} pick={pick} />

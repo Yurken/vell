@@ -15,6 +15,7 @@ export function ProposalDrawing({
   edit,
   pick,
   notify,
+  background,
   dismiss,
   stop,
 }: {
@@ -23,10 +24,11 @@ export function ProposalDrawing({
   edit: EditProject
   pick: (hit: Hit) => void
   notify: (message: string) => void
+  background: () => void
   dismiss: () => void
   stop: () => Promise<void>
 }) {
-  const { diagram, before, part } = preview
+  const { diagram, before, part, interval } = preview
   const message = project.messages.find((m) => m.id === preview.id && m.sessionId === project.sessionId)
   const proposal = message?.visuals?.find((v) => v.kind === 'diagram')
   // A proposal contains all validated lines so far. Start each update at the
@@ -58,7 +60,12 @@ export function ProposalDrawing({
 
   return (
     <LiveDrawing
-      session={{ queue, options: drawingOptions(), finish: close, preview: { part, ready, save } }}
+      session={{
+        queue,
+        options: drawingOptions(),
+        finish: close,
+        preview: { part, interval, ready, save, background },
+      }}
       notify={notify}
     />
   )

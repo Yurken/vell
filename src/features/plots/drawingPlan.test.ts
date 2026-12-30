@@ -2,9 +2,22 @@ import { describe, it, expect } from 'vitest'
 import { validPlotData } from '../backup/plotGuard'
 import { diagramTemplate } from './templates'
 import { attach, emptyDiagram, newNode, newEdge } from './diagram'
-import { DrawingQueue, intermediate, cursorCount, overlappingBlocks } from './drawingPlan'
+import { DrawingQueue, intermediate, cursorCount, overlappingBlocks, previewPace } from './drawingPlan'
 
 describe('多光标绘制', () => {
+  it('根据相邻两批的到达时间调节光标，末批及时追上，延迟过长也不空转', () => {
+    const slow = previewPace(92, 68000)
+    const quick = previewPace(92, 3000)
+    const end = previewPace(92)
+    expect(slow.cursors).toBeLessThan(quick.cursors)
+    const time = (pace: typeof slow) => Math.ceil(92 / pace.cursors) * pace.duration
+    expect(time(slow)).toBeGreaterThan(50000)
+    expect(time(slow)).toBeLessThanOrEqual(60000)
+    expect(time(quick)).toBeLessThan(3000)
+    expect(time(end)).toBeLessThan(1200)
+    expect(previewPace(1, 120000).duration).toBeLessThanOrEqual(1050)
+    expect(previewPace(0).duration).toBeGreaterThan(0)
+  })
   it('手改期间添加、改名、移动、删除均保留，不复活已删除模块及其连线，支持反复交接', () => {
     const target = emptyDiagram()
     const [a, b, c, d] = (target.nodes = [20, 220, 420, 620].map((x) => newNode('box', x, 50)))

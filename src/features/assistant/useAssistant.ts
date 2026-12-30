@@ -70,7 +70,7 @@ export function useAssistant(
   useEffect(() => {
     if (selectedMode !== mode) setMode(mode)
   }, [selectedMode, mode])
-  const { run, running, stop, ready, progress, drawingPreview, dismissDrawing } = useTask(
+  const { run, running, stop, ready, progress, drawingPreview, backgroundDrawing, dismissDrawing } = useTask(
     project,
     edit,
     settings,
@@ -257,6 +257,7 @@ export function useAssistant(
     agent,
     progress,
     drawingPreview,
+    backgroundDrawing,
     dismissDrawing,
     stop,
     ready,

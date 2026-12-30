@@ -7,6 +7,7 @@ import {
   FilePenLine,
   FileInput,
   ScanLine,
+  Sparkles,
   MessageSquareText,
   LayoutTemplate,
   ChartNoAxesCombined,
@@ -59,7 +60,7 @@ import {
 import './plots.css'
 
 type Props = {
-  assistant: Pick<Assistant, 'drawingPreview' | 'dismissDrawing' | 'stop'>
+  assistant: Pick<Assistant, 'drawingPreview' | 'backgroundDrawing' | 'dismissDrawing' | 'stop'>
   project: Project
   edit: EditProject
   go: Go
@@ -84,7 +85,7 @@ function ProjectPlots(props: Props) {
   const { project, edit, notify } = props
   const session = useSyncExternalStore(subscribeDrawing, currentDrawing)
   const running = session?.projectId === project.id
-  const preview = !session && props.assistant.drawingPreview
+  const preview = !session && !props.assistant.drawingPreview?.background && props.assistant.drawingPreview
   const showingDrawing = (running && !session.manual) || !!preview
   const page = useRef<HTMLDivElement>(null)
   const wasDrawing = useRef(false)
@@ -134,6 +135,7 @@ function ProjectPlots(props: Props) {
           edit={edit}
           pick={props.pick}
           notify={notify}
+          background={() => props.assistant.backgroundDrawing(true)}
           dismiss={props.assistant.dismissDrawing}
           stop={props.assistant.stop}
         />
@@ -286,6 +288,7 @@ function DataPreview({
 }
 
 function Editor({
+  assistant,
   hidden,
   manual,
   project,
@@ -492,6 +495,11 @@ function Editor({
             </ToolbarIcon>
           </div>
           <div className="row plot-outputs" role="group" aria-label="分析与输出">
+            {assistant.drawingPreview?.background && (
+              <ToolbarIcon label="返回绘图预览" onClick={() => assistant.backgroundDrawing(false)}>
+                <Sparkles />
+              </ToolbarIcon>
+            )}
             {plot.kind === 'diagram' ? (
               <ToolbarIcon label="回放绘制过程" disabled={!ready} onClick={() => void play()}>
                 <Play />

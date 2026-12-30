@@ -1,10 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { FastForward, Pause, Play, StepForward, X, MousePointer2, Sparkles } from 'lucide-react'
+import { FastForward, Pause, Play, StepForward, X, MousePointer2, Sparkles, Minimize2 } from 'lucide-react'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { canvasWidth, clamp, tones, nodeLimit, edgeLimit, type Diagram } from './diagram'
 import { DiagramSvg } from './DiagramSvg'
 import { DrawingControls } from './DrawingControls'
-import { intermediate, interpolate, progressAt, type DrawingOptions, type Motion } from './drawingPlan'
+import {
+  intermediate,
+  interpolate,
+  previewPace,
+  progressAt,
+  type DrawingOptions,
+  type Motion,
+} from './drawingPlan'
 import { currentDrawing, type DrawingSession } from './drawingSession'
 import './liveDrawing.css'
 
@@ -111,7 +118,7 @@ function Pointer({ step, time, sheet }: { step: Motion; time: number; sheet: Dia
 }
 
 type ProposalSession = Pick<DrawingSession, 'queue' | 'options' | 'finish'> & {
-  preview: { part?: number; ready: boolean; save: () => void }
+  preview: { part?: number; interval?: number; ready: boolean; save: () => void; background: () => void }
 }
 
 export function LiveDrawing({
@@ -136,15 +143,17 @@ export function LiveDrawing({
   const clock = useRef(0)
   const root = useRef<HTMLDivElement>(null)
   const replay = !!queue.job.replay
-  const previousQueue = useRef(queue)
+  const pace = preview && previewPace(queue.total, preview.interval)
+  const cursors = options.cursors || pace?.cursors || 0
+  const duration = pace?.duration ?? queue.duration
+  const lastSchedule = useRef({ queue, cursors: session.options.cursors })
   useLayoutEffect(() => {
-    if (previousQueue.current === queue) return
-    // The new batch keeps the user's cursor count and playback controls.
-    previousQueue.current = queue
-    queue.changeCount(options.cursors)
+    if (lastSchedule.current.queue === queue && lastSchedule.current.cursors === cursors) return
+    lastSchedule.current = { queue, cursors }
+    queue.changeCount(cursors)
     clock.current = 0
     setFrame({ time: 0, sheet: queue.sheet, batch: queue.batch, done: queue.completed })
-  }, [queue, options.cursors])
+  }, [queue, cursors])
   useEffect(() => {
     if (!finishStream) return
     const parent = root.current!
@@ -163,10 +172,6 @@ export function LiveDrawing({
       setFrame({ time: 0, sheet: queue.sheet, batch: queue.batch, done: queue.completed })
       return
     }
-    // Keep the on-canvas preview close to the provider, even for dense figures.
-    const duration = !stream
-      ? Math.min(queue.duration, (3500 * queue.cursors) / Math.max(queue.total, 1))
-      : queue.duration
     let tick = 0,
       previous = performance.now()
     function step(now: number) {
@@ -187,7 +192,7 @@ export function LiveDrawing({
     }
     tick = requestAnimationFrame(step)
     return () => cancelAnimationFrame(tick)
-  }, [paused, options, queue, stream])
+  }, [paused, options, queue, stream, duration])
   function advance() {
     if (!queue.batch.length) return
     queue.advance()
@@ -198,11 +203,6 @@ export function LiveDrawing({
   function change(value: DrawingOptions) {
     if (value.speed === 0 && !queue.job.pending && !replay) return finish(queue.result())
     if (value.speed === 0) pause(replay)
-    if (value.cursors !== options.cursors) {
-      queue.changeCount(value.cursors)
-      clock.current = 0
-      setFrame({ time: 0, sheet: queue.sheet, batch: queue.batch, done: queue.completed })
-    }
     setOptions(value)
   }
   function togglePause() {
@@ -258,6 +258,11 @@ export function LiveDrawing({
         <span className="vr" />
         <span className="fill cut">{queue.job.target.name}</span>
         <DrawingControls value={options} change={change} replay={replay} />
+        {preview && !preview.ready && (
+          <ToolbarIcon label="后台绘制" onClick={preview.background}>
+            <Minimize2 />
+          </ToolbarIcon>
+        )}
       </div>
       <div className="diagram-viewport drawing-stage">
         <div
@@ -279,7 +284,7 @@ export function LiveDrawing({
           aria-label="绘制进度"
           aria-valuenow={queue.job.pending ? undefined : done}
           aria-valuemin={0}
-          aria-valuemax={queue.total}
+          aria-valuemax={Math.max(queue.total, 1)}
         >
           <div style={{ transform: 'scaleX(' + (queue.job.pending ? 0 : progress) + ')' }} />
         </div>

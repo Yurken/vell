@@ -62,11 +62,34 @@ export function useTask(
     undefined,
   )
   const [progress, setProgress] = useState('')
-  const [draft, preview] = useState<{ id: string; part?: number; diagram: Diagram; before?: Diagram }>()
+  const [draft, preview] = useState<{
+    id: string
+    part?: number
+    interval?: number
+    diagram: Diagram
+    before?: Diagram
+    background?: boolean
+  }>()
   const owner = draft && project.messages.find((m) => m.id === draft.id && m.sessionId === project.sessionId)
   const proposal = owner?.visuals?.find((v) => v.kind === 'diagram')
   const drawingPreview =
     owner && !owner.error && (owner.busy || (proposal && !proposal.savedId)) ? draft : undefined
+  const announced = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!drawingPreview || owner?.busy || announced.current === drawingPreview.id) return
+    announced.current = drawingPreview.id
+    if (drawingPreview.background || project.view !== 'plots') notify('草图已完成，可在 Vell 对话中查看。')
+  }, [drawingPreview, owner?.busy, project.view, notify])
+  function backgroundDrawing(background: boolean) {
+    if (!drawingPreview) return
+    preview((d) => d && { ...d, background, before: d.diagram })
+    if (!background && project.view !== 'plots') {
+      edit((p) => {
+        const from = currentLocation(p)
+        if (navigate(p, { tab: 'plots' })) remember(p, from)
+      })
+    }
+  }
   const ready = !!settings.baseUrl && !!settings.model && !validateSettings(settings, [apiKey])
   const running = project.messages.find((m) => m.busy)
   const stop = async () => {
@@ -192,6 +215,7 @@ export function useTask(
     let received = false
     let inspected = !grant?.corpus
     let drawingPart = 0
+    let arrived = performance.now()
     const lineIds: string[] = []
     let before: Diagram | undefined
     channel.onmessage = (e) => {
@@ -245,7 +269,10 @@ export function useTask(
               })
             }
             drawingPart = part ?? 0
-            preview({ id, part, diagram, before })
+            const now = performance.now()
+            const frame = { id, part, diagram, before, interval: part ? now - arrived : undefined }
+            preview((d) => ({ ...frame, background: d?.id === id && d.background }))
+            arrived = now
             before = diagram
           } catch {
             // applyEvent reports an invalid final proposal to the user.
@@ -367,5 +394,14 @@ export function useTask(
       if (pending.current === task) pending.current = undefined
     }
   }
-  return { run, running, stop, ready, progress, drawingPreview, dismissDrawing: () => preview(undefined) }
+  return {
+    run,
+    running,
+    stop,
+    ready,
+    progress,
+    drawingPreview,
+    backgroundDrawing,
+    dismissDrawing: () => preview(undefined),
+  }
 }
