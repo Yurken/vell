@@ -34,13 +34,13 @@
 
 ## 下载桌面版
 
-**[Vell v0.42.0](https://github.com/Yurken/vell/releases/tag/v0.42.0)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.42.0/SHA256SUMS.txt)
+**[Vell v0.43.2](https://github.com/Yurken/vell/releases/tag/v0.43.2)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.43.2/SHA256SUMS.txt)
 
 | 平台 | 安装包 | 怎么选 |
 | --- | --- | --- |
-| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
-| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
-| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
+| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.43.2/Vell-v0.43.2-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
+| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.43.2/Vell-v0.43.2-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
+| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.43.2/Vell-v0.43.2-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
 
 使用 0.42.0 或更早版本的用户，需要先从 [Releases](https://github.com/Yurken/vell/releases/latest) 手动安装一次支持更新的桌面版。之后打开 **设置 → 关于 → 检查更新** 查看最新正式版的发布说明，点「下载更新」，通过签名和版本校验后再点「安装并重启」。「启动时检查更新」默认关闭。
 
@@ -62,14 +62,24 @@
 
 ## 从第一篇文献到第二轮返修
 
+在桌面版用左侧导航切换模块，展开侧栏可回到最近打开的文献、笔记和文稿。顶栏中央显示当前项目名。点击这里或按 `⌘K`（Windows 用 `Ctrl+K`）搜索项目内容，点左边的箭头回到上一页或前往下一页。
+
 | 你在做什么 | 在 Vell 里怎么做 |
 | --- | --- |
 | **读文献** | 导入 PDF、BibTeX 或 Zotero CSL JSON。跨页勾选论文，右键选「对比文献」，把测试集、实验条件和指标放在一起看。 |
 | **拆方法** | 框选 PDF 里的架构图，沿数据流核对原图、公式和张量形状。在本机试算，再把模块解读放进笔记。 |
 | **理思路** | 把原句摘到 Markdown 笔记或思维导图。给研究计划挂上支持证据、反例和实验，点回原文核对。 |
 | **跑实验** | 记录配置、指标和代码快照。选中几次运行，直接用记录里的数值绘制对比图。 |
-| **写论文** | 导入 LaTeX 文稿，分屏对照原文，插入引用、公式和三线表。修改导出的 TeX 后，可逐段确认正文变更。 |
+| **写论文** | 导入多个 LaTeX 文件或整个目录，在左侧编辑章节和查找引用，在右侧对照 PDF。支持公式、三线表和按段落核对外部修改。 |
 | **回审稿意见** | 投稿时冻结送审稿。返修时对照当时的段落和实验条件，把复测结果写进回复。 |
+
+## 一篇论文，多个 LaTeX 文件
+
+在「写作 → 文稿」中多选源文件，或点文件夹图标导入目录。主文件放在所选目录的顶层。导入时可以改选主文件，原目录里的文件保持不变。
+
+- 点写作区左上角的**文件夹图标**切换主文件、章节和 `.bib` 书目。搜索标题、作者或引用键，点文献条目查看书目原文，点引用次数依次跳到正文引用处。
+- 点 **`</>`** 切换源码和段落编辑。点**三角形按钮**在右侧预览 PDF，切换文件时可以继续对照排版稿。桌面端本机编译需安装 XeLaTeX。
+- 预览会读取稿件内 `\input`、`\include` 指定的章节，按引用顺序显示 `\bibliography` 中的文献。预览不运行 Biber 或自定义书目样式。导出 LaTeX 项目 ZIP 会保留源文件的相对路径和原书目样式。
 
 ## 项目放在本机
 

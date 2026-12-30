@@ -452,7 +452,7 @@ svg.ic-lg { width: 20px; height: 20px; }
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 10px 0 14px;
+  padding: 0 12px;
   font-size: 12.5px;
   user-select: none;
 }
@@ -484,52 +484,44 @@ svg.ic-lg { width: 20px; height: 20px; }
   background: var(--app-hover);
   color: var(--ink);
 }
-.app-vr {
-  width: 1px;
-  height: 15px;
-  background: var(--app-line);
-  margin: 0 4px;
-  flex: none;
-}
-
-.app-tabs {
+.app-top-start,
+.app-top-end {
   display: flex;
-  align-items: stretch;
-  height: 100%;
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  gap: 1px;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: max-content;
+  gap: 2px;
 }
-.app-tabs::-webkit-scrollbar { display: none; }
-.app-tab {
-  position: relative;
-  height: 100%;
-  padding: 0 13px;
-  border-radius: 0;
-  font-size: 12.5px;
-  color: var(--muted);
-  gap: 7px;
-  flex: none;
-}
-.app-tab:hover { background: var(--app-hover); color: var(--ink); }
-.app-tab.active {
+#app-back-btn { margin-left: auto; }
+.app-top-end { justify-content: flex-end; }
+#app-side-btn::after { left: 0; transform: none; }
+#app-right-btn::after { left: auto; right: 0; transform: none; }
+.app-project-search {
+  flex: 0 1 min(38%, 440px);
+  min-width: 30px;
+  height: 27px;
+  border: 1px solid var(--app-edge);
+  border-radius: 5px;
   background: var(--app-base);
+  color: var(--muted);
+  padding: 0 8px;
+  gap: 8px;
+}
+.app-project-search span {
+  text-align: left;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--app-line);
+  line-height: 16px;
+}
+.app-project-search:is(:hover, :focus-visible) {
+  outline: none;
+  border-color: var(--muted);
+  background: var(--app-hover);
   color: var(--ink);
-  font-weight: 550;
 }
-.app-tab.active::after {
-  content: '';
-  position: absolute;
-  left: 9px;
-  right: 9px;
-  bottom: 0;
-  height: 2px;
-  background: var(--ink);
-}
-.app-tab .ic-pdf { color: var(--red); }
-.app-tab .ic-tex { color: var(--accent); }
 
 .app-return-crumb {
   height: 26px;
@@ -1586,6 +1578,14 @@ svg.ic-lg { width: 20px; height: 20px; }
   .app-showcase[data-sidebar="full"] .app-nav-item { width: 32px; height: 32px; padding: 0; justify-content: center; }
 }
 
+@container appwin (max-width: 900px) {
+  .app-return-crumb span { display: none; }
+  .app-return-crumb { padding: 0 6px; }
+}
+@container appwin (max-width: 380px) {
+  .app-topbar { padding: 0 6px; gap: 2px; }
+  .app-topbar .app-ic-btn { width: 24px; }
+}
 @container appwin (max-width: 700px) {
   .app-mob-switch { display: flex; }
   .app-grid,
@@ -1661,8 +1661,8 @@ svg.ic-lg { width: 20px; height: 20px; }
     <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></symbol>
     <symbol id="i-maximize" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
     <symbol id="i-minimize" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
-    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
-    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
     <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
     <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10M7 17 17 7"/></symbol>
     <symbol id="i-corner-up-left" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
@@ -1746,39 +1746,37 @@ svg.ic-lg { width: 20px; height: 20px; }
     <!-- Clean, Uncluttered, Interactive Vell Desktop Window -->
     <div class="app-showcase" id="app-win" data-sidebar="full" data-right="open" data-focus="false" data-mpane="doc" role="region" aria-label="Vell 桌面工作区预览">
       <div class="app-topbar">
-        <div class="app-dots" aria-hidden="true">
-          <span class="d-r"></span><span class="d-y"></span><span class="d-g"></span>
+        <div class="app-top-start">
+          <div class="app-dots" aria-hidden="true">
+            <span class="d-r"></span><span class="d-y"></span><span class="d-g"></span>
+          </div>
+          <button class="app-ic-btn tip-down" id="app-side-btn" type="button" aria-label="切换侧栏形态" data-tip="切换为单列图标">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#i-panel-left"/></svg>
+          </button>
+          <button class="app-return-crumb" id="app-return-btn" type="button" hidden>
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#i-corner-up-left"/></svg>
+            <span id="app-return-txt">返回文稿</span>
+          </button>
+          <button class="app-ic-btn tip-down" id="app-back-btn" type="button" aria-label="后退" data-tip="后退" disabled>
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-left"/></svg>
+          </button>
+          <button class="app-ic-btn tip-down" id="app-fwd-btn" type="button" aria-label="前进" data-tip="前进" disabled>
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+          </button>
         </div>
-
-        <!-- .impeccable.md: 搜索只保留图标，放在侧栏开关左侧 -->
-        <button class="app-ic-btn tip-down" id="app-search-btn" type="button" aria-label="搜索当前项目" data-tip="搜索">
+        <button class="app-project-search tip-down" id="app-search-btn" type="button" aria-label="搜索当前项目" aria-haspopup="dialog" data-tip="搜索">
+          <span>检索增强生成</span>
           <svg class="ic ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
         </button>
-        <button class="app-ic-btn tip-down" id="app-side-btn" type="button" aria-label="切换侧栏形态" data-tip="切换为单列图标">
-          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-panel-left"/></svg>
-        </button>
-        <span class="app-vr" aria-hidden="true"></span>
-        <button class="app-ic-btn tip-down" id="app-back-btn" type="button" aria-label="后退" data-tip="后退" disabled>
-          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg>
-        </button>
-        <button class="app-ic-btn tip-down" id="app-fwd-btn" type="button" aria-label="前进" data-tip="前进" disabled>
-          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-        </button>
-
-        <div class="app-tabs" id="app-tabs" role="tablist" aria-label="打开的文档标签"></div>
-
-        <button class="app-return-crumb" id="app-return-btn" type="button" hidden>
-          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-corner-up-left"/></svg>
-          <span id="app-return-txt">返回文稿</span>
-        </button>
-
-        <button class="app-ic-btn tip-down" id="app-focus-btn" type="button" aria-label="专注模式" aria-pressed="false" data-tip="专注模式">
-          <svg class="ic ic-sm" id="ic-max" aria-hidden="true"><use href="#i-maximize"/></svg>
-          <svg class="ic ic-sm" id="ic-min" aria-hidden="true" hidden><use href="#i-minimize"/></svg>
-        </button>
-        <button class="app-ic-btn tip-down on" id="app-right-btn" type="button" aria-label="切换右侧助手面板" aria-pressed="true" data-tip="收起右栏">
-          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-panel-right"/></svg>
-        </button>
+        <div class="app-top-end">
+          <button class="app-ic-btn tip-down" id="app-focus-btn" type="button" aria-label="专注模式" aria-pressed="false" data-tip="专注模式">
+            <svg class="ic ic-sm" id="ic-max" aria-hidden="true"><use href="#i-maximize"/></svg>
+            <svg class="ic ic-sm" id="ic-min" aria-hidden="true" hidden><use href="#i-minimize"/></svg>
+          </button>
+          <button class="app-ic-btn tip-down on" id="app-right-btn" type="button" aria-label="切换右侧助手面板" aria-pressed="true" data-tip="收起右栏">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#i-panel-right"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="app-mob-switch">
@@ -1888,7 +1886,7 @@ svg.ic-lg { width: 20px; height: 20px; }
       <article class="bento-card">
         <div class="bento-copy">
           <h3 class="bento-h3">阅读与写作</h3>
-          <p class="bento-p">从原页选句带入 TeX 正文，原生支持公式、编号引用与三线表。外部编辑器修改导出的 TeX 后，可按段落逐条确认回导。</p>
+          <p class="bento-p">导入 LaTeX 项目，切换章节和书目。点引用次数回到正文，编译后在右侧对照 PDF。外部修改可按段落核对。</p>
         </div>
         <div class="bento-stage">
           <div class="stage-head">
@@ -2058,7 +2056,7 @@ svg.ic-lg { width: 20px; height: 20px; }
     <div class="closing-center">
       <h2 class="closing-title" id="h2-closing">从手头的论文开始。</h2>
       <div>
-        <a class="btn-hero" href="https://github.com/Yurken/vell/releases/tag/v0.42.0" target="_blank" rel="noopener">获取 Vell 0.42.0</a>
+        <a class="btn-hero" href="https://github.com/Yurken/vell/releases/tag/v0.43.2" target="_blank" rel="noopener">获取 Vell 0.43.2</a>
       </div>
       <div class="dl-platforms">
         <a href="https://github.com/Yurken/vell/releases" target="_blank" rel="noopener">macOS (Apple Silicon)</a>
@@ -2124,7 +2122,7 @@ cd vell && pnpm install && pnpm desktop</pre>
       </a>
       <p style="font-size:14px;color:var(--muted);line-height:1.65">面向 macOS 与 Windows 的本机科研工作区。产品与统一助手均名为 Vell。</p>
       <button class="pill-ctl" id="footer-theme-btn" type="button">切换亮暗外观</button>
-      <span style="font-size:12.5px;color:var(--faint)">© 2026 Vell · 版本 0.42.0</span>
+      <span style="font-size:12.5px;color:var(--faint)">© 2026 Vell · 版本 0.43.2</span>
     </div>
 
     <div class="footer-dir">
@@ -2293,17 +2291,17 @@ cd vell && pnpm install && pnpm desktop</pre>
     { id: 'write', label: '写作', icon: 'file-pen', cnt: 0 },
     { id: 'submission', label: '投稿', icon: 'send', cnt: 0 }
   ];
-  var TAB_META = {
-    home: { title: '项目概览', icon: 'grid', cls: '', nav: 'home', flat: true },
-    papers: { title: '文献库', icon: 'library', cls: '', nav: 'papers', flat: true },
-    pdf: { title: 'Retrieval Depth.pdf', icon: 'file-text', cls: 'ic-pdf', nav: 'papers', flat: false },
-    diagram: { title: '架构图解 · 图 2', icon: 'scan', cls: '', nav: 'papers', flat: true },
-    notes: { title: '笔记', icon: 'notebook', cls: '', nav: 'notes', flat: true },
-    mindmap: { title: '思维导图', icon: 'fork', cls: '', nav: 'mindmap', flat: true },
-    experiments: { title: '实验', icon: 'flask', cls: '', nav: 'experiments', flat: true },
-    plots: { title: '绘图', icon: 'pen-tool', cls: '', nav: 'plots', flat: true },
-    write: { title: '相关工作.tex', icon: 'file-pen', cls: 'ic-tex', nav: 'write', flat: false },
-    submission: { title: '投稿', icon: 'send', cls: '', nav: 'submission', flat: true }
+  var VIEW_META = {
+    home: { title: '项目概览', nav: 'home', flat: true },
+    papers: { title: '文献库', nav: 'papers', flat: true },
+    pdf: { title: 'Retrieval Depth.pdf', nav: 'papers', flat: false },
+    diagram: { title: '架构图解 · 图 2', nav: 'papers', flat: true },
+    notes: { title: '笔记', nav: 'notes', flat: true },
+    mindmap: { title: '思维导图', nav: 'mindmap', flat: true },
+    experiments: { title: '实验', nav: 'experiments', flat: true },
+    plots: { title: '绘图', nav: 'plots', flat: true },
+    write: { title: '相关工作.tex', nav: 'write', flat: false },
+    submission: { title: '投稿', nav: 'submission', flat: true }
   };
 
   var appState = {
@@ -2312,7 +2310,6 @@ cd vell && pnpm install && pnpm desktop</pre>
     focus: false,
     mpane: 'doc',
     view: 'pdf',
-    tabs: ['papers', 'pdf', 'write'],
     back: [],
     fwd: [],
     ret: null,
@@ -2396,12 +2393,11 @@ cd vell && pnpm install && pnpm desktop</pre>
 
   function goAppView(view, opts) {
     opts = opts || {};
-    if (!TAB_META[view]) return;
+    if (!VIEW_META[view]) return;
     if (view !== appState.view && opts.history !== false) {
       appState.back.push(appState.view);
       appState.fwd = [];
     }
-    if (appState.tabs.indexOf(view) === -1) appState.tabs.push(view);
     if (opts.ret !== undefined) appState.ret = opts.ret;
     else if (appState.ret && appState.ret.view === view) appState.ret = null;
     if (opts.hl) appState.hl = opts.hl;
@@ -2431,29 +2427,22 @@ cd vell && pnpm install && pnpm desktop</pre>
     $('#app-focus-btn').classList.toggle('on', appState.focus);
     $('#app-right-btn').classList.toggle('on', appState.right);
 
-    // Tabs
-    $('#app-tabs').innerHTML = appState.tabs.map(function (id) {
-      var m = TAB_META[id];
-      var on = id === appState.view;
-      return '<button type="button" role="tab" class="app-tab' + (on ? ' active' : '') + '" data-app-tab="' + id + '" aria-selected="' + on + '">' +
-        ic(m.icon, 'ic-sm ' + m.cls) + '<span>' + esc(m.title) + '</span></button>';
-    }).join('');
-
     var retBtn = $('#app-return-btn');
     if (appState.ret && appState.ret.view !== appState.view) {
       retBtn.hidden = false;
+      retBtn.setAttribute('aria-label', appState.ret.label);
       $('#app-return-txt').textContent = appState.ret.label;
     } else {
       retBtn.hidden = true;
     }
 
-    $('#app-mob-title').textContent = TAB_META[appState.view].title;
+    $('#app-mob-title').textContent = VIEW_META[appState.view].title;
     $$('[data-mpane-btn]', appWin).forEach(function (b) {
       b.setAttribute('aria-selected', b.getAttribute('data-mpane-btn') === appState.mpane ? 'true' : 'false');
     });
 
     // Left Nav
-    var activeNav = TAB_META[appState.view].nav;
+    var activeNav = VIEW_META[appState.view].nav;
     var isCompact = appState.sidebar === 'compact';
     $('#app-nav').innerHTML = APP_NAV.map(function (n) {
       var cnt = n.id === 'notes' ? (2 + appState.savedNotes.length) : n.cnt;
@@ -2468,7 +2457,7 @@ cd vell && pnpm install && pnpm desktop</pre>
     // Center Stage
     var stage = $('#app-stage');
     var subL = $('#app-sub-l'), subR = $('#app-sub-r');
-    stage.classList.toggle('flat', !!TAB_META[appState.view].flat);
+    stage.classList.toggle('flat', !!VIEW_META[appState.view].flat);
 
     if (appState.view === 'pdf') {
       subL.innerHTML = '<span>第 <strong style="color:var(--ink)">7</strong> / 8 页</span><span class="hide-xs">·</span><span class="hide-xs">100%</span>';
@@ -2661,8 +2650,6 @@ cd vell && pnpm install && pnpm desktop</pre>
   });
 
   appWin.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-app-tab]');
-    if (t) { goAppView(t.getAttribute('data-app-tab')); return; }
     var n = e.target.closest('[data-app-nav]');
     if (n) { goAppView(n.getAttribute('data-app-nav')); return; }
     var o = e.target.closest('[data-app-open]');
@@ -2706,7 +2693,7 @@ cd vell && pnpm install && pnpm desktop</pre>
       renderApp();
     } else if (k === 'jump-cite') {
       var from = appState.view;
-      goAppView('pdf', { hl: 'peak', flash: true, ret: { view: from, label: '返回 ' + TAB_META[from].title } });
+      goAppView('pdf', { hl: 'peak', flash: true, ret: { view: from, label: '返回 ' + VIEW_META[from].title } });
     } else if (k === 'src-jump') {
       if (appState.askKey === 'runs') goAppView('experiments', { mpane: 'doc' });
       else goAppView('pdf', { hl: DEMO_TASKS[appState.askKey].hl, flash: true, mpane: 'doc' });
@@ -3053,7 +3040,7 @@ cd vell && pnpm install && pnpm desktop</pre>
     { grp: '产品能力', scope: 'features', icon: 'pen-tool', title: '单栏 85 mm / 双栏 180 mm 科研绘图与思维导图', sub: '贯通研究全程', app: null, sec: '#features' },
     { grp: '产品能力', scope: 'features', icon: 'lock', title: '送审快照 Submission v3 与审稿意见溯源', sub: '经得起审稿追问', app: null, sec: '#traceability' },
     { grp: '产品能力', scope: 'features', icon: 'shield', title: 'Codex CLI 隔离会话与双向 MCP 与工具授权', sub: '开放，且受你节制', app: null, sec: '#open-mcp' },
-    { grp: '产品能力', scope: 'features', icon: 'download', title: '下载 Vell 0.42.0（macOS / Windows）', sub: '获取安装包或打开原型', app: null, sec: '#download' }
+    { grp: '产品能力', scope: 'features', icon: 'download', title: '下载 Vell 0.43.2（macOS / Windows）', sub: '获取安装包或打开原型', app: null, sec: '#download' }
   ];
   var sState = { open: false, scope: 'all', q: '', idx: 0, hits: [] };
   var scrim = $('#search-scrim'), sInput = $('#search-input'), sList = $('#search-list');
