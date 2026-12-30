@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { pngSize } from '../src/features/attachments/images'
+import { calls, completedMaterials, connectAgent, question, reads } from './assistantFixture'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
 const field = (root: Page | Locator, name: string) => root.getByLabel(name, { exact: true })
@@ -56,13 +57,18 @@ test('粘贴实验表格后校验缺失值、误差和对数轴，拟合与分�
   await page.reload()
   await expect(fit).toBeVisible()
   await expect(field(page, '绝对误差列')).toHaveValue('标准差')
+  await connectAgent(page)
+  await question(page).fill('保留原有任务草稿')
   await button(page, '请 Vell 分析绘图数据').click()
-  await button(page, '本次资料').click()
-  const preview = page.getByRole('dialog', { name: '本次资料' })
-  await expect(preview).toContainText('剂量实验')
-  await expect(preview).toContainText('标准差')
-  await expect(preview).not.toContainText(/备注|未公开批号/)
-  await expect(page.locator('#right .exchange')).toHaveCount(0)
+  const data = await completedMaterials(page)
+  const requests = await calls(page)
+  expect(requests).toHaveLength(1)
+  expect(requests[0].prompt).toContain('read_material')
+  expect(JSON.stringify(requests)).not.toMatch(/剂量实验|标准差|备注|未公开批号|保留原有任务草稿/)
+  expect(await reads(page)).toMatchObject([{ id: 'M1', label: '绘图 · 剂量实验' }])
+  expect(JSON.parse(data)).toMatchObject({ 列名: ['剂量', '响应', '标准差'], 绝对误差列: '标准差' })
+  expect(data).not.toMatch(/备注|未公开批号/)
+  await expect(question(page)).toHaveValue('保留原有任务草稿')
 })
 
 async function exportFile(page: Page, format: 'svg' | '300' | '600') {
