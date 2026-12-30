@@ -62,6 +62,16 @@ html[data-vell-locked] dialog:not(.privacy-gate) {
   flex-direction: column;
   gap: 16px;
 }
+.preferences .release-notes {
+  max-height: clamp(100px, 23vh, 210px);
+  padding-inline-end: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.preferences progress {
+  height: 6px;
+  accent-color: var(--accent);
+}
 .shortcut-list {
   max-height: clamp(160px, 100vh - 246px, 440px);
   padding-inline-end: 8px;

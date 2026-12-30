@@ -3,6 +3,13 @@
   "productName": "Vell",
   "version": "0.42.0",
   "identifier": "io.github.yurken.vell",
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "endpoints": ["https://github.com/Yurken/vell/releases/latest/download/latest.json"]
+    }
+  },
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",

@@ -3,6 +3,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { WorkspaceStore } from './store'
 import { database } from './storage'
+import { installingUpdate } from '../preferences/appUpdates'
 
 export const workspaceStore = new WorkspaceStore(database)
 void workspaceStore.init()
@@ -22,6 +23,7 @@ export function useWorkspace() {
     const unsubscribe = isTauri()
       ? getCurrentWindow().onCloseRequested(async (event) => {
           event.preventDefault()
+          if (installingUpdate()) return
           if (!window.dispatchEvent(new Event('vell-request-close', { cancelable: true }))) return
           if (
             (await workspaceStore.flush()) ||

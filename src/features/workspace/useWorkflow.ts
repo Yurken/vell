@@ -60,7 +60,7 @@ export function useWorkflow(
   // dialog mounted so cancelling setup never discards edits or a selection.
   const [nestedSettings, showSettings] = useState(false)
   useLayoutEffect(() => showSettings(false), [overlay])
-  function openSettings(page: 'preferences' | 'settings' | 'mcp') {
+  function openSettings(page: 'preferences' | 'settings' | 'mcp' | 'updates') {
     if (project.messages.some((m) => m.busy)) {
       notify('请先停止当前任务，再更改模型设置')
       return
@@ -69,7 +69,8 @@ export function useWorkflow(
     else setOverlay(page)
   }
   const configure = () => openSettings('settings')
-  const preferences = (mcp = false) => openSettings(mcp ? 'mcp' : 'preferences')
+  const preferences = (page: 'settings' | 'mcp' | 'updates') =>
+    openSettings(page === 'settings' ? 'preferences' : page)
   const assistant = useAssistant(project, edit, workspace, apiKey, configure, notify)
   const models = useModelSwitch(workspace, apiKey, applySettings, configure, notify)
   const projectSwitch = useProjectSwitch(
@@ -128,8 +129,13 @@ export function useWorkflow(
       return
     }
     if (toolLauncher.blocked) return
+    if (panel.id === 'app-update' && overlay && !['preferences', 'mcp', 'updates'].includes(overlay)) return
     queuePanel(undefined)
     if (panel.projectId !== projectId || document.documentElement.dataset.vellLocked) return
+    if (panel.id === 'app-update') {
+      setOverlay('updates')
+      return
+    }
     if (panel.id === 'resume-task') {
       const message = project.messages.find((m) => m.id === panel.messageId)
       if (!message || !resumable(project, message)) return notify('任务已变化，请重新选择。')
@@ -139,7 +145,7 @@ export function useWorkflow(
     }
     setActionArchive(panel.file)
     toolLauncher.launch(panel.id)
-  }, [panel, toolLauncher, projectId, project, assistant, notify, showRight])
+  }, [panel, toolLauncher, projectId, project, assistant, notify, showRight, setOverlay, overlay])
   const previewDraft =
     panel?.id === 'draft-preview' && panel.projectId === projectId
       ? project.drafts.find((d) => d.id === panel.draftId)

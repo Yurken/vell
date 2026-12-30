@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { checkAtStartup } from './features/preferences/appUpdates'
 import { useRightAssistant } from './features/codex/session'
 import { useMcpLifecycle } from './features/mcp/session'
 import { ToolApproval } from './features/mcp/ToolApproval'
@@ -79,6 +80,7 @@ function WorkArea({
   saveStatus: string
 }) {
   const workflow = useWorkflow(workspace, apiKey, applySettings, panel.popup)
+  useEffect(checkAtStartup, [])
   // Keep expanded history mounted logically while a record is open in another tab.
   const [journeyLimit, setJourneyLimit] = useState(8)
   const {
@@ -151,7 +153,7 @@ function WorkArea({
           }
           hiddenTabs={workspace.hiddenTabs}
           show={(name) =>
-            name === 'settings' || name === 'mcp' ? workflow.preferences(name === 'mcp') : setOverlay(name)
+            name === 'projects' || name === 'search' ? setOverlay(name) : workflow.preferences(name)
           }
           toggle={layout.toggleLeft}
           saveStatus={files.busy ? '正在导入…' : saveStatus}

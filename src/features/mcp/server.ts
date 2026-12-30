@@ -49,6 +49,7 @@ function descriptor(t: Tool, write: boolean, access: Access) {
       readOnlyHint: !write,
       openWorldHint: [
         'vell_search_online',
+        'vell_check_update',
         'vell_read_web',
         'vell_git_clone',
         'vell_git_fetch',

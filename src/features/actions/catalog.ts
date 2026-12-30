@@ -69,6 +69,7 @@ const labels: Record<string, string> = {
   ...Object.fromEntries(desktopTools.map((d) => [d.name.slice(5), d.title])),
 }
 const fields: Record<string, string> = {
+  open: '发现新版时打开更新页面',
   format: '格式',
   tex: 'LaTeX 源稿',
   turn: '对话轮次',

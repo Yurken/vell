@@ -2,6 +2,7 @@ import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { WorkspaceStore } from '../workspace/store'
 import type { Access, Args } from './access'
+import { installingUpdate } from '../preferences/appUpdates'
 
 export type RemoteTool = { name: string; description?: string; inputSchema: Args }
 export type Remote = { id: string; name: string; tools: RemoteTool[]; allowed: string[]; local: boolean }
@@ -58,7 +59,7 @@ export async function share(store: WorkspaceStore, access: Access, port: number)
     return
   }
   const current = () => data.host?.session === result.session && generation === start && visible()
-  const handler = createServer(store, access, current)
+  const handler = createServer(store, access, () => current() && !installingUpdate())
   let queue = Promise.resolve()
   requests.onmessage = ({ session, id, message }) => {
     const expires = Date.now() + 90000

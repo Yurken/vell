@@ -1,6 +1,80 @@
 import { expect, test, type Page } from '@playwright/test'
+import { setupShortcut } from './shortcutHost'
 const action = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const pref = (page: Page) => page.locator('#left').getByText('设置', { exact: true }).click()
+
+test('应用更新需主动开启启动检查，允许取消下载，签名通过且保存完成后才能安装', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener('test-workspace-start', () => {
+      type Args = { progress: { onmessage: (value: number) => void }; version: string }
+      type Bridge = { invoke: (name: string, args: Args) => Promise<unknown> }
+      const native = (window as unknown as { __TAURI_INTERNALS__: Bridge }).__TAURI_INTERNALS__
+      const invoke = native.invoke.bind(native)
+      let cancel: (() => void) | undefined
+      let downloads = 0
+      native.invoke = async (name, args) => {
+        if (name === 'check_app_update') {
+          if (!sessionStorage.getItem('checks')) {
+            sessionStorage.setItem('checks', '1')
+            throw '无法连接 GitHub，请检查网络后重试。'
+          }
+          return {
+            status: 'available',
+            currentVersion: '1.0.0',
+            latestVersion: '1.1.0',
+            notes: '- **阅读**　保留位置',
+            canInstall: true,
+          }
+        }
+        if (name === 'download_app_update') {
+          downloads++
+          args.progress.onmessage(35)
+          if (downloads === 1)
+            return new Promise<boolean>((resolve) => { cancel = () => resolve(false) })
+          if (downloads === 2) throw '更新签名或版本校验失败，已停止安装。'
+          return args.version === '1.1.0'
+        }
+        if (name === 'cancel_app_update') return cancel?.()
+        if (name === 'install_app_update') {
+          sessionStorage.setItem('installed', args.version)
+          return
+        }
+        return invoke(name, args)
+      }
+    })
+  })
+  await setupShortcut(page)
+  await pref(page)
+  await action(page, '关于')
+  const startup = page.getByLabel('启动时检查更新')
+  await expect(startup).not.toBeChecked()
+  expect(await page.evaluate(() => sessionStorage.getItem('checks'))).toBeNull()
+  await page.getByRole('button', { name: '检查更新' }).press('Enter')
+  await expect(page.getByRole('alert')).toContainText('无法连接 GitHub')
+  await startup.check()
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.reload()
+  await action(page, '查看 Vell 1.1.0 更新')
+  await expect(page.getByLabel('更新说明')).toContainText('保留位置')
+  await action(page, '下载更新')
+  await expect(page.getByRole('progressbar')).toHaveAttribute('value', '35')
+  await action(page, '取消下载')
+  await action(page, '下载更新')
+  await expect(page.getByRole('alert')).toContainText('校验失败')
+  await expect(page.getByRole('button', { name: '安装并重启' })).toHaveCount(0)
+  await action(page, '下载更新')
+  await expect(page.getByRole('status')).toContainText('已通过签名校验')
+  await action(page, '移除下载')
+  await expect(page.getByRole('button', { name: '安装并重启' })).toHaveCount(0)
+  await action(page, '下载更新')
+  await page.evaluate(() => window.addEventListener('vell-request-close', (e) => e.preventDefault(), { once: true }))
+  await action(page, '安装并重启')
+  await expect(page.getByRole('alert')).toContainText('未保存')
+  const installed = () => page.evaluate(() => sessionStorage.getItem('installed'))
+  expect(await installed()).toBeNull()
+  await action(page, '安装并重启')
+  await expect.poll(installed).toBe('1.1.0')
+})
 
 test('隐藏侧栏入口仍可从搜索进入，修改外观、诊断与恢复显示', async ({ page }) => {
   await page.goto('/')

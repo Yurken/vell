@@ -1,5 +1,6 @@
 import type { WorkspaceStore } from '../workspace/store'
 import { openProjectFolder } from '../workspace/projectFolder'
+import { checkAppUpdate } from '../preferences/appUpdates'
 import { invoke } from '@tauri-apps/api/core'
 import { newBlock, newDraft, type Project, type Workspace } from '../../shared/model'
 import { string, tool, positive, validate, type Args, type Tool } from '../mcp/access'
@@ -69,6 +70,13 @@ export const desktopTools: DesktopTool[] = [
     ['part', 'nodes', 'last'],
   ),
   ...gitTools,
+  desktop(
+    'check_update',
+    '检查 Vell 更新',
+    '访问 GitHub Releases 检查 Vell 正式版，返回当前版本、最新版本和发布页。open 为 true 时，有新版会打开「设置 → 关于」，由用户决定是否下载和安装。不会自动重启。',
+    '检查更新',
+    { open: bool },
+  ),
   desktop(
     'resume_task',
     '继续未完成的任务',
@@ -308,6 +316,14 @@ export async function executeDesktop(
   if (p.id !== a.projectId || p.id !== w.active) throw Error('请先选中要操作的项目。')
   guard()
   switch (spec.name) {
+    case 'vell_check_update': {
+      const { status, currentVersion, latestVersion, releaseUrl, canInstall } = await checkAppUpdate()
+      guard()
+      const info = { currentVersion, latestVersion, releaseUrl, canInstall }
+      if (status !== 'available' || !a.open) return { ...info, status }
+      openPanel({ projectId: p.id, id: 'app-update' })
+      return { ...info, status: 'interactive', message: '已请求打开更新页面，等待用户选择下载或安装。' }
+    }
     case 'vell_resume_task': {
       const m = conversationRows(p)[Number(a.turn) - 1]
       if (!m || !resumable(p, m)) throw Error('该轮没有可恢复的操作。')

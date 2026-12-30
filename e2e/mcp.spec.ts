@@ -35,6 +35,12 @@ async function setup(page: Page) {
           window.dispatchEvent(new CustomEvent('test-mcp-reply', { detail: args.response }))
           return
         }
+        if (cmd === 'check_app_update') {
+          sessionStorage.setItem('checked-update', '1')
+          return { status: 'available', currentVersion: '1.0.0', latestVersion: '1.1.0', canInstall: false,
+            notes: '版本说明', releaseUrl: 'https://github.com/Yurken/vell/releases/tag/v1.1.0',
+            downloadUrl: 'https://github.com/Yurken/vell/releases/download/v1.1.0/Vell-v1.1.0-macOS-arm64.zip' }
+        }
         if (cmd === 'export_package' && args instanceof Uint8Array && args[0] === 137 && args[1] === 80) {
           const png = new DataView(args.buffer, args.byteOffset, args.byteLength)
           sessionStorage.setItem('exported-png', png.getUint32(16) + 'x' + png.getUint32(20))
@@ -136,6 +142,34 @@ async function preferences(page: Page) {
   await button(page, '设置').click()
   await button(page, 'MCP').click()
 }
+test('MCP 检查应用更新需共享当前项目并本机确认，拒绝自定义来源和直接安装', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(JSON.stringify(await call(page, 'find_actions', { query: '检查更新' }))).toContain('vell_check_update')
+  const check = (args = {}) => call(page, 'check_update', { projectId, ...args })
+  for (const args of [{ projectId: 'other' }, { install: true }, { url: 'https://other.invalid' }])
+    expect((await check(args)).isError).toBe(true)
+  const review = page.getByRole('dialog', { name: '检查 Vell 更新' })
+  const cancelled = check()
+  await expect(review).toContainText('外部 MCP 客户端')
+  await page.keyboard.press('Escape')
+  expect((await cancelled).structuredContent?.status).toBe('cancelled')
+  expect(await page.evaluate(() => sessionStorage.getItem('checked-update'))).toBeNull()
+  const approved = check()
+  await review.getByRole('button', { name: '检查更新' }).click()
+  expect((await approved).structuredContent).toMatchObject({ status: 'available', latestVersion: '1.1.0' })
+  const interactive = check({ open: true })
+  await review.getByRole('button', { name: '检查更新' }).click()
+  expect((await interactive).structuredContent?.status).toBe('interactive')
+  await expect(button(page, '下载安装包')).toBeVisible()
+  await expect(button(page, '安装并重启')).toHaveCount(0)
+})
+
 test('MCP 导入和导出 LaTeX，编译需确认且仅在本机显示一次 PDF', async ({ page }) => {
   await setup(page)
   const count = await texHost(page)

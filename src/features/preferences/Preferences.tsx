@@ -10,10 +10,12 @@ import { Privacy } from './Privacy'
 import { Shortcuts } from './Shortcuts'
 import { initialSidebar, saveInitialSidebar, type SidebarMode } from './sidebarMode'
 import { Diagnostics } from './Diagnostics'
+import { useAppUpdates } from './appUpdates'
 import { QuickSelectionSettings } from '../workspace/QuickSelectionSettings'
 
 type Props = {
-  initialMcp?: boolean
+  initial: '通用' | 'MCP' | '关于'
+  busy: boolean
   workspace: Workspace
   update: EditWorkspace
   onClose: () => void
@@ -21,8 +23,9 @@ type Props = {
   backup: () => void
 }
 const tabs = ['通用', '侧栏', '快捷键', '隐私', 'MCP', '关于'] as const
-export function Preferences({ initialMcp, workspace, update, onClose, configure, backup }: Props) {
-  const [tab, choose] = useState<(typeof tabs)[number]>(initialMcp ? 'MCP' : '通用')
+export function Preferences({ initial, busy, workspace, update, onClose, configure, backup }: Props) {
+  const [tab, choose] = useState<(typeof tabs)[number]>(initial)
+  const installing = useAppUpdates().phase === 'installing'
   const [startup, setStartup] = useState(initialSidebar)
   const [startupError, setStartupError] = useState(false)
   const right = useRightAssistant()
@@ -36,12 +39,12 @@ export function Preferences({ initialMcp, workspace, update, onClose, configure,
     })
   }
   return (
-    <Dialog title="设置" onClose={onClose}>
+    <Dialog title="设置" onClose={() => !installing && onClose()}>
       <div className="segments wrap">
         {tabs
           .filter((name) => name !== 'MCP' || isTauri())
           .map((name) => (
-            <button key={name} aria-pressed={name === tab} onClick={() => choose(name)}>
+            <button key={name} disabled={installing} aria-pressed={name === tab} onClick={() => choose(name)}>
               {name}
             </button>
           ))}
@@ -198,7 +201,7 @@ export function Preferences({ initialMcp, workspace, update, onClose, configure,
         )}
         {tab === '隐私' && <Privacy policy={workspace.privacyLock} />}
         {tab === 'MCP' && <McpSettings workspace={workspace} />}
-        {tab === '关于' && <Diagnostics workspace={workspace} />}
+        {tab === '关于' && <Diagnostics workspace={workspace} busy={busy || !!right.port} />}
       </div>
     </Dialog>
   )

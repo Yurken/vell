@@ -18,6 +18,7 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window) {
   const [overlay, setOverlay] = useState<
     | 'projects'
     | 'preferences'
+    | 'updates'
     | 'mcp'
     | 'settings'
     | 'search'

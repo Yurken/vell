@@ -42,7 +42,9 @@
 | Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
 | Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
 
-当前开发版安装包未签名，macOS 版未公证。
+使用 0.42.0 或更早版本的用户，需要先从 [Releases](https://github.com/Yurken/vell/releases/latest) 手动安装一次支持更新的桌面版。之后打开 **设置 → 关于 → 检查更新** 查看最新正式版的发布说明，点「下载更新」，通过签名和版本校验后再点「安装并重启」。「启动时检查更新」默认关闭。
+
+当前开发版安装包未经操作系统开发者证书签名，macOS 版未公证。
 
 ## 读完这篇，接着画出来
 
@@ -139,6 +141,7 @@ Codex 使用自己的登录凭据和额度。任务说明、获准使用的上�
 - 默认关闭共享。开启后默认只读当前项目，包含 PDF 正文、历史版本和已移除资料。助手对话、实验日志和代码快照需另行勾选。隔离对话始终排除。
 - 授予「读写」后，持有令牌的客户端可直接修改项目，包括绘图和思维导图。分批绘制导图用 `vell_stream_mindmap`，单次新建或修改可给 `vell_create_mindmap` 或 `vell_edit_mindmap` 传入 `speed`。这些可视化操作都需要本机确认，返回 `saved` 时才写入完成。联网、临时阅读、导出、备份和打开技能面板等桌面操作仍需逐次确认。
 - 服务仅监听本机。停止共享、锁定或退出后旧令牌失效，重新开启时请更新客户端配置。
+- Vell 助手和有读写权限的 MCP 客户端可请求 `vell_check_update`。本机确认后返回版本信息。传入 `open: true` 可在有新版时打开更新页面，下载和安装由用户操作。
 
 **接入外部服务**　在「设置 → MCP → 外部服务」粘贴 `mcpServers` JSON，或手动填写地址和可选的 Bearer 令牌。勾选需要的工具并试调。助手每次调用前都会展示参数，由你选择「允许一次」或「拒绝」。工具结果会返回当前模型。
 
@@ -194,6 +197,10 @@ pnpm desktop
 ```
 
 只预览前端可用 `pnpm dev`。运行 `pnpm test` 执行前端单元测试，运行 `pnpm build` 做类型检查并构建前端。
+
+**发布应用内更新**　推送 `v主版本.次版本.修订号` 标签时，工作流将公钥编入客户端，并把签名更新包和 `latest.json` 上传到同一个 Release。后续发布须沿用同一密钥，已安装的客户端只信任构建时写入的公钥。
+
+新仓库首次配置时，用 `pnpm tauri signer generate -w ~/.tauri/vell.key` 生成专用密钥，分别备份私钥和密码。把 `.pub` 文件内容保存为 GitHub Actions 变量 `VELL_UPDATER_PUBLIC_KEY`，把私钥文件内容和密码分别保存为 Actions Secret `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。未配置密钥时只发布手动安装包。
 
 </details>
 

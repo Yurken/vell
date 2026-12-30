@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useMcp } from '../mcp/session'
+import { useAvailableVersion } from '../preferences/appUpdates'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
 import { projectNames, foldedName } from './projectNames'
 import {
@@ -7,6 +8,7 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Columns2,
+  Download,
   LockKeyhole,
   Maximize2,
   Minimize2,
@@ -56,11 +58,17 @@ export function Sidebar({
   setTheme: (value: Theme) => void
   compact: boolean
   toggle: () => void
-  show: (kind: 'search' | 'projects' | 'settings' | 'mcp') => void
+  show: (kind: 'search' | 'projects' | 'settings' | 'mcp' | 'updates') => void
   saveStatus: string
   hiddenTabs?: Tab[]
 }) {
   const { host, remotes } = useMcp()
+  const version = useAvailableVersion()
+  const update = version && (
+    <ToolbarIcon label={'查看 Vell ' + version + ' 更新'} onClick={() => show('updates')}>
+      <Download className="blue" />
+    </ToolbarIcon>
+  )
   const lock = useLockAction()
   const key = foldedName(p.name)
   const displayName = projects.some((item) => item.id !== p.id && foldedName(item.name) === key)
@@ -92,6 +100,7 @@ export function Sidebar({
           <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} shortcuts compact />
         </div>
         <div className="rail-foot">
+          {update}
           {mcp}
           {lock && (
             <ToolbarIcon label="锁定工作区" onClick={lock}>
@@ -123,6 +132,7 @@ export function Sidebar({
       <NavigationLinks project={p} hiddenTabs={hiddenTabs} go={go} shortcuts />
       <div className="row">
         <div className="save-state fill">{saveStatus}</div>
+        {update}
         {mcp}
       </div>
       <div className="row sfoot">

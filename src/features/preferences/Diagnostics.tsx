@@ -4,6 +4,7 @@ import { ExternalLink } from 'lucide-react'
 import { version } from '../../../package.json'
 import { download } from '../../shared/files'
 import { openResource } from '../tools/useTools'
+import { AppUpdate } from './AppUpdate'
 import type { Workspace } from '../../shared/model'
 
 const repo = 'https://github.com/Yurken/vell'
@@ -24,21 +25,22 @@ export function diagnostics(workspace: Workspace) {
   ].join('\n')
 }
 
-export function Diagnostics({ workspace }: { workspace: Workspace }) {
+export function Diagnostics({ workspace, busy }: { workspace: Workspace; busy: boolean }) {
   const [preview, show] = useState(false)
   const [error, set] = useState('')
-  const open = (path: string) => {
-    void openResource(repo + path).catch(() => set('无法打开链接，请检查默认浏览器。'))
+  const open = (url: string) => {
+    set('')
+    void openResource(url).catch(() => set('无法打开链接，请检查默认浏览器。'))
   }
   return (
     <div className="pref-main">
+      {isTauri() ? <AppUpdate open={open} busy={busy} /> : <strong>Vell {version}</strong>}
       <div className="pref-group">
-        <strong>Vell {version}</strong>
-        <button className="list-row" onClick={() => open('/releases')}>
+        <button className="list-row" onClick={() => open(repo + '/releases')}>
           <span className="fill">查看发布版本</span>
           <ExternalLink />
         </button>
-        <button className="list-row" onClick={() => open('/issues/new')}>
+        <button className="list-row" onClick={() => open(repo + '/issues/new')}>
           <span className="fill">在 GitHub 反馈问题</span>
           <ExternalLink />
         </button>

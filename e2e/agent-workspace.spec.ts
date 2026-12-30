@@ -27,6 +27,7 @@ type Result = {
     nextPart?: number
     drawing?: { outcome: string }
     status?: string
+    latestVersion?: string
     noteId?: string
     translationId?: string
     actions?: string[][]
@@ -64,6 +65,11 @@ async function bridge(page: Page) {
           ) {
             if (command.startsWith('plugin:event|')) return ++index
             if (command === 'assistant_folder') return bindings.get(args.projectId)
+            if (command === 'check_app_update') {
+              sessionStorage.setItem('checked-update', '1')
+              return { status: 'available', currentVersion: '1.0.0', latestVersion: '1.1.0', canInstall: true,
+                notes: '只在本机显示的发布说明', releaseUrl: 'https://github.com/Yurken/vell/releases/tag/v1.1.0' }
+            }
             if (command === 'bind_assistant_folder') {
               const folder = { token: crypto.randomUUID(), name: '实验资料' }
               bindings.set(args.projectId, folder)
@@ -168,6 +174,15 @@ async function bridge(page: Page) {
               if (unsafe.ok) throw Error('工具不能直接指定模型')
               const result = await tool('run_action', { name, args: {} })
               text = result.result.status === 'scheduled' ? '已安排切换' : '已取消切换'
+            }
+            if (request.actionTools && request.prompt === '检查软件更新') {
+              const catalog = await tool('list_actions', { query: '检查更新' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_check_update')?.[0]
+              if (!name) throw Error('未发现更新操作')
+              for (const args of [{ projectId: 'other' }, { install: true }, { url: 'https://other.invalid' }])
+                if ((await tool('run_action', { name, args })).ok) throw Error('未拒绝越权更新')
+              const reply = await tool('run_action', { name, args: { open: true } })
+              text = reply.result.status === 'interactive' ? '可更新至 ' + reply.result.latestVersion : '已取消检查'
             }
             if (request.actionTools && request.prompt === '打开我的项目目录') {
               const name = 'vell_open_project_folder'
@@ -982,6 +997,25 @@ test('内置助手发起切换时由用户选择模型，回复正常结束后�
   const { calls } = await trace(page)
   expect(calls[2]).toMatchObject({ model: 'local-test', sessionId: calls[0].sessionId })
   expect(calls[2].history.at(-1)?.content).toBe('已安排切换')
+})
+
+test('内置助手发现应用更新，拒绝越权、支持取消，确认后返回版本并等待本机安装', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  const review = page.getByRole('dialog', { name: '检查 Vell 更新' })
+  await send(page, '检查软件更新')
+  await expect(review).toContainText('Vell 助手')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('已取消检查')
+  expect(await page.evaluate(() => sessionStorage.getItem('checked-update'))).toBeNull()
+  await send(page, '检查软件更新')
+  await review.getByRole('button', { name: '检查更新' }).click()
+  await expect(button(page, '下载更新')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('可更新至 1.1.0')
+  const { results } = await trace(page)
+  expect(results.at(-1)?.result).toMatchObject({ status: 'interactive', latestVersion: '1.1.0' })
+  expect(results.at(-1)?.result).not.toHaveProperty('notes')
 })
 
 test('内置助手只能在用户确认后打开 Vell 项目目录，不接触本机路径', async ({ page }) => {

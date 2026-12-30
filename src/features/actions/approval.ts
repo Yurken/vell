@@ -63,6 +63,7 @@ export const askOnce: Ask = (review, signal) => {
 
 export type PanelRequest =
   | { projectId: string; id: ToolId; file?: File }
+  | { projectId: string; id: 'app-update' }
   | { projectId: string; id: 'resume-task'; messageId: string }
   | { projectId: string; id: 'draft-preview'; draftId: string; proof: import('../writing/useCompile').Proof }
 let launch: ((entry: PanelRequest) => void) | undefined

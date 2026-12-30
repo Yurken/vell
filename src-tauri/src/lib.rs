@@ -28,6 +28,7 @@ mod pdf;
 mod presence;
 mod side_panel;
 mod storage;
+mod updates;
 mod web_clip;
 
 use pdf::{import_pdf, preview_pdf, read_pdf, store_pdf, verify_pdf};
@@ -40,6 +41,8 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(drop_file::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::UpdateState::default())
         .manage(mcp_host::HostState::default())
         .manage(mcp_client::ClientState::default())
         .manage(assistant::AssistantState::default())
@@ -70,6 +73,10 @@ pub fn run() {
             mcp_client::mcp_approve,
             desktop::set_capture_shortcut,
             desktop::set_tray_lock,
+            updates::check_app_update,
+            updates::download_app_update,
+            updates::cancel_app_update,
+            updates::install_app_update,
             credentials::model_credential,
             drop_file::read_drop_file,
             drop_file::take_pending_backup,

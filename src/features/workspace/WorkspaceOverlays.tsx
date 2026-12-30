@@ -97,9 +97,11 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             {...common}
           />
         )}
-        {(overlay === 'preferences' || overlay === 'mcp') && (
+        {(overlay === 'preferences' || overlay === 'mcp' || overlay === 'updates') && (
           <Preferences
-            initialMcp={overlay === 'mcp'}
+            key={overlay}
+            initial={overlay === 'mcp' ? 'MCP' : overlay === 'updates' ? '关于' : '通用'}
+            busy={files.busy || !!assistant.running}
             workspace={workspace}
             update={store.edit}
             onClose={close}

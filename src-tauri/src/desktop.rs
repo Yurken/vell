@@ -78,6 +78,10 @@ fn status<R: Runtime>(app: &AppHandle<R>) -> Status {
         .unwrap_or_default()
 }
 
+pub fn unlocked<R: Runtime>(app: &AppHandle<R>) -> bool {
+    status(app).can_capture()
+}
+
 fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Status)) {
     let desktop = app.state::<Desktop>();
     if let Ok(mut state) = desktop.status.lock() {

@@ -75,6 +75,8 @@ test('两代协议发现工具、资源与提示，不泄露设置、其他项�
   expect(names).toContain('vell_list_notes')
   expect(names).not.toContain('vell_save_note')
   expect(names).not.toContain('vell_switch_model')
+  expect(names).not.toContain('vell_check_update')
+  expect((await call('check_update', { projectId: p.id })).error?.code).toBe(-32602)
   expect((await call('switch_model', { projectId: p.id })).error?.code).toBe(-32602)
   expect(names).not.toContain('vell_list_messages')
   for (const r of [
@@ -113,7 +115,8 @@ test('授权的外部编辑和界面共用存档，能从笔记写入文稿并�
   expect(tools).toContain('vell_stream_diagram')
   expect(tools).toContain('vell_trace_diagram')
   expect(tools).toContain('vell_compile_draft')
-  expect(tools).toHaveLength(95)
+  expect(tools).toContain('vell_check_update')
+  expect(tools).toHaveLength(96)
   expect(tools).toContain('vell_stream_mindmap')
   expect(tools).not.toContain('vell_replay_mindmap')
   for (const extra of [{ log: '未授权' }, { codeSnapshotId: 'private' }]) {
@@ -182,7 +185,7 @@ test('完整授权支持新项目及可选的对话读取；只读取已完成�
   const { call, p, send } = await fixture({ write: true, projectId: undefined, privateRecords: true })
   const tools = (await send('tools/list')).result.tools
   expect(new Set(tools.map((t) => t.name))).toEqual(new Set(actions.map((t) => t.name)))
-  expect(tools).toHaveLength(116)
+  expect(tools).toHaveLength(117)
   const run = await call('save_run', { projectId: p.id, name: '对照', log: '实验日志' })
   expect(run.result.isError).not.toBe(true)
   expect(JSON.stringify(await call('list_messages', { projectId: p.id }))).toContain('未授权回答')
