@@ -2,10 +2,9 @@ import type { ReactNode } from 'react'
 import { useMcp } from '../mcp/session'
 import { useAvailableVersion } from '../preferences/appUpdates'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { projectNames, foldedName } from './projectNames'
 import {
-  ChevronLeft,
-  ChevronRight,
+  ArrowLeft,
+  ArrowRight,
   ChevronsUpDown,
   Columns2,
   Download,
@@ -15,6 +14,7 @@ import {
   Monitor,
   Moon,
   Radio,
+  Search,
   Settings2,
   Sun,
 } from 'lucide-react'
@@ -27,13 +27,13 @@ import { ReturnAction } from './ReturnAction'
 import type { CheckReturn } from './useCheckTrail'
 import { PageTools, type ToolAccess } from '../tools/Tools'
 import { NavigationLinks, RecentLinks, TabIcon } from './NavigationLinks'
-import { SidebarControls, SidebarHeader } from './SidebarHeader'
+import { SidebarHeader, SidebarToggle } from './SidebarHeader'
 import { useLockAction } from '../preferences/LockBoundary'
 import { dragRegion } from './useWindowChrome'
 export { TabIcon }
 export function Sidebar({
   project: p,
-  projects,
+  displayName,
   go,
   pick,
   theme,
@@ -45,14 +45,14 @@ export function Sidebar({
   hiddenTabs,
 }: {
   project: Project
-  projects: Project[]
+  displayName: string
   go: Go
   pick: ReturnType<typeof useNavigation>['pick']
   theme: Theme
   setTheme: (value: Theme) => void
   compact: boolean
   toggle: () => void
-  show: (kind: 'search' | 'projects' | 'settings' | 'mcp' | 'updates') => void
+  show: (kind: 'projects' | 'settings' | 'mcp' | 'updates') => void
   saveStatus: string
   hiddenTabs?: Tab[]
 }) {
@@ -64,11 +64,7 @@ export function Sidebar({
     </ToolbarIcon>
   )
   const lock = useLockAction()
-  const key = foldedName(p.name)
-  const displayName = projects.some((item) => item.id !== p.id && foldedName(item.name) === key)
-    ? projectNames(projects).get(p.id)
-    : p.name
-  const header = <SidebarHeader compact={compact} toggle={toggle} search={() => show('search')} />
+  const header = <SidebarHeader compact={compact} toggle={toggle} />
   const mcp = (host || remotes.length > 0) && (
     <ToolbarIcon
       label={host ? 'MCP 共享中 · ' + (host.access.write ? '读写' : '只读') : 'MCP 已连接'}
@@ -154,6 +150,7 @@ export function Sidebar({
 
 export function WorkspaceToolbar({
   project: p,
+  displayName,
   nav,
   tools,
   openLeft,
@@ -164,6 +161,7 @@ export function WorkspaceToolbar({
   onSplit,
 }: {
   project: Project
+  displayName: string
   nav: ReturnType<typeof useNavigation> & { searchReturn?: SearchReturn; checkReturn?: CheckReturn }
   tools: ToolAccess
   openLeft?: () => void
@@ -177,36 +175,53 @@ export function WorkspaceToolbar({
   const mac = /Mac/.test(navigator.platform)
   return (
     <header className="top row" {...dragRegion}>
-      {openLeft && <SidebarControls mode="hidden" toggle={openLeft} search={openSearch} />}
-      {nav.checkReturn && <ReturnAction action={nav.checkReturn} />}
-      {nav.searchReturn && <ReturnAction action={nav.searchReturn} />}
-      <ToolbarIcon
-        label="后退"
-        aria-keyshortcuts={mac ? 'Meta+[' : 'Alt+ArrowLeft'}
-        onClick={nav.goBack}
-        disabled={!nav.back}
-      >
-        <ChevronLeft />
-      </ToolbarIcon>
-      <ToolbarIcon
-        label="前进"
-        aria-keyshortcuts={mac ? 'Meta+]' : 'Alt+ArrowRight'}
-        onClick={nav.goForward}
-        disabled={!nav.forward}
-      >
-        <ChevronRight />
-      </ToolbarIcon>
-      <div className="fill" {...dragRegion} />
-      <PageTools view={p.view} {...tools} />
-      {(p.view.startsWith('pdf:') || p.view === 'write') && !!p.papers.length && (
-        <ToolbarIcon label={p.split ? '关闭分屏' : '分屏写作'} aria-pressed={!!p.split} onClick={onSplit}>
-          <Columns2 />
+      <div className="toolbar-start" {...dragRegion}>
+        {openLeft && <SidebarToggle side="left" mode="hidden" toggle={openLeft} />}
+        {nav.checkReturn && <ReturnAction action={nav.checkReturn} />}
+        {nav.searchReturn && <ReturnAction action={nav.searchReturn} />}
+        <div className="fill" {...dragRegion} />
+        <ToolbarIcon
+          label="后退"
+          aria-keyshortcuts={mac ? 'Meta+[' : 'Alt+ArrowLeft'}
+          onClick={nav.goBack}
+          disabled={!nav.back}
+        >
+          <ArrowLeft />
         </ToolbarIcon>
-      )}
-      <ToolbarIcon label={focus ? '退出专注' : '专注模式'} onClick={toggleFocus}>
-        {focus ? <Minimize2 /> : <Maximize2 />}
+        <ToolbarIcon
+          label="前进"
+          aria-keyshortcuts={mac ? 'Meta+]' : 'Alt+ArrowRight'}
+          onClick={nav.goForward}
+          disabled={!nav.forward}
+        >
+          <ArrowRight />
+        </ToolbarIcon>
+      </div>
+      <ToolbarIcon
+        className="workspace-search"
+        label="搜索"
+        title={'搜索 · ' + displayName}
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K Meta+K"
+        onClick={openSearch}
+      >
+        <span className="cut fill" dir="auto">
+          {displayName}
+        </span>
+        <Search aria-hidden />
       </ToolbarIcon>
-      {rightToggle}
+      <div className="toolbar-end" {...dragRegion}>
+        <PageTools view={p.view} {...tools} />
+        {(p.view.startsWith('pdf:') || p.view === 'write') && !!p.papers.length && (
+          <ToolbarIcon label={p.split ? '关闭分屏' : '分屏写作'} aria-pressed={!!p.split} onClick={onSplit}>
+            <Columns2 />
+          </ToolbarIcon>
+        )}
+        <ToolbarIcon label={focus ? '退出专注' : '专注模式'} onClick={toggleFocus}>
+          {focus ? <Minimize2 /> : <Maximize2 />}
+        </ToolbarIcon>
+        {rightToggle}
+      </div>
     </header>
   )
 }

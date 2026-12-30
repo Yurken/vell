@@ -1,5 +1,5 @@
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { LockKeyhole, Search } from 'lucide-react'
+import { LockKeyhole } from 'lucide-react'
 import { Wordmark } from '../../shared/ui'
 import { useLockAction } from '../preferences/LockBoundary'
 import type { SidebarMode } from '../preferences/sidebarMode'
@@ -34,9 +34,9 @@ export function SidebarToggle(props: ToggleProps) {
   )
 }
 
-type Props = { compact: boolean; toggle: () => void; search: () => void }
+type Props = { compact: boolean; toggle: () => void }
 
-export function SidebarHeader({ compact, toggle, search }: Props) {
+export function SidebarHeader({ compact, toggle }: Props) {
   const lock = useLockAction()
   return (
     <div className={compact ? 'rail-top' : 'lefttop row'} {...dragRegion}>
@@ -50,18 +50,7 @@ export function SidebarHeader({ compact, toggle, search }: Props) {
           <LockKeyhole />
         </ToolbarIcon>
       )}
-      <SidebarControls mode={compact ? 'compact' : 'full'} toggle={toggle} search={search} />
+      <SidebarToggle side="left" mode={compact ? 'compact' : 'full'} toggle={toggle} />
     </div>
-  )
-}
-
-export function SidebarControls({ mode, toggle, search }: Omit<Props, 'compact'> & { mode: SidebarMode }) {
-  return (
-    <>
-      <ToolbarIcon label="搜索" aria-keyshortcuts="Control+K Meta+K" onClick={search}>
-        <Search />
-      </ToolbarIcon>
-      <SidebarToggle side="left" mode={mode} toggle={toggle} />
-    </>
   )
 }

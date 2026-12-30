@@ -25,7 +25,9 @@ async function start(page: Page) {
 test('同名项目支持键盘筛选，切换保留各自的视图和正文，搜索结果沿用同一编号', async ({ page }) => {
   await start(page)
   await create(page, name)
+  const toolbarSearch = page.locator('header.top').getByRole('button', { name: '搜索', exact: true })
   await expect(active(page)).toHaveText(name + '（1）')
+  await expect(toolbarSearch).toHaveText(name + '（1）')
   await page.getByText('新建笔记', { exact: true }).click()
   await fillNote(page, '另一份私有笔记')
   await switcher(page)
@@ -42,6 +44,7 @@ test('同名项目支持键盘筛选，切换保留各自的视图和正文，�
   await expect(dialog.locator('.project-row')).toHaveCount(1)
   await search.press('Enter')
   await expect(active(page)).toHaveText(name + '（2）')
+  await expect(toolbarSearch).toHaveText(name + '（2）')
   await expect(body(page)).toHaveValue(privateBody)
   await page.keyboard.press('Control+k')
   await page.getByRole('button', { name: '全部项目', exact: true }).click()

@@ -12,6 +12,7 @@ import { type Workspace } from './shared/model'
 import { useWorkflow } from './features/workspace/useWorkflow'
 import { SaveAlert } from './features/workspace/SaveAlert'
 import { Sidebar, WorkspaceToolbar } from './features/workspace/Navigation'
+import { foldedName, projectNames } from './features/workspace/projectNames'
 import { pageTitle } from './features/workspace/usePageNavigation'
 import { SidebarToggle } from './features/workspace/SidebarHeader'
 import { useWorkspace, workspaceStore as store } from './features/workspace/useWorkspace'
@@ -111,6 +112,12 @@ function WorkArea({
     onQuote,
     example,
   } = workflow
+  const key = foldedName(project.name)
+  const displayName = workspace.projects.some(
+    (item) => item.id !== project.id && foldedName(item.name) === key,
+  )
+    ? (projectNames(workspace.projects).get(project.id) ?? project.name)
+    : project.name
   const rail = layout.sidebar === 'compact'
   const divided = !!split || comparing
   const rightOpen = layout.right && !divided
@@ -150,7 +157,7 @@ function WorkArea({
         <Sidebar
           compact={rail}
           project={project}
-          projects={workspace.projects}
+          displayName={displayName}
           go={nav.activate}
           pick={nav.pick}
           theme={workspace.theme}
@@ -160,9 +167,7 @@ function WorkArea({
             })
           }
           hiddenTabs={workspace.hiddenTabs}
-          show={(name) =>
-            name === 'projects' || name === 'search' ? setOverlay(name) : workflow.preferences(name)
-          }
+          show={(name) => (name === 'projects' ? setOverlay(name) : workflow.preferences(name))}
           toggle={layout.toggleLeft}
           saveStatus={files.busy ? '正在导入…' : saveStatus}
         />
@@ -170,6 +175,7 @@ function WorkArea({
       <main id="middle" aria-label={pageTitle(project, view)}>
         <WorkspaceToolbar
           project={project}
+          displayName={displayName}
           nav={nav}
           tools={workflow.toolLauncher}
           openLeft={layout.sidebar === 'hidden' ? layout.toggleLeft : undefined}

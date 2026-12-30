@@ -22,15 +22,14 @@
   padding: 0 12px;
 }
 #shell.no-left .top {
-  padding-inline-start: var(--window-inset, 8px);
+  --toolbar-start: var(--window-inset, 8px);
 }
 #shell:has(> #rail) {
   --left: 46px;
-  /* Match the two 30px toolbar controls and their gap when the rail disappears. */
-  --rail-top-width: calc(var(--window-inset, 8px) + 61px);
+  --rail-top-width: calc(var(--window-inset, 8px) + 30px);
 }
 #shell:has(> #rail) .top {
-  padding-inline-start: calc(var(--rail-top-width) - var(--left) + 1px);
+  --toolbar-start: calc(var(--rail-top-width) - var(--left) + 1px);
 }
 #rail {
   display: flex;
@@ -41,12 +40,11 @@
 }
 .rail-top {
   height: var(--bar);
-  width: var(--rail-top-width);
+  width: max(100%, var(--rail-top-width));
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 1px;
+  padding-inline-start: var(--window-inset, 8px);
   background: var(--base);
   border-bottom: 1px solid var(--line);
   z-index: 1;
@@ -250,9 +248,60 @@
   gap: 9px;
 }
 .top {
+  --toolbar-padding: 8px;
+  container: vell-toolbar / inline-size;
   border-bottom: 1px solid var(--line);
+  gap: 4px;
+  padding-inline: var(--toolbar-padding);
+}
+.toolbar-start,
+.toolbar-end {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: max-content;
+  height: 100%;
   gap: 1px;
-  padding: 0 10px;
+}
+.toolbar-start > :first-child {
+  margin-inline-start: max(0px, var(--toolbar-start, 0px) - var(--toolbar-padding));
+}
+.toolbar-end {
+  justify-content: flex-end;
+}
+.top .workspace-search {
+  container: project-search / inline-size;
+  flex: 0 1 min(36vw, 48%, 600px);
+  min-width: 28px;
+  height: 28px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  font-size: 13px;
+}
+.workspace-search .cut {
+  text-align: start;
+  margin-inline-start: 10px;
+  padding-inline-end: 8px;
+  border-inline-end: 1px solid var(--line);
+  line-height: 16px;
+}
+.workspace-search svg.lucide {
+  width: 15px;
+  height: 15px;
+  margin-inline: 8px;
+}
+.workspace-search:is(:hover, :focus-visible) {
+  outline: none;
+  border-color: var(--muted);
+  color: var(--ink);
+}
+@container project-search (max-width: 88px) {
+  .workspace-search .cut {
+    display: none;
+  }
+  .workspace-search svg.lucide {
+    margin: 0;
+  }
 }
 .scrim {
   display: none;
@@ -318,5 +367,5 @@
   gap: 4px;
 }
 .split .top {
-  padding-inline: 4px;
+  --toolbar-padding: 4px;
 }

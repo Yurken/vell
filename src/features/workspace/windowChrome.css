@@ -14,19 +14,15 @@
   display: none;
 }
 
-:root[data-macos='windowed'] :is(.lefttop, .save-alert, #shell.no-left .top) {
+:root[data-macos='windowed'] :is(.lefttop, .save-alert) {
   padding-inline-start: var(--window-inset);
 }
 
 @media (max-width: 1030px) {
   /* The sidebar floats over the toolbar at this width. */
-  :root[data-macos='windowed'] #shell .top {
-    padding-inline-start: var(--window-inset);
+  :root[data-macos='windowed'] #shell:has(> #left) .top {
+    --toolbar-start: var(--window-inset);
   }
-}
-
-:root[data-macos] .top {
-  container: vell-toolbar / inline-size;
 }
 
 :is(.lefttop, .rail-top, .top, .split-head, .panel-tabs)[data-tauri-drag-region] {
@@ -38,27 +34,22 @@
   align-self: stretch;
 }
 
-.top > .fill[data-tauri-drag-region] {
-  min-width: 44px;
+@container vell-toolbar (max-width: 650px) {
+  .toolbar-start .search-return span {
+    display: none;
+  }
 }
 
 /* In a narrow split the document header also provides space to drag the window. */
 @container vell-toolbar (max-width: 480px) {
-  .top > .fill[data-tauri-drag-region] {
-    min-width: 0;
-  }
-  .top > .search-return span {
-    display: none;
-  }
-  .top > :is(.icon, .search-return) {
+  :is(.toolbar-start, .toolbar-end) > :is(.icon, .search-return) {
     width: 26px;
     padding-inline: 0;
   }
 }
 
-@container vell-toolbar (max-width: 340px) {
-  .top > :is(.icon, .search-return) {
-    flex-shrink: 1;
-    min-width: 18px;
+@container vell-toolbar (max-width: 370px) {
+  :is(.toolbar-start, .toolbar-end) > :is(.icon, .search-return) {
+    width: 21px;
   }
 }

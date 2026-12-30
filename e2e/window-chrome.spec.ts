@@ -143,7 +143,7 @@ test('精简侧栏保留模块与项目切换，专注模式退出后恢复', as
 
 test('搜索弹窗将范围放在结果下方，切换范围后可直接继续输入', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#rail').getByRole('button', { name: '搜索', exact: true }).click()
+  await page.locator('header.top').getByRole('button', { name: '搜索', exact: true }).click()
   const search = page.getByRole('dialog', { name: '搜索项目' })
   const field = search.getByRole('searchbox')
   const scopes = search.getByLabel('检索范围')
@@ -209,29 +209,42 @@ async function macDesktop(page: Page) {
 }
 
 for (const mac of [true, false]) {
-  test((mac ? 'macOS' : 'Windows') + ' 搜索紧邻侧栏开关，组合键只在设置中展示', async ({ page }) => {
+  test((mac ? 'macOS' : 'Windows') + ' 切换侧栏时顶栏搜索保持居中', async ({ page }) => {
     if (mac) await macDesktop(page)
     else {
       await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }))
       await setupShortcut(page)
     }
     const search = button(page, '搜索')
+    const toolbar = page.locator('header.top')
+    await expect(search).toHaveAttribute('aria-haspopup', 'dialog')
+    await expect(search).toHaveAttribute('aria-keyshortcuts', 'Control+K Meta+K')
+    await expect(page.locator('#rail, #left').getByRole('button', { name: '搜索', exact: true })).toHaveCount(
+      0,
+    )
     let compactX = 0
     for (const name of ['隐藏侧栏', '项目导航', '收起侧栏']) {
       const toggle = button(page, name)
-      await expect(search).toHaveText('')
+      await expect(search).toHaveText('我的研究')
+      await expect(search.locator('span')).toBeVisible()
       await expect(search.locator('svg')).toHaveCount(1)
       const box = (await search.boundingBox())!
       const next = (await toggle.boundingBox())!
       if (name === '隐藏侧栏') compactX = next.x
       if (name === '项目导航') expect(next.x).toBe(compactX)
-      expect(box.x).toBeGreaterThanOrEqual(mac ? 84 : 0)
-      expect(box.y).toBe(next.y)
-      expect(next.x - box.x - box.width).toBeGreaterThanOrEqual(0)
-      expect(next.x - box.x - box.width).toBeLessThanOrEqual(4)
-      expect(next.x + next.width).toBeLessThanOrEqual((await button(page, '后退').boundingBox())!.x)
+      const bar = (await toolbar.boundingBox())!
+      const back = (await button(page, '后退').boundingBox())!
+      const forward = (await button(page, '前进').boundingBox())!
+      expect(next.x).toBeGreaterThanOrEqual(mac ? 84 : 0)
+      expect(next.x + next.width).toBeLessThanOrEqual(back.x)
+      expect(back.x + back.width).toBeLessThanOrEqual(forward.x)
+      expect(box.x - forward.x - forward.width).toBeGreaterThanOrEqual(0)
+      expect(box.x - forward.x - forward.width).toBeLessThanOrEqual(6)
+      expect(box.width).toBeGreaterThan(260)
+      expect(Math.abs(box.x + box.width / 2 - bar.x - bar.width / 2)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.y + box.height / 2 - back.y - back.height / 2)).toBeLessThanOrEqual(1)
       await search.hover()
-      await expect(page.getByRole('tooltip')).toHaveText('搜索')
+      await expect(page.getByRole('tooltip')).toHaveText('搜索 · 我的研究')
       await search.click()
       await expect(page.getByRole('searchbox')).toBeFocused()
       await page.keyboard.press('Escape')
@@ -295,7 +308,7 @@ test('macOS 从左栏打开多个模块后顶栏无页签，专注模式仍保�
   await expect.poll(() => navX(page)).toBeGreaterThanOrEqual(84)
   await expect(page.locator('header.top .tabs, header.top .tab')).toHaveCount(0)
   await expect(page.getByLabel('段落正文')).toBeInViewport()
-  const gap = page.locator('header.top > .fill[data-tauri-drag-region]')
+  const gap = page.locator('header.top .toolbar-start > .fill[data-tauri-drag-region]')
   await expect.poll(() => gap.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(32)
   await button(page, '退出专注').click()
   await expect(button(page, '收起侧栏')).toBeVisible()
@@ -314,6 +327,11 @@ test('macOS 最小窗口分屏时，项目导航、历史和右端操作仍可�
   const top = page.locator('header.top')
   await expect.poll(() => top.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await expect(top.getByRole('button', { name: '后退', exact: true })).toBeInViewport()
+  const search = top.getByRole('button', { name: '搜索', exact: true })
+  await expect(search).toBeInViewport({ ratio: 1 })
+  await search.press('Enter')
+  await expect(page.getByRole('dialog', { name: '搜索项目' }).getByRole('searchbox')).toBeFocused()
+  await page.keyboard.press('Escape')
   await button(page, '打开 Vell').click()
   await expect(page.locator('.panel-tabs')).toBeVisible()
 })
