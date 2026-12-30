@@ -388,13 +388,14 @@ svg.ic-lg { width: 20px; height: 20px; }
   margin-bottom: 28px;
 }
 .hero-sub {
-  font-size: clamp(1.45rem, 2.7vw, 2.15rem); /* ~34.4px */
-  line-height: 1.24;
+  font-size: clamp(1.4rem, 2.55vw, 2.05rem);
+  line-height: 1.28;
   letter-spacing: -0.015em;
   font-weight: 450;
   color: var(--muted);
-  max-width: 560px;
-  margin-bottom: 32px;
+  max-width: 680px;
+  text-wrap: balance;
+  margin-bottom: 34px;
 }
 .hero-cta-row {
   display: flex;
@@ -1012,7 +1013,7 @@ svg.ic-lg { width: 20px; height: 20px; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 512px;
+  min-height: 468px;
   overflow: hidden;
   transition: box-shadow 0.2s var(--ease);
 }
@@ -1133,7 +1134,7 @@ svg.ic-lg { width: 20px; height: 20px; }
 /* Architecture Diagram interactive blocks inside Card 2 */
 .fg-row {
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
   gap: 12px;
   align-items: stretch;
   flex: 1;
@@ -1142,18 +1143,19 @@ svg.ic-lg { width: 20px; height: 20px; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
+  gap: 7px;
 }
 .fg-step-btn {
   width: 100%;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: 6px;
   border: 1px solid var(--app-line);
   background: var(--app-side);
   font-size: 12px;
   color: var(--normal);
   text-align: left;
+  white-space: nowrap;
 }
 .fg-step-btn:hover { border-color: var(--app-edge); color: var(--ink); }
 .fg-step-btn.active {
@@ -1165,28 +1167,32 @@ svg.ic-lg { width: 20px; height: 20px; }
 .fg-calc-panel {
   border: 1px solid var(--app-line);
   border-radius: 6px;
-  padding: 10px 11px;
+  padding: 11px 12px;
   background: var(--app-side);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 .fg-input-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
 }
 .fg-input-pair label {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   font-size: 10.5px;
   color: var(--muted);
+  min-width: 0;
 }
 .fg-input-pair input {
-  height: 27px;
-  padding: 0 7px;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
   border: 1px solid var(--app-edge);
   border-radius: 4px;
   background: var(--app-base);
@@ -1306,7 +1312,7 @@ svg.ic-lg { width: 20px; height: 20px; }
 .mat-win-body {
   padding: 18px 20px;
   font-size: 13px;
-  min-height: 360px;
+  min-height: 310px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1965,13 +1971,13 @@ svg.ic-lg { width: 20px; height: 20px; }
             <div class="fg-row">
               <div class="fg-stack" role="group" aria-label="选择架构模块">
                 <button class="fg-step-btn active" type="button" data-fg-step="embed">
-                  <span>1. 缩放词嵌入</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">√d · E</span>
+                  <span>1. 缩放词嵌入</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">√d·E</span>
                 </button>
                 <button class="fg-step-btn" type="button" data-fg-step="pos">
-                  <span>2. 叠加位置编码</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">E + P</span>
+                  <span>2. 位置编码相加</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">E+P</span>
                 </button>
                 <button class="fg-step-btn" type="button" data-fg-step="topk">
-                  <span>3. 交叉注意力截断</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">Top-k</span>
+                  <span>3. 注意力截断</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">Top-k</span>
                 </button>
               </div>
               <div class="fg-calc-panel">
@@ -2230,3 +2236,973 @@ cd vell && pnpm install && pnpm desktop</pre>
 </div>
 
 <div class="toast-root" id="toast-root" aria-live="polite" aria-atomic="true"></div>
+<script>
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function $(sel, ctx) { return (ctx || document).querySelector(sel); }
+  function $$(sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); }
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function ic(name, cls) {
+    return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+  }
+  function wordmark() {
+    return '<span class="wordmark" role="img" aria-label="Vell"><svg class="vell-glyph" viewBox="0 4.5 32 23" aria-hidden="true"><path d="M1.5 4.5H10L20 27.5H11.5ZM22 4.5H30.5L21.3 25.5L17.1 15.8Z"/></svg>ell</span>';
+  }
+  function scrollToEl(el, block) {
+    if (!el) return;
+    el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: block || 'start' });
+  }
+
+  // Detect visitor OS for Hero Primary CTA (Obsidian pattern)
+  try {
+    if (/Win/i.test(navigator.platform || navigator.userAgent || '')) {
+      $('#hero-dl-btn').textContent = '获取 Vell Windows';
+    }
+  } catch (e) {}
+
+  // Header scroll state (90px transparent -> 60px crisp surface)
+  var siteHeader = $('#site-header');
+  function syncHeaderScroll() {
+    siteHeader.classList.toggle('scrolled', window.scrollY > 16);
+  }
+  window.addEventListener('scroll', syncHeaderScroll, { passive: true });
+  syncHeaderScroll();
+
+  // Toast helper
+  var toastRoot = $('#toast-root');
+  var toastTimer = null;
+  function showToast(msg, actLabel, onAct) {
+    if (toastTimer) clearTimeout(toastTimer);
+    toastRoot.innerHTML = '';
+    var div = document.createElement('div');
+    div.className = 'toast';
+    var sp = document.createElement('span');
+    sp.textContent = msg;
+    div.appendChild(sp);
+    if (actLabel && onAct) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = actLabel;
+      b.addEventListener('click', function () { onAct(); toastRoot.innerHTML = ''; });
+      div.appendChild(b);
+    }
+    toastRoot.appendChild(div);
+    toastTimer = setTimeout(function () { toastRoot.innerHTML = ''; }, actLabel ? 5000 : 2800);
+  }
+
+  // Theme Switcher
+  function syncThemeUI() {
+    var dark = root.dataset.theme === 'dark';
+    $('#ic-sun').hidden = !dark;
+    $('#ic-moon').hidden = dark;
+    $('#theme-label').textContent = dark ? '浅色' : '深色';
+    if (typeof renderCard4 === 'function') renderCard4();
+    if (typeof renderApp === 'function') renderApp();
+  }
+  function toggleTheme() {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('vell.site.theme.v2', root.dataset.theme); } catch (e) {}
+    syncThemeUI();
+  }
+  $('#theme-btn').addEventListener('click', toggleTheme);
+  $('#footer-theme-btn').addEventListener('click', toggleTheme);
+
+  // Generic keyboard arrow support for role="tablist"
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    var el = document.activeElement;
+    if (!el || el.getAttribute('role') !== 'tab') return;
+    var list = el.closest('[role="tablist"]');
+    if (!list) return;
+    var vertical = list.classList.contains('glider-tabs');
+    if (!vertical && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;
+    if (vertical && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    var tabs = $$('[role="tab"]', list);
+    var idx = tabs.indexOf(el);
+    if (idx === -1) return;
+    e.preventDefault();
+    var step = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+    var next = (idx + step + tabs.length) % tabs.length;
+    tabs[next].focus();
+    tabs[next].click();
+  });
+
+  // =========================================================================
+  // ACT 1 — HERO DESKTOP APP SHOWCASE
+  // =========================================================================
+  var appWin = $('#app-win');
+  var APP_NAV = [
+    { id: 'home', label: '项目概览', icon: 'grid', cnt: 0 },
+    { id: 'papers', label: '文献库', icon: 'library', cnt: 4 },
+    { id: 'notes', label: '笔记', icon: 'notebook', cnt: 2 },
+    { id: 'mindmap', label: '思维导图', icon: 'fork', cnt: 1 },
+    { id: 'experiments', label: '实验', icon: 'flask', cnt: 3 },
+    { id: 'plots', label: '绘图', icon: 'pen-tool', cnt: 1 },
+    { id: 'write', label: '写作', icon: 'file-pen', cnt: 0 },
+    { id: 'submission', label: '投稿', icon: 'send', cnt: 0 }
+  ];
+  var TAB_META = {
+    home: { title: '项目概览', icon: 'grid', cls: '', nav: 'home', flat: true },
+    papers: { title: '文献库', icon: 'library', cls: '', nav: 'papers', flat: true },
+    pdf: { title: 'Retrieval Depth.pdf', icon: 'file-text', cls: 'ic-pdf', nav: 'papers', flat: false },
+    diagram: { title: '架构图解 · 图 2', icon: 'scan', cls: '', nav: 'papers', flat: true },
+    notes: { title: '笔记', icon: 'notebook', cls: '', nav: 'notes', flat: true },
+    mindmap: { title: '思维导图', icon: 'fork', cls: '', nav: 'mindmap', flat: true },
+    experiments: { title: '实验', icon: 'flask', cls: '', nav: 'experiments', flat: true },
+    plots: { title: '绘图', icon: 'pen-tool', cls: '', nav: 'plots', flat: true },
+    write: { title: '相关工作.tex', icon: 'file-pen', cls: 'ic-tex', nav: 'write', flat: false },
+    submission: { title: '投稿', icon: 'send', cls: '', nav: 'submission', flat: true }
+  };
+
+  var appState = {
+    sidebar: 'full',
+    right: true,
+    focus: false,
+    mpane: 'doc',
+    view: 'pdf',
+    tabs: ['papers', 'pdf', 'write'],
+    back: [],
+    fwd: [],
+    ret: null,
+    hl: 'peak',
+    inserted: false,
+    noteSaved: false,
+    rtab: 'vell',
+    askKey: 'peak',
+    customMsgs: []
+  };
+
+  var CHAT_PRESETS = {
+    peak: {
+      q: '多检索一些段落，回答会更准吗？',
+      a: '<p><strong>检索 8 个段落时准确率最高。</strong>重排序后达到 74.2%，比直接检索高 8.4 个百分点。</p><p>增加到 32 个段落后，准确率降至 66.8%。这一结果仅适用于本文的测试集。</p>',
+      src: '第 7 页 · 图 3',
+      hl: 'peak'
+    },
+    runs: {
+      q: '对照本机实验记录与论文数值',
+      a: '<p><strong>趋势一致。</strong>本机固定生成器（seed 42）复测：run #042（<em>k</em> = 8）准确率为 74.2%，run #043（<em>k</em> = 32）回落至 66.8%。</p><p>可直接带入审稿意见 R2.1 的回复草稿。</p>',
+      src: '实验 · run #042 / #043',
+      hl: 'peak'
+    },
+    limit: {
+      q: '结论能直接外推到其他领域吗？',
+      a: '<p><strong>不能直接外推。</strong>作者在 4.2 节注明：「These gains are specific to the test collection used here.」</p><p>换领域评测前应在自有数据集上重新核对最优 <em>k</em> 值。</p>',
+      src: '第 7 页 · 限定条件原句',
+      hl: 'limit'
+    }
+  };
+
+  function buildChartSvg(compact) {
+    var dark = root.dataset.theme === 'dark';
+    var grid = dark ? '#2d333d' : '#e4e7ed';
+    var axis = dark ? '#3c4350' : '#cfd5df';
+    var txt = dark ? '#9aa3b2' : '#646d7a';
+    var blue = dark ? '#86aaff' : '#3461d1';
+    var gray = dark ? '#8f9bad' : '#7f8da1';
+    var h = compact ? 168 : 196;
+    var top = 34, bot = h - 32;
+    var xs = [54, 118, 182, 246, 310, 374];
+    var re = [55.2, 62.8, 69.5, 74.2, 71.2, 66.8];
+    var dn = [52.1, 56.9, 61.7, 65.8, 63.2, 59.4];
+    function y(v) { return +(bot - ((v - 50) / 26) * (bot - top)).toFixed(1); }
+
+    var lines = [50, 55, 60, 65, 70, 75].map(function (v) {
+      var py = y(v);
+      return '<line x1="42" y1="' + py + '" x2="392" y2="' + py + '" stroke="' + (v === 50 ? axis : grid) + '"' + (v === 50 ? '' : ' stroke-dasharray="3 3"') + '/>' +
+        '<text x="34" y="' + (py + 3.5) + '" text-anchor="end" fill="' + txt + '" font-family="var(--font)" font-size="10">' + v + '</text>';
+    }).join('');
+
+    var xLabels = ['1', '2', '4', '8', '16', '32'].map(function (k, i) {
+      return '<text x="' + xs[i] + '" y="' + (bot + 15) + '" text-anchor="middle" fill="' + txt + '" font-family="var(--font)" font-size="10">' + k + '</text>';
+    }).join('');
+
+    var rePts = xs.map(function (x, i) { return x + ',' + y(re[i]); }).join(' ');
+    var dnPts = xs.map(function (x, i) { return x + ',' + y(dn[i]); }).join(' ');
+
+    var dots = xs.map(function (x, i) {
+      return '<circle cx="' + x + '" cy="' + y(re[i]) + '" r="' + (i === 3 ? '3.8' : '2.8') + '" fill="' + blue + '"/>' +
+        '<rect x="' + (x - 2.5) + '" y="' + (y(dn[i]) - 2.5) + '" width="5" height="5" fill="' + gray + '"/>';
+    }).join('');
+
+    return '<svg viewBox="0 0 412 ' + h + '" role="img" aria-label="Figure 3: Re-ranked 在 k=8 达峰值 74.2%">' +
+      '<g font-family="var(--font)" font-size="10" fill="' + txt + '">' +
+        '<text x="42" y="15">Accuracy (%)</text>' +
+        '<line x1="168" y1="11.5" x2="188" y2="11.5" stroke="' + blue + '" stroke-width="2"/><circle cx="178" cy="11.5" r="2.5" fill="' + blue + '"/><text x="194" y="15">Re-ranked</text>' +
+        '<line x1="270" y1="11.5" x2="290" y2="11.5" stroke="' + gray + '" stroke-width="1.6" stroke-dasharray="4 3"/><rect x="277.5" y="9" width="5" height="5" fill="' + gray + '"/><text x="296" y="15">Dense retrieval</text>' +
+      '</g>' +
+      lines + xLabels +
+      '<polyline points="' + dnPts + '" fill="none" stroke="' + gray + '" stroke-width="1.65" stroke-dasharray="4 3"/>' +
+      '<polyline points="' + rePts + '" fill="none" stroke="' + blue + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      dots +
+      '<text x="' + xs[3] + '" y="' + (y(74.2) - 9) + '" text-anchor="middle" fill="' + blue + '" font-family="var(--font)" font-size="11" font-weight="650">74.2%</text>' +
+      '<text x="218" y="' + (h - 3) + '" text-anchor="middle" fill="' + txt + '" font-family="var(--font)" font-size="10">Retrieved passages (k)</text>' +
+    '</svg>';
+  }
+
+  function goAppView(view, opts) {
+    opts = opts || {};
+    if (!TAB_META[view]) return;
+    if (view !== appState.view && opts.history !== false) {
+      appState.back.push(appState.view);
+      appState.fwd = [];
+    }
+    if (appState.tabs.indexOf(view) === -1) appState.tabs.push(view);
+    if (opts.ret !== undefined) appState.ret = opts.ret;
+    else if (appState.ret && appState.ret.view === view) appState.ret = null;
+    if (opts.hl) appState.hl = opts.hl;
+    if (opts.mpane) appState.mpane = opts.mpane;
+    appState.view = view;
+    renderApp();
+    if (opts.flash && view === 'pdf') {
+      setTimeout(function () {
+        var m = $('#app-hl-' + appState.hl);
+        if (m) { m.classList.add('flash'); setTimeout(function () { m.classList.remove('flash'); }, 950); }
+      }, 30);
+    }
+  }
+
+  function renderApp() {
+    appWin.dataset.sidebar = appState.sidebar;
+    appWin.dataset.right = appState.right ? 'open' : 'closed';
+    appWin.dataset.focus = appState.focus ? 'true' : 'false';
+    appWin.dataset.mpane = appState.mpane;
+
+    var sideTips = { full: '切换为单列图标', compact: '隐藏左栏', hidden: '展开完整侧栏' };
+    $('#app-side-btn').setAttribute('data-tip', sideTips[appState.sidebar]);
+    $('#app-back-btn').disabled = !appState.back.length;
+    $('#app-fwd-btn').disabled = !appState.fwd.length;
+    $('#ic-max').hidden = appState.focus;
+    $('#ic-min').hidden = !appState.focus;
+    $('#app-focus-btn').classList.toggle('on', appState.focus);
+    $('#app-right-btn').classList.toggle('on', appState.right);
+
+    // Tabs
+    $('#app-tabs').innerHTML = appState.tabs.map(function (id) {
+      var m = TAB_META[id];
+      var on = id === appState.view;
+      return '<button type="button" role="tab" class="app-tab' + (on ? ' active' : '') + '" data-app-tab="' + id + '" aria-selected="' + on + '">' +
+        ic(m.icon, 'ic-sm ' + m.cls) + '<span>' + esc(m.title) + '</span></button>';
+    }).join('');
+
+    var retBtn = $('#app-return-btn');
+    if (appState.ret && appState.ret.view !== appState.view) {
+      retBtn.hidden = false;
+      $('#app-return-txt').textContent = appState.ret.label;
+    } else {
+      retBtn.hidden = true;
+    }
+
+    $('#app-mob-title').textContent = TAB_META[appState.view].title;
+    $$('[data-mpane-btn]', appWin).forEach(function (b) {
+      b.setAttribute('aria-selected', b.getAttribute('data-mpane-btn') === appState.mpane ? 'true' : 'false');
+    });
+
+    // Left Nav
+    var activeNav = TAB_META[appState.view].nav;
+    var isCompact = appState.sidebar === 'compact';
+    $('#app-nav').innerHTML = APP_NAV.map(function (n) {
+      var cnt = n.id === 'notes' ? (2 + (appState.noteSaved ? 1 : 0)) : n.cnt;
+      var cur = activeNav === n.id;
+      var tip = isCompact ? ' data-tip="' + esc(n.label) + '" class="app-nav-item tip-right"' : ' class="app-nav-item"';
+      return '<button type="button"' + tip + ' data-app-nav="' + n.id + '" aria-label="' + esc(n.label) + '"' + (cur ? ' aria-current="page"' : '') + '>' +
+        ic(n.icon) + '<span>' + esc(n.label) + '</span>' +
+        (cnt ? '<span class="app-nav-cnt" aria-hidden="true">' + cnt + '</span>' : '') +
+      '</button>';
+    }).join('');
+
+    // Center Stage
+    var stage = $('#app-stage');
+    var subL = $('#app-sub-l'), subR = $('#app-sub-r');
+    stage.classList.toggle('flat', !!TAB_META[appState.view].flat);
+
+    if (appState.view === 'pdf') {
+      subL.innerHTML = '<span>第 <strong style="color:var(--ink)">7</strong> / 8 页</span><span class="hide-xs">·</span><span class="hide-xs">100%</span>';
+      subR.innerHTML =
+        '<button class="app-btn-sm" type="button" data-app-act="go-diagram">' + ic('scan', 'ic-sm') + '架构图解</button>' +
+        '<button class="app-btn-sm" type="button" data-app-act="use-in-tex">' + ic('file-pen', 'ic-sm') + (appState.inserted ? '查看文稿' : '引用原文') + '</button>';
+
+      stage.innerHTML =
+        '<article class="paper-sheet" aria-label="论文第 7 页">' +
+          '<div class="paper-runhead"><span>Retrieval Depth in Open-Domain QA</span><span>7</span></div>' +
+          '<h2 class="paper-h2">4.2 Effect of Retrieval Depth</h2>' +
+          '<p class="paper-p">We varied the number of retrieved passages from 1 to 32 while keeping the generator fixed. ' +
+            '<mark class="paper-mark' + (appState.hl === 'peak' ? '' : ' inactive') + '" id="app-hl-peak" data-pick-hl="peak">Accuracy peaked at <em>k</em> = 8 and declined as additional passages were included.</mark> ' +
+            'Figure 3 compares the two retrieval strategies. ' +
+            '<mark class="paper-mark' + (appState.hl === 'limit' ? '' : ' inactive') + '" id="app-hl-limit" data-pick-hl="limit">These gains are specific to the test collection used here.</mark></p>' +
+          '<figure class="paper-fig">' +
+            buildChartSvg(false) +
+            '<figcaption class="paper-cap"><strong>Figure 3.</strong> Answer accuracy as a function of retrieval depth. Both methods reach their highest accuracy with eight passages.</figcaption>' +
+          '</figure>' +
+          '<p class="paper-p">At <em>k</em> = 8, the re-ranked system achieved 74.2% accuracy, compared with 65.8% for dense retrieval. Increasing <em>k</em> to 32 reduced the accuracy of the re-ranked system to 66.8%.</p>' +
+        '</article>';
+    } else if (appState.view === 'write') {
+      subL.innerHTML = '<span>相关工作.tex · §2 相关工作</span>';
+      subR.innerHTML = appState.inserted
+        ? '<button class="app-btn-sm" type="button" data-app-act="undo-tex">撤销插入</button>'
+        : '<button class="app-btn-sm primary" type="button" data-app-act="use-in-tex">插入第 7 页结论</button>';
+
+      stage.innerHTML =
+        '<article class="paper-sheet" style="font-family:var(--font)">' +
+          '<div class="paper-runhead" style="font-style:normal;font-family:var(--mono)"><span>相关工作.tex</span><span>XeLaTeX</span></div>' +
+          '<h2 style="font-size:19px;margin-bottom:14px">2　相关工作</h2>' +
+          '<p style="font-size:14.5px;line-height:1.9;color:var(--normal);margin-bottom:12px">检索增强生成通过引入外部文献提供可核对依据。候选范围过小会遗漏关键证据，引入过多段落则会令无关噪声占据有限上下文空间。</p>' +
+          (appState.inserted
+            ? '<div style="padding:11px 14px;background:var(--soft);border-radius:6px;margin:12px 0">' +
+                '<p style="font-size:14.5px;line-height:1.85;color:var(--ink)">在本文测试集上，Lin 与 Chen 的实验表明重排序准确率在 <em>k</em> = 8 时达到峰值 74.2%，扩展至 32 个段落时回落至 66.8% <button type="button" class="cite-tag" data-app-act="jump-cite">[1] 第 7 页</button>。</p>' +
+              '</div>'
+            : '<p style="font-size:13.5px;color:var(--muted);padding:10px 0">点击右上角「插入第 7 页结论」或右侧 Vell 回答下方的「用于文稿」，将带页码出处的段落写入此处。</p>') +
+          '<p style="font-size:14.5px;line-height:1.9;color:var(--normal)">为比较检索规模对生成质量的影响，本文在固定生成模型与评测集的前提下复测不同检索深度。</p>' +
+        '</article>';
+    } else if (appState.view === 'diagram') {
+      subL.innerHTML = '<span>架构图解 · Retrieval Depth.pdf 第 3 页 图 2</span>';
+      subR.innerHTML = '<button class="app-btn-sm" type="button" data-app-act="back-pdf">返回原文</button>';
+      stage.innerHTML =
+        '<div style="max-width:580px;margin:0 auto">' +
+          '<h3 style="font-size:17px;margin-bottom:12px">Figure 2 · 双阶段段落重排架构</h3>' +
+          '<div style="display:grid;gap:8px;margin-bottom:14px">' +
+            '<div style="padding:11px 13px;border-radius:7px;background:var(--soft);border:1px solid var(--accent)"><strong>1. 缩放词嵌入</strong> · <span style="font-family:var(--mono);font-size:12px">E_scaled = √64 × 0.85 = 6.80</span></div>' +
+            '<div style="padding:11px 13px;border-radius:7px;background:var(--app-side);border:1px solid var(--app-line)"><strong>2. 叠加位置编码</strong> · <span style="font-family:var(--mono);font-size:12px">H_0 = E_scaled + P[pos]</span></div>' +
+            '<div style="padding:11px 13px;border-radius:7px;background:var(--app-side);border:1px solid var(--app-line)"><strong>3. 交叉注意力截断</strong> · <span style="font-family:var(--mono);font-size:12px">Top-k (k = 8 vs 32)</span></div>' +
+          '</div>' +
+          '<p style="font-size:13px;color:var(--muted)">原图模块与公式双向定位，本机试算结果可直接记入旁注或转入笔记。</p>' +
+        '</div>';
+    } else if (appState.view === 'papers') {
+      subL.innerHTML = '<span>文献库 · 4 篇文献</span>';
+      subR.innerHTML = '<span style="font-size:11.5px;color:var(--muted)">第 1 页 · 每页 10 篇</span>';
+      stage.innerHTML =
+        '<table class="mini-mx" style="font-size:13px">' +
+          '<thead><tr><th>题名</th><th>作者与年份</th><th>状态</th></tr></thead>' +
+          '<tbody>' +
+            '<tr style="cursor:pointer" data-app-open="pdf"><td><strong style="color:var(--ink)">Retrieval Depth in Open-Domain QA</strong></td><td>Lin &amp; Chen · 2025</td><td><span class="badge badge-green">第 7 页</span></td></tr>' +
+            '<tr><td><strong style="color:var(--ink)">Dense Retrieval with Fixed Budget</strong></td><td>Miller &amp; Osei · 2024</td><td><span class="badge badge-green">已对比</span></td></tr>' +
+            '<tr><td><strong style="color:var(--ink)">Reranking Budgets in Domain QA</strong></td><td>Novak &amp; Haddad · 2025</td><td><span class="badge badge-amber">按文档口径</span></td></tr>' +
+            '<tr><td><strong style="color:var(--ink)">Late-Interaction Reranking</strong></td><td>Ito &amp; Moreau · 2026</td><td><span class="badge">仅有摘要</span></td></tr>' +
+          '</tbody>' +
+        '</table>';
+    } else if (appState.view === 'experiments') {
+      subL.innerHTML = '<span>实验记录 · 3 次完成运行</span>';
+      subR.innerHTML = '<button class="app-btn-sm" type="button" data-app-open="plots">绘制对比图</button>';
+      stage.innerHTML =
+        '<table class="mini-mx" style="font-size:13px">' +
+          '<thead><tr><th>运行</th><th>深度 k</th><th>准确率</th><th>代码版本</th><th>状态</th></tr></thead>' +
+          '<tbody>' +
+            '<tr><td style="font-family:var(--mono)">#041</td><td>4</td><td>69.5%</td><td style="font-family:var(--mono)">9f3c2a1</td><td><span class="badge badge-green">已完成</span></td></tr>' +
+            '<tr><td style="font-family:var(--mono)">#042</td><td>8</td><td><strong>74.2%</strong></td><td style="font-family:var(--mono)">9f3c2a1</td><td><span class="badge badge-green">已完成</span></td></tr>' +
+            '<tr><td style="font-family:var(--mono)">#043</td><td>32</td><td><strong>66.8%</strong></td><td style="font-family:var(--mono)">b71e04c</td><td><span class="badge badge-green">已完成</span></td></tr>' +
+          '</tbody>' +
+        '</table>';
+    } else if (appState.view === 'plots') {
+      subL.innerHTML = '<span>科研绘图 · 双栏 180 mm 矢量画布</span>';
+      subR.innerHTML = '<span class="badge badge-blue">run #041–#043 快照</span>';
+      stage.innerHTML = '<div style="max-width:560px;margin:0 auto;padding:16px;background:var(--app-paper);border:1px solid var(--app-line)">' + buildChartSvg(false) + '</div>';
+    } else if (appState.view === 'notes') {
+      subL.innerHTML = '<span>笔记 · k 的取值边界.md</span>';
+      subR.innerHTML = '<button class="app-btn-sm" type="button" data-app-act="jump-cite">回到第 7 页</button>';
+      stage.innerHTML =
+        '<div style="max-width:560px;margin:0 auto;line-height:1.85;font-size:14px;color:var(--normal)">' +
+          '<h3 style="font-size:18px;color:var(--ink);margin-bottom:10px">k 的取值边界</h3>' +
+          '<p>最优检索深度受测试集与重排器共同影响。Lin &amp; Chen (2025) 在 <em>k</em> = 8 达到 74.2%，<em>k</em> = 32 时回落至 66.8%。</p>' +
+          (appState.noteSaved ? '<p style="margin-top:10px;padding:9px 12px;background:var(--soft);border-radius:6px;color:var(--ink)">已同步 Vell 回答摘录（附第 7 页图 3 链接）。</p>' : '') +
+        '</div>';
+    } else if (appState.view === 'mindmap') {
+      subL.innerHTML = '<span>思维导图 · 检索深度脉络</span>';
+      subR.innerHTML = '<span style="font-size:11.5px;color:var(--muted)">16 套风格 · 支持演示放映</span>';
+      stage.innerHTML = buildMiniMindmapSvg();
+    } else if (appState.view === 'submission') {
+      subL.innerHTML = '<span>投稿与退修 · 冻结快照 Submission v3</span>';
+      subR.innerHTML = '<span class="badge badge-amber">审稿意见 R2.1</span>';
+      stage.innerHTML =
+        '<div style="max-width:560px;margin:0 auto;display:grid;gap:12px;font-size:13.5px;line-height:1.78">' +
+          '<div style="padding:12px 14px;border:1px solid var(--app-line);border-radius:7px;background:var(--app-side)"><strong>Reviewer 2 · R2.1：</strong>“在更大的 <em>k</em>（如 32）下准确率提升是否仍成立？”</div>' +
+          '<div style="padding:12px 14px;border:1px solid var(--app-line);border-radius:7px"><strong>回复草稿：</strong>已关联本机 run #042（74.2%）与 run #043（66.8%）及原论文第 7 页图 3，收窄正文 §2 适用范围。</div>' +
+        '</div>';
+    } else {
+      subL.innerHTML = '<span>项目概览 · 检索增强生成</span>';
+      subR.innerHTML = '<span style="font-size:11.5px;color:var(--muted)">文件与 SQLite 索引已同步</span>';
+      stage.innerHTML =
+        '<div style="max-width:560px;margin:0 auto;display:grid;gap:10px;font-size:13.5px">' +
+          '<div style="padding:12px 14px;border:1px solid var(--app-line);border-radius:7px;background:var(--app-side)"><strong style="color:var(--ink)">研究问题：</strong>检索深度增大时，重排序收益拐点由噪声比例还是上下文预算决定？</div>' +
+          '<div style="color:var(--muted);font-size:12px;margin-top:6px">最近研究历程（点击打开）：</div>' +
+          '<button type="button" class="fg-step-btn" data-app-open="pdf"><span>精读 Retrieval Depth.pdf 第 7 页图 3</span><span style="color:var(--faint)">14:30</span></button>' +
+          '<button type="button" class="fg-step-btn" data-app-open="experiments"><span>完成实验 run #043（k = 32 → 66.8%）</span><span style="color:var(--faint)">13:50</span></button>' +
+          '<button type="button" class="fg-step-btn" data-app-open="submission"><span>关联审稿意见 R2.1 与送审快照 v3</span><span style="color:var(--faint)">昨天</span></button>' +
+        '</div>';
+    }
+
+    // Right Pane
+    $$('[data-rtab]', appWin).forEach(function (b) {
+      b.setAttribute('aria-selected', b.getAttribute('data-rtab') === appState.rtab ? 'true' : 'false');
+    });
+    var chat = $('#app-chat'), comp = $('#app-composer');
+    if (appState.rtab === 'annots') {
+      comp.hidden = true;
+      chat.innerHTML =
+        '<div style="font-size:12px;color:var(--muted)">本页批注 · 点击定位</div>' +
+        '<button type="button" class="fg-step-btn" style="white-space:normal" data-goto-hl="peak">“Accuracy peaked at k = 8 and declined…” · p.7</button>' +
+        '<button type="button" class="fg-step-btn" style="white-space:normal" data-goto-hl="limit">“These gains are specific to the test collection…” · p.7</button>';
+    } else if (appState.rtab === 'outline') {
+      comp.hidden = true;
+      chat.innerHTML =
+        '<div style="font-size:12px;color:var(--muted)">论文目录</div>' +
+        '<button type="button" class="app-nav-item" data-app-open="pdf"><span>1 Introduction</span><span class="app-nav-cnt">1</span></button>' +
+        '<button type="button" class="app-nav-item" data-app-open="diagram"><span>2 Reranker Architecture</span><span class="app-nav-cnt">3</span></button>' +
+        '<button type="button" class="app-nav-item" aria-current="page" data-app-open="pdf"><span>4.2 Effect of Retrieval Depth</span><span class="app-nav-cnt">7</span></button>';
+    } else {
+      comp.hidden = false;
+      var cur = CHAT_PRESETS[appState.askKey];
+      $$('[data-ask-key]', appWin).forEach(function (c) {
+        c.setAttribute('aria-pressed', c.getAttribute('data-ask-key') === appState.askKey && !appState.customMsgs.length ? 'true' : 'false');
+      });
+      var extra = appState.customMsgs.map(function (m) {
+        return '<div class="chat-ask">' + esc(m.q) + '</div>' +
+          '<div class="chat-ans"><div style="margin-bottom:6px;font-size:13.5px">' + wordmark() + '</div><p>' + m.a + '</p></div>';
+      }).join('');
+
+      chat.innerHTML =
+        '<div class="chat-ask">' + esc(cur.q) + '</div>' +
+        '<div class="chat-ans">' +
+          '<div style="margin-bottom:7px;font-size:14px">' + wordmark() + '</div>' +
+          cur.a +
+          '<button type="button" class="chat-src" data-app-act="src-jump">' + ic('book-open', 'ic-sm') + '<span>' + esc(cur.src) + '</span></button>' +
+          '<div style="display:flex;gap:7px;margin-top:12px;flex-wrap:wrap">' +
+            '<button type="button" class="app-btn-sm primary" data-app-act="use-in-tex">' + ic('file-pen', 'ic-sm') + (appState.inserted ? '查看文稿' : '用于文稿') + '</button>' +
+            '<button type="button" class="app-btn-sm" data-app-act="save-note">' + ic('notebook', 'ic-sm') + '存为笔记</button>' +
+          '</div>' +
+        '</div>' + extra;
+    }
+  }
+
+  $('#app-side-btn').addEventListener('click', function () {
+    if (appState.focus) appState.focus = false;
+    var seq = ['compact', 'hidden', 'full'];
+    appState.sidebar = seq[(seq.indexOf(appState.sidebar) + 1) % 3];
+    renderApp();
+  });
+  $('#app-focus-btn').addEventListener('click', function () {
+    appState.focus = !appState.focus;
+    renderApp();
+  });
+  $('#app-right-btn').addEventListener('click', function () {
+    if (appState.focus) appState.focus = false;
+    appState.right = !appState.right;
+    renderApp();
+  });
+  $('#app-back-btn').addEventListener('click', function () {
+    if (!appState.back.length) return;
+    appState.fwd.push(appState.view);
+    appState.view = appState.back.pop();
+    renderApp();
+  });
+  $('#app-fwd-btn').addEventListener('click', function () {
+    if (!appState.fwd.length) return;
+    appState.back.push(appState.view);
+    appState.view = appState.fwd.pop();
+    renderApp();
+  });
+  $('#app-return-btn').addEventListener('click', function () {
+    if (!appState.ret) return;
+    var target = appState.ret.view;
+    appState.ret = null;
+    goAppView(target);
+  });
+
+  appWin.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-app-tab]');
+    if (t) { goAppView(t.getAttribute('data-app-tab')); return; }
+    var n = e.target.closest('[data-app-nav]');
+    if (n) { goAppView(n.getAttribute('data-app-nav')); return; }
+    var o = e.target.closest('[data-app-open]');
+    if (o) { goAppView(o.getAttribute('data-app-open')); return; }
+    var mp = e.target.closest('[data-mpane-btn]');
+    if (mp) { appState.mpane = mp.getAttribute('data-mpane-btn'); renderApp(); return; }
+    var rt = e.target.closest('[data-rtab]');
+    if (rt) { appState.rtab = rt.getAttribute('data-rtab'); renderApp(); return; }
+    var ph = e.target.closest('[data-pick-hl]');
+    if (ph) { appState.hl = ph.getAttribute('data-pick-hl'); renderApp(); return; }
+    var gh = e.target.closest('[data-goto-hl]');
+    if (gh) { goAppView('pdf', { hl: gh.getAttribute('data-goto-hl'), flash: true, mpane: 'doc' }); return; }
+    var ak = e.target.closest('[data-ask-key]');
+    if (ak) {
+      appState.askKey = ak.getAttribute('data-ask-key');
+      appState.customMsgs = [];
+      var p = CHAT_PRESETS[appState.askKey];
+      appState.hl = p.hl;
+      renderApp();
+      if (appState.view === 'pdf') goAppView('pdf', { hl: p.hl, flash: true, history: false });
+      return;
+    }
+
+    var act = e.target.closest('[data-app-act]');
+    if (!act) return;
+    var k = act.getAttribute('data-app-act');
+    if (k === 'go-diagram') goAppView('diagram');
+    else if (k === 'back-pdf') goAppView('pdf', { flash: true });
+    else if (k === 'use-in-tex') {
+      var first = !appState.inserted;
+      appState.inserted = true;
+      goAppView('write', { mpane: 'doc' });
+      if (first) showToast('已写入《相关工作.tex》并附第 7 页出处', '撤销', function () { appState.inserted = false; renderApp(); });
+    } else if (k === 'undo-tex') {
+      appState.inserted = false;
+      renderApp();
+    } else if (k === 'jump-cite') {
+      var from = appState.view;
+      goAppView('pdf', { hl: 'peak', flash: true, ret: { view: from, label: '返回 ' + TAB_META[from].title } });
+    } else if (k === 'src-jump') {
+      if (appState.askKey === 'runs') goAppView('experiments', { mpane: 'doc' });
+      else goAppView('pdf', { hl: CHAT_PRESETS[appState.askKey].hl, flash: true, mpane: 'doc' });
+    } else if (k === 'save-note') {
+      appState.noteSaved = true;
+      goAppView('notes', { mpane: 'doc' });
+      showToast('已存入项目笔记');
+    }
+  });
+
+  $('#app-ask-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var inp = $('#app-ask-input');
+    var q = inp.value.trim();
+    if (!q) return;
+    inp.value = '';
+    appState.customMsgs.push({
+      q: q,
+      a: '已核对当前文献第 7 页与项目实验记录：重排序在 <em>k</em> = 8 时达到峰值 <strong>74.2%</strong>（run #042），<em>k</em> = 32 时回落至 <strong>66.8%</strong>（run #043）。写入文稿前需由你确认。'
+    });
+    renderApp();
+    $('#app-chat').scrollTop = $('#app-chat').scrollHeight;
+  });
+
+  // =========================================================================
+  // ACT 3 — 2x2 INTERACTIVE BENTO CARDS
+  // =========================================================================
+  // Card 1: Citation & External TeX Diff
+  var c1State = { tab: 'cite', accepted: false };
+  function renderCard1() {
+    var box = $('#c1-body');
+    if (c1State.tab === 'cite') {
+      box.innerHTML =
+        '<div style="line-height:1.78;color:var(--normal)">开放域问答通常先检索候选段落再由生成器综合证据。在单一领域测试集上，重排序准确率在 <em>k</em> = 8 时达到峰值 74.2%，扩展至 32 段时回落至 66.8% <button type="button" class="cite-tag" data-c1-jump="1">[1] p.7</button>。</div>' +
+        '<table style="width:100%;border-collapse:collapse;border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);font-size:11.5px">' +
+          '<thead><tr style="border-bottom:1px solid var(--ink)"><th style="text-align:left;padding:5px 4px">文献</th><th style="text-align:left;padding:5px 4px">最优 k</th><th style="text-align:left;padding:5px 4px">峰值</th><th style="text-align:left;padding:5px 4px">口径</th></tr></thead>' +
+          '<tbody>' +
+            '<tr><td style="padding:5px 4px">Lin &amp; Chen [1]</td><td>8</td><td>74.2%</td><td>按查询</td></tr>' +
+            '<tr><td style="padding:5px 4px">Novak et al. [2]</td><td>8</td><td>71.5%*</td><td>按文档</td></tr>' +
+          '</tbody>' +
+        '</table>';
+    } else {
+      box.innerHTML =
+        '<div style="font-family:var(--mono);font-size:11px;color:var(--muted)">% vell:block=sec2-p3 · 外部编辑器修改比对</div>' +
+        '<div style="line-height:1.75;color:var(--normal)">' +
+          (c1State.accepted
+            ? '当预算增至 <em>k</em> = 32 时，受低相关段落干扰，准确率回落至 66.8% <span class="cite-tag">\\cite{lin2025}</span>。'
+            : '<span class="diff-del">继续增大检索范围会降低表现</span> <span class="diff-add">当预算增至 k = 32 时，准确率回落至 66.8%</span> <span class="cite-tag">\\cite{lin2025}</span>。') +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<span class="badge ' + (c1State.accepted ? 'badge-green' : '') + '">' + (c1State.accepted ? '已接收此段修改' : '1 段待确认') + '</span>' +
+          '<button type="button" class="app-btn-sm ' + (c1State.accepted ? '' : 'primary') + '" data-c1-toggle-diff="1" style="height:24px;font-size:11.5px">' + (c1State.accepted ? '还原对比' : '接收变更') + '</button>' +
+        '</div>';
+    }
+  }
+  $$('[data-c1-tab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      c1State.tab = b.getAttribute('data-c1-tab');
+      $$('[data-c1-tab]').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+      renderCard1();
+    });
+  });
+  $('#c1-body').addEventListener('click', function (e) {
+    if (e.target.closest('[data-c1-jump]')) {
+      goAppView('pdf', { hl: 'peak', flash: true });
+      scrollToEl(appWin, 'center');
+    } else if (e.target.closest('[data-c1-toggle-diff]')) {
+      c1State.accepted = !c1State.accepted;
+      renderCard1();
+    }
+  });
+  renderCard1();
+
+  // Card 2: Architecture Diagram Tensor Dry-Run
+  var FG_STEPS = {
+    embed: { eq: 'E_scaled = A[0,0] × √d_model', l1: 'A[0,0]', v1: 0.85, l2: '√d_model', v2: 8, fn: function (a, b) { return '= ' + (a * b).toFixed(2) + '（进入位置编码前幅值）'; } },
+    pos: { eq: 'H_0[0,0] = E_scaled + P[0,0]', l1: 'E_scaled', v1: 6.8, l2: 'P[0,0]', v2: 0.3, fn: function (a, b) { return '= ' + (a + b).toFixed(2) + '（逐项相加，形状不变）'; } },
+    topk: { eq: 'Tokens = k × L_passage', l1: '段落数 k', v1: 8, l2: '单段词元', v2: 140, fn: function (a, b) { return '= ' + Math.round(a * b) + ' tokens（' + (a <= 8 ? '峰值区间' : '噪声增多') + '）'; } }
+  };
+  var curFgStep = 'embed';
+  function calcFgCard() {
+    var s = FG_STEPS[curFgStep];
+    var a = parseFloat($('#fg-v1').value), b = parseFloat($('#fg-v2').value);
+    if (isNaN(a)) a = s.v1;
+    if (isNaN(b)) b = s.v2;
+    $('#fg-res').textContent = s.fn(a, b);
+  }
+  $$('[data-fg-step]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      curFgStep = btn.getAttribute('data-fg-step');
+      var s = FG_STEPS[curFgStep];
+      $$('[data-fg-step]').forEach(function (x) { x.classList.toggle('active', x === btn); });
+      $('#fg-eq').textContent = s.eq;
+      $('#fg-l1').textContent = s.l1;
+      $('#fg-l2').textContent = s.l2;
+      $('#fg-v1').value = s.v1;
+      $('#fg-v2').value = s.v2;
+      calcFgCard();
+    });
+  });
+  $('#fg-v1').addEventListener('input', calcFgCard);
+  $('#fg-v2').addEventListener('input', calcFgCard);
+
+  // Card 3: Cell-Grounded Literature Matrix
+  var C3_ROWS = [
+    { id: 'r1', name: 'Lin & Chen · 2025', sample: '32 篇文档 · p.7', peak: '74.2% (k=8)', badge: 'badge-green', status: '按查询', quote: '第 7 页 4.2 节：“We varied retrieved passages from 1 to 32… Accuracy peaked at k = 8 (74.2%).”' },
+    { id: 'r2', name: 'Novak et al. · 2025', sample: '48 篇文档 · 表 2', peak: '71.5% (k=8)', badge: 'badge-amber', status: '按文档', quote: '第 5 页表 2 表注：“Macro-averaged per document across domains（与按查询不可直接排名）。”' },
+    { id: 'r3', name: 'Ito & Moreau · 2026', sample: '未报告', peak: '待核对', badge: '', status: '仅有摘要', quote: '当前仅有书目摘要，Vell 保留待核对标记，绝不编造页码或实验数值。' }
+  ];
+  var c3Active = 'r1';
+  function renderCard3() {
+    var cur = C3_ROWS.find(function (r) { return r.id === c3Active; }) || C3_ROWS[0];
+    $('#c3-body').innerHTML =
+      '<table class="mini-mx">' +
+        '<thead><tr><th>文献</th><th>样本与出处</th><th>报告峰值</th><th>口径</th></tr></thead>' +
+        '<tbody>' +
+          C3_ROWS.map(function (r) {
+            return '<tr>' +
+              '<td style="font-weight:550;color:var(--ink)">' + esc(r.name) + '</td>' +
+              '<td><button type="button" class="dashed-btn" data-c3-row="' + r.id + '">' + esc(r.sample) + '</button></td>' +
+              '<td>' + esc(r.peak) + '</td>' +
+              '<td><span class="badge ' + r.badge + '">' + esc(r.status) + '</span></td>' +
+            '</tr>';
+          }).join('') +
+        '</tbody>' +
+      '</table>' +
+      '<div style="padding:8px 10px;border-radius:6px;background:var(--app-side);border-left:2px solid var(--accent);font-size:11.5px;color:var(--normal);line-height:1.55">' +
+        esc(cur.quote) +
+      '</div>';
+  }
+  $('#c3-body').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-c3-row]');
+    if (b) { c3Active = b.getAttribute('data-c3-row'); renderCard3(); }
+  });
+  renderCard3();
+
+  // Card 4: Scientific Plot (85/180mm) & Mind Map
+  var c4State = { tab: 'plot', col: '180', warmMap: false };
+  function buildMiniMindmapSvg() {
+    var dark = root.dataset.theme === 'dark';
+    var bg = c4State.warmMap ? (dark ? '#23201a' : '#faf6ee') : 'transparent';
+    var stroke = c4State.warmMap ? '#b9935a' : (dark ? '#454e5e' : '#cfd5e0');
+    var acc = dark ? '#8eb2ff' : '#2d59c8';
+    var fill = dark ? '#1f242d' : '#f4f6f9';
+    var ink = dark ? '#eef1f6' : '#181c23';
+    return '<svg viewBox="0 0 440 184" style="width:100%;height:auto;display:block;background:' + bg + ';border-radius:6px" role="img" aria-label="思维导图预览">' +
+      '<g fill="none" stroke="' + stroke + '" stroke-width="1.5">' +
+        '<path d="M 138 92 C 168 92, 168 38, 198 38" stroke="' + acc + '"/>' +
+        '<path d="M 138 92 C 168 92, 168 92, 198 92"/>' +
+        '<path d="M 138 92 C 168 92, 168 146, 198 146"/>' +
+        '<path d="M 304 38 L 326 38" stroke="' + acc + '"/>' +
+        '<path d="M 304 92 L 326 92"/>' +
+      '</g>' +
+      '<rect x="12" y="73" width="126" height="38" rx="6" fill="var(--soft)" stroke="' + acc + '" stroke-width="1.6"/>' +
+      '<text x="75" y="96" text-anchor="middle" fill="' + ink + '" font-size="11.5" font-weight="600">检索深度与准确率</text>' +
+      '<rect x="198" y="21" width="106" height="34" rx="6" fill="' + fill + '" stroke="' + acc + '"/>' +
+      '<text x="251" y="42" text-anchor="middle" fill="' + ink + '" font-size="11">实验拐点 (p.7)</text>' +
+      '<rect x="326" y="21" width="102" height="34" rx="6" fill="' + fill + '" stroke="' + stroke + '"/>' +
+      '<text x="377" y="42" text-anchor="middle" fill="' + ink + '" font-size="11">k=8 → 74.2%</text>' +
+      '<rect x="198" y="75" width="106" height="34" rx="6" fill="' + fill + '" stroke="' + stroke + '"/>' +
+      '<text x="251" y="96" text-anchor="middle" fill="' + ink + '" font-size="11">适用范围限定</text>' +
+      '<rect x="326" y="75" width="102" height="34" rx="6" fill="' + fill + '" stroke="' + stroke + '"/>' +
+      '<text x="377" y="96" text-anchor="middle" fill="' + ink + '" font-size="11">单一领域集</text>' +
+      '<rect x="198" y="129" width="106" height="34" rx="6" fill="' + fill + '" stroke="' + stroke + '"/>' +
+      '<text x="251" y="150" text-anchor="middle" fill="' + ink + '" font-size="11">退修回复 R2.1</text>' +
+    '</svg>';
+  }
+
+  function renderCard4() {
+    var box = $('#c4-body'), actBtn = $('#c4-action-btn');
+    if (c4State.tab === 'plot') {
+      actBtn.textContent = c4State.col === '180' ? '切换单栏 85 mm' : '切换双栏 180 mm';
+      box.innerHTML =
+        '<div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--faint)"><span>0 mm</span><span>' + (c4State.col === '85' ? '85 mm · 单栏版心' : '180 mm · 双栏版心') + '</span></div>' +
+        '<div style="max-width:' + (c4State.col === '85' ? '300px' : '100%') + ';margin:0 auto;width:100%;transition:max-width 0.22s var(--ease)">' + buildChartSvg(true) + '</div>';
+    } else {
+      actBtn.textContent = c4State.warmMap ? '极简学术风格' : '手帐草稿风格';
+      box.innerHTML = buildMiniMindmapSvg();
+    }
+  }
+  $$('[data-c4-tab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      c4State.tab = b.getAttribute('data-c4-tab');
+      $$('[data-c4-tab]').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+      renderCard4();
+    });
+  });
+  $('#c4-action-btn').addEventListener('click', function () {
+    if (c4State.tab === 'plot') c4State.col = c4State.col === '180' ? '85' : '180';
+    else c4State.warmMap = !c4State.warmMap;
+    renderCard4();
+  });
+  renderCard4();
+
+  // =========================================================================
+  // ACT 4 — 3-TAB GLIDER SHOWCASE ("经得起审稿追问。")
+  // =========================================================================
+  var gState = { tab: 'runs', selRun: '43', replyDone: false };
+  function renderGliderStage() {
+    var box = $('#glider-stage');
+    if (gState.tab === 'runs') {
+      var detailMap = {
+        '41': 'run #041 · seed 42 · commit 9f3c2a1 · 基线检索深度 k = 4，准确率为 69.5%。',
+        '42': 'run #042 · seed 42 · commit 9f3c2a1 · 固定生成器下 k = 8 准确率为 74.2%，与原论文图 3 报告值一致。',
+        '43': 'run #043 · seed 42 · commit b71e04c · 扩展检索预算至 k = 32，观测准确率回落至 66.8%，已关联审稿回复 R2.1。',
+        '44': 'run #044 · 跨领域医疗问答脚本已生成，尚未执行。Vell 强制保持「脚本已生成」状态，禁止误标为实验完成。'
+      };
+      box.innerHTML =
+        '<div class="mat-win-bar"><span>实验 · 运行台账</span><span>seed = 42 · 本机记录</span></div>' +
+        '<div class="mat-win-body">' +
+          '<table class="mini-mx" style="font-size:12.5px">' +
+            '<thead><tr><th>运行</th><th>深度 k</th><th>准确率</th><th>代码版本</th><th>状态</th></tr></thead>' +
+            '<tbody>' +
+              '<tr style="cursor:pointer" data-grun="41"><td style="font-family:var(--mono)">#041</td><td>4</td><td>69.5%</td><td style="font-family:var(--mono)">9f3c2a1</td><td><span class="badge badge-green">已完成</span></td></tr>' +
+              '<tr style="cursor:pointer" data-grun="42"><td style="font-family:var(--mono)">#042</td><td>8</td><td><strong>74.2%</strong></td><td style="font-family:var(--mono)">9f3c2a1</td><td><span class="badge badge-green">已完成</span></td></tr>' +
+              '<tr style="cursor:pointer" data-grun="43"><td style="font-family:var(--mono)">#043</td><td>32</td><td><strong>66.8%</strong></td><td style="font-family:var(--mono)">b71e04c</td><td><span class="badge badge-green">已完成</span></td></tr>' +
+              '<tr style="cursor:pointer" data-grun="44"><td style="font-family:var(--mono)">#044</td><td>8 / 16</td><td>—</td><td style="font-family:var(--mono)">c04d91e</td><td><span class="badge badge-amber">脚本已生成</span></td></tr>' +
+            '</tbody>' +
+          '</table>' +
+          '<div style="padding:11px 13px;border-radius:8px;background:var(--app-side);border:1px solid var(--app-line);font-size:12.5px;line-height:1.68;color:var(--normal)">' +
+            esc(detailMap[gState.selRun]) +
+          '</div>' +
+        '</div>';
+    } else if (gState.tab === 'frozen') {
+      box.innerHTML =
+        '<div class="mat-win-bar"><span>投稿 · 送审快照对照</span><span class="badge badge-blue">Submission v3 · 已冻结</span></div>' +
+        '<div class="mat-win-body">' +
+          '<div style="display:grid;gap:8px;font-size:12.5px">' +
+            '<div style="display:flex;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--app-line)"><span style="color:var(--muted)">冻结时间</span><span style="font-family:var(--mono)">2026-12-20 · Round 1</span></div>' +
+            '<div style="display:flex;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--app-line)"><span style="color:var(--muted)">快照包含</span><span>TeX 源稿 · BibTeX · 4 张插图 · 编译 PDF</span></div>' +
+          '</div>' +
+          '<div style="padding:13px 14px;border-radius:8px;background:var(--app-side);border:1px solid var(--app-line);line-height:1.76">' +
+            '<div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">§2 第 3 段 · 冻结送审稿 vs 当前退修改订稿</div>' +
+            '<div><span class="diff-del">增大检索深度可持续提升回答准确率。</span> <span class="diff-add">在本文单一领域测试集上，准确率在 k = 8 达到峰值 74.2%，增至 k = 32 时回落至 66.8% [1]。</span></div>' +
+          '</div>' +
+        '</div>';
+    } else {
+      box.innerHTML =
+        '<div class="mat-win-bar"><span>审稿意见 R2.1 · 证据链</span><span class="badge ' + (gState.replyDone ? 'badge-green' : 'badge-amber') + '">' + (gState.replyDone ? '回复草稿就绪' : '待核对确认') + '</span></div>' +
+        '<div class="mat-win-body">' +
+          '<div style="padding:11px 13px;border-radius:8px;background:var(--app-side);border:1px solid var(--app-line);line-height:1.68">' +
+            '<div style="font-size:11.5px;color:var(--muted);margin-bottom:3px">Reviewer 2 提问</div>' +
+            '<div>“在更大的 <em>k</em> 值下，检索增强收益是否仍然成立？”</div>' +
+          '</div>' +
+          '<div style="padding:12px 14px;border-radius:8px;border:1px solid var(--app-edge);line-height:1.75">' +
+            (gState.replyDone
+              ? '感谢审稿人指正。补充实验表明：固定生成器与 seed 42 时，<em>k</em> = 8 为 <strong>74.2%</strong>（#042），<em>k</em> = 32 回落至 <strong>66.8%</strong>（#043），与原论文 p.7 图 3 一致，正文 §2 已同步收窄表述。'
+              : '已定位关联证据：<strong>Retrieval Depth.pdf 第 7 页图 3</strong> 与本机 <strong>run #042、#043</strong>。') +
+            '<div style="margin-top:10px">' +
+              '<button type="button" class="app-btn-sm ' + (gState.replyDone ? '' : 'primary') + '" data-g-apply="1">' + (gState.replyDone ? '重置草稿演示' : '将复测结果带入回复') + '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+  }
+  $$('[data-gtab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      gState.tab = b.getAttribute('data-gtab');
+      $$('[data-gtab]').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+      renderGliderStage();
+    });
+  });
+  $('#glider-stage').addEventListener('click', function (e) {
+    var r = e.target.closest('[data-grun]');
+    if (r) { gState.selRun = r.getAttribute('data-grun'); renderGliderStage(); return; }
+    if (e.target.closest('[data-g-apply]')) { gState.replyDone = !gState.replyDone; renderGliderStage(); }
+  });
+  renderGliderStage();
+
+  // =========================================================================
+  // ACT 5 — WIDE PERMISSION & BIDIRECTIONAL MCP CONSOLE
+  // =========================================================================
+  var conState = { proto: 'codex', mcpDecision: null };
+  function renderConsole() {
+    var left = $('#console-left'), right = $('#console-right');
+    if (conState.proto === 'codex') {
+      left.innerHTML =
+        '<div style="font-weight:600;color:var(--ink);font-size:14.5px">Codex CLI 隔离工具会话</div>' +
+        '<p style="font-size:13px;color:var(--muted);margin-top:4px">复用本机登录额度，不授予终端或裸文件系统权限，每轮仅开放当前授权的 Vell 工具。</p>' +
+        '<pre class="code-pre">codex login\n# 模型设置 → 接口：Codex CLI\n# 终端执行权限：已禁用  |  项目工具：按需只读查阅</pre>';
+    } else if (conState.proto === 'local') {
+      left.innerHTML =
+        '<div style="font-weight:600;color:var(--ink);font-size:14.5px">仅连接本机模型</div>' +
+        '<p style="font-size:13px;color:var(--muted);margin-top:4px">适用于未公开手稿与离线环境，开启后自动阻断远端模型请求与远端外部 MCP 连接。</p>' +
+        '<pre class="code-pre">endpoint: http://127.0.0.1:11434/v1\nnetwork_policy: loopback_only (外网请求已阻断)</pre>';
+    } else {
+      left.innerHTML =
+        '<div style="font-weight:600;color:var(--ink);font-size:14.5px">对外共享 Vell（Streamable HTTP）</div>' +
+        '<p style="font-size:13px;color:var(--muted);margin-top:4px">默认关闭；开启读写授权时开放 65 个科研工具与 4 个提示模板，锁定或退出应用后令牌立即失效。</p>' +
+        '<pre class="code-pre">POST http://127.0.0.1:43819/mcp\nAuthorization: Bearer vell_session_***</pre>';
+    }
+
+    var btns = '';
+    if (conState.mcpDecision === 'allow') {
+      btns = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="badge badge-green">✓ 已允许本次调用（返回 5 篇候选论文）</span><button type="button" class="accent-link" style="font-size:12.5px" data-mcp-rst="1">重置</button></div>';
+    } else if (conState.mcpDecision === 'deny') {
+      btns = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="badge badge-red">✕ 已拒绝调用，未发送任何参数</span><button type="button" class="accent-link" style="font-size:12.5px" data-mcp-rst="1">重置</button></div>';
+    } else {
+      btns = '<div style="display:flex;gap:8px;margin-top:12px">' +
+        '<button type="button" class="app-btn-sm primary" data-mcp-decide="allow">允许一次</button>' +
+        '<button type="button" class="app-btn-sm" data-mcp-decide="deny">拒绝</button>' +
+      '</div>';
+    }
+
+    right.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center">' +
+        '<strong style="font-size:14.5px;color:var(--ink)">外部 MCP 调用确认</strong>' +
+        '<span class="badge">逐次确认</span>' +
+      '</div>' +
+      '<p style="font-size:13px;color:var(--muted);margin-top:4px">助手请求调用外部文献服务，执行前完整展示目标地址与参数：</p>' +
+      '<pre class="code-pre">scholar.papers.search({\n  "query": "retrieval depth open-domain QA",\n  "limit": 5\n})</pre>' +
+      btns;
+  }
+  $$('[data-proto-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      conState.proto = b.getAttribute('data-proto-btn');
+      $$('[data-proto-btn]').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+      renderConsole();
+    });
+  });
+  $('#console-right').addEventListener('click', function (e) {
+    var d = e.target.closest('[data-mcp-decide]');
+    if (d) { conState.mcpDecision = d.getAttribute('data-mcp-decide'); renderConsole(); return; }
+    if (e.target.closest('[data-mcp-rst]')) { conState.mcpDecision = null; renderConsole(); }
+  });
+  renderConsole();
+
+  // =========================================================================
+  // ACT 6 — SOURCE BUILD DRAWER & COPY
+  // =========================================================================
+  $('#toggle-build-btn').addEventListener('click', function () {
+    var dr = $('#build-drawer');
+    dr.hidden = !dr.hidden;
+  });
+  $('#copy-build-btn').addEventListener('click', function () {
+    var cmd = 'git clone https://github.com/Yurken/vell.git\ncd vell && pnpm install && pnpm desktop';
+    var txt = $('#copy-build-txt');
+    function done() {
+      txt.textContent = '已复制';
+      setTimeout(function () { txt.textContent = '复制'; }, 1800);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(cmd).then(done, done);
+    } else {
+      done();
+    }
+  });
+
+  // =========================================================================
+  // IN-APP SEARCH MODAL
+  // =========================================================================
+  var SEARCH_ITEMS = [
+    { grp: '工作区示例', scope: 'project', icon: 'file-text', title: 'Retrieval Depth in Open-Domain QA', sub: '第 7 页 · 图 3 峰值 74.2%', app: 'pdf', sec: '#top' },
+    { grp: '工作区示例', scope: 'project', icon: 'file-pen', title: '相关工作.tex · §2 编号引用与回跳', sub: '写作模块', app: 'write', sec: '#top' },
+    { grp: '工作区示例', scope: 'project', icon: 'flask', title: '实验记录 run #042 / #043', sub: 'seed 42 · 本机复测', app: 'experiments', sec: '#top' },
+    { grp: '产品能力', scope: 'features', icon: 'scan', title: '架构图解与本机张量试算', sub: '贯通研究全程', app: null, sec: '#features' },
+    { grp: '产品能力', scope: 'features', icon: 'pen-tool', title: '单栏 85 mm / 双栏 180 mm 科研绘图与思维导图', sub: '贯通研究全程', app: null, sec: '#features' },
+    { grp: '产品能力', scope: 'features', icon: 'lock', title: '送审快照 Submission v3 与审稿意见溯源', sub: '经得起审稿追问', app: null, sec: '#traceability' },
+    { grp: '产品能力', scope: 'features', icon: 'shield', title: 'Codex CLI 隔离会话与双向 MCP（65 个工具）', sub: '开放，且受你节制', app: null, sec: '#open-mcp' },
+    { grp: '产品能力', scope: 'features', icon: 'download', title: '下载 Vell 0.40.0（macOS / Windows）', sub: '获取安装包或打开原型', app: null, sec: '#download' }
+  ];
+  var sState = { open: false, scope: 'all', q: '', idx: 0, hits: [] };
+  var scrim = $('#search-scrim'), sInput = $('#search-input'), sList = $('#search-list');
+  var prevFocus = null;
+
+  function openSearch(trigger) {
+    prevFocus = trigger || document.activeElement;
+    sState.open = true;
+    sState.idx = 0;
+    scrim.hidden = false;
+    renderSearch();
+    setTimeout(function () { sInput.focus(); }, 10);
+  }
+  function closeSearch() {
+    sState.open = false;
+    scrim.hidden = true;
+    if (prevFocus && prevFocus.focus) prevFocus.focus();
+  }
+  function renderSearch() {
+    var q = sState.q.trim().toLowerCase();
+    sState.hits = SEARCH_ITEMS.filter(function (it) {
+      if (sState.scope !== 'all' && it.scope !== sState.scope) return false;
+      return !q || (it.title + ' ' + it.sub).toLowerCase().indexOf(q) !== -1;
+    });
+    if (sState.idx >= sState.hits.length) sState.idx = 0;
+    if (!sState.hits.length) {
+      sList.innerHTML = '<div style="padding:28px;text-align:center;color:var(--muted);font-size:13.5px">无匹配结果</div>';
+      return;
+    }
+    var byGrp = {};
+    sState.hits.forEach(function (it, i) {
+      if (!byGrp[it.grp]) byGrp[it.grp] = [];
+      byGrp[it.grp].push({ it: it, i: i });
+    });
+    sList.innerHTML = Object.keys(byGrp).map(function (g) {
+      return '<div class="search-grp">' + esc(g) + '</div>' +
+        byGrp[g].map(function (x) {
+          var on = x.i === sState.idx;
+          return '<button type="button" class="search-row' + (on ? ' active' : '') + '" role="option" aria-selected="' + on + '" data-shit="' + x.i + '">' +
+            '<span style="display:flex;align-items:center;gap:9px;min-width:0">' + ic(x.it.icon, 'ic-sm') + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)">' + esc(x.it.title) + '</span></span>' +
+            '<span style="font-size:12px;color:var(--faint);flex:none">' + esc(x.it.sub) + '</span>' +
+          '</button>';
+        }).join('');
+    }).join('');
+  }
+  function selectHit(i) {
+    var h = sState.hits[i];
+    if (!h) return;
+    closeSearch();
+    if (h.app) goAppView(h.app, { flash: h.app === 'pdf' });
+    scrollToEl($(h.sec));
+  }
+
+  $('#nav-search-btn').addEventListener('click', function () { openSearch($('#nav-search-btn')); });
+  $('#app-search-btn').addEventListener('click', function () { openSearch($('#app-search-btn')); });
+  $('#search-close').addEventListener('click', closeSearch);
+  scrim.addEventListener('click', function (e) { if (e.target === scrim) closeSearch(); });
+  sInput.addEventListener('input', function (e) { sState.q = e.target.value; sState.idx = 0; renderSearch(); });
+  $$('.s-scope').forEach(function (b) {
+    b.addEventListener('click', function () {
+      sState.scope = b.getAttribute('data-scope');
+      sState.idx = 0;
+      $$('.s-scope').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      renderSearch();
+      sInput.focus();
+    });
+  });
+  sList.addEventListener('click', function (e) {
+    var r = e.target.closest('[data-shit]');
+    if (r) selectHit(Number(r.getAttribute('data-shit')));
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (sState.open) closeSearch(); else openSearch();
+      return;
+    }
+    if (!sState.open) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
+    else if (e.key === 'ArrowDown' && sState.hits.length) { e.preventDefault(); sState.idx = (sState.idx + 1) % sState.hits.length; renderSearch(); }
+    else if (e.key === 'ArrowUp' && sState.hits.length) { e.preventDefault(); sState.idx = (sState.idx - 1 + sState.hits.length) % sState.hits.length; renderSearch(); }
+    else if (e.key === 'Enter' && sState.hits.length) { e.preventDefault(); selectHit(sState.idx); }
+  });
+
+  // Boot
+  syncThemeUI();
+  renderApp();
+})();
+</script>
+</body>
+</html>
