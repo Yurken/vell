@@ -208,7 +208,10 @@
   padding: 0 0.27em;
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
-  font-size: clamp(11px, 3.8cqi, 12.5px);
+  /* Leave space for a 40-character revision in an indented list, including
+     the wider monospace metrics used by WebKit on macOS. */
+  font-size: clamp(11px, 3.7cqi, 12.5px);
+  letter-spacing: -0.025em;
   line-height: 1.5;
 }
 .cx-reply .answer-markdown pre {

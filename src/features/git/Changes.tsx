@@ -109,7 +109,12 @@ export function Changes({ dir, repo, busy, blocked, run, recordRevision }: Props
             title={c.path}
             aria-label={(undo ? '已暂存' : '工作区') + ' · ' + status + ' · ' + c.path}
             aria-pressed={selected}
-            onClick={() => select({ action: 'diff', path: c.path, staged: undo })}
+            onClick={(e) => {
+              // WebKit does not focus a button on pointer click. Arrow navigation
+              // should start from the row whose diff is now visible.
+              e.currentTarget.focus({ preventScroll: true })
+              select({ action: 'diff', path: c.path, staged: undo })
+            }}
           >
             <File className="muted" />
             <span className="cut">{c.path.slice(slash + 1)}</span>
@@ -174,7 +179,10 @@ export function Changes({ dir, repo, busy, blocked, run, recordRevision }: Props
                 key={item.hash}
                 title={item.subject}
                 aria-pressed={selection?.action === 'show' && selection.hash === item.hash}
-                onClick={() => select({ action: 'show', hash: item.hash })}
+                onClick={(e) => {
+                  e.currentTarget.focus({ preventScroll: true })
+                  select({ action: 'show', hash: item.hash })
+                }}
               >
                 <GitCommitHorizontal />
                 <span className="fill cut">
