@@ -34,13 +34,13 @@
 
 ## 下载桌面版
 
-**[Vell v0.40.0](https://github.com/Yurken/vell/releases/tag/v0.40.0)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.40.0/SHA256SUMS.txt)
+**[Vell v0.41.3](https://github.com/Yurken/vell/releases/tag/v0.41.3)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.41.3/SHA256SUMS.txt)
 
 | 平台 | 安装包 | 怎么选 |
 | --- | --- | --- |
-| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.40.0/Vell-v0.40.0-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
-| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.40.0/Vell-v0.40.0-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
-| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.40.0/Vell-v0.40.0-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
+| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.41.3/Vell-v0.41.3-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
+| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.41.3/Vell-v0.41.3-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
+| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.41.3/Vell-v0.41.3-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
 
 当前开发版安装包未签名，macOS 版未公证。
 
@@ -112,6 +112,7 @@ Projects/
 - **当前项目**　启用模型工具后，在输入框上方点「当前项目」调整工作范围。可以直接问「找出与这篇论文结论相反的实验，核对日志并给出出处」。修改项目、联网、选择文件或导出前，助手会请你确认。
 - **指定原文**　打开论文后问「这一页的结论有什么依据？」。指定页码、选区或研读范围时，首条请求只提供位置，模型通过工具按需读取原文。
 - **本次资料**　一次最多拖入 12 个文件。PDF 可选单页、范围或全文，截图在桌面端使用本机文字识别。发送前可预览和移除。手动添加的资料限定本轮查阅范围，普通文本随问题发送。附件不会自动进入文献库。
+- **附图提问**　点「添加图片」或把图片粘贴到输入框。点击缩略图可预览，按回车或点「发送」会直接把问题和附件发给所选模型。需要先核对材料时，打开「本次资料」。
 - **对话历史**　Vell 根据模型可用的上下文空间，优先带上当前对话中仍获授权的近期问答，较早内容可能汇成摘要。仅限本轮的资料和相关问答不会带入后续对话。
 - **关联文件夹**　在「工作范围」里关联、更换或解除本机目录。Vell 只读浏览子目录、搜索文件名和文本，可分段读取 UTF-8 文本（单文件最多 8 MiB）和按页读取带文字的 PDF（最多 64 MiB）。隐藏文件、链接和识别出的敏感文件会跳过。
 - **远程查阅**　默认允许助手查阅当前项目和关联文件夹。若希望每次新建对话或切换模型后，远程模型首次读取项目资料前都先征得同意，在「设置 → 通用」关闭「默认允许 Vell 助手读取项目文件」。
@@ -173,6 +174,8 @@ Codex 使用自己的登录凭据和额度。问题、获准使用的近期问�
 <summary><strong>科研绘图 · 从实验指标到投稿插图</strong></summary>
 
 用「从模板新建」打开可编辑示例，或添加模块、特征图、矩阵、文字和图片。双击改文字，从圆点拖出连线。按住 <kbd>Shift</kbd> 多选，或从空白处框选后对齐、分布和复制。移动分组框可带动框内元素。
+
+选择支持识图和工具调用的模型，附上参考图，请 Vell 按分区、组件与连线重绘。收到首批图元时，Vell 会在主画布上预览，后续批次在同一张图上继续绘制。点「显示整批」可跳过当前批次的动画。点「后台绘制」可回到原画布继续工作，之后从对话中查看进度或完成的草图。完成后点「新建画布并打开」，即可双击改字、选中上级分组或拖动组件。绑定的连线会跟随组件移动。细小公式和曲线请对照原图复核。
 
 「导入绘图数据」支持粘贴带表头的表格、读取 UTF-8 CSV 或 TSV，以及选择项目中已记录的实验指标。图中保存的是当时的数据副本。模板点群只作示意。使用助手分析时，发送前可以查看图中文字、连线或已选数据列。
 
