@@ -2,6 +2,16 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { clamp, type DiagramNode } from './diagram'
 import { selectionBounds } from './diagramTransforms'
 
+// Measure the sheet itself. Scroll extents may include asymmetric padding
+// and engines round fractional scroll offsets differently.
+function alignPaper(view: HTMLElement, paper: DOMRect, x: number, y: number) {
+  const frame = view.getBoundingClientRect()
+  view.scrollTo(
+    Math.round(view.scrollLeft + paper.left + x * paper.width - frame.left - frame.width / 2),
+    Math.round(view.scrollTop + paper.top + y * paper.height - frame.top - frame.height / 2),
+  )
+}
+
 export function useDiagramViewport(sheetWidth: number, height: number) {
   const viewport = useRef<HTMLDivElement>(null)
   const overlay = useRef<SVGSVGElement>(null)
@@ -10,8 +20,8 @@ export function useDiagramViewport(sheetWidth: number, height: number) {
   const anchor = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const center = useCallback(() => {
     const view = viewport.current
-    if (!view) return
-    view.scrollTo((view.scrollWidth - view.clientWidth) / 2, (view.scrollHeight - view.clientHeight) / 2)
+    const paper = overlay.current?.getBoundingClientRect()
+    if (view && paper) alignPaper(view, paper, 0.5, 0.5)
   }, [])
   const scale = useCallback((value: number, clientX?: number, clientY?: number) => {
     const sheet = overlay.current?.getBoundingClientRect()
@@ -66,12 +76,19 @@ export function useDiagramViewport(sheetWidth: number, height: number) {
     let position = { x: 0.5, y: 0.5 }
     let width = view.clientWidth
     let height = view.clientHeight
+    let restoredLeft = view.scrollLeft
+    let restoredTop = view.scrollTop
     function remember() {
       // Browsers can clamp a scroll offset before the resize observer runs.
       if (view.clientWidth !== width || view.clientHeight !== height) return
+      // A scroll event from our own resize correction is not a new pan.
+      // Reusing its rounded offset accumulates drift across narrow widths.
+      if (view.scrollLeft === restoredLeft && view.scrollTop === restoredTop) return
       const paper = overlay.current?.getBoundingClientRect()
       const frame = view.getBoundingClientRect()
       if (!paper?.width || !paper.height) return
+      restoredLeft = view.scrollLeft
+      restoredTop = view.scrollTop
       position = {
         x: (frame.left + frame.width / 2 - paper.left) / paper.width,
         y: (frame.top + frame.height / 2 - paper.top) / paper.height,
@@ -82,11 +99,9 @@ export function useDiagramViewport(sheetWidth: number, height: number) {
       height = view.clientHeight
       const paper = overlay.current?.getBoundingClientRect()
       if (!paper) return
-      const frame = view.getBoundingClientRect()
-      view.scrollBy(
-        paper.left + position.x * paper.width - frame.left - frame.width / 2,
-        paper.top + position.y * paper.height - frame.top - frame.height / 2,
-      )
+      alignPaper(view, paper, position.x, position.y)
+      restoredLeft = view.scrollLeft
+      restoredTop = view.scrollTop
     })
     view.addEventListener('scroll', remember, { passive: true })
     observer.observe(view)

@@ -618,11 +618,20 @@ test('MCP 分批实时绘图限制共享项目和续绘权限，取消不落盘�
   expect((await call(page, name, { ...last, part: 3 })).isError).toBe(true)
   expect((await call(page, name, { ...last, drawing: 'bad' })).isError).toBe(true)
   expect((await call(page, name, { ...last, drawing: start.drawing })).isError).toBe(true)
+  // The label is already visible while its cursor is still drawing. Take over only after both nodes are committed.
+  await expect(page.locator('.drawing-live .drawing-activity')).toContainText('等待下一批图元')
   await button(page, '接管画布').click()
   const waiting = call(page, name, last)
   await expect(button(page, '模块 · 起点')).toBeVisible()
   await button(page, '让 AI 继续').click()
   const result = (await waiting).structuredContent
-  expect(result).toMatchObject({ status: 'saved', nodeCount: 3, sections: 1, textCount:2, connectedEdges:1, drawing: { completed: 4, total: 4 } })
+  expect(result).toMatchObject({
+    status: 'saved',
+    nodeCount: 3,
+    sections: 1,
+    textCount: 2,
+    connectedEdges: 1,
+    drawing: { completed: 4, total: 4 },
+  })
   await expect(button(page, '文字 · 终点')).toBeVisible()
 })
