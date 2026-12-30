@@ -63,40 +63,6 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     }
     after()
   }
-  const close = (tab: Tab) => {
-    if (project.pinned?.includes(tab)) return
-    if (project.view === tab) {
-      const index = project.tabs.indexOf(tab)
-      activate(project.tabs[index - 1] ?? project.tabs[index + 1] ?? 'home')
-    }
-    edit((p) => {
-      if (p.view !== tab) {
-        p.tabs = p.tabs.filter((t) => t !== tab)
-        p.recent = [tab, ...(p.recent ?? []).filter((t) => t !== tab)].slice(0, 10)
-      }
-    })
-  }
-  const reopen = useCallback(() => {
-    const tab = project.recent?.find((t) => !project.tabs.includes(t))
-    if (tab) activate(tab)
-  }, [activate, project.recent, project.tabs])
-  function pin(tab: Tab) {
-    edit((p) => {
-      const pinned = (p.pinned ??= [])
-      if (pinned.includes(tab)) p.pinned = pinned.filter((t) => t !== tab)
-      else pinned.push(tab)
-      p.tabs.sort((a, b) => Number(p.pinned?.includes(b)) - Number(p.pinned?.includes(a)))
-    })
-  }
-  function reorder(from: Tab, to: Tab) {
-    edit((p) => {
-      const i = p.tabs.indexOf(from),
-        j = p.tabs.indexOf(to)
-      if (i < 0 || j < 0 || !!p.pinned?.includes(from) !== !!p.pinned?.includes(to)) return
-      p.tabs.splice(i, 1)
-      p.tabs.splice(j, 0, from)
-    })
-  }
   function showRun(id: string, fromSearch: boolean) {
     if (!project.runs.some((r) => r.id === id)) return
     if (!isLatestRun(project, id)) edit(visitRun(id))
@@ -189,10 +155,6 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     closeSubmitted: () => setSubmitted(undefined),
     goBack: () => visit('back'),
     goForward: () => visit('forward'),
-    close,
-    pin,
-    reorder,
-    reopen,
     returnFromSource,
     noteId: project.noteId,
     pick,

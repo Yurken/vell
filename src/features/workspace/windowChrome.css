@@ -54,20 +54,11 @@
     width: 26px;
     padding-inline: 0;
   }
-  .top .tabs {
-    margin-inline: 1px;
-  }
-  .top .tab {
-    padding-inline: 2px;
-  }
 }
 
 @container vell-toolbar (max-width: 340px) {
   .top > :is(.icon, .search-return) {
     flex-shrink: 1;
     min-width: 18px;
-  }
-  .top .tabs {
-    min-width: 34px;
   }
 }

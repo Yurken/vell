@@ -23,10 +23,10 @@ async function edit(p: Page, text: string) {
 
 test('思维导图支持键盘编辑、撤销重做、缩放、折叠和跨重启定位', async ({ page: p }) => {
   await create(p, '文献综述')
-  await expect(p.locator('.tabs [aria-current="page"]')).toHaveText('文献综述')
+  await expect(p.getByRole('main')).toHaveAccessibleName('文献综述')
   await p.keyboard.press('Tab')
   await edit(p, '研究方法')
-  await expect(p.locator('.tabs [aria-current="page"]')).toHaveText('文献综述')
+  await expect(p.getByRole('main')).toHaveAccessibleName('文献综述')
   await button(p, '添加子节点').click()
   await edit(p, '时间邻域采样')
   await p.keyboard.press('Enter')
@@ -44,7 +44,7 @@ test('思维导图支持键盘编辑、撤销重做、缩放、折叠和跨重�
   await button(p, '适应画布').click()
   await topic(p, '文献综述').dblclick()
   await edit(p, '综述大纲')
-  await expect(p.locator('.tabs [aria-current="page"]')).toHaveText('综述大纲')
+  await expect(p.getByRole('main')).toHaveAccessibleName('综述大纲')
   await topic(p, '研究方法').click()
   await button(p, '折叠分支').click()
   await expect(topic(p, '时间邻域采样')).toHaveCount(0)

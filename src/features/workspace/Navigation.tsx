@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useMcp } from '../mcp/session'
 import { useAvailableVersion } from '../preferences/appUpdates'
-import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { projectNames, foldedName } from './projectNames'
 import {
   ChevronLeft,
@@ -14,18 +14,13 @@ import {
   Minimize2,
   Monitor,
   Moon,
-  Plus,
-  Pin,
-  PinOff,
   Radio,
-  RotateCcw,
   Settings2,
   Sun,
-  X,
 } from 'lucide-react'
 import type { Project, Tab, Theme, Go } from '../../shared/model'
 import { IconButton, Logo } from '../../shared/ui'
-import { tabTitle, useTabNavigation } from './useTabNavigation'
+import { usePageNavigation } from './usePageNavigation'
 import type { useNavigation } from './useNavigation'
 import type { SearchReturn } from './useWorkspaceSearch'
 import { ReturnAction } from './ReturnAction'
@@ -35,7 +30,6 @@ import { NavigationLinks, RecentLinks, TabIcon } from './NavigationLinks'
 import { SidebarControls, SidebarHeader } from './SidebarHeader'
 import { useLockAction } from '../preferences/LockBoundary'
 import { dragRegion } from './useWindowChrome'
-import './tabs.css'
 export { TabIcon }
 export function Sidebar({
   project: p,
@@ -158,7 +152,7 @@ export function Sidebar({
   )
 }
 
-export function TabBar({
+export function WorkspaceToolbar({
   project: p,
   nav,
   tools,
@@ -179,7 +173,7 @@ export function TabBar({
   toggleFocus: () => void
   onSplit: () => void
 }) {
-  const tabList = useTabNavigation(p, nav)
+  usePageNavigation(p, nav)
   const mac = /Mac/.test(navigator.platform)
   return (
     <header className="top row" {...dragRegion}>
@@ -201,87 +195,6 @@ export function TabBar({
         disabled={!nav.forward}
       >
         <ChevronRight />
-      </ToolbarIcon>
-      <div
-        ref={tabList}
-        className="tabs"
-        {...dragRegion}
-        onWheel={(e) => {
-          e.currentTarget.scrollLeft += e.deltaY
-        }}
-      >
-        {p.tabs.map((t) => {
-          const title = tabTitle(p, t)
-          return (
-            <div
-              key={t}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData('application/x-vell-tab', t)}
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes('application/x-vell-tab')) e.preventDefault()
-              }}
-              onDrop={(e) => {
-                const from = e.dataTransfer.getData('application/x-vell-tab')
-                if (from) {
-                  e.preventDefault()
-                  nav.reorder(from as Tab, t)
-                }
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                nav.pin(t)
-              }}
-              className={p.view === t ? 'tab selected' : 'tab'}
-            >
-              <ToolbarText
-                title={title}
-                aria-current={t === p.view ? 'page' : undefined}
-                onClick={() => nav.activate(t)}
-              >
-                <TabIcon id={t} />
-                <span className="cut">{title}</span>
-              </ToolbarText>
-              {p.pinned?.includes(t) ? (
-                <ToolbarIcon
-                  title="取消固定"
-                  label={'取消固定 ' + title}
-                  className="pinned"
-                  onClick={() => nav.pin(t)}
-                >
-                  <PinOff />
-                </ToolbarIcon>
-              ) : (
-                <>
-                  <ToolbarIcon
-                    title="固定标签"
-                    label={'固定 ' + title}
-                    className="pin-tab"
-                    onClick={() => nav.pin(t)}
-                  >
-                    <Pin />
-                  </ToolbarIcon>
-                  {(p.tabs.length > 1 || t !== 'home') && (
-                    <ToolbarIcon title="关闭标签" label={'关闭 ' + title} onClick={() => nav.close(t)}>
-                      <X />
-                    </ToolbarIcon>
-                  )}
-                </>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      {p.recent?.some((t) => !p.tabs.includes(t)) && (
-        <ToolbarIcon
-          label="重新打开关闭的标签"
-          aria-keyshortcuts="Control+Shift+T Meta+Shift+T"
-          onClick={nav.reopen}
-        >
-          <RotateCcw />
-        </ToolbarIcon>
-      )}
-      <ToolbarIcon label="打开资料" onClick={openSearch}>
-        <Plus />
       </ToolbarIcon>
       <div className="fill" {...dragRegion} />
       <PageTools view={p.view} {...tools} />

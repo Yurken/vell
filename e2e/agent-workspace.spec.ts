@@ -834,8 +834,8 @@ test('跨模型和模块追问沿用文献，确认后新建可编辑的画布�
   await back.click()
   await expect(button(page, '模块 · 用户修订')).toBeVisible()
   await page
-    .locator('.top .tabs')
-    .getByText(/Vell 科研工作区/)
+    .getByRole('navigation', { name: '最近', exact: true })
+    .getByRole('button', { name: /打开文献 · Vell 科研工作区/ })
     .click()
   await expect(number).toHaveValue('7')
   await page

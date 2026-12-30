@@ -269,7 +269,7 @@ test('macOS 顶栏只在空白处拖窗，收起侧栏后随全屏切换留出�
     await expect(page.locator(selector)).toHaveAttribute('data-tauri-drag-region')
   }
   await expect(page.locator('#left .brand')).toBeHidden()
-  await expect(page.locator('button[data-tauri-drag-region], .tab[data-tauri-drag-region]')).toHaveCount(0)
+  await expect(page.locator('button[data-tauri-drag-region]')).toHaveCount(0)
   await button(page, '收起侧栏').click()
   await expect.poll(() => navX(page)).toBeGreaterThanOrEqual(84)
   for (const fullscreen of [true, false]) {
@@ -285,26 +285,23 @@ test('macOS 顶栏只在空白处拖窗，收起侧栏后随全屏切换留出�
   await expect(button(page, '收起侧栏')).toBeVisible()
 })
 
-test('macOS 顶栏拖动标签可以重新排序，标签挤满后仍能拖动专注窗口', async ({ page }) => {
+test('macOS 从左栏打开多个模块后顶栏无页签，专注模式仍保留拖动区域', async ({ page }) => {
   await macDesktop(page)
   await expandFromRail(page)
   const open = (name: string) => page.locator('#left .nav').filter({ hasText: name }).first().click()
   await open('笔记')
-  const tabs = page.locator('header.top .tab')
-  await tabs.nth(1).dragTo(tabs.first())
-  await expect(tabs.first()).toContainText('笔记')
-  await expect(tabs.first()).toHaveClass(/selected/)
   for (const name of ['绘图', '实验', '投稿', '文献库', '证据关系', '思维导图', '写作']) await open(name)
   await button(page, '专注模式').click()
   await expect.poll(() => navX(page)).toBeGreaterThanOrEqual(84)
-  await expect(tabs.locator('[aria-current="page"]')).toBeInViewport()
+  await expect(page.locator('header.top .tabs, header.top .tab')).toHaveCount(0)
+  await expect(page.getByLabel('段落正文')).toBeInViewport()
   const gap = page.locator('header.top > .fill[data-tauri-drag-region]')
   await expect.poll(() => gap.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(32)
   await button(page, '退出专注').click()
   await expect(button(page, '收起侧栏')).toBeVisible()
 })
 
-test('macOS 最小窗口分屏时，项目导航、当前标签和右端操作仍可使用', async ({ page }) => {
+test('macOS 最小窗口分屏时，项目导航、历史和右端操作仍可使用', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await macDesktop(page)
   await page.getByText(/打开示例文献/).click()
@@ -316,7 +313,7 @@ test('macOS 最小窗口分屏时，项目导航、当前标签和右端操作�
   await expect.poll(() => navX(page)).toBeGreaterThanOrEqual(84)
   const top = page.locator('header.top')
   await expect.poll(() => top.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await expect(top.locator('.tab.selected > button').first()).toBeInViewport()
+  await expect(top.getByRole('button', { name: '后退', exact: true })).toBeInViewport()
   await button(page, '打开 Vell').click()
   await expect(page.locator('.panel-tabs')).toBeVisible()
 })

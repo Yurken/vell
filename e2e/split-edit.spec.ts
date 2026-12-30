@@ -28,7 +28,7 @@ async function choose(p: Page, term: string) {
   await modal.getByRole('searchbox').fill(term)
   await modal.locator('.list-row').filter({ hasText: term }).click()
 }
-test('两篇 PDF 分别记住分屏页与缩放，独立标签可原位返回，页码引用直接附在当前段落', async ({ page: p }) => {
+test('两篇 PDF 分别记住分屏页与缩放，主区域阅读后可原位返回，页码引用直接附在当前段落', async ({ page: p }) => {
   await open(p)
   const text = '以两种估计方法交叉验证。'
   await p.getByLabel('段落正文').fill(text)
@@ -55,7 +55,7 @@ test('两篇 PDF 分别记住分屏页与缩放，独立标签可原位返回，
   await expect(p.locator('.rd-scale')).toHaveText('110%')
   await click(p, '后退')
   await expect(counter(p)).toHaveValue('4')
-  await click(p, '在独立标签阅读')
+  await click(p, '在主区域阅读')
   await expect(p.locator('.split-paper')).toHaveCount(0)
   await expect(counter(p)).toHaveValue('4')
   await jump(p, 8)
@@ -101,7 +101,7 @@ test('分屏比例可拖动、键盘微调、重启保留并在 900 像素窄窗
   await expect(slider).toHaveAttribute('aria-valuenow', '50')
 })
 
-test('切到笔记并重启，写作标签回到原分屏，独立阅读页和手动关闭状态各自保留', async ({ page: p }) => {
+test('切到笔记并重启，从侧栏回到原写作分屏，独立阅读页和手动关闭状态各自保留', async ({ page: p }) => {
   await open(p)
   await jump(p, 7)
   const slider = p.getByRole('separator', { name: '调整写作区宽度' })
@@ -130,7 +130,7 @@ test('切到笔记并重启，写作标签回到原分屏，独立阅读页和�
   await expect(counter(p)).toHaveValue('7')
   await click(p, '关闭分屏')
   await nav('笔记')
-  await p.locator('.tabs .tab > button:first-child').filter({ hasText: '未命名文稿' }).click()
+  await nav('写作')
   await expect(field).toHaveValue('原始值已核对')
   await expect(p.locator('.split-head')).toHaveCount(0)
   await p.keyboard.press('Control+Shift+Tab')

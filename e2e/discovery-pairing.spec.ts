@@ -293,7 +293,7 @@ test('缺年同题可独立保留，多条同名候选按具体 DOI 选择，仅
   expect(after.candidates).toEqual(kept.filter((item) => item.doi !== '10.7777/two'))
 })
 
-test('返回原文件的滚动位置，重新打开已关闭的全文标签不会带回临时检索', async ({ page }) => {
+test('返回原文件的滚动位置，重启后恢复全文不会带回临时检索', async ({ page }) => {
   const records = Array.from({ length: 25 }, (_, i) => ris('待核记录' + i, '10.7777/review' + i))
   await file(page, records)
   const d = discover(page)
@@ -308,8 +308,8 @@ test('返回原文件的滚动位置，重新打开已关闭的全文标签不�
   await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeCloseTo(top, 0)
   await button(item, '打开全文').click()
   await expect(button(page, '返回发现文献')).toBeVisible()
-  await button(page, '关闭 待核记录18').click()
-  await button(page, '重新打开关闭的标签').click()
+  await expect(page.locator('#left .save-state')).toHaveText('已保存到本机')
+  await page.reload()
   await expect(page.locator('.rd-page canvas').first()).toBeVisible()
   await expect(button(page, '返回发现文献')).toHaveCount(0)
 })

@@ -53,7 +53,7 @@ test('侧栏快捷入口可独立隐藏，文稿可就地校验、预览幻灯�
   await search.fill('绘图')
   await expect(dialog(page, '搜索项目').locator('.search-entry')).toHaveCount(1)
   await search.press('Enter')
-  await expect(page.locator('.tabs .tab.selected')).toHaveText('绘图')
+  await expect(page.getByLabel('绘图画布', { exact: true })).toBeVisible()
   await button(page.locator('.top'), '后退').click()
   await expect(body).toHaveValue('保留这段尚未定稿的文字')
 })

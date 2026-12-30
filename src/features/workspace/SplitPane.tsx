@@ -90,7 +90,7 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
           <ChevronDown />
         </ToolbarText>
         <div className="fill" {...dragRegion} />
-        <ToolbarIcon label="在独立标签阅读" onClick={nav.openFull}>
+        <ToolbarIcon label="在主区域阅读" onClick={nav.openFull}>
           <PanelRightOpen />
         </ToolbarIcon>
       </div>

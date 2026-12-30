@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createProject, currentDraft, newBlock, paperTab, type Project } from '../../shared/model'
 import { createPlot } from '../plots/model'
 import { createPaper, currentLocation, find, navigate, newNote, travel } from '../workspace/shared'
-import { tabTitle } from '../workspace/useTabNavigation'
+import { pageTitle } from '../workspace/usePageNavigation'
 import { resultKey } from './continuation'
 import { resultLimit, workspaceSearch } from './workspaceSearch'
 
@@ -32,7 +32,7 @@ describe('跨项目本地检索', () => {
     p.history = { back: [currentLocation(p)], forward: [] }
     navigate(p, hits[1])
     b.name = '第二组'
-    expect(tabTitle(p, 'plots')).toBe('第二组')
+    expect(pageTitle(p, 'plots')).toBe('第二组')
     travel(p, 'back')
     expect(p.plotId).toBe(a.id)
     p.plots = [a]

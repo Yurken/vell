@@ -2,12 +2,7 @@ import { useEffect, useState, type FocusEvent, type PointerEvent } from 'react'
 
 function clipped(button: HTMLButtonElement) {
   const text = button.querySelector('span')
-  if (!text) return false
-  if (!text.clientWidth || text.scrollWidth > text.clientWidth) return true
-  // A short title may also be partially outside the horizontally scrolling strip.
-  const strip = button.closest('.tabs')?.getBoundingClientRect()
-  const rect = text.getBoundingClientRect()
-  return !!strip && (rect.left < strip.left - 1 || rect.right > strip.right + 1)
+  return !!text && (!text.clientWidth || text.scrollWidth > text.clientWidth)
 }
 
 export function useToolbarHint(onlyClipped: boolean) {

@@ -11,7 +11,8 @@ import { useModelSession, type ApplySettings } from './features/workspace/useMod
 import { type Workspace } from './shared/model'
 import { useWorkflow } from './features/workspace/useWorkflow'
 import { SaveAlert } from './features/workspace/SaveAlert'
-import { Sidebar, TabBar } from './features/workspace/Navigation'
+import { Sidebar, WorkspaceToolbar } from './features/workspace/Navigation'
+import { pageTitle } from './features/workspace/usePageNavigation'
 import { SidebarToggle } from './features/workspace/SidebarHeader'
 import { useWorkspace, workspaceStore as store } from './features/workspace/useWorkspace'
 import { SplitPane } from './features/workspace/SplitPane'
@@ -82,7 +83,7 @@ function WorkArea({
 }) {
   const workflow = useWorkflow(workspace, apiKey, applySettings, panel.popup)
   useEffect(checkAtStartup, [])
-  // Keep expanded history mounted logically while a record is open in another tab.
+  // Keep expanded history mounted logically while a record is open on another page.
   const [journeyLimit, setJourneyLimit] = useState(8)
   const {
     common,
@@ -166,8 +167,8 @@ function WorkArea({
           saveStatus={files.busy ? '正在导入…' : saveStatus}
         />
       )}
-      <main id="middle">
-        <TabBar
+      <main id="middle" aria-label={pageTitle(project, view)}>
+        <WorkspaceToolbar
           project={project}
           nav={nav}
           tools={workflow.toolLauncher}

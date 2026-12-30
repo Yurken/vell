@@ -47,7 +47,7 @@ test('项目概览只保留一个研究问题，按实际日期显示计划版�
   await action(page, '查看当前计划').click()
   const selected = plan(page).locator('.relation-body .prose')
   await expect(selected).toHaveText('增加至五组')
-  await expect(page.locator('header.top .tab')).toHaveCount(1)
+  await expect(page.getByRole('main')).toHaveAccessibleName('项目概览')
   await action(page, '后退').click()
   await expect(selected).toHaveText('独立复核')
   await expect(nav(page, '项目概览')).toHaveAttribute('aria-current', 'page')

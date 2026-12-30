@@ -33,6 +33,36 @@
   border-color: var(--ink);
   font-weight: 560;
 }
+.panel-tabs > button[aria-pressed]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -5px;
+  background: var(--hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.panel-tabs > button[aria-pressed='false']::before {
+  bottom: -2px;
+}
+.panel-tabs > button[aria-pressed] {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+.panel-tabs > button[aria-pressed]:hover {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .panel-tabs > button[aria-pressed]:hover::before {
+    opacity: 0.64;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel-tabs > button[aria-pressed]::before {
+    transition: opacity 120ms ease-out;
+  }
+}
 .side-list {
   padding: 20px var(--pad);
   font-size: 14px;

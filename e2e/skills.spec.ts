@@ -28,11 +28,11 @@ test('未连接模型也能在任务栏打开内置技能，关闭弹窗后保�
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
     await expect(prompt(page)).toHaveValue('保留我的问题草稿')
-    await expect(page.locator('.tabs .tab')).toHaveText(['项目概览'])
+    await expect(page.locator('#left .nav[aria-current="page"]')).toHaveAccessibleName('项目概览')
   }
   await openSkill(page, '绘图')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.locator('.tabs .tab.selected')).toHaveText('绘图')
+  await expect(page.locator('#left .nav[aria-current="page"]')).toHaveAccessibleName('绘图')
   await expect(prompt(page)).toHaveValue('保留我的问题草稿')
   await expect(page.locator('#right .exchange')).toHaveCount(0)
 })

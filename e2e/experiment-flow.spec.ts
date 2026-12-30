@@ -85,7 +85,7 @@ test('从实验对比绘制所选指标，图中只保留观测值，返回时�
   await button(page, '对比上版').click()
   await page.getByLabel('对比指标').selectOption('acc')
   await button(page, '绘制对比图').click()
-  await expect(page.locator('.tabs .tab.selected')).toHaveText('acc 对比')
+  await expect(page.getByRole('main')).toHaveAccessibleName('acc 对比')
   const chart = page.getByRole('img', { name: '柱状图 · acc 对比', exact: true })
   await expect(chart).toBeVisible()
   const saved = await project(page)
@@ -104,7 +104,7 @@ test('从实验对比绘制所选指标，图中只保留观测值，返回时�
   await expect(page.getByLabel('对比指标')).toHaveValue('acc')
   await page.getByLabel('对比指标').selectOption('time')
   await button(page, '绘制对比图').click()
-  await expect(page.locator('.tabs .tab.selected')).toHaveText('time 对比')
+  await expect(page.getByRole('main')).toHaveAccessibleName('time 对比')
   await page.locator('#left .proj').click()
   await page.getByLabel('项目名称').fill('别的项目')
   await dialog(page).getByRole('button', { name: '新建项目' }).click()
@@ -119,7 +119,7 @@ test('从实验对比绘制所选指标，图中只保留观测值，返回时�
   await expect(chart).toBeVisible()
   await expect(page.getByLabel('切换绘图')).toHaveValue(saved.plotId!)
   await button(page, '后退').click()
-  await expect(page.locator('.tabs .tab.selected')).toHaveText('time 对比')
+  await expect(page.getByRole('main')).toHaveAccessibleName('time 对比')
 })
 
 test('失败实验可诊断，残留的观测值不进入对比图、文稿或助手分析', async ({ page }) => {

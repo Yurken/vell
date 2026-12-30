@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { currentDraft, paperTab, type Project, type Tab } from '../../shared/model'
 import { noteTitle } from '../notes/markdown'
 import { label } from './find'
 import type { useNavigation } from './useNavigation'
 
-// Document names belong to the tab strip. Navigation and return links keep their module labels.
-export function tabTitle(p: Project, tab: Tab) {
+// Name the main landmark after the current document. Sidebar links keep their module names.
+export function pageTitle(p: Project, tab: Tab) {
   if (tab === 'notes') {
     const note = p.notes.find((n) => n.id === p.noteId) ?? p.notes.find((n) => n.pinned) ?? p.notes[0]
     if (note) return note.title?.trim() || note.fileName?.trim() || noteTitle(note)
@@ -30,37 +30,13 @@ export function tabTitle(p: Project, tab: Tab) {
   return label(p, tab)
 }
 
-export function useTabNavigation(project: Project, nav: ReturnType<typeof useNavigation>) {
-  const tabs = useRef<HTMLDivElement>(null)
-  const orderKey = project.tabs.join('|')
-  useLayoutEffect(() => {
-    const bar = tabs.current
-    const selected = bar?.querySelector<HTMLElement>('.tab.selected')
-    if (!bar || !selected) return
-    const reveal = () => {
-      const x = selected.offsetLeft
-      const end = x + selected.offsetWidth
-      if (x < bar.scrollLeft || selected.offsetWidth > bar.clientWidth) bar.scrollLeft = x
-      else if (end > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = end - bar.clientWidth
-    }
-    reveal()
-    const observer = new ResizeObserver(reveal)
-    observer.observe(bar)
-    observer.observe(selected)
-    return () => observer.disconnect()
-  }, [project.id, project.view, orderKey])
-
+export function usePageNavigation(project: Project, nav: ReturnType<typeof useNavigation>) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open],[aria-modal="true"]'))
         return
       const ctrl = e.ctrlKey && !e.altKey && !e.metaKey
       const cmd = e.metaKey && !e.altKey && !e.ctrlKey
-      if ((ctrl || cmd) && e.shiftKey && e.key.toLowerCase() === 't') {
-        e.preventDefault()
-        if (!e.repeat) nav.reopen()
-        return
-      }
       const bracket = e.code === 'BracketLeft' ? -1 : e.code === 'BracketRight' ? 1 : 0
       let cycle = 0
       if (ctrl && e.key === 'Tab') cycle = e.shiftKey ? -1 : 1
@@ -88,5 +64,4 @@ export function useTabNavigation(project: Project, nav: ReturnType<typeof useNav
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [project, nav])
-  return tabs
 }

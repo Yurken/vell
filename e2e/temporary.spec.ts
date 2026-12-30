@@ -119,6 +119,6 @@ test('空白工作台拖入首份 PDF 只预览，可在保留时新建项目或
   await page.locator('.proj').click()
   await page.getByRole('dialog').getByText('项目乙').click()
   await expect(page.locator('.proj')).toContainText('项目乙')
-  await expect(page.locator('.tab.selected')).toContainText('first')
+  await expect(page.getByRole('main')).toHaveAccessibleName(/first/)
   await expect(current).toHaveValue('4')
 })
