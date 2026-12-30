@@ -34,13 +34,13 @@
 
 ## 下载桌面版
 
-**[Vell v0.41.3](https://github.com/Yurken/vell/releases/tag/v0.41.3)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.41.3/SHA256SUMS.txt)
+**[Vell v0.42.0](https://github.com/Yurken/vell/releases/tag/v0.42.0)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.42.0/SHA256SUMS.txt)
 
 | 平台 | 安装包 | 怎么选 |
 | --- | --- | --- |
-| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.41.3/Vell-v0.41.3-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
-| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.41.3/Vell-v0.41.3-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
-| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.41.3/Vell-v0.41.3-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
+| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
+| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
+| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.42.0/Vell-v0.42.0-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
 
 当前开发版安装包未签名，macOS 版未公证。
 
