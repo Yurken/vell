@@ -93,7 +93,6 @@ test('书目可在缺 PDF 时更正，同名引用同步、旧版独立、拒绝
   expect((await project(p)).drafts[0].frozenPapers).toEqual(saved.frozenPapers)
   await p.reload()
   await expect(cites(p).last()).toContainText('修订题名')
-  await p.locator('.writing').getByRole('button', { name: 'LaTeX' }).click()
   await expect(p.locator('.tex')).toContainText('\\bibitem{Zhou24} 周言. 修订题名. 2024')
 })
 

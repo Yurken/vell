@@ -1,4 +1,5 @@
 import { openSkill } from './openSkill'
+import { calls, completedMaterials, connectAgent, setup } from './assistantFixture'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 import { expectNote } from './noteEditor'
 import { readFile } from 'node:fs/promises'
@@ -72,6 +73,7 @@ test('分屏写作、跳回引文和检索全文不会覆盖独立阅读位置',
 })
 test('原句建立假设、查看历史、关联实验，证据关系可从原文反查', async ({ page }) => {
   await seed(page)
+  await connectAgent(page)
   await words(page).selectText()
   await action(page, '更多选区操作').click()
   await action(page, '添加到研究计划').click()
@@ -100,7 +102,9 @@ test('原句建立假设、查看历史、关联实验，证据关系可从原�
   await expect(page.locator('.ev-group')).toHaveCount(1)
   await expect(page.locator('.ev-group li')).toHaveCount(2)
   await action(page, '核对引用').click()
-  await expect(page.locator('.assistant-files')).toContainText('第 7 页')
+  const evidence = await completedMaterials(page)
+  expect(evidence).toContain(phrase)
+  expect(evidence).toContain('控制时间范围和数据划分')
   await page.locator('.ev-group li button').last().click()
   await expect(page.getByRole('dialog')).toContainText('F1 = 78.1%')
   await page.getByRole('dialog').locator('.cite').click()
@@ -128,7 +132,7 @@ test('本地校验定位段落，汇报和可携带资料包能独立解压且�
   await page.getByText('开始写作').click()
   await page.getByLabel('文稿标题').fill('数据对比')
   await page.getByLabel('段落正文').fill('样本量为 32。')
-  await page.getByLabel('询问 Vell', { exact: true }).fill('不得写入导出的对话')
+  await page.getByLabel('Vell 任务说明', { exact: true }).fill('不得写入导出的对话')
   await openSkill(page, '文稿校验')
   await page.getByText('数字未关联来源').click()
   await expect(page.getByLabel('段落正文')).toBeFocused()
@@ -142,7 +146,7 @@ test('本地校验定位段落，汇报和可携带资料包能独立解压且�
   await page.keyboard.press('Escape')
   await openSkill(page, '导出研究资料')
   const bundle = await grab('导出 ZIP')
-  expect(strFromU8(bundle['Drafts/1-数据对比.md'])).toContain('样本量为 32')
+  expect(strFromU8(bundle['Drafts/1-数据对比.tex'])).toContain('样本量为 32')
   expect(
     Object.values(bundle)
       .map((v) => strFromU8(v))
@@ -178,7 +182,8 @@ test('快速摘录图片、原件定位、带图成稿和可携带导出', async
   ])
   const entries = unzipSync(await readFile(await standalone.path()))
   expect(entries['figures/1-1.png'].length).toBeGreaterThan(100)
-  expect(Object.keys(entries)).toHaveLength(4)
+  expect(Object.keys(entries)).toHaveLength(3)
+  expect(Object.keys(entries).some((key) => key.endsWith('.md'))).toBe(false)
   await action(page, '版本').click()
   await action(page, '保存当前版本').click()
   await action(page, '恢复为副本').click()
@@ -191,7 +196,7 @@ test('快速摘录图片、原件定位、带图成稿和可携带导出', async
   const zip = await save('导出 ZIP')
   expect(zip['Drafts/figures/1-1.png'].length).toBeGreaterThan(100)
   expect(strFromU8(zip['Drafts/1-含图文稿 · 恢复副本.tex'])).toContain('{figures/1-1.png}')
-  expect(strFromU8(zip['Drafts/2-含图文稿.md'])).toContain('(figures/2-1.png)')
+  expect(strFromU8(zip['Drafts/2-含图文稿.tex'])).toContain('{figures/2-1.png}')
   expect(Object.keys(zip).some((k) => k.endsWith('.pdf'))).toBe(false)
   await page.keyboard.press('Escape')
   await openSkill(page, '生成 PPT')
@@ -200,7 +205,7 @@ test('快速摘录图片、原件定位、带图成稿和可携带导出', async
   expect(strFromU8(deck['ppt/slides/slide2.xml'])).toContain('坐标示意图')
 })
 test('模板建立副本、大纲定位、便签恢复和写作选区交给助手', async ({ page }) => {
-  await page.goto('/')
+  await setup(page)
   await page.getByText('开始写作').click()
   await page.getByLabel('段落正文').fill('原文不变')
   await action(page, '写作工具').click()
@@ -219,8 +224,8 @@ test('模板建立副本、大纲定位、便签恢复和写作选区交给助�
   await action(page, '写作工具').click()
   await expect(page.getByText('所选文字', { exact: true })).toBeVisible()
   await action(page, '润色').click()
-  await expect(page.getByLabel('询问 Vell', { exact: true })).toHaveValue(/润色/)
-  await expect(page.locator('.assistant-files')).toContainText('研究论文 · 选区')
+  expect(await completedMaterials(page)).toBe('实验覆盖两个数据集。')
+  expect((await calls(page))[0].prompt).toContain('润色')
   await expect(page.locator('#left .save-state')).toHaveText('已保存到本机')
   await page.reload()
   await action(page, '写作工具').click()

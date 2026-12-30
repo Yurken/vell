@@ -62,7 +62,7 @@ mod opening;
 #[test]
 fn enforces_limits_per_extension_and_keeps_pdf_on_its_existing_path() {
     for (mib, extensions) in [
-        (2, "txt md markdown mdown csv tsv log html htm"),
+        (2, "tex txt md markdown mdown csv tsv log html htm"),
         (8, "bib bibtex ris"),
         (16, "png jpg jpeg webp"),
         (32, "docx"),
@@ -232,7 +232,7 @@ fn no_file_substitution_modification_or_links() {
 fn checks_actual_file_sizes_at_each_boundary() {
     let (_app, window) = mock();
     let dir = tempfile::tempdir().unwrap();
-    for name in ["body.html", "refs.bib", "image.png", "paper.docx"] {
+    for name in ["body.html", "refs.bib", "image.png", "paper.docx", "paper.tex"] {
         let path = dir.path().join(name);
         let bound = limit(&path).unwrap();
         let file = fs::File::create(&path).unwrap();

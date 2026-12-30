@@ -19,7 +19,7 @@ export type SubmissionTarget = {
 }
 export type StudyTarget = {
   paperId: string
-  task: '翻译' | '精读' | '复现提纲'
+  task: '翻译' | '精读' | '复现提纲' | '架构图解'
   language?: string
   start: number
   count: number
@@ -33,7 +33,7 @@ export type StudyRecord = StudyTarget & {
   figure?: { data: string; rect: NonNullable<Source['rect']>; origin: 'import' | 'image' | 'page' }
 }
 export type AssistantMaterial = {
-  // Local links only. The provider receives the displayed label and text.
+  // Local links only. Text stays behind the task-local read tool.
   searchOrigin?: {
     projectId: string
     id: string
@@ -46,7 +46,6 @@ export type AssistantMaterial = {
   extraSources?: Source[]
   replyOrigin?: ReplyAddress & { state: string }
   matrix?: boolean
-  study?: StudyTarget
   web?: WebExcerpt
   submissionTarget?: SubmissionTarget
   passage?: PassageEdit
@@ -56,6 +55,7 @@ export type AssistantMaterial = {
 }
 export type PromptTemplate = { id: string; name: string; text: string; locked?: boolean; disabled?: boolean }
 export type Prepare = (input: {
+  attachReferences?: boolean
   prompt: string
   materials: AssistantMaterial[]
   isolated?: boolean

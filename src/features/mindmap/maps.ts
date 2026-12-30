@@ -33,6 +33,16 @@ export function appendMindNode(
   return node
 }
 
+// Numeric parents come from the validated proposal, with 0 denoting the root.
+// Count existing primary branches so their sides remain stable across batches.
+export function appendTopics(map: MindMap, rows: { topic: string; parent: number }[]) {
+  let side = map.nodes.filter((n) => n.parentId === map.nodes[0].id).length
+  for (const { topic, parent } of rows) {
+    const node = appendMindNode(map, map.nodes[parent].id, { topic })
+    if (!parent) node.direction = side++ % 2 === 0 ? 0 : 1
+  }
+}
+
 // Persist a flat list, but preserve sibling order for the canvas, parent picker and outline.
 export function* orderedMindNodes(map: MindMap) {
   const children = new Map<string, MindNode[]>()

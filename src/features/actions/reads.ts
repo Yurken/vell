@@ -4,11 +4,13 @@ import { chunk, projectTool } from '../assistant/projectTools'
 import { searchHistory, taskProgress } from '../assistant/historySearch'
 import { listActions } from './catalog'
 import { recentMessages } from '../assistant/shared'
+import { prepareStudyTask } from '../mcp/papers'
 import { type Args } from '../mcp/access'
 import { links } from '../research/shared'
 import { checklist } from '../submission/revisions'
 import { noteTitle } from '../notes/markdown'
-import { references, asMarkdown } from '../writing/shared'
+import { references } from '../writing/shared'
+import { asTex } from '../writing/texWriter'
 import { TaskAliases, safe } from './aliases'
 
 // Expose research fields only. MCP's full records include file names, binary
@@ -175,6 +177,12 @@ export async function readAction(
   }
   if (name === 'vell_search')
     return (await projectTool(p, 'search_project', { query: args.query, offset }, signal, ids.alias)).result
+  if (name === 'vell_prepare_study') {
+    const paperId = ids.resolve(args.paperId, ['paper'])
+    const result = await prepareStudyTask(p, { ...args, paperId }, true)
+    signal.throwIfAborted()
+    return { ...result, paperId: args.paperId }
+  }
   if (name === 'vell_read_pdf') {
     const pages = []
     for (let i = 0; i < Number(args.count ?? 1); i++) {
@@ -214,7 +222,7 @@ export async function readAction(
         references(p, d).map(({ title, authors, year, doi }) => ({ title, authors, year, doi })),
         offset,
       )
-    return chunk(safe(asMarkdown(p, d)), offset)
+    return chunk(safe(asTex(p, d, undefined, true)), offset)
   }
   const all = rows(p, ids, collection(name, args))
   if (name === 'vell_get_record') {

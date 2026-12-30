@@ -5,6 +5,8 @@ import { asTex } from './texWriter'
 import { acceptTex, reviewTex } from './texChanges'
 import { safeMath } from './texMath'
 import { equationLabels, texParagraph } from './texSyntax'
+import { texManuscript } from './importTex'
+import { importedDraft } from './importText'
 import { compileManuscript } from './useCompile'
 
 function scenario() {
@@ -129,4 +131,74 @@ it('rejects foreign commands, structural edits, stale exports and concurrent anc
   d.blocks[1].text = '新内容'
   expect(() => reviewTex(p, d, modified)).toThrow(/重新导出/)
   expect(d.versions).toHaveLength(0)
+})
+
+it('编辑原生 LaTeX 公式和三线表，导出、编译及外部修订共享文稿结构', async () => {
+  const p = createProject('测试')
+  const src = [
+    '\\documentclass{article}',
+    '\\title{研究记录}',
+    '\\begin{document}',
+    '\\maketitle',
+    '% \\section{注释}',
+    '\\section{摘要}行内 \\(x^2\\) 和 20\\%，见式 \\eqref{eq:a}。',
+    '\\begin{equation}\\label{eq:a}',
+    'x=\\frac{a}{b}',
+    '\\end{equation}',
+    '\\[x+y\\]',
+    '\\begin{center}',
+    '\\begin{tabular}{lr}',
+    '\\toprule',
+    '方法 & 准确率 \\\\',
+    '\\midrule',
+    'A \\& B & 20\\% \\\\',
+    '\\bottomrule',
+    '\\end{tabular}',
+    '\\end{center}',
+    '\\end{document}',
+  ].join('\n')
+  const data = texManuscript(src)
+  expect(data.title).toBe('研究记录')
+  const draft = importedDraft(data, data.title!)
+  expect(draft.blocks).toHaveLength(5)
+  const before = structuredClone(draft)
+  const tex = asTex(p, draft)
+  expect(tex).toContain('行内 $x^2$ 和 20\\%，见式 \\eqref{eq:a}。')
+  expect(tex).toContain('\\begin{equation}\\label{eq:a}\nx=\\frac{a}{b}\n\\end{equation}')
+  expect(tex).toContain('\\[x+y\\]')
+  expect(tex).toContain('A \\& B & 20\\% \\\\')
+  const compiled = await compileManuscript(p, draft)
+  expect(compiled.blocks.map((b) => b.text)).toEqual([
+    '摘要',
+    '行内 $x^2$ 和 20%，见式 \\eqref{eq:a}。',
+    '$$x=\\frac{a}{b}$$ {#eq:a}',
+    '$$x+y$$',
+    '|方法|准确率|\n|---|---:|\n|A & B|20%|',
+  ])
+  expect(draft).toEqual(before)
+  const changes = reviewTex(p, draft, tex.replace('x=\\frac', 'y=\\frac')).changes
+  expect(changes[0].next).toBe(draft.blocks[2].text.replace('x=', 'y='))
+  expect(() => reviewTex(p, draft, tex.replace('\\label{eq:a}', '\\label{eq:other}'))).toThrow()
+})
+
+it('TeX 导入忽略外部导言区，不执行外部命令，也不按标记关联项目数据', () => {
+  const { p } = scenario()
+  const data = texManuscript(
+    '\\input{ext}\n\\begin{document}\n% vell:block=other\n\\includegraphics{file}\n\\write18{cmd}\n\\end{document}',
+  )
+  const d = importedDraft(data, '测试')
+  const tex = asTex(p, d)
+  expect(tex).not.toMatch(/\\(?:input|includegraphics|write)|vell:block=other/)
+  expect(texParagraph(d.blocks[0], new Map()).issue).toContain('按原文保留')
+  expect(() => texManuscript('\\begin{document}未结束')).toThrow()
+  expect(() => texManuscript('% 注释')).toThrow()
+  expect(() => texManuscript('第一段\n\n'.repeat(3001))).toThrow(/3000/)
+})
+
+it('供工具读取的源稿不返回本地修订标记、书目标识和选区原句', () => {
+  const { p, d } = scenario()
+  const tex = asTex(p, d, undefined, true)
+  expect(tex).not.toMatch(/vell:|Li2022|private/)
+  expect(tex).toContain('\\cite[p.~4]{ref1}')
+  expect(tex).toContain('\\bibitem{ref1}')
 })

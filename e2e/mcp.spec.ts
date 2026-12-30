@@ -5,6 +5,7 @@ import { expectNote } from './noteEditor'
 import { button, send } from './assistantFixture'
 import { setupShortcut } from './shortcutHost'
 import { metadataPaper } from './metadataPaper'
+import { texHost } from './texHost'
 import { diagramReference } from './diagramReference'
 
 async function setup(page: Page) {
@@ -135,6 +136,45 @@ async function preferences(page: Page) {
   await button(page, '设置').click()
   await button(page, 'MCP').click()
 }
+test('MCP 导入和导出 LaTeX，编译需确认且仅在本机显示一次 PDF', async ({ page }) => {
+  await setup(page)
+  const count = await texHost(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const tools = await call(page, 'find_actions', { module: '写作', query: 'LaTeX' })
+  expect(JSON.stringify(tools)).toContain('vell_compile_draft')
+  const tex = '\\title{实验}\n\\begin{document}\\section{结果}测量 $x^2$。\\end{document}'
+  const saved = await call(page, 'save_draft', { projectId, tex })
+  const draftId = saved.structuredContent?.draftId
+  expect(draftId).toBeTruthy()
+  const args = { projectId, draftId }
+  const source = (await call(page, 'export_draft', args)).structuredContent?.record
+  expect(source).toContain('\\section{结果}')
+  expect(source).toContain('测量 $x^2$。')
+  expect(source).not.toContain('% vell:')
+  expect((await call(page, 'save_draft', { ...args, tex })).isError).toBe(true)
+  expect((await call(page, 'compile_draft', { ...args, projectId: 'outside' })).isError).toBe(true)
+  const approval = page.getByRole('dialog', { name: '编译并预览 LaTeX' })
+  const cancel = call(page, 'compile_draft', args)
+  await expect(approval).toContainText('外部 MCP 客户端')
+  await page.keyboard.press('Escape')
+  expect((await cancel).structuredContent?.status).toBe('cancelled')
+  expect(await count()).toBe(0)
+  const compile = call(page, 'compile_draft', args)
+  await approval.getByRole('button', { name: '编译并预览' }).click()
+  const result = await compile
+  expect(result.structuredContent).toMatchObject({ status: 'compiled', warnings: ['测试排版提示'] })
+  expect(JSON.stringify(result)).not.toMatch(/test-local-proof|测量|bytes/)
+  await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
+  expect(await count()).toBe(1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('排版稿第 1 页')).toHaveCount(0)
+})
+
 test('MCP 核对原文，原位切换译文，拒绝越权或错误位置并支持取消删除', async ({ page }) => {
   await setup(page)
   await preferences(page)
@@ -578,6 +618,115 @@ test('MCP 原图重绘限制项目、路径与文件选择，取消或确认后�
       expect(JSON.stringify(output)).not.toMatch(/reference\.png|base64|contours/)
     }
   }
+})
+
+test('MCP 单光标导图限制共享范围和续绘，取消修改保留编辑记录，完成后可编辑', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const find = await call(page, 'find_actions', { module: '导图', query: '单光标' })
+  expect(JSON.stringify(find)).toContain('vell_stream_mindmap')
+  expect(JSON.stringify(find)).not.toContain('vell_replay_mindmap')
+  const name = 'stream_mindmap'
+  const args = {
+    projectId,
+    part: 1,
+    last: false,
+    title: '文献梳理',
+    nodes: [
+      { topic: '方法', parent: 0 },
+      { topic: '实验', parent: 0 },
+    ],
+  }
+  expect((await call(page, name, { ...args, projectId: 'outside' })).isError).toBe(true)
+  expect((await call(page, name, { ...args, cursors: 2 })).isError).toBe(true)
+  const rejected = call(page, name, args)
+  await page.getByRole('dialog', { name: '实时绘制思维导图' }).getByRole('button', { name: '取消' }).click()
+  expect((await rejected).structuredContent?.status).toBe('cancelled')
+  const start = call(page, name, args)
+  await button(page, '开始绘制').click()
+  const progress = (await start).structuredContent
+  expect(progress).toMatchObject({
+    status: 'drawing',
+    nodeCount: 3,
+    cursors: 1,
+    nextPart: 2,
+    stream: expect.any(String),
+  })
+  const live = page.locator('.mm-live')
+  await expect(live.locator('[data-cursor]')).toHaveCount(1)
+  await button(page, '暂停绘制').press('Enter')
+  const last = {
+    projectId,
+    stream: progress?.stream,
+    part: 2,
+    last: true,
+    nodes: [{ topic: '对照实验', parent: 2 }],
+  }
+  expect((await call(page, name, { ...last, stream: 'other' })).isError).toBe(true)
+  expect((await call(page, name, { ...last, part: 3 })).isError).toBe(true)
+  expect((await call(page, name, { ...last, nodes: [{ topic: '错误', parent: 3 }] })).isError).toBe(true)
+  const end = call(page, name, last)
+  await expect(live).toContainText('已暂停')
+  await button(page, '立即完成').click()
+  const result = (await end).structuredContent
+  expect(result).toMatchObject({ status: 'saved', nodes: 4, cursors: 1, mindMapId: expect.any(String) })
+  await expect(page.locator('.me-tpc')).toHaveCount(4)
+  await page.locator('.me-tpc').filter({ hasText: '方法' }).dblclick()
+  const input = page.getByRole('textbox', { name: '节点文字' })
+  await input.fill('研究方法')
+  await input.press('Enter')
+  await expect(button(page, '撤销')).toBeEnabled()
+  const edit = () =>
+    call(page, 'edit_mindmap', {
+      projectId,
+      mindMapId: result?.mindMapId,
+      speed: 1,
+      changes: [
+        { node: 2, topic: '编码方法' },
+        { parent: 2, topic: '注意力机制' },
+      ],
+    })
+  const cancel = edit()
+  const approval = page.getByRole('dialog', { name: '修改思维导图' })
+  await expect(approval).toContainText('研究方法 → 编码方法')
+  await expect(approval).toContainText('编码方法 → 注意力机制')
+  await button(page, '开始绘制').click()
+  await expect(live.locator('[data-cursor]')).toHaveCount(1)
+  await expect(live).toContainText('0 / 2')
+  await live.press('Escape')
+  expect((await cancel).structuredContent?.status).toBe('cancelled')
+  await expect(page.locator('.me-tpc').filter({ hasText: '研究方法' })).toBeVisible()
+  await expect(page.locator('.me-tpc')).toHaveCount(4)
+  await button(page, '撤销').click()
+  await expect(page.locator('.me-tpc').filter({ hasText: '研究方法' })).toHaveCount(0)
+  await button(page, '重做').click()
+  const editing = edit()
+  await button(page, '开始绘制').click()
+  await expect(live.locator('[data-cursor]')).toHaveCount(1)
+  await button(page, '立即完成').click()
+  expect((await editing).structuredContent).toMatchObject({
+    status: 'saved',
+    nodes: 5,
+    mindMapId: result?.mindMapId,
+    cursors: 1,
+  })
+  await expect(page.locator('.me-tpc').filter({ hasText: '编码方法' })).toBeVisible()
+  await expect(page.locator('.me-tpc').filter({ hasText: '注意力机制' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /回放/ })).toHaveCount(0)
+  await button(page, '撤销').click()
+  await expect(page.locator('.me-tpc').filter({ hasText: '研究方法' })).toBeVisible()
+  await expect(page.locator('.me-tpc')).toHaveCount(4)
+  await button(page, '撤销').click()
+  await expect(page.locator('.me-tpc').filter({ hasText: '研究方法' })).toHaveCount(0)
+  await button(page, '重做').click()
+  await button(page, '重做').click()
+  await expect(page.locator('.me-tpc').filter({ hasText: '编码方法' })).toBeVisible()
+  await expect(page.locator('.me-tpc')).toHaveCount(5)
 })
 
 test('MCP 分批实时绘图限制共享项目和续绘权限，取消不落盘，只在末批回传已保存', async ({ page }) => {

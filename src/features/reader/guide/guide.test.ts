@@ -207,14 +207,14 @@ describe('PaperScope guide import', () => {
   })
 
   it('bounds the prompt, labels page and evidence limits, and provides a parsable schema', () => {
-    const prompt = guidePrompt(3, '', '关注位置编码')
+    const prompt = guidePrompt(3, 'image', '关注位置编码')
     expect(prompt).toContain('PDF 第 3 页')
     expect(prompt).toContain('关注位置编码')
     expect(prompt).toContain('未附正文')
     expect(prompt).toContain('bbox')
     const example = prompt.split('\n').find((line) => line.startsWith('{"title"'))
     expect(parseGuide(example!, true).steps.length).toBe(2)
-    const long = guidePrompt(1, 'x'.repeat(60000) + 'extra', 'y'.repeat(1200) + 'extra')
+    const long = guidePrompt(1, 'file', 'y'.repeat(1200) + 'extra')
     expect(long).not.toContain('extra')
     expect(long.length).toBeLessThanOrEqual(64000)
   })

@@ -3,6 +3,7 @@ import { askOnce } from '../actions/approval'
 import { requestDrawing, replaySummary } from '../actions/drawings'
 import { saveDrawing } from './domain/visuals'
 import { drawingStream } from '../actions/streamDiagram'
+import { mindStream, requestMindChange, prepareMindChange, saveMindChange } from '../actions/mindMaps'
 import { titleOf } from '../actions/catalog'
 import { version } from '../../../package.json'
 import type { Source, Workspace } from '../../shared/model'
@@ -12,7 +13,7 @@ import { writeTools } from './domain'
 import { desktopTools } from '../actions/desktop'
 import { desktopRequest } from '../actions/execute'
 import { open, openView } from './navigation'
-import { checkSource, importPdf, pages, PdfUpload, readPages } from './papers'
+import { checkSource, checkStudyRange, importPdf, pages, PdfUpload, prepareStudy, prepareStudyTask, readPages } from './papers'
 import { read, readTools } from './records'
 import { prompt, prompts, resource, resources, templates } from './resources'
 
@@ -60,7 +61,7 @@ function descriptor(t: Tool, write: boolean, access: Access) {
 }
 
 export function createServer(store: WorkspaceStore, access: Access, active: () => boolean) {
-  const reads = [...readTools(access), readPages]
+  const reads = [...readTools(access), readPages, prepareStudy]
   const edits = access.write
     ? [
         ...writeTools.filter((t) => !access.projectId || t.name !== 'vell_create_project'),
@@ -78,6 +79,7 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
   ]
   const upload = new PdfUpload()
   const stream = drawingStream()
+  const streamMind = mindStream()
   function current() {
     const data = store.get().data
     if (!data || !active()) throw Error('共享已停止')
@@ -108,6 +110,12 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
             required: t.inputSchema.required,
           })),
         }
+      if (name === prepareStudy.name) {
+        const result = await prepareStudyTask(project(data, access, args.projectId), args)
+        const latest = project(current(), access, args.projectId)
+        if (!latest.papers.some((paper) => paper.id === result.paperId)) throw Error('文献已移除')
+        return result
+      }
       if (name === readPages.name) return pages(project(data, access, args.projectId), args)
       return read(data, access, name, args)
     }
@@ -118,12 +126,13 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
       const p = project(data, access, args.projectId)
       const desktop = desktopTools.find((t) => t.name === name)
       if (
-        name.endsWith('_diagram') &&
-        (name === 'vell_stream_diagram' ||
-          name === 'vell_trace_diagram' ||
-          name === 'vell_replay_diagram' ||
-          args.cursors !== undefined ||
-          args.speed !== undefined)
+        (name.endsWith('_mindmap') && (name === 'vell_stream_mindmap' || args.speed !== undefined)) ||
+        (name.endsWith('_diagram') &&
+          (name === 'vell_stream_diagram' ||
+            name === 'vell_trace_diagram' ||
+            name === 'vell_replay_diagram' ||
+            args.cursors !== undefined ||
+            args.speed !== undefined))
       ) {
         const spec = edits.find((t) => t.name === name)!
         const guard = () => {
@@ -138,6 +147,26 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
             (typeof document !== 'undefined' && document.documentElement.dataset.vellLocked)
           )
             throw Error('请在 Vell 打开授权项目并结束当前任务。')
+        }
+        if (name.endsWith('_mindmap')) {
+          const ctx = {
+            store,
+            project: p,
+            ask: askOnce,
+            origin: '外部 MCP 客户端' as const,
+            guard,
+            signal: new AbortController().signal,
+          }
+          guard()
+          if (name === 'vell_stream_mindmap') return streamMind(args, ctx)
+          const writer = writeTools.find((t) => t.name === name)!
+          const planned = prepareMindChange(data, p, writer, args)
+          if (!(await requestMindChange(ctx, planned, args.speed))) return { status: 'cancelled' }
+          guard()
+          return commit((w) => ({
+            status: 'saved',
+            ...saveMindChange(project(w, access, p.id), planned),
+          }))
         }
         if (name === 'vell_stream_diagram')
           return stream(args, {
@@ -173,10 +202,7 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
         if (args.view === 'pdf' && args.page) await pages(p, args)
         return commit((w) => open(w, project(w, access, p.id), args))
       }
-      if (name === 'vell_add_study') {
-        const page = Number(args.start) + Number(args.count) - 1
-        await pages(p, { paperId: args.paperId, page })
-      }
+      if (name === 'vell_add_study') await checkStudyRange(p, args)
       if (object(args.source)) {
         const line = await checkSource(p, args.source as Source, name === 'vell_save_line_translation')
         if (line) args = { ...args, source: line }

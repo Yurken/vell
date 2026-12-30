@@ -34,11 +34,16 @@ export function useSkills(project: Project, workspace: Workspace, assistant: Ass
     setMenu('repeat')
     return true
   }
-  function apply(text: string, item: Skill, again: boolean) {
+  function apply(text: string, item: Skill, again: boolean, execute: boolean) {
     const { prompt } = assistant
     const next = prompt.trim() ? prompt.trimEnd() + '\n\n' + text : text
-    selection.current = [next.length, next.length]
-    assistant.setPrompt(next)
+    if (execute) {
+      selection.current = undefined
+      void assistant.send(next)
+    } else {
+      selection.current = [next.length, next.length]
+      assistant.setPrompt(next)
+    }
     setHeld(
       again
         ? {

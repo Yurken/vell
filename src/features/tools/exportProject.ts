@@ -1,6 +1,6 @@
 import type { Project, Draft } from '../../shared/model'
 import { draftFigures } from '../writing/figures'
-import { asMarkdown, figurePath } from '../writing/shared'
+import { figurePath } from '../writing/shared'
 import { asBib, asTex } from '../writing/texWriter'
 import { download } from '../../shared/files'
 import { downloadPackage } from './packages'
@@ -37,10 +37,7 @@ async function addDraft(
     )
   }
   put(prefix + '.tex', asTex(project, d, paths))
-  if (!texOnly) {
-    put(prefix + '.md', asMarkdown(project, d, paths))
-    put(prefix + '.bib', asBib(project, d))
-  }
+  if (!texOnly) put(prefix + '.bib', asBib(project, d))
   return paths
 }
 export async function exportDraft(project: Project, d: Draft, texOnly = false) {

@@ -43,9 +43,9 @@ it('空图题精确定位，保留关联核对，预审和归档都列入正文�
   const html = render()
   expect(html).toContain('定位段落')
   expect(html).toContain('补充引用')
-  expect(html).not.toMatch(/交给 Vell|仅正文|checkbox|空白段落/)
+  expect(html).not.toMatch(/核对所选证据|仅正文|checkbox|空白段落/)
   b.text = '对照实验'
-  expect(render()).toContain('交给 Vell')
+  expect(render()).toContain('核对所选证据')
   expect(reviewIssues(p, d).map((h) => h.category)).toEqual(['版本结果有变更'])
   expect(archivedChecks(snapshot)[0].items).toEqual([
     { category: hit.category, title: hit.title, archived: true },

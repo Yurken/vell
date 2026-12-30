@@ -4,6 +4,14 @@ import { checkedId, importOne } from '../workspace/original'
 import { createPaper } from '../workspace/shared'
 import { database } from '../workspace/storage'
 import { pdfLines, translationSource } from '../reader/pdfLines'
+import {
+  maxStudyPages,
+  studyPrompt,
+  studyTarget,
+  tasks,
+  validStudyRange,
+  type StudyOptions,
+} from '../reader/study'
 import { type Args, offset, positive, string, tool } from './access'
 
 export const readPages = tool(
@@ -16,6 +24,20 @@ export const readPages = tool(
     count: { ...positive, maximum: 10 },
   },
   ['projectId', 'paperId', 'page'],
+)
+export const prepareStudy = tool(
+  'prepare_study',
+  '准备精读、翻译、复现提纲或架构图解。自动定位文件和页码，仅返回任务目标。请自行读取指定页，再用 vell_add_study 保存结果。scope 为 range 时提供 start 和 count。',
+  {
+    projectId: string,
+    paperId: string,
+    task: { type: 'string', enum: [...tasks] },
+    scope: { type: 'string', enum: ['auto', 'current', 'range', 'full'] },
+    start: positive,
+    count: { ...positive, maximum: maxStudyPages },
+    language: { ...string, maxLength: 80 },
+  },
+  ['projectId', 'paperId'],
 )
 export const importPdf = tool(
   'import_pdf',
@@ -31,14 +53,46 @@ export const importPdf = tool(
   ['projectId', 'base64'],
 )
 
-export async function pages(p: Project, args: Args, withLines = false) {
+async function openOriginal(p: Project, args: Args) {
   const paper = p.papers.find((f) => f.id === args.paperId)
   if (!paper) throw Error('文献不存在或没有原文')
   const bytes = await database.readPdf(paper.id)
   await checkedId(bytes, paper.size, paper.id)
   const { openPdfDocument } = await import('../reader/pdfDocument')
+  return { paper, task: openPdfDocument(bytes) }
+}
+
+async function pageCount(p: Project, args: Args) {
+  const { paper, task } = await openOriginal(p, args)
+  try {
+    return { paper, total: (await task.promise).numPages }
+  } finally {
+    await task.destroy().catch(() => {})
+  }
+}
+
+export async function prepareStudyTask(p: Project, args: Args, internal = false) {
+  const { paper, total } = await pageCount(p, args)
+  const target = studyTarget(paper.id, paper.page, total, args as StudyOptions)
+  const read = internal ? 'read_paper' : 'vell_read_pdf'
+  return {
+    status: 'ready',
+    ...target,
+    total,
+    instruction: studyPrompt(target.task, target.language, target.start).replaceAll('read_paper', read),
+    read,
+    save: 'vell_add_study',
+  }
+}
+
+export async function checkStudyRange(p: Project, args: Args) {
+  const { total } = await pageCount(p, args)
+  if (!validStudyRange(Number(args.start), Number(args.count), total)) throw Error('研读页码超出范围')
+}
+
+export async function pages(p: Project, args: Args, withLines = false) {
   const { indexPage } = await import('../reader/shared')
-  const task = openPdfDocument(bytes)
+  const { paper, task } = await openOriginal(p, args)
   try {
     const pdf = await task.promise
     const start = Number(args.page)

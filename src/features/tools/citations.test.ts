@@ -92,9 +92,10 @@ it('自用资料 ZIP 的出处保留网页和同页所有选区，文稿正文�
   const zip = unzipSync(await exportProject(p, false))
   const anchors = JSON.parse(strFromU8(zip['Drafts/1-工作稿-出处.json']))
   expect(anchors[0]).toMatchObject({ web: block.web, extraSources: block.extraSources, runId: 'r' })
-  for (const ext of ['md', 'tex', 'bib']) {
+  for (const ext of ['tex', 'bib']) {
     const body = strFromU8(zip['Drafts/1-工作稿.' + ext])
     expect(body).not.toContain('私密')
   }
-  expect(strFromU8(zip['Drafts/1-工作稿.md'])).toContain('原论文，第 8 页')
+  expect(zip['Drafts/1-工作稿.md']).toBeUndefined()
+  expect(strFromU8(zip['Drafts/1-工作稿.tex'])).toContain('\\cite[p.~8]{refb}')
 })

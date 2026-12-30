@@ -1,3 +1,4 @@
+import { completedMaterials, connectAgent } from './assistantFixture'
 import { test, expect, type Page } from '@playwright/test'
 import { expectNote, fillNote, noteInput, notePosition } from './noteEditor'
 const md = (name: string, text: string) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(text) })
@@ -122,19 +123,19 @@ test('重名笔记由用户选定，跨重启保留关联并仅将选中资料�
   await page.reload()
   await links(page).getByText('混合检索').click()
   await expectNote(page, /版本二/)
+  await connectAgent(page)
   await button(page, '多选笔记').click()
   await page.getByLabel('选择笔记 · 目标方法').check()
   await page.getByLabel('选择笔记 · 目录').check()
-  await button(page, '交给 Vell · 2').click()
-  const materials = page.locator('#right .assistant-files')
-  await expect(materials.locator('.selected-quote')).toHaveCount(2)
-  await expect(materials).toContainText('笔记 · 目标方法')
-  await expect(materials).not.toContainText('笔记 · 混合检索')
-  await expect(page.locator('#right .exchange')).toHaveCount(0)
-  await expect(page.locator('#question')).toBeFocused()
+  await button(page, '比较笔记 · 2').click()
+  const material = await completedMaterials(page)
+  expect(material).toContain('版本二')
+  expect(material).toContain('目录')
+  expect(material).not.toContain('版本一')
+  await expect(page.locator('#question')).toHaveValue('')
 })
 
-test('从编辑器插入链接，普通无来源笔记可用于文稿或准备提问', async ({ page }) => {
+test('从编辑器插入链接，普通无来源笔记可用于文稿或直接整理', async ({ page }) => {
   await load(page, [md('关联.md', '# 可引用内容\n正文'), md('附录.md', '独立正文')])
   await noteInput(page).press('ControlOrMeta+a')
   await noteInput(page).press('ArrowRight')
@@ -143,8 +144,9 @@ test('从编辑器插入链接，普通无来源笔记可用于文稿或准备�
   await expectNote(page, /正文\[\[附录\]\]/)
   await links(page).getByText('附录').click()
   await expectNote(page, '独立正文')
-  await page.locator('.nt-editor').getByRole('button', { name: '询问 Vell' }).click()
-  await expect(page.locator('#right .assistant-files')).toContainText('笔记 · 附录')
+  await connectAgent(page)
+  await page.locator('.nt-editor').getByRole('button', { name: '整理笔记' }).click()
+  expect(await completedMaterials(page)).toBe('独立正文')
   await page.locator('.nt-editor').getByRole('button', { name: '用于文稿' }).click()
   await expect(page.getByLabel('段落预览')).toHaveValue('独立正文')
   await button(page, '插入段落').click()

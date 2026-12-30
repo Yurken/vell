@@ -4,13 +4,11 @@ import type { Project, Draft } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { download } from '../../shared/files'
 import { downloadPackage } from '../tools/packages'
-import { asMarkdown } from './shared'
 import { asBib } from './texWriter'
 import { ManuscriptCopyDialog } from './ManuscriptCopyDialog'
-import { inlineFigures } from './figures'
 
 type Props = { project: Project; draft: Draft; onClose: () => void }
-type Format = 'zip' | 'docx' | 'tex' | 'md'
+type Format = 'zip' | 'docx' | 'tex'
 export function ExportDraft({ project, draft: d, onClose }: Props) {
   const [saving, setSaving] = useState<Format>()
   const [copy, setCopy] = useState(false)
@@ -27,8 +25,6 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
     setError('')
     try {
       if (format === 'tex') await (await import('../tools/exportProject')).exportTexSource(project, d)
-      else if (format === 'md')
-        download(d.title + '.md', asMarkdown(project, d, await inlineFigures(d)), 'text/markdown')
       else {
         const bytes =
           format === 'zip'
@@ -52,6 +48,9 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
         if (!busy) onClose()
       }}
     >
+      <button className="list-row" disabled={busy} onClick={() => void save('tex')}>
+        {saving === 'tex' ? '正在导出 TeX…' : illustrated ? 'LaTeX（含插图，ZIP）' : 'LaTeX（含参考文献）'}
+      </button>
       <button className="list-row" disabled={busy} onClick={() => setCopy(true)}>
         可编辑文稿（.vell）
       </button>
@@ -59,17 +58,7 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
         {saving === 'docx' ? '正在生成 Word…' : 'Word 文稿（.docx）'}
       </button>
       <button className="list-row" disabled={busy} onClick={() => void save('zip')}>
-        {saving === 'zip'
-          ? '正在打包…'
-          : illustrated
-            ? '文稿包（含插图与书目）'
-            : '文稿包（TeX、Markdown、BibTeX）'}
-      </button>
-      <button className="list-row" disabled={busy} onClick={() => void save('tex')}>
-        {saving === 'tex' ? '正在导出 TeX…' : illustrated ? 'LaTeX（含插图，ZIP）' : 'LaTeX（含参考文献）'}
-      </button>
-      <button className="list-row" disabled={busy} onClick={() => void save('md')}>
-        {saving === 'md' ? '正在导出 Markdown…' : illustrated ? 'Markdown（内嵌插图）' : 'Markdown'}
+        {saving === 'zip' ? '正在打包…' : illustrated ? '文稿包（含插图与书目）' : '文稿包（TeX、BibTeX）'}
       </button>
       <button
         className="list-row"

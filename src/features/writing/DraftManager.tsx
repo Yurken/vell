@@ -17,13 +17,14 @@ export function DraftManager({ initial, project, edit, close }: Props) {
     fail('')
     try {
       const word = /\.docx$/i.test(file.name)
-      if (!word && !/\.(md|markdown|mdown|txt)$/i.test(file.name))
-        throw Error('请选择 DOCX、Markdown 或 TXT 文件。')
+      const tex = /\.tex$/i.test(file.name)
+      if (!word && !tex && !/\.txt$/i.test(file.name))
+        throw Error('请选择 TeX、DOCX 或 TXT 文件。Markdown 文件请在笔记中导入。')
       if (file.size > (word ? 32 : 2) * 1024 ** 2) throw Error('Word 文稿最多 32 MiB，文本文件最多 2 MiB。')
       const bytes = new Uint8Array(await file.arrayBuffer())
       const data = word
         ? (await import('../word/read')).readWord(bytes)
-        : readText(bytes, !/\.txt$/i.test(file.name))
+        : readText(bytes, tex ? 'tex' : 'text')
       if (!data.blocks.length) throw Error('未找到可导入的正文。')
       if (data.blocks.length > 3000) throw Error('段落超过 3000 个，请拆分后再导入。')
       name((data.title || file.name.replace(/\.[^.]+$/, '')).slice(0, 250))
@@ -121,7 +122,7 @@ export function DraftManager({ initial, project, edit, close }: Props) {
         hidden
         type="file"
         aria-label="选择要导入的文稿"
-        accept=".docx,.md,.markdown,.mdown,.txt"
+        accept=".tex,.docx,.txt"
         onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''

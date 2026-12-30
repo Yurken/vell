@@ -91,7 +91,7 @@ export function replyRequest(project: Project, entry: Submission, comment: Submi
   if (original?.text) materials.push({ label: '送审原文', text: original.text })
   if (live?.text && live.text !== original?.text) materials.push({ label: '当前段落', text: live.text })
   if (result) materials.push({ label: '实验 · ' + result.name, text: result.result, runId: result.id })
-  if (comment.reply.trim()) materials.push({ label: '回复草稿', text: comment.reply })
+  // Keep the user's existing response local for the final comparison.
   return {
     prompt:
       '请根据所选材料起草对这条审稿意见的回复，说明已核实的修改和依据。未完成的实验与缺少的证据单列，不能写成已完成。只提供回复文本。',

@@ -1,9 +1,12 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { Message, Project, Source } from '../../shared/model'
-import { readLocation, type PaperLocation } from './paperLocations'
+import { locationReader, type PaperLocation } from './paperLocations'
 import { projectTool } from './projectTools'
 import type { ProjectAccess } from './useAgentWorkspace'
 import { sourceScope } from './shared'
+import { materialIds, readMaterial } from './taskMaterials'
+import type { Material } from './materialScope'
+import { studyFile } from './studyFile'
 
 type Read = {
   id: string
@@ -24,6 +27,7 @@ const actions: Record<string, string> = {
   search_paper: '检索文献',
   read_paper: '读取文献',
   read_location: '读取原文',
+  read_material: '查阅资料',
   list_files: '浏览文件夹',
   search_files: '检索文件夹',
   read_file: '读取文件',
@@ -39,7 +43,7 @@ type PendingRead = {
   outcome?: 'cancelled' | 'interactive' | 'skipped'
   action?: string
   publicOnly?: boolean
-  location?: { id: string; offset: number; text: string }
+  location?: { id: string; offset: number; length: number; size: number }
 }
 
 type Options = {
@@ -48,6 +52,10 @@ type Options = {
   project: Project
   access?: ProjectAccess
   locations: PaperLocation[]
+  materials?: Material[]
+  validSelection?: () => boolean
+  study?: Message['study']
+  canReadFile?: () => boolean
   anchors: (Source | undefined)[]
   matrix?: boolean
   change: (write: (message: Message) => void) => void
@@ -60,18 +68,30 @@ type Options = {
 export function agentReads(options: Options) {
   const { project, signal, access, locations, change, progress } = options
   const pending = new Map<string, PendingRead>()
+  const materials = options.materials ?? []
+  const readLocation = locationReader(project, locations, signal)
+  const target = options.study
+  const index = project.papers.findIndex((item) => item.id === target?.paperId)
+  const file =
+    target && index >= 0
+      ? studyFile(project.papers[index], 'paper:' + (index + 1), target, signal)
+      : undefined
+  const ids = target
+    ? Array.from({ length: target.count }, (_, i) => String(target.start + i))
+    : [...locations.map((loc) => loc.locator.id), ...materialIds(materials)]
   let allowed: Promise<boolean> | undefined
   let used = false
   let session: ReturnType<typeof import('../actions/execute').actionSession> | undefined
   let privateRead = false
   const visited = new Map<string, [number, number][]>()
-  function covered(id: string, size: number) {
+  const sizes = new Map<string, number>()
+  function covered(id: string) {
     let end = 0
     for (const [a, b] of (visited.get(id) ?? []).sort((x, y) => x[0] - y[0])) {
       if (a > end) break
       end = Math.max(b, end)
     }
-    return end === size
+    return end === sizes.get(id)
   }
 
   async function authorize() {
@@ -87,8 +107,9 @@ export function agentReads(options: Options) {
       const { label, sources, location, publicOnly } = entry
       if (e.ok && location) {
         const intervals = visited.get(location.id) ?? []
-        intervals.push([location.offset, location.offset + location.text.length])
+        intervals.push([location.offset, location.offset + location.length])
         visited.set(location.id, intervals)
+        sizes.set(location.id, location.size)
       }
       pending.delete(e.id)
       progress(pending.values().next().value?.label ?? '')
@@ -105,14 +126,14 @@ export function agentReads(options: Options) {
         )
         if (location && e.ok)
           m.coverage = {
-            total: locations.length,
-            pages: locations.flatMap((loc, i) => (covered(loc.locator.id, loc.text.length) ? [i] : [])),
+            total: ids.length,
+            pages: ids.flatMap((id, i) => (covered(id) ? [i] : [])),
           }
         if (!e.ok || publicOnly) return
         m.excludeFromHistory = true
         if (sources?.length && !options.matrix) {
           // A project search may also have consulted non-PDF evidence.
-          const anchors = access || locations.length > 1 ? [undefined] : options.anchors
+          const anchors = access || ids.length > 1 ? [undefined] : options.anchors
           const previous = m.source ? [m.source] : (m.materialSources ?? [])
           Object.assign(m, sourceScope([...anchors, ...previous, ...sources]))
         }
@@ -127,14 +148,36 @@ export function agentReads(options: Options) {
     let result: unknown = null
     let ok = false
     try {
-      if (name === 'list_actions') {
+      if (target) {
+        if (!file || !options.canReadFile?.()) throw Error('文献已移除或研读授权已失效。')
+        const read = await file(name, args)
+        if (!options.canReadFile()) throw Error('文献已移除或研读授权已失效。')
+        current.location = read.coverage
+        current.label = read.label
+        current.sources = read.sources
+        result = read.result
+      } else if (name === 'list_actions') {
         if (!access || !options.actionTools) throw Error('本轮未授权操作项目。')
         const { listActions } = await import('../actions/execute')
         result = listActions(args)
         current.publicOnly = true
+      } else if (name === 'read_material') {
+        if (!options.validSelection?.()) throw Error('材料或授权已变化。')
+        const read = readMaterial(materials, args)
+        current.location = read.coverage
+        current.label = read.label
+        result = read.result
       } else if (name === 'read_location') {
-        const read = readLocation(locations, args)
-        current.location = read.result
+        if (!options.validSelection?.()) throw Error('选区或授权已变化。')
+        const read = await readLocation(args)
+        if (!options.validSelection()) throw Error('选区或授权已变化。')
+        const { id, offset, text } = read.result
+        current.location = {
+          id,
+          offset,
+          length: text.length,
+          size: locations.find((loc) => loc.locator.id === id)!.text.length,
+        }
         result = read.result
         current.label = read.label
         current.sources = read.sources
@@ -197,7 +240,6 @@ export function agentReads(options: Options) {
       privateRead = true
     },
     remember: (inherited: boolean) => !privateRead && (inherited || used),
-    complete: () =>
-      locations.length > 0 && locations.every((loc) => covered(loc.locator.id, loc.text.length)),
+    complete: () => ids.length > 0 && ids.every(covered),
   }
 }

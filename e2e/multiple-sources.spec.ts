@@ -41,12 +41,10 @@ test('给已有正文附上 PDF 选区并管理其他页；导出、撤销、重
   await p.locator('.citation-results button').filter({ hasText: '阅读位置' }).first().click()
   await click(p, '保存引用')
   await expect(citations).toHaveCount(2)
-  await p.locator('.writing').getByRole('button', { name: 'LaTeX' }).click()
-  const tex = await p.locator('.tex').innerText()
+  const tex = (await p.locator('.tex-generated').allTextContents()).join('\n')
   expect(tex.match(/\\cite\[p\.~7\]/g)).toHaveLength(1)
   expect(tex.match(/\\bibitem/g)).toHaveLength(1)
   expect(tex).not.toContain(first)
-  await click(p, '正文')
   await click(p, '管理段落引用')
   await p
     .getByRole('button', { name: /移除引用/ })

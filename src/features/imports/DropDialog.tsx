@@ -110,9 +110,11 @@ function TextFile({
                 作为实验日志
               </button>
             )}
-            <button className="btn" onClick={() => choose('draft')}>
-              作为文稿
-            </button>
+            {txt && (
+              <button className="btn" onClick={() => choose('draft')}>
+                作为文稿
+              </button>
+            )}
             <button className="btn primary" onClick={save}>
               存为笔记
             </button>

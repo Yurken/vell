@@ -106,7 +106,7 @@ svg.ico{width:17px;height:17px;stroke-width:1.65;flex-shrink:0}
 .bar .mode.on{color:var(--ink);font-weight:600}
 .bar .mode.on:after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--ink)}
 .chat{padding:24px var(--pad) 10px;flex:1;font-size:14px;line-height:1.8}
-.ask{border-radius:13px 13px 3px 13px;margin:0 0 23px auto;padding:10px 14px;background:var(--hover);max-width:92%;width:fit-content}
+.ask{margin:0 0 10px;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 .answer{margin:0 0 27px;overflow-wrap:anywhere;color:var(--body)}
 .answer strong{color:var(--ink);font-weight:600}
 .answerHead{color:var(--ink);font-size:14px;margin-bottom:10px;font-weight:600}
@@ -199,7 +199,7 @@ select{appearance:auto;color:var(--ink)}
 #right .mini .plot{overflow:visible}
 #right .mini svg text:nth-last-child(1){font-size:14px}
 .answer strong{font-weight:600}
-@media(max-height:690px){.ask-options{display:none}.inputbox textarea{min-height:34px;height:41px}.composer{padding:6px 12px 11px}.chat{padding-top:15px;line-height:1.64;font-size:13.5px}.ask{margin-bottom:14px;padding:8px 11px;max-width:100%}.answerHead{margin-bottom:6px}.answer p+p{margin-top:6px}.answer .source{margin-top:9px}.responseButtons{margin-top:13px}.answer{margin-bottom:10px}.nav{height:31px}.sectionTitle{padding-top:14px}.lefttop{margin:2px 1px 4px 8px}.sfoot{padding:7px 0}.sep{margin:9px 7px}}
+@media(max-height:690px){.ask-options{display:none}.inputbox textarea{min-height:34px;height:41px}.composer{padding:6px 12px 11px}.chat{padding-top:15px;line-height:1.64;font-size:13.5px}.ask{margin-bottom:8px}.answerHead{margin-bottom:6px}.answer p+p{margin-top:6px}.answer .source{margin-top:9px}.responseButtons{margin-top:13px}.answer{margin-bottom:10px}.nav{height:31px}.sectionTitle{padding-top:14px}.lefttop{margin:2px 1px 4px 8px}.sfoot{padding:7px 0}.sep{margin:9px 7px}}
 @media(max-width:1160px){.tab{padding-inline:8px;gap:4px}.tab>button:first-child{font-size:12.5px}.sheet p{text-align:left;hyphens:none}}
 @media(max-width:960px){.arrows .forward{display:none}.top .arrows{margin-right:1px}.tab>button:first-child{max-width:146px}.tabs{gap:0}.tab{min-width:max-content}.sheet{line-height:1.45}}
 @media(max-width:760px){.tab{min-width:0;flex:1}.tab>button:first-child{max-width:190px}.tab .close{display:none}.tabs{flex:0 1 224px}}
@@ -326,7 +326,7 @@ const ref=(p=7,label)=>b('source:'+p,I('FileText')+(label||'第 '+p+' 页'+(p===
 function assistant(){
  let mode=state.mode,p=state.pg, messages=state.savedMessages;
  const tabs=view()==='write'?[['assist','Vell'],['annotations','批注'],['evidence','来源']]:[['assist','Vell'],['annotations','批注'],['outline','大纲']];
- const head=`<div class="bar">${tabs.map(([m,t])=>b('mode:'+m,t,'mode '+(mode===m?'on':''))).join('')}<span class="fill"></span>${ic(mode==='assist'?'resetChat':mode==='evidence'?'mode:assist':'right',mode==='assist'?'SquarePen':'X',mode==='assist'?'新建或切换对话':mode==='evidence'?'返回 Vell':'关闭右栏','small')}</div>`;
+ const head=`<div class="bar">${tabs.map(([m,t])=>b('mode:'+m,t,'mode '+(mode===m?'on':''))).join('')}<span class="fill"></span>${ic(mode==='assist'?'resetChat':mode==='evidence'?'mode:assist':'right',mode==='assist'?'SquarePen':'X',mode==='assist'?'新建或切换任务':mode==='evidence'?'返回 Vell':'关闭右栏','small')}</div>`;
  let notes=state.notes.map((n,i)=>`<div class="noteitem"><div class="row between"><span class="topic">${n.page?'文献摘录':'项目笔记'}</span>${ic('edit:'+i,'Pencil','编辑笔记','small')}</div><p>${esc(n.text)}</p>${n.page?ref(n.page):''}</div>`).join('');
  if(mode==='evidence'){
  const p=state.inserted?state.insPage||7:7;
@@ -334,10 +334,10 @@ function assistant(){
  ${lnk('source:'+p,'第 '+p+' 页　'+I('ArrowUpRight'))}
  <p class="collate" lang="en"><mark>${sections[p-1][1]}</mark>${p===7?' At <i>k</i> = 8, the re-ranked system achieved 74.2% accuracy, compared with 65.8% for dense retrieval.':''}</p>
  ${p===7?'<div class="mini">'+chart().replace('0 0 496 250','0 0 513 258')+'</div><div class="row between resultnum">检索 8 个段落<b>74.2%</b></div><div class="row between resultnum">检索 32 个段落<b>66.8%</b></div>':''}
- <div class="responseButtons">${btn('source:'+p,'打开原文','BookOpen','primary')+btn('mode:assist','返回对话')}</div></div>`
+ <div class="responseButtons">${btn('source:'+p,'打开原文','BookOpen','primary')+btn('mode:assist','返回任务')}</div></div>`
  }
  if(mode!=='assist')return head+`<div class="chat scroller">${mode==='annotations'?notes||'暂无批注':sections.map((s,i)=>b('source:'+(i+1),`<span class="fill">${s[0]}</span><span class="quiet">${i+1}</span>`,'listoption '+(i+1===p?'soft':'') )).join('')}</div>`;
- let chat=state.fresh?'':`<div class="ask">多检索一些段落，回答会更准吗？</div><div class="answer"><div class="row answerHead">${wordmark}</div><p><strong>检索 8 个段落时准确率最高。</strong>重排序后达到 74.2%，比直接检索高 8.4 个百分点。</p><p>增加到 32 个段落后，准确率降至 66.8%。这一结果仅适用于本文的测试集。</p>${ref()}<div class="responseButtons">${btn('insert7',state.inserted?'查看文稿':'用于文稿',state.inserted?'ArrowUpRight':'FilePenLine','primary')+btn('keep','存为笔记','NotebookPen')}</div></div>`;
+ let chat=state.fresh?'':`<div class="ask">精读图 3，归纳检索深度对准确率的影响</div><div class="answer"><div class="row answerHead">${wordmark}</div><p><strong>检索 8 个段落时准确率最高。</strong>重排序后达到 74.2%，比直接检索高 8.4 个百分点。</p><p>增加到 32 个段落后，准确率降至 66.8%。这一结果仅适用于本文的测试集。</p>${ref()}<div class="responseButtons">${btn('insert7',state.inserted?'查看文稿':'用于文稿',state.inserted?'ArrowUpRight':'FilePenLine','primary')+btn('keep','存为笔记','NotebookPen')}</div></div>`;
  chat+=messages.map((m,i)=>`<div class="ask">${esc(m.q)}</div><div class="answer"><div class="row answerHead">${wordmark}</div><p>${esc(m.a)}</p>${m.pg?ref(m.pg):''}<div class="responseButtons">${m.matrix?btn('go:matrix','查看对比表','Table2','primary'):m.pg?btn('useanswer:'+i,'用于文稿','FilePenLine'):''}${btn('keepanswer:'+i,'存为笔记','NotebookPen')}</div></div>`).join('');
  const job=state.job;
  if(job)chat+=`<div class="ask">${esc(job.q)}</div><div class="answer"><div class="row answerHead">${wordmark}</div><div class="row between">${job.run?['正在读取 4 篇文献','正在核对实验指标','正在整理对比表'][job.step]:'已暂停'}${b('pause',job.run?'暂停':'继续','ghost small')}</div><div class="topic">${['已选 4 篇','已读取 4 篇','1 篇可核对数值'][job.step]}</div></div>`;
@@ -345,7 +345,7 @@ function assistant(){
  <div class="composer"><div class="ask-options">${(view()==='exp'||view()==='review')?btn('ask:3','比较复现结果')+btn('go:review','审稿意见'):view()==='write'?btn('mode:evidence','核对来源')+btn('ask:1','比较两种方法'):btn('ask:4','对比四篇文献')+btn('ask:2','提取实验设置')}</div>
  <div class="inputbox">
  ${context?b('detach',I('FileText')+`<span class="cut">${lastSelection?'所选文字':(view()==='pdf'?'当前文献 · 第 '+p+' 页':meta[view()][1])}</span>`+I('X'),'tag small','移除上下文'):''}
- <textarea id="chatText" rows="2" maxlength="600" placeholder="询问 Vell…" aria-label="询问 Vell">${esc(askDraft)}</textarea><div class="row">${ic('attach','Plus','添加资料')}${b('about',I('CircleDashed')+'示例对话','ghost small')}<span class="fill"></span>${ic('send','ArrowUp','发送','send')}</div></div></div>`
+ <textarea id="chatText" rows="2" maxlength="600" placeholder="输入示例任务，如“提取实验设置”" aria-label="Vell 任务说明">${esc(askDraft)}</textarea><div class="row">${ic('attach','Plus','添加资料')}${b('about',I('CircleDashed')+'示例任务','ghost small')}<span class="fill"></span>${ic('send','ArrowUp','执行任务','send')}</div></div></div>`
 }
 function writePage(){
  let p=state.insPage||7;
@@ -448,14 +448,16 @@ function advance(){
  if(state.job?.run)advance()
  },1100)
 }
-function ask(q){
+function ask(q,manual=false){
  q=q.trim();if(!q)return;if(state.job){toast('文献对比尚未完成');return}
  if(/对比文献|比较文献|对比四篇|比较四篇|生成综述|比较这四篇|对比这四篇/.test(q)&&context){
- startCompare(q);return}
+ if(manual)askDraft='';startCompare(q);return}
  const run=/复现|运行|实验结果/.test(q),setup=/设置|条件|控制|实验设计/.test(q),compare=/比较|区别|对比|差异/.test(q),generic=!/实验|段落|比较|区别|对比|差异|检索|结果|图|准确|解释|总结|条件|设置|文献|原文|方法|结论|8/.test(q);
- const msg=!context?'当前没有选定资料。可从输入框左下角添加文献。':generic?'这是离线演示。可试用“比较两种方法”或“提取实验设置”。':run?'复现记录中，R-02 检索 8 个段落，准确率为 72.9%，比论文报告的 74.2% 低 1.3 个百分点。':setup?'固定生成模型和测试集，改变检索的段落数，对比直接检索与重排序两种策略。':'';
+ if(!context){toast('请先添加示例资料。');return}
+ if(generic){act('about');return}
+ const msg=run?'复现记录中，R-02 检索 8 个段落，准确率为 72.9%，比论文报告的 74.2% 低 1.3 个百分点。':setup?'固定生成模型和测试集，改变检索的段落数，对比直接检索与重排序两种策略。':'';
  state.savedMessages.push({q,a:msg||(compare?'两种方法都在检索 8 个段落时达到峰值。重排序的准确率为 74.2%，直接检索为 65.8%，相差 8.4 个百分点。':conclusion),pg:!context||generic||run?0:setup?5:7});
- state.fresh=state.fresh||false;askDraft='';showRight('assist',true)
+ if(manual)askDraft='';showRight('assist',true)
 }
 
 
@@ -496,15 +498,15 @@ function act(a){
  case 'detach':context=false;lastSelection='';paintRight();break;
  case 'attach':modal('添加资料',opt('attachhere','Paperclip',meta[view()][1],'当前标签')+opt('attachpdf','FileText',materials[0][0],'第 7 页'));break;
  case 'attachhere':case 'attachpdf':if(cmd==='attachpdf')go('pdf',7);context=true;lastSelection='';showRight();el('chatText').focus();break;
- case 'send':ask(askDraft);break;
+ case 'send':ask(askDraft,true);break;
  case 'pause':if(state.job){state.job.run=!state.job.run;clearTimeout(jobTimer);if(state.job.run)advance();paintRight(true);save()}break;
  case 'ask':context=true;ask(i===4?'对比四篇文献的实验设置。':i===1?'比较两种检索方法。':i===3?'比较复现实验结果。':'提取实验设置。');break;
- case 'resetChat':if(state.job){toast('请先完成当前对比');break}modal('对话',opt('fresh','SquarePen','新对话')+opt('history:0','MessageSquare','检索深度与准确率',!state.fresh?'当前':'')+(state.history||[]).map((o,j)=>opt('history:'+(j+1),'MessageSquare',o[0]?.q||'新对话')).join(''));break;
+ case 'resetChat':if(state.job){toast('请先完成当前对比');break}modal('任务记录',opt('fresh','SquarePen','新任务')+opt('history:0','MessageSquare','检索深度与准确率',!state.fresh?'当前':'')+(state.history||[]).map((o,j)=>opt('history:'+(j+1),'MessageSquare',o[0]?.q||'新任务')).join(''));break;
  case 'fresh':case 'history':{state.history=state.history||[];const saved=cmd==='history'&&i>0?state.history.splice(i-1,1)[0]:null;
  if(!state.fresh)state.initialHistory=state.savedMessages;
  else if(state.savedMessages.length)state.history.unshift(state.savedMessages);
  state.fresh=cmd==='fresh'||i>0;state.savedMessages=saved||(!state.fresh?state.initialHistory:[]);askDraft='';lastSelection='';context=true;paintRight(true);save();el('chatText').focus();break}
- case 'about':modal('示例对话','<p>使用虚构论文和预设回复。这里不会连接模型、上传文件或修改你的研究资料。</p>'+opt('ask:1','MessagesSquare','比较两种方法')+opt('ask:2','FlaskConical','提取实验设置'));break;
+ case 'about':modal('示例任务','<p>使用虚构论文和预设任务结果。这里不会连接模型、上传文件或修改你的研究资料。</p>'+opt('ask:1','MessagesSquare','比较两种方法')+opt('ask:2','FlaskConical','提取实验设置'));break;
  case 'code':case 'prose':code=cmd==='code';render(true);break;
  case 'bib':modal('references.bib','<pre class="code">'+esc(bib)+'</pre>','dismiss','关闭');break;
  case 'export':{const link=document.createElement('a');link.download='相关工作.tex';link.href=URL.createObjectURL(new Blob([latex()],{type:'text/plain;charset=utf-8'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),800);break}
@@ -526,7 +528,7 @@ function act(a){
  case 'tools':modal('工具',opt('go:matrix','Table2','对比文献')+opt('ask:2','FlaskConical','提取实验设置')+opt('go:exp','ChartNoAxesCombined','对照实验结果')+opt('go:review','FileCheck2','处理审稿意见')+opt('go:write','FilePenLine','编辑文稿'));break;
  case 'material':if(i===0)go('pdf',7,{id:view(),label:'返回列表'});else modal(materials[i][0],'<p>'+materials[i][1]+'</p><p>'+['','先从候选集合选出五个段落，再根据相关性进行排序。','本文按文档而非查询报告结果，不宜与主文献直接比较。','文中关注噪声过滤，没有提供固定的检索段落数。'][i]+'</p>'+opt('go:matrix','Table2','查看文献对比'));break;
  case 'settings':modal('设置','<div class="row between" style="margin-bottom:20px"><span>外观</span><div class="switch">'+b('theme:light',I('Sun')+'亮色','ghost '+(state.theme==='light'?'on':''))+b('theme:dark',I('Moon')+'暗色','ghost '+(state.theme==='dark'?'on':''))+'</div></div><p>本地交互原型。文献与实验均为示例，问答使用预设内容。'+(save()?'编辑保存在此浏览器。':'浏览器未开启存储，编辑仅在当前页面有效。')+'</p>'+opt('confirmreset','RotateCcw','恢复示例内容'));break;
- case 'confirmreset':modal('恢复示例内容？','<p>当前原型里的文稿、笔记和对话修改将被清除。</p>','reset','恢复示例');break;
+ case 'confirmreset':modal('恢复示例内容？','<p>当前原型里的文稿、笔记和任务记录将被清除。</p>','reset','恢复示例');break;
  case 'reset':closeModal();state={...structuredClone(defaults),theme:state.theme};back=[];forward=[];positions={};undo=null;sourceReturn=null;code=false;lastSelection=selection=askDraft=query='';caret=null;context=true;left=!N();right=!M();focusReturn=false;render(true);break;
  case 'dismiss':closeModal();break
  }

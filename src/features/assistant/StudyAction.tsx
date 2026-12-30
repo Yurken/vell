@@ -1,17 +1,16 @@
-import { paperTab, type EditProject, type Message, type Project, type Source } from '../../shared/model'
+import { paperTab, type Message, type Project, type Source } from '../../shared/model'
 import { rangeLabel, taskLabel } from '../reader/studyRecords'
 import type { Hit } from '../workspace/shared'
-import { completedStudy, keepStudy } from './studyScope'
+import { completedStudy } from './studyScope'
 
 type Props = {
   message: Message
   project: Project
-  edit: EditProject
   pick: (hit: Hit) => void
   openSource: (s: Source) => void
 }
 
-export function StudyAction({ message, project, edit, pick, openSource }: Props) {
+export function StudyAction({ message, project, pick, openSource }: Props) {
   const target = completedStudy(message)
   if (!target) return null
   const { paperId } = target
@@ -47,9 +46,7 @@ export function StudyAction({ message, project, edit, pick, openSource }: Props)
           打开研读
         </button>
       ) : (
-        <button className="btn primary" onClick={() => edit((p) => keepStudy(p, message.id))}>
-          保留研读
-        </button>
+        <span className="muted">研读记录已删除</span>
       )}
       <span className="muted fill cut" title={label}>
         {label}

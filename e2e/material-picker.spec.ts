@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { expectNote, fillNote } from './noteEditor'
-import { button, calls, setup, question } from './assistantFixture'
+import { button, calls, reads, setup, question } from './assistantFixture'
 const dialog = (p: Page) => p.getByRole('dialog', { name: '本次资料', exact: true })
 const side = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText: name }).first().click()
 const input = (p: Page) => dialog(p).getByRole('searchbox', { name: '查找项目资料' })
@@ -45,10 +45,11 @@ test('用实验序号和显示名称筛选，回车仅切换本条，确认范�
   await button(page, '确认范围').click()
   await expect(question(page)).toHaveValue('核对这次试验')
   expect(await calls(page)).toEqual([])
-  await button(page, '发送').click()
+  await button(page, '执行任务').click()
   await expect(page.locator('.exchange')).toContainText('合成回复 1')
   const [sent] = await calls(page)
-  expect(sent.prompt).toContain('43')
+  expect(sent.prompt).not.toContain('43')
+  expect((await reads(page))[0].text).toContain('43')
   expect(sent.prompt).not.toMatch(/第 2 次|内部日志|41|originRunId/)
 })
 
@@ -124,9 +125,10 @@ test('已变更资料仍需明确勾选，取消续选保留旧冲突，确认�
   }
   expect(await calls(page)).toEqual([])
   await question(page).fill('核验依据')
-  await button(page, '发送').click()
+  await button(page, '执行任务').click()
   await expect(page.locator('.exchange')).toContainText('合成回复 1')
   const [sent] = await calls(page)
-  expect(sent.prompt).toContain('重新核对的材料')
+  expect(sent.prompt).not.toContain('重新核对的材料')
+  expect((await reads(page))[0].text).toContain('重新核对的材料')
   expect(sent.prompt).not.toContain('旧版材料')
 })

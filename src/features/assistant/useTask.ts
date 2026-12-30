@@ -11,11 +11,13 @@ import { streamingReply } from '../workspace/edits'
 import { saveRunChoices } from './runEvidence'
 import { saveReplyTarget } from '../submission/replyOrigin'
 import { eligibleMessages, conversationPlan, contextWindow } from './conversation'
-import { sourceScope, webScope } from './shared'
+import { materialIssue, sourceScope, webScope } from './shared'
+import { keepStudy } from './studyScope'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 import { useLatest } from '../../shared/useLatest'
 import { agentReads, type ReadEvent } from './agentReads'
+import type { Material } from './materialScope'
 import type { PaperLocation } from './paperLocations'
 import type { ProjectAccess } from './useAgentWorkspace'
 import type { ChatImage } from './useImagePaste'
@@ -41,12 +43,19 @@ type Submission = {
   images?: ChatImage[]
   access?: ProjectAccess
   locations?: PaperLocation[]
+  materials?: Material[]
+  standalone?: boolean
+  requireReads?: boolean
+  authorizeSelection?: (signal: AbortSignal) => Promise<boolean>
   source?: Source
   materialLabels: string[]
   selectedRuns: Parameters<typeof saveRunChoices>[0]
   anchors: (Source | undefined)[]
   passage?: PassageEdit
   study?: Message['study']
+  readerTaskId?: string
+  file?: { paper: number; start: number; count: number }
+  authorizeFile?: (signal: AbortSignal) => Promise<boolean>
   isolated: boolean
   matrix?: boolean
 }
@@ -62,6 +71,7 @@ export function useTask(
     undefined,
   )
   const [progress, setProgress] = useState('')
+  const live = useLatest(project)
   const [draft, preview] = useState<{
     id: string
     part?: number
@@ -125,6 +135,10 @@ export function useTask(
     images = [],
     access,
     locations = [],
+    materials = [],
+    standalone,
+    requireReads,
+    authorizeSelection,
     source,
     materialLabels,
     anchors: selectedSources,
@@ -134,15 +148,27 @@ export function useTask(
     replyOrigin,
     passage,
     study,
+    readerTaskId,
+    file,
+    authorizeFile,
     isolated,
     matrix,
   }: Submission) {
-    if (!ready || pending.current || running) return
-    const id = uid()
+    if (!ready || pending.current || running || settings.tools === false) return
+    const id = readerTaskId ?? uid()
     const session = project.sessionId
-    const visualTools = settings.tools !== false && !matrix
-    const actionTools =
-      !!access && !isolated && !matrix && !grant && !locations.length && settings.tools !== false
+    let authorizedFile = false
+    const canReadFile = () =>
+      authorizedFile &&
+      pending.current === task &&
+      !task.controller.signal.aborted &&
+      !document.documentElement.dataset.vellLocked &&
+      live.current.id === project.id &&
+      live.current.sessionId === session &&
+      live.current.papers.some((paper) => paper.id === study?.paperId)
+    const totalItems = locations.length + materials.length
+    const visualTools = !matrix && !readerTaskId && !requireReads
+    const actionTools = !!access && !isolated && !matrix && !grant && !totalItems
     const d = currentDraft(project)
     const target = d.blocks.find((b) => b.id === d.cursor?.blockId) ?? d.blocks.at(-1)!
     const task = { id, stopping: false, controller: new AbortController() }
@@ -151,6 +177,10 @@ export function useTask(
       eligibleMessages(project, access.history).some((m) => access.history.has(m.id))
     pending.current = task
     preview(undefined)
+    if (materials.some((item) => item.captureOrigin === 'external')) {
+      const revoke = () => void stop()
+      window.addEventListener('vell-revoke-selection', revoke, { once: true, signal: task.controller.signal })
+    }
     const reply = replyOrigin && saveReplyTarget(replyOrigin)
     const choices = saveRunChoices(selectedRuns)
     // A local link back to an experiment or a web capture is not an attribution
@@ -160,8 +190,10 @@ export function useTask(
         ? [...selectedSources, undefined]
         : selectedSources
     edit((p) => {
-      delete p.assistantDraft
-      delete p.assistantDraftOnly
+      if (!readerTaskId && !standalone) {
+        delete p.assistantDraft
+        delete p.assistantDraftOnly
+      }
       p.messages.push({
         id,
         sessionId: session,
@@ -174,8 +206,8 @@ export function useTask(
         passage,
         study,
         coverage:
-          grant?.corpus?.pages.length || locations.length
-            ? { total: grant?.corpus?.pages.length || locations.length, pages: [] }
+          study || grant?.corpus?.pages.length || totalItems
+            ? { total: study?.count || grant?.corpus?.pages.length || totalItems, pages: [] }
             : undefined,
         materialLabels: materialLabels.length ? materialLabels : undefined,
         excludeFromHistory: !!resume || isolated || inherited || materialLabels.length > 0 || undefined,
@@ -193,6 +225,19 @@ export function useTask(
       actionTools,
       project,
       access,
+      study,
+      canReadFile,
+      materials,
+      validSelection: () =>
+        pending.current === task &&
+        !task.controller.signal.aborted &&
+        !document.documentElement.dataset.vellLocked &&
+        live.current.id === project.id &&
+        live.current.sessionId === session &&
+        !materialIssue(live.current, materials) &&
+        locations.every(
+          (loc) => !loc.source || live.current.papers.some((p) => p.id === loc.source?.paperId),
+        ),
       locations,
       anchors,
       matrix,
@@ -294,6 +339,21 @@ export function useTask(
     let timer: ReturnType<typeof setTimeout> | undefined
     let scope = access
     try {
+      if (authorizeSelection && !(await authorizeSelection(task.controller.signal))) {
+        change((m) => {
+          m.error = '未授权查阅本次资料，任务已取消。'
+        })
+        return
+      }
+      if (file) {
+        authorizedFile = !!(await authorizeFile?.(task.controller.signal))
+        if (!canReadFile()) {
+          change((m) => {
+            m.error = '研读已取消'
+          })
+          return
+        }
+      }
       const credentials = await credentialRequest(settings, apiKey)
       // Project-derived answers can be sent before the first tool call on a follow-up.
       if ((inherited || resume) && !(await read.authorize())) {
@@ -328,18 +388,15 @@ export function useTask(
           provider: settings.provider,
           model: settings.model,
           offline: settings.offline,
-          tools: grant ? true : settings.tools,
+          tools: true,
           ...(visualTools ? { visualTools: true } : {}),
           ...(scope && actionTools ? { actionTools: true } : {}),
           ...(scope ? { workspace: { folderToken: scope.folder?.token, focus: scope.focus } } : {}),
-          ...(locations.length && settings.tools !== false ? { locationCount: locations.length } : {}),
-          ...(matrix && !grant ? { readOnly: true } : {}),
-          ...(!isolated &&
-          !grant &&
-          !matrix &&
-          !locations.length &&
-          settings.tools !== false &&
-          availableTools(settings.offline)
+          ...(file ? { workspace: { study: file } } : {}),
+          ...(materials.length ? { materialCount: materials.length } : {}),
+          ...(locations.length ? { locationCount: locations.length } : {}),
+          ...((matrix && !grant) || readerTaskId || (requireReads && !standalone) ? { readOnly: true } : {}),
+          ...(!isolated && !grant && !matrix && !totalItems && availableTools(settings.offline)
             ? { mcpEnabled: true, tools: true }
             : {}),
           corpus: grant?.corpus,
@@ -371,26 +428,51 @@ export function useTask(
           e instanceof CredentialError ? e.message : typeof e === 'string' ? e : '连接中断，请检查模型设置'
       })
     } finally {
+      const cancelled = task.controller.signal.aborted
       task.controller.abort()
       setProgress('')
       // A finished draft stays on the canvas for review. Only the explicit
       // save action can create a project plot.
-      if (!received || task.stopping || drawingPart) preview(undefined)
-      if (read.remember(inherited) && !task.stopping) scope?.remember(id)
+      if (!received || cancelled || task.stopping || drawingPart) preview(undefined)
+      if (read.remember(inherited) && !cancelled && !task.stopping) scope?.remember(id)
       finishTool(id)
       clearTimeout(timer)
       const [replyTarget, runChoices] = await Promise.all([reply, choices])
-      change((m) => {
+      const finalize = (m: Message) => {
         interruptReceipts(m)
         m.busy = false
         if (replyTarget) m.replyTarget = replyTarget
         if (inspected && runChoices && !task.stopping && !m.error) m.runChoices = runChoices
         if (drawingPart && !m.error) m.error = '绘图未完成，尚未收到最后一批组件。'
-        if (task.stopping) m.error = '任务已停止'
-        if (study && !m.error && !read.complete()) m.error = '模型未读完指定原文，无法保留为研读记录。'
+        if (cancelled || task.stopping) m.error = '任务已停止'
+        if (study && !m.error && (!received || !read.complete()))
+          m.error = '模型未读完指定原文，无法保留为研读记录。'
+        if (requireReads && !m.error && (!received || !read.complete())) {
+          m.error = '任务未读完指定资料，结果未核实。'
+          delete m.proposal
+          delete m.runChoices
+        }
+        if (readerTaskId && !m.answer.trim() && !m.error) m.error = '没有收到研读结果'
         if (m.error && m.usage) m.usage.partial = true
         if (!m.answer && !m.proposal && !m.visuals?.length && !m.error) m.error = '没有收到模型回复'
-      })
+      }
+      if (readerTaskId && pending.current === task) {
+        // Publish the completed message and its paper record in one edit.
+        edit((p) => {
+          const m = p.messages.find((row) => row.id === id && row.sessionId === session)
+          if (p.sessionId !== session || !m?.busy) return
+          finalize(m)
+          if (!m.error && !p.papers.some((paper) => paper.id === study?.paperId))
+            m.error = '原文献已移除，未保存研读。'
+          if (!m.error) {
+            try {
+              keepStudy(p, id)
+            } catch (error) {
+              m.error = error instanceof Error ? error.message : '无法保存研读。'
+            }
+          }
+        })
+      } else change(finalize)
       if (pending.current === task) pending.current = undefined
     }
   }

@@ -16,6 +16,7 @@ import { gitTools } from '../git/tools'
 import { codexTool } from '../codex/tool'
 import type { GitAction } from '../git/repository'
 import { drawingFields } from '../plots/drawingSession'
+import { mindSpeed, mindTopics } from '../mindmap/mindDrawing'
 import { streamTool } from './streamDiagram'
 
 export type DesktopTool = Tool & { title: string; button: string; accept?: string; git?: GitAction }
@@ -52,12 +53,27 @@ const sections = {
 export const desktopTools: DesktopTool[] = [
   codexTool,
   streamTool,
+  desktop(
+    'stream_mindmap',
+    '实时绘制思维导图',
+    '用一个虚拟鼠标分批绘制可编辑导图。首批 part=1 提供中心主题 title 和第一组节点。之后按 nextPart 只追加新节点，每项 topic 为主题，parent=0 指中心，其他为之前所有批次及本批前序节点的全局序号，从 1 开始。累计最多 64 项。仅末批 last=true。返回 drawing 时继续，saved 才已保存，cancelled 时停止。',
+    '开始绘制',
+    {
+      title: { ...string, maxLength: 100 },
+      part: { ...positive, maximum: 32 },
+      last: bool,
+      nodes: mindTopics,
+      speed: mindSpeed,
+      stream: { ...string, maxLength: 64, description: '仅外部 MCP 客户端续绘时传回上一批返回的 stream。' },
+    },
+    ['part', 'nodes', 'last'],
+  ),
   ...gitTools,
   desktop(
     'resume_task',
     '继续未完成的任务',
-    '按 vell_task_progress 返回的当前会话轮次，恢复问题和操作进度。用户核对后自行发送，不自动执行。',
-    '恢复到输入框',
+    '按 vell_task_progress 返回的当前会话轮次继续未完成的任务。确认后按已有进度执行，已保存的操作不会重复提交。',
+    '继续执行',
     { turn: positive },
     ['turn'],
   ),
@@ -134,6 +150,13 @@ export const desktopTools: DesktopTool[] = [
     '使用文稿生成 PowerPoint。也可直接提供 title 和 sections 生成演示文稿，不修改原文稿。',
     '生成并另存为',
     { draftId: string, title: query, sections },
+  ),
+  desktop(
+    'compile_draft',
+    '编译并预览 LaTeX',
+    '使用本机 XeLaTeX 编译指定文稿（默认当前文稿），在 Vell 中打开 PDF 预览。仅返回编译状态和警告。',
+    '编译并预览',
+    { draftId: string },
   ),
   desktop(
     'export_word',
@@ -366,6 +389,13 @@ export async function executeDesktop(
           failures,
         })),
       }
+    }
+    case 'vell_compile_draft': {
+      const draft = draftFor(p, a)
+      const { compileProof } = await import('../writing/useCompile')
+      guard()
+      const proof = await compileProof(p, draft, guard)
+      return openPanel({ projectId: p.id, id: 'draft-preview', draftId: draft.id, proof })
     }
     case 'vell_export_visual': {
       const { exportVisual } = await import('./exportVisual')

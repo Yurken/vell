@@ -1,8 +1,9 @@
+import { completedMaterials, calls, connectAgent } from './assistantFixture'
 import { test, expect, type Page } from '@playwright/test'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const go = (page: Page, name: string) => page.locator('#left').getByText(name, { exact: true }).click()
-const question = (page: Page) => page.getByLabel('询问 Vell', { exact: true })
+const question = (page: Page) => page.getByLabel('Vell 任务说明', { exact: true })
 
 async function freeze(page: Page) {
   await button(page, '保存送审稿').click()
@@ -31,7 +32,7 @@ async function setup(page: Page) {
   await page.getByLabel('回复草稿').fill('补充如下。')
 }
 
-test('意见定位到关联段落，后退还原具体回复和筛选，预填可核对的送审原文与修订稿', async ({ page }) => {
+test('意见定位到关联段落，后退还原具体回复和筛选，直接核对送审原文与修订稿', async ({ page }) => {
   await setup(page)
   await page.getByLabel('搜索审稿意见').fill('样本量')
   await button(page, '定位段落').click()
@@ -45,25 +46,22 @@ test('意见定位到关联段落，后退还原具体回复和筛选，预填�
   await page.getByText('对照送审稿', { exact: true }).click()
   await expect(page.locator('.sub-compare')).toContainText('使用固定样本。')
   await expect(page.locator('.sub-compare')).toContainText('定量评测共纳入 32 篇。')
+  await connectAgent(page)
+  await question(page).fill('保留我自己的任务')
   await button(page, '起草回复').click()
-  await expect(question(page)).toHaveValue(/审稿意见的回复/)
-  await button(page, '本次资料').click()
-  const scope = page.getByRole('dialog', { name: '本次资料' })
-  await expect(scope).toContainText('使用固定样本。')
-  await expect(scope).toContainText('定量评测共纳入 32 篇。')
-  await expect(scope).toContainText('请说明样本量。')
-  await expect(scope).not.toContainText('请补充研究背景。')
-  await page.keyboard.press('Escape')
+  const material = await completedMaterials(page)
+  expect(material).toContain('使用固定样本。')
+  expect(material).toContain('定量评测共纳入 32 篇。')
+  expect(material).toContain('请说明样本量。')
+  expect(material).not.toContain('请补充研究背景。')
   await button(page, '文稿预审').click()
-  await button(page, '保留原稿').click()
-  await expect(question(page)).toHaveValue(/审稿意见的回复/)
-  await button(page, '文稿预审').click()
-  await button(page, '替换草稿').click()
-  await expect(question(page)).toHaveValue(/投稿前检查/)
+  await completedMaterials(page, 2)
   await button(page, '起草投稿信').click()
-  await button(page, '替换草稿').click()
-  await expect(question(page)).toHaveValue(/起草一封投稿信/)
-  await expect(page.locator('.exchange')).toHaveCount(0)
+  await completedMaterials(page, 3)
+  const requests = await calls(page)
+  expect(requests[1].prompt).toContain('投稿前检查')
+  expect(requests[2].prompt).toContain('起草一封投稿信')
+  await expect(question(page)).toHaveValue('保留我自己的任务')
   await expect(page.getByLabel('回复草稿')).toHaveValue('补充如下。')
 })
 

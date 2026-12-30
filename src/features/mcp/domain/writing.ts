@@ -1,3 +1,5 @@
+import { texManuscript } from '../../writing/importTex'
+import { importedDraft } from '../../writing/importText'
 import { newDraft } from '../../../shared/model'
 import { hasResult } from '../../experiments/comparisonData'
 import { replaceCitations } from '../../writing/citationEdit'
@@ -9,24 +11,31 @@ import { check, find, id, optionalText, source, text, tool, verifySource, yesNo 
 export const writingTools = [
   tool(
     'save_draft',
-    '新建文稿，传 draftId 仅修改已有文稿的标题或备忘。',
+    '新建 LaTeX 文稿，可用 tex 导入标题、章节和正文。传 draftId 仅修改已有文稿的标题或备忘，不能覆盖正文。',
     {
       draftId: id,
       title: text(1000),
+      tex: text(100000),
       memo: optionalText,
     },
     [],
     (p, a) => {
-      const d = a.draftId ? find(p.drafts, a.draftId, '文稿') : newDraft()
+      check(!a.draftId || !a.tex, '导入 TeX 只能新建文稿')
+      const preview = a.tex ? texManuscript(a.tex) : undefined
+      const d = a.draftId
+        ? find(p.drafts, a.draftId, '文稿')
+        : preview
+          ? importedDraft(preview, preview.title || '未命名文稿')
+          : newDraft()
       if (a.title) d.title = a.title.trim()
       if (a.memo !== undefined) d.memo = a.memo
       if (!a.draftId) p.drafts.unshift(d)
-      return { draftId: d.id }
+      return { draftId: d.id, ...(preview && { blocks: d.blocks.length, warnings: preview.warnings }) }
     },
   ),
   tool(
     'save_paragraph',
-    '追加段落，可指定 afterId、section 章节标题，或关联笔记、PDF 原文、实验。提供 blockId 仅修订原段文字，用 expectedText 防止覆盖新内容。',
+    '追加 LaTeX 段落。公式、equation 和 tabular 各占一段。不使用 Markdown 标题或表格。可指定 afterId、section 章节标题，或关联笔记、PDF 原文、实验。提供 blockId 仅修订原段文字，用 expectedText 防止覆盖新内容。',
     {
       draftId: id,
       blockId: id,

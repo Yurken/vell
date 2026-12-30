@@ -6,7 +6,7 @@ import { useDraftEditing } from './useDraftEditing'
 import { lazy, Suspense, useState } from 'react'
 import { PassageControls } from './PassageControls'
 import { validSelection, type PassageRange } from './passage'
-import { BookOpen, ChevronDown, Download, History, Printer, ListTree, Undo2, Redo2 } from 'lucide-react'
+import { BookOpen, ChevronDown, Download, History, Play, ListTree, Undo2, Redo2 } from 'lucide-react'
 import {
   currentDraft,
   newBlock,
@@ -27,7 +27,6 @@ const CompileDialog = lazy(() => import('./CompileDialog').then((m) => ({ defaul
 const WritingActions = lazy(() => import('./WritingActions').then((m) => ({ default: m.WritingActions })))
 const DraftManager = lazy(() => import('./DraftManager').then((m) => ({ default: m.DraftManager })))
 const ExportDraft = lazy(() => import('./ExportDraft').then((m) => ({ default: m.ExportDraft })))
-const TexSource = lazy(() => import('./TexSource'))
 type Props = {
   history: DraftHistory
   project: Project
@@ -58,11 +57,7 @@ export function Editor({
     'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'compile' | 'delete' | 'sources'
   >()
   const [target, setTarget] = useState<string>()
-  const [code, setCode] = useState(false)
-  const editing = useDraftEditing(project, edit, history, notify, () => {
-    setRange(undefined)
-    setCode(false)
-  })
+  const editing = useDraftEditing(project, edit, history, notify, () => setRange(undefined))
   const update = (fn: (draft: Draft) => void) => edit((p) => fn(currentDraft(p)))
   const add = (section: boolean) => {
     const block = newBlock('', section)
@@ -80,16 +75,11 @@ export function Editor({
           文稿
           <ChevronDown />
         </button>
-        <div className="segments">
-          <button aria-pressed={!code} onClick={() => setCode(false)}>
-            正文
-          </button>
-          <button aria-pressed={code} onClick={() => setCode(true)}>
-            LaTeX
-          </button>
-        </div>
+        <ToolbarIcon label="编译并预览" className="compile-draft" onClick={() => setDialog('compile')}>
+          <Play fill="currentColor" />
+        </ToolbarIcon>
         <div className="fill" />
-        {!code && selection && (
+        {selection && (
           <button className="ghost" onClick={() => setDialog('passage')}>
             处理选区
           </button>
@@ -110,9 +100,6 @@ export function Editor({
         <ToolbarIcon label="版本" onClick={() => setDialog('versions')}>
           <History />
         </ToolbarIcon>
-        <ToolbarIcon label="排版预览" onClick={() => setDialog('compile')}>
-          <Printer />
-        </ToolbarIcon>
         <ToolbarIcon label="导出文稿" onClick={() => setDialog('export')}>
           <Download />
         </ToolbarIcon>
@@ -120,30 +107,14 @@ export function Editor({
           <BookOpen />
         </ToolbarIcon>
       </div>
-      {code ? (
-        <Suspense fallback={null}>
-          <TexSource
-            key={d.id}
-            project={project}
-            draft={d}
-            edit={edit}
-            done={(id) => {
-              setRange(undefined)
-              setCode(false)
-              focusPassage(id)
-            }}
-          />
-        </Suspense>
-      ) : (
-        <Manuscript
-          key={d.id}
-          {...{ project, editing, edit, openSource, openRun, pick, setRange, add }}
-          remove={(id) => {
-            setTarget(id)
-            setDialog('delete')
-          }}
-        />
-      )}
+      <Manuscript
+        key={d.id}
+        {...{ project, editing, edit, openSource, openRun, pick, setRange, add }}
+        remove={(id) => {
+          setTarget(id)
+          setDialog('delete')
+        }}
+      />
       <Suspense fallback={null}>
         {dialog === 'sources' && (
           <Dialog title="文稿来源" onClose={() => setDialog(undefined)}>
@@ -208,10 +179,7 @@ export function Editor({
             edit={edit}
             close={(changed) => {
               setDialog(undefined)
-              if (changed) {
-                setCode(false)
-                setRange(undefined)
-              }
+              if (changed) setRange(undefined)
             }}
           />
         )}
@@ -237,8 +205,8 @@ export function Editor({
             onClose={() => setDialog(undefined)}
             show={(draft, id, span) => {
               setDialog(undefined)
-              setCode(false)
-              focusPassage(id, span, draft.blocks.find((b) => b.id === id)?.text)
+              setRange(undefined)
+              focusPassage(id, span, span && draft.blocks.find((b) => b.id === id)?.text)
             }}
           />
         )}

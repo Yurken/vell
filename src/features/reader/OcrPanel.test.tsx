@@ -80,7 +80,7 @@ it('只交接区域文字，不把旁边的图注或文本位置当作识字来�
   const f = await fixture({ pdf, source })
   await f.click('本机识字')
   await f.render({ pdf, source: { ...source, quote: '新图注' } })
-  await f.click('询问 Vell', 2)
+  await f.click('解读文字', 2)
   expect(f.prepare).toHaveBeenCalledTimes(1)
   const first = f.prepare.mock.calls[0][0]
   expect(first.isolated).toBe(true)
@@ -106,7 +106,7 @@ it('截图不产生 PDF 关联，更换图片后旧确认不关闭新图片', as
   run.mockResolvedValue('已识别')
   const f = await fixture(file())
   await f.click('本机识字')
-  await f.click('询问 Vell')
+  await f.click('解读文字')
   const request = f.prepare.mock.calls[0][0]
   expect(request.materials).toEqual([{ label: '截图识别', text: '已识别', captureOrigin: 'ocr' }])
   await f.render(file())

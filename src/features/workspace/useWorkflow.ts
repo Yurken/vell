@@ -56,12 +56,17 @@ export function useWorkflow(
   const files = usePapers(project, edit, go, notify)
   const { dropped, archive, starter, drops, clearFiles } = useFileIntake(workspace, layout, files, notify)
   const paper = paperAt(project)
+  // Model setup can interrupt a task before it is accepted. Keep the source
+  // dialog mounted so cancelling setup never discards edits or a selection.
+  const [nestedSettings, showSettings] = useState(false)
+  useLayoutEffect(() => showSettings(false), [overlay])
   function openSettings(page: 'preferences' | 'settings' | 'mcp') {
     if (project.messages.some((m) => m.busy)) {
       notify('请先停止当前任务，再更改模型设置')
       return
     }
-    setOverlay(page)
+    if (page === 'settings' && (overlay === 'capture' || overlay === 'search')) showSettings(true)
+    else setOverlay(page)
   }
   const configure = () => openSettings('settings')
   const preferences = (mcp = false) => openSettings(mcp ? 'mcp' : 'preferences')
@@ -92,20 +97,14 @@ export function useWorkflow(
     showRight()
   })
   useLayoutEffect(() => ownPanel(projectId, () => openAssistant.current()), [projectId, openAssistant])
-  const prepare: Prepare = (input) => {
-    if (input.onAccepted) {
-      assistant.prepare({
-        ...input,
-        onAccepted: () => {
-          input.onAccepted?.()
-          showRight()
-        },
-      })
-    } else {
-      assistant.prepare(input)
-      showRight()
-    }
-  }
+  const prepare: Prepare = (input) =>
+    assistant.prepare({
+      ...input,
+      onAccepted: () => {
+        input.onAccepted?.()
+        showRight()
+      },
+    })
   const discoveryTrail = useDiscoveryTrail(project, go)
   const research = useResearch(edit, go, notify, prepare)
   const toolLauncher = useToolLauncher(files.busy || !!assistant.running, layout, checks.controls, go)
@@ -122,7 +121,13 @@ export function useWorkflow(
     [projectId, panel],
   )
   useLayoutEffect(() => {
-    if (!panel || toolLauncher.blocked) return
+    if (!panel) return
+    if (panel.id === 'draft-preview') {
+      if (panel.projectId !== projectId || !project.drafts.some((d) => d.id === panel.draftId))
+        queuePanel(undefined)
+      return
+    }
+    if (toolLauncher.blocked) return
     queuePanel(undefined)
     if (panel.projectId !== projectId || document.documentElement.dataset.vellLocked) return
     if (panel.id === 'resume-task') {
@@ -135,6 +140,10 @@ export function useWorkflow(
     setActionArchive(panel.file)
     toolLauncher.launch(panel.id)
   }, [panel, toolLauncher, projectId, project, assistant, notify, showRight])
+  const previewDraft =
+    panel?.id === 'draft-preview' && panel.projectId === projectId
+      ? project.drafts.find((d) => d.id === panel.draftId)
+      : undefined
   const writing = useWritingHandoff({ project, edit, nav, layout, assistant, notify })
   const scroll = useRef<HTMLDivElement>(null)
   const view = project.view
@@ -179,6 +188,12 @@ export function useWorkflow(
   }
   return {
     actionArchive,
+    nestedSettings,
+    closeSettings: nestedSettings ? () => showSettings(false) : close,
+    compilePreview:
+      previewDraft && panel?.id === 'draft-preview'
+        ? { draft: previewDraft, initial: panel.proof, onClose: () => queuePanel(undefined) }
+        : undefined,
     common,
     toolLauncher,
     ...writing,

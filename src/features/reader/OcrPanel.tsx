@@ -62,7 +62,7 @@ export function OcrPanel(props: OcrProps) {
                   翻译文字
                 </button>
                 <button className="ghost" disabled={!text.trim() || disabled} onClick={() => ask(false)}>
-                  询问 Vell
+                  解读文字
                 </button>
               </>
             )}

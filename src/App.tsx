@@ -173,6 +173,7 @@ function WorkArea({
           <PaperView
             figureModel={workflow.figureModel}
             translationModel={workflow.translationModel}
+            studyRunner={assistant.studyRunner}
             pick={nav.pick}
             studyId={nav.study?.paperId === paper.id ? nav.study.id : undefined}
             studyPage={nav.study?.paperId === paper.id ? nav.study.page : undefined}
@@ -185,10 +186,14 @@ function WorkArea({
             onMore={research.setSelected}
             onClip={workflow.onClip}
             onUses={workflow.openUses}
-            onAsk={(s) => {
-              assistant.ask(s)
-              layout.showRight()
-            }}
+            onAsk={(source) =>
+              prepare({
+                prompt: '解释这段原文，并说明适用条件。',
+                materials: [
+                  { label: paper.title + ' · 第 ' + source.page + ' 页', text: source.quote, source },
+                ],
+              })
+            }
             onInsert={onQuote}
             onBack={nav.returnFromSource}
           />

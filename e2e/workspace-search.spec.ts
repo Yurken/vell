@@ -119,7 +119,7 @@ test('跨项目定位光标后返回，复原搜索结果、滚动位置和原�
   await search(page, '荧光')
   const match = row(page, '荧光强度')
   await expect(match).toContainText('光谱研究')
-  await expect(button(all(page), '交给 Vell')).toHaveCount(0)
+  await expect(button(all(page), '核对所选资料')).toHaveCount(0)
   await expect(button(all(page), '批量入稿')).toHaveCount(0)
   await match.click()
   await expect(page.getByLabel('文稿标题', { exact: true })).toHaveValue('实验报告')
@@ -243,7 +243,7 @@ test('模型任务未结束时锁定跨项目跳转，停止后解除限制', as
       },
     })
   })
-  const prompt = page.getByLabel('询问 Vell', { exact: true })
+  const prompt = page.getByLabel('Vell 任务说明', { exact: true })
   await prompt.fill('仅模拟本地任务')
   await prompt.press('Enter')
   await expect(button(page, '停止')).toBeVisible()

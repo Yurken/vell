@@ -64,6 +64,7 @@ export const askOnce: Ask = (review, signal) => {
 export type PanelRequest =
   | { projectId: string; id: ToolId; file?: File }
   | { projectId: string; id: 'resume-task'; messageId: string }
+  | { projectId: string; id: 'draft-preview'; draftId: string; proof: import('../writing/useCompile').Proof }
 let launch: ((entry: PanelRequest) => void) | undefined
 export function registerLauncher(fn: NonNullable<typeof launch>) {
   launch = fn
@@ -74,7 +75,12 @@ export function registerLauncher(fn: NonNullable<typeof launch>) {
 export function openPanel(entry: PanelRequest) {
   if (!launch) throw Error('当前窗口无法打开技能。')
   launch(entry)
+  if (entry.id === 'draft-preview')
+    return { status: 'compiled', preview: 'requested', warnings: entry.proof.warnings }
   if (entry.id === 'resume-task')
-    return { status: 'interactive', message: '已请求恢复到输入框，等待用户确认发送。' }
+    return {
+      status: 'interactive',
+      message: '已请求继续执行。请用 vell_task_progress 核对任务状态和操作结果。',
+    }
   return { status: 'interactive', message: '已请求在 Vell 打开面板。后续步骤由用户完成，尚未提交。' }
 }

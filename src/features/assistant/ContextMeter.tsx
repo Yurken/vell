@@ -7,7 +7,7 @@ function reading(stats: Usage) {
   const used = 'estimated' in stats ? (stats.used ?? stats.estimated) : stats.used
   const percent = (100 * used) / stats.capacity
   const label = percent > 0 && percent < 1 ? '<1' : Math.round(percent)
-  const source = !used ? '当前对话' : stats.used == null ? '问题与历史约' : '最近一次请求'
+  const source = !used ? '当前会话' : stats.used == null ? '问题与历史约' : '最近一次请求'
   const details = [
     ('estimated' in stats ? '上下文已用约 ' : '上下文已用 ') + label + '%',
     source + ' ' + used.toLocaleString() + ' / ' + stats.capacity.toLocaleString() + ' Token',

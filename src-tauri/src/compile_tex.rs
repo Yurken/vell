@@ -103,7 +103,7 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
             line += 1;
         }
         if b.section {
-            write!(text, "\\section*{{{}}}", escaped(&b.text)).unwrap();
+            write!(text, "\\section{{{}}}", escaped(&b.text)).unwrap();
         } else {
             let body = layout.paragraph(&b.text, i + 1);
             line += body.matches('\n').count();

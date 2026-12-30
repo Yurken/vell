@@ -1,3 +1,4 @@
+import { readMaterial } from '../assistant/taskMaterials'
 import { describe, expect, it } from 'vitest'
 import { createProject, currentDraft, type Run } from '../../shared/model'
 import { compose, materialAnchors, materialIssue } from '../assistant/shared'
@@ -57,7 +58,11 @@ describe('检索资料交接', () => {
     expect(materialAnchors(p, [grant])).toEqual([a, b])
     expect(materialIssue(p, [grant])).toBeUndefined()
     const payload = compose('核对', [grant])
-    expect(payload).toContain('两篇研究的范围不同')
+    expect(payload).not.toContain('两篇研究的范围不同')
+    expect(payload).toContain('read_material')
+    expect(
+      [grant].map((_, i) => readMaterial([grant], { id: 'M' + (i + 1) }).result.text).join('\n'),
+    ).toContain('两篇研究的范围不同')
     expect(payload).not.toMatch(/原文|searchOrigin|paperId|extraSources/)
     draft.blocks[0].extraSources = undefined
     expect(materialIssue(p, [grant])).toContain('已变化')
@@ -86,7 +91,11 @@ describe('检索资料交接', () => {
     expect(materialIssue(p, [first])).toBeUndefined()
     expect(runSelection(p, [first])?.map((x) => x.id)).toEqual([run.id])
     const payload = compose('比较', [first])
-    expect(payload).toContain('指标一=78%')
+    expect(payload).not.toContain('指标一=78%')
+    expect(payload).toContain('read_material')
+    expect(
+      [first].map((_, i) => readMaterial([first], { id: 'M' + (i + 1) }).result.text).join('\n'),
+    ).toContain('指标一=78%')
     expect(payload).not.toMatch(/指标二|原始日志|私有配置/)
     run.result = run.result.replace('78', '79')
     expect(runSelection(p, [first])).toBeUndefined()
@@ -126,7 +135,6 @@ describe('检索资料交接', () => {
         ...item,
         replyOrigin: { submissionId: 's', draftId: 'draft', round: 1, commentId: 'c', state: 'initial' },
       },
-      { ...item, study: { paperId: 'a', task: '翻译' as const, start: 1, count: 1 } },
     ])
       expect(additionalSearchItems(p.id, [current], [grant])).toBeUndefined()
     expect(additionalSearchItems(p.id, [], [foreign])).toBeUndefined()

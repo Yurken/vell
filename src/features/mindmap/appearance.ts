@@ -109,7 +109,12 @@ export function restyle(mind: Canvas, value: MapSettings, fit: boolean, reorder 
   if (ids.length) mind.selectNodes(ids.map((id) => mind.findEle(id)))
 }
 
-export function paintBranches(mind: Canvas, value: MapSettings, details: Map<string, NodeDetails>) {
+export function paintBranches(
+  mind: Canvas,
+  value: MapSettings,
+  details: Map<string, NodeDetails>,
+  separate = false,
+) {
   const preset = activePreset(value)
   const { palette, weight } = preset
   // Paths follow DOM order (left then right), which can change when switching layout.
@@ -141,5 +146,5 @@ export function paintBranches(mind: Canvas, value: MapSettings, details: Map<str
     path.setAttribute('stroke', color)
     path.setAttribute('stroke-width', String(weight))
   })
-  drawConnections(mind, value.canvas ?? {}, preset, details, colors)
+  drawConnections(mind, value.canvas ?? {}, preset, details, colors, separate)
 }

@@ -31,7 +31,38 @@ fn material(row: &Value) -> bool {
 fn scope(data: &Value) -> bool {
     let corpus = data.get("corpus");
     let matrix = data.get("matrix");
+    if let Some(count) = data.get("materialCount") {
+        if !matches!(count.as_u64(), Some(1..=256))
+            || data["tools"] != true
+            || data.get("workspace").is_some()
+            || !data["page"].is_null()
+            || corpus.is_some()
+            || matrix.is_some()
+            || data["mcpEnabled"] == true
+        {
+            return false;
+        }
+    }
     if let Some(workspace) = data.get("workspace") {
+        if let Some(study) = workspace.get("study") {
+            return fields(workspace, 1)
+                && fields(study, 3)
+                && positive(&study["paper"])
+                && positive(&study["start"])
+                && matches!(study["count"].as_u64(), Some(1..=64))
+                && data["tools"] == true
+                && data["readOnly"] == true
+                && data["actionTools"] != true
+                && data["visualTools"] != true
+                && data["mcpEnabled"] != true
+                && data.get("images").is_none()
+                && data.get("locationCount").is_none()
+                && data["page"].is_null()
+                && corpus.is_none()
+                && matrix.is_none()
+                && (data["history"].is_null()
+                    || data["history"].as_array().is_some_and(Vec::is_empty));
+        }
         return data["tools"] == true
             && corpus.is_none()
             && matrix.is_none()
@@ -210,7 +241,7 @@ pub(super) fn prepare(data: &mut Value) -> Result<Url, String> {
     if data.get("tools").is_none() {
         data["tools"] = json!(true);
     }
-    if !data["tools"].is_boolean()
+    if data["tools"] != true
         || data
             .get("contextWindow")
             .is_some_and(|v| !matches!(v.as_u64(), Some(4096..=2097152)))
@@ -266,6 +297,49 @@ mod tests {
           "model":"model","prompt":"提问","baseUrl":"http://localhost:8000","offline":true})
     }
     #[test]
+    fn task_cannot_bypass_agent_tools() {
+        let mut data = task();
+        data["tools"] = json!(false);
+        assert!(prepare(&mut data).is_err());
+    }
+
+    #[test]
+    fn study_grant_never_inherits_other_scopes_or_material() {
+        let mut data = task();
+        data["workspace"] = json!({"study":{"paper":2,"start":1,"count":9}});
+        data["readOnly"] = json!(true);
+        assert!(prepare(&mut data).is_ok());
+        for (key, value) in [
+            ("tools", json!(false)),
+            ("actionTools", json!(true)),
+            ("readOnly", json!(false)),
+            ("visualTools", json!(true)),
+            ("mcpEnabled", json!(true)),
+            ("images", json!([])),
+            (
+                "page",
+                json!({"number":1,"text":"private","title":"private"}),
+            ),
+            ("history", json!([{"role":"user","content":"private"}])),
+            ("locationCount", json!(1)),
+            ("materialCount", json!(2)),
+        ] {
+            let mut other = data.clone();
+            other[key] = value;
+            assert!(prepare(&mut other).is_err(), "{key}");
+        }
+        for w in [
+            json!({"study":{"paper":0,"start":1,"count":1}}),
+            json!({"study":{"paper":2,"start":0,"count":1}}),
+            json!({"study":{"paper":2,"start":1,"count":65}}),
+            json!({"study":{"paper":2,"start":1,"count":2,"text":"private"}}),
+            json!({"study":{"paper":2,"start":1,"count":2},"focus":{"paper":1,"page":1}}),
+        ] {
+            data["workspace"] = w;
+            assert!(prepare(&mut data).is_err());
+        }
+    }
+    #[test]
     fn routes_without_duplicating_paths_or_using_dns_offline() {
         for (base, provider, path) in [
             (
@@ -305,6 +379,10 @@ mod tests {
             json!({"workspace":{},"corpus":{"pages":[],"runs":[{"text":"run","label":"r"}]}}),
             json!({"workspace":{},"page":{"number":7,"text":"a","title":"a"}}),
             json!({"locationCount":0}),
+            json!({"materialCount":0}),
+            json!({"materialCount":257}),
+            json!({"materialCount":1,"workspace":{}}),
+            json!({"materialCount":1,"mcpEnabled":true}),
             json!({"locationCount":1,"mcpEnabled":true}),
             json!({"corpus":{"pages":[],"runs":[]}}),
             json!({"corpus":{"pages":[],"runs":[{"text":"run","label":"r","path":"private"}]}}),

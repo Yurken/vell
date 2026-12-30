@@ -88,7 +88,7 @@ function Translate({
       </div>
       {task.showEndpoint && (
         <div className="hint" id="translation-destination">
-          仅发送以上选区和翻译要求至 <strong>{modelDestination(model.settings)}</strong>
+          仅允许查阅以上选区 · <strong>{modelDestination(model.settings)}</strong>
         </div>
       )}
       {existing.length > 0 && (
@@ -154,7 +154,12 @@ function Translate({
                 disabled={!!issue || tooLong}
                 onClick={() => {
                   warn(false)
-                  send('原位翻译', prompt, invalid)
+                  send(
+                    '原位翻译',
+                    prompt,
+                    lines.map((source) => ({ source, text: source.quote, label: '选区' })),
+                    invalid,
+                  )
                 }}
               >
                 {invalid || error ? '重试' : existing.length ? '重新翻译' : '确认翻译'}

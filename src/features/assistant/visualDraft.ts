@@ -1,5 +1,5 @@
 import type { Message, Project } from '../../shared/model'
-import { appendMindNode, createMindMap } from '../mindmap/maps'
+import { appendTopics, createMindMap } from '../mindmap/maps'
 import { addPlot, checkPlotLimit } from '../plots/model'
 import type { Hit } from '../workspace/find'
 import { drawDiagram } from '../plots/drawing'
@@ -13,11 +13,7 @@ export function visualDraft(proposal: VisualProposal) {
   }
   const { title, nodes } = proposal.input
   const map = createMindMap(title)
-  let side = 0
-  for (const { topic, parent } of nodes) {
-    const node = appendMindNode(map, map.nodes[parent].id, { topic })
-    if (!parent) node.direction = side++ % 2 === 0 ? 0 : 1
-  }
+  appendTopics(map, nodes)
   return map
 }
 

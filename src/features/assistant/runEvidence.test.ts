@@ -1,3 +1,4 @@
+import { readMaterial } from '../assistant/taskMaterials'
 import { expect, test } from 'vitest'
 import { createProject, type Run } from '../../shared/model'
 import { validExtensions } from '../backup/validation'
@@ -30,7 +31,11 @@ test('实测保留同名不同记录，按首次选择去重，未发送实验�
   const choices = await saveRunChoices(selection)
   expect(choices).toHaveLength(2)
   const sent = compose('比较', [a, b])
-  expect(sent).toContain('误差率 = 0%')
+  expect(sent).not.toContain('误差率 = 0%')
+  expect(sent).toContain('read_material')
+  expect([a, b].map((_, i) => readMaterial([a, b], { id: 'M' + (i + 1) }).result.text).join('\n')).toContain(
+    '误差率 = 0%',
+  )
   expect(sent).not.toMatch(/LOCAL LOG|local-id-|\/local\/dir|runId|baseline/)
   expect(JSON.stringify(choices)).not.toMatch(/误差率|设置|LOCAL LOG|local\/dir|复测/)
 })

@@ -14,7 +14,7 @@ const parameters = {
   read_paper: ['id', 'page'],
 }
 
-function checkArgs(name: string, args: Record<string, unknown>) {
+export function checkArgs(name: string, args: Record<string, unknown>) {
   if (!Object.hasOwn(parameters, name)) throw Error('没有该项目工具。')
   const keys = parameters[name as keyof typeof parameters]
   const { query, id, kind, page, offset = 0 } = args
@@ -48,7 +48,7 @@ export function chunk(text: string, offset: number) {
   return { text: text.slice(offset, end), offset, nextOffset: end < text.length ? end : null }
 }
 
-function snippet(text: string, start: number, end: number) {
+export function snippet(text: string, start: number, end: number) {
   const offset = position(text, Math.max(0, start - 64))
   const limit = position(text, Math.min(end + 96, offset + 420))
   return { offset, snippet: text.slice(offset, limit) }

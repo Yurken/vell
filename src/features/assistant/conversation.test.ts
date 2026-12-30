@@ -86,6 +86,7 @@ test('授权目录不隔离普通问答，乱序原文回传补齐区间后才�
       signal: control.signal,
       access: { history: new Set(), authorize: async () => true, remember: vi.fn() },
       actionTools: true,
+      validSelection: () => true,
       anchors: [],
       locations: [{ locator: { id: 'L1', page: 1, title: '文献' }, text: 'x'.repeat(8000) }],
       change: (fn) => fn(m),

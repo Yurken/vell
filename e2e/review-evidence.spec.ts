@@ -1,3 +1,4 @@
+import { completedMaterials, setup as setupAgent } from './assistantFixture'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
@@ -22,7 +23,7 @@ async function record(p: Page, name: string, status = '已记录') {
   await button(form, '保存记录').click()
 }
 async function setup(p: Page, extra = false) {
-  await p.goto('/')
+  await setupAgent(p)
   await go(p, '实验')
   await record(p, '对照组')
   if (extra) {
@@ -91,35 +92,32 @@ test('按意见核对实验与段落，定位后返回原意见，确认关联�
   await expect(dialog(page, '送审稿')).not.toContainText(revised)
 })
 
-test('核对前逐条授权，未勾选正文、配置和日志均不进 Vell，不自动发送或关联', async ({ page }) => {
+test('核对前逐条授权，未勾选正文、配置和日志均不进 Vell，直接核对且不自动关联', async ({ page }) => {
   const view = await setup(page)
   await page.setViewportSize({ width: 390, height: 720 })
   await expect(view).toBeVisible()
   expect(await view.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy()
   await view.getByLabel('选择实验 · 对照组', { exact: true }).check()
   await view.getByLabel('选择段落 · 第 2 段').check()
-  await button(view, '交给 Vell').click()
+  await button(view, '选择核对资料').click()
   const consent = dialog(page, '选择核对资料')
   await expect(consent.getByRole('checkbox')).toHaveCount(3)
-  await expect(button(consent, '带入 Vell')).toBeDisabled()
+  await expect(button(consent, '开始核对')).toBeDisabled()
   await expect(consent).not.toContainText('private-')
   await expect(consent).toContainText(passage)
   await consent.getByLabel('审稿意见', { exact: true }).check()
   await consent.getByLabel('实验结果 · 对照组').check()
   await page.setViewportSize({ width: 1280, height: 800 })
-  await button(consent, '带入 Vell').click()
-  await expect(page.getByLabel('询问 Vell', { exact: true })).toHaveValue(/核实的事实/)
-  await button(page, '本次资料').click()
-  const data = dialog(page, '本次资料')
-  await expect(data).toContainText(opinion)
-  await expect(data).toContainText('准确率 = 73%')
-  await expect(data).not.toContainText(passage)
-  await expect(data).not.toContainText('private-')
-  await expect(data).not.toContainText(reply)
-  await page.keyboard.press('Escape')
+  await button(consent, '开始核对').click()
+  const material = await completedMaterials(page)
+  expect(material).toContain(opinion)
+  expect(material).toContain('准确率 = 73%')
+  expect(material).not.toContain(passage)
+  expect(material).not.toContain('private-')
+  expect(material).not.toContain(reply)
   await expect(page.getByLabel('关联实验')).toHaveValue('')
   await expect(page.getByLabel('关联段落')).toHaveValue('')
-  await expect(page.locator('.exchange')).toHaveCount(0)
+  await expect(page.locator('.exchange')).toHaveCount(1)
 })
 test('补充实验后将选定实测值带回筛选中的同一条回复', async ({ page }) => {
   const view = await setup(page)

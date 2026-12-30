@@ -251,7 +251,7 @@ async function fixture(page: Page, options: { automatic?: boolean; reply?: strin
       : button(page, '关联本机代码目录'),
   ).toBeVisible()
   await expect(page.locator('#question')).toHaveCount(0)
-  return page.getByLabel('发给 Codex')
+  return page.getByLabel('Codex 任务说明')
 }
 test('Codex 窄栏保持提交号、文件名和短命令完整，超长代码只在自身范围内换行', async ({ page }) => {
   const commit = '0123456789abcdef'.repeat(2) + '01234567'
@@ -322,7 +322,7 @@ test('Codex 粘贴图片保留草稿，首次发送无需确认目录且图片�
   await expect(page.locator('.chat-images img')).toHaveCount(6)
   await input.fill('')
   await expect(input).toHaveAttribute('placeholder', '请解读图片。')
-  await button(page, '发送给 Codex').click()
+  await button(page, '执行 Codex 任务').click()
   await expect(page.locator('body')).toHaveAttribute('data-calls', /images 6.*send 请解读图片。/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.cx-user')).toContainText('6 张图片')
@@ -369,7 +369,7 @@ test('Codex 切换对话时丢弃尚未读取完成的图片', async ({ page }) 
   await input.fill('未完成的草稿')
   await pastePictures(input)
   await expect(page.locator('body')).toHaveAttribute('data-paste', 'waiting')
-  await expect(button(page, '发送给 Codex')).toBeDisabled()
+  await expect(button(page, '执行 Codex 任务')).toBeDisabled()
   await button(page, '新建 Codex 对话').click()
   await page.evaluate(() => window.dispatchEvent(new Event('resume-paste')))
   await expect(page.locator('body')).toHaveAttribute('data-paste', 'finished')

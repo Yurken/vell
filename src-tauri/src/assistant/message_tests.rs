@@ -71,6 +71,17 @@ fn model_handoff_uses_a_fixed_notice_only_with_context() {
 }
 
 #[test]
+fn live_mind_map_instructions_follow_project_access() {
+    let mut req = task("responses");
+    req["actionTools"] = json!(true);
+    let prompt = system(&req, false);
+    assert!(prompt.contains("vell_stream_mindmap") && prompt.contains("vell_edit_mindmap"));
+    assert!(!prompt.contains("vell_replay_mindmap"));
+    req["actionTools"] = json!(false);
+    assert!(!system(&req, false).contains("vell_stream_mindmap"));
+}
+
+#[test]
 fn follow_up_keeps_visual_tool_schemas_and_history_on_all_routes() {
     use super::super::tools;
     for provider in ["openai", "responses", "anthropic"] {
@@ -116,7 +127,7 @@ fn follow_up_keeps_visual_tool_schemas_and_history_on_all_routes() {
 }
 
 #[test]
-fn text_only_excludes_definitions_and_private_fields_on_all_routes() {
+fn disabled_tools_never_expose_definitions_or_private_fields() {
     for provider in ["openai", "responses", "anthropic"] {
         let mut req = task(provider);
         req["tools"] = json!(false);
@@ -124,7 +135,7 @@ fn text_only_excludes_definitions_and_private_fields_on_all_routes() {
         assert!(body.get("tools").is_none());
         assert!(!body.to_string().contains("read_page"));
         assert!(!body.to_string().contains("local-only"));
-        assert!(body.to_string().contains("仅文本模式"));
+        assert!(body.to_string().contains("无法执行"));
     }
 }
 

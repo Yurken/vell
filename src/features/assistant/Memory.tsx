@@ -130,7 +130,7 @@ export function MemoryList({ items, edit, selected, toggle, invalidate }: Props)
         <Dialog title="删除这条记忆？" onClose={close}>
           <p className="quote">{deleting.text}</p>
           <p className="hint">
-            <strong>删除后会从本次资料中一并移除。</strong>已保存的对话不会变更。
+            <strong>删除后会从本次资料中一并移除。</strong>已保存的任务记录不会变更。
           </p>
           <div className="actions">
             <button className="btn" data-focus onClick={close}>

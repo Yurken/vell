@@ -38,8 +38,8 @@ it('区分标题、章节与围栏代码，不拆开公式或软换行', () => {
 })
 it('纯文本中 # 不是标题，遇到空文件、二进制或乱码不会覆盖旧稿', () => {
   expect(textManuscript('# 字符', false).blocks[0].text).toBe('# 字符')
-  expect(() => readText(new Uint8Array([255, 1]), false)).toThrow(/UTF-8/)
-  expect(() => readText(new Uint8Array([0]), false)).toThrow(/纯文本/)
+  expect(() => readText(new Uint8Array([255, 1]), 'text')).toThrow(/UTF-8/)
+  expect(() => readText(new Uint8Array([0]), 'text')).toThrow(/纯文本/)
   const p = createProject('项目')
   expect(addManuscript(p, textManuscript(' ', false), '空稿')).toBe(false)
   expect(p.drafts).toHaveLength(1)

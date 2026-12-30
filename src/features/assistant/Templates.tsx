@@ -18,7 +18,8 @@ type Props = {
   current?: Skill
   repeat?: Skill
   onRelease: () => void
-  onApply: (text: string, skill: Skill, repeat: boolean) => void
+  onApply: (text: string, skill: Skill, repeat: boolean, execute: boolean) => void
+  canExecute: boolean
   onClose: () => void
 }
 
@@ -32,6 +33,7 @@ export function Templates({
   repeat,
   onRelease,
   onApply,
+  canExecute,
   onClose,
 }: Props) {
   const [manage, setManage] = useState(false)
@@ -88,7 +90,9 @@ export function Templates({
         <FillSkill
           item={selected}
           repeat={retained(selected.scope, selected.template.id)}
-          apply={(text, again) => onApply(text, selected, again)}
+          canExecute={canExecute}
+          instruction={project.assistantDraft}
+          apply={(text, again, execute) => onApply(text, selected, again, execute)}
         />
       ) : editing ? (
         <SkillEditor

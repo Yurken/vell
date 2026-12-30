@@ -45,7 +45,7 @@ export function ReviewConsent({ materials, prepare, cancel }: Props) {
             })
           }
         >
-          带入 Vell
+          开始核对
         </button>
       </div>
     </Dialog>

@@ -1,7 +1,7 @@
 import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
 import { expectNote, fillNote } from './noteEditor'
-import { button, calls, question, send, setup } from './assistantFixture'
+import { button, calls, completedMaterials, question, send, setup } from './assistantFixture'
 
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const side = (page: Page, name: string) =>
@@ -41,7 +41,7 @@ test('整理笔记支持版本恢复，另存的笔记可回到原文页', async
   await expect(num).toHaveValue('7')
 })
 
-test('翻译输入换资料或关闭可取消，保留原问题时原地续写，未自动发送', async ({ page }) => {
+test('翻译输入换资料或关闭可取消，确定后直接执行，不覆盖原任务', async ({ page }) => {
   await setup(page)
   await page.getByText('开始写作').click()
   await page.getByLabel('段落正文').fill('原文')
@@ -55,9 +55,6 @@ test('翻译输入换资料或关闭可取消，保留原问题时原地续写�
   await tool.getByRole('button', { name: '取消', exact: true }).click()
   await dialog(page, '放弃未保存的更改？').getByRole('button', { name: '继续编辑' }).click()
   await expect(input).toHaveValue('暂未提交的输入')
-  await button(page, '交给 Vell').click()
-  await button(page, '保留原稿').click()
-  await expect(input).toHaveValue('暂未提交的输入')
   await input.fill('撤销切换后继续校对')
   await page.keyboard.press('Escape')
   await button(page, '放弃更改').click()
@@ -65,15 +62,10 @@ test('翻译输入换资料或关闭可取消，保留原问题时原地续写�
   await openSkill(page, '学术翻译')
   await expect(input).toHaveValue('')
   await input.fill('校正完成的文本')
-  await button(page, '交给 Vell').click()
-  await button(page, '暂存并切换').click()
+  await button(page, '开始翻译').click()
   await expect(tool).toHaveCount(0)
-  await expect(question(page)).toBeFocused()
-  await expect(button(page, '恢复问题')).toBeVisible()
-  await question(page).clear()
-  await question(page).fill('英译')
-  await expect(button(page, '工作范围 · 仅本轮资料')).toBeVisible()
-  expect(await calls(page)).toEqual([])
+  expect(await completedMaterials(page)).toBe('校正完成的文本')
+  await expect(question(page)).toHaveValue('保留的问题')
 })
 
 test('跨稿件翻译只发所选段落，核对后回到原段，翻译和本地整理均可撤销', async ({ page }) => {
@@ -89,13 +81,12 @@ test('跨稿件翻译只发所选段落，核对后回到原段，翻译和本�
   await body.fill('其他稿件')
   const tool = await open(page, '学术翻译')
   await tool.getByLabel('填入资料').selectOption({ label: '##原稿' })
-  await button(page, '交给 Vell').click()
-  expect(await calls(page)).toHaveLength(1)
-  await button(page, '发送').click()
+  await button(page, '开始翻译').click()
+  expect(await completedMaterials(page, 2)).toContain('##原稿')
   await button(page, '查看修改').click()
   const request = (await calls(page))[1]
   expect(request.history).toEqual([])
-  expect(request.prompt).toContain('##原稿')
+  expect(request.prompt).not.toContain('##原稿')
   expect(JSON.stringify(request)).not.toMatch(/私有稿名|其他稿件|未授权的上一轮内容|baseline|blockId|draftId/)
   await expect(page.getByRole('dialog').locator('del')).toHaveText('##原稿')
   await page.getByLabel('待写入文字').fill('Translated')

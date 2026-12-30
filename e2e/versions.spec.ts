@@ -26,6 +26,7 @@ test('最近活动可打开命名版本、对照和导出变化、回到被修�
   const download = page.waitForEvent('download')
   await click('导出修订对照')
   const report = await readFile(await (await download).path(), 'utf8')
+  expect(report).toContain('\\begin{document}')
   expect(report).toContain('原来的论证。')
   expect(report).not.toContain('初始假设。')
   await click('定位当前段落')

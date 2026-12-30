@@ -1,3 +1,4 @@
+import { readMaterial } from '../assistant/taskMaterials'
 import { expect, test } from 'vitest'
 import { createProject, currentDraft, newBlock, type Run, type Source } from '../../shared/model'
 import { compose } from '../assistant/shared'
@@ -109,7 +110,13 @@ test('多个同页原句分别核对，重复锚点和实验去重，未勾选�
     { label: '实验结果 · 对照', text: run.result, runId: run.id },
   ])
   const sent = compose(request.prompt, request.materials)
-  expect(sent).toContain(run.result)
+  expect(sent).not.toContain(run.result)
+  expect(sent).toContain('read_material')
+  expect(
+    request.materials
+      .map((_, i) => readMaterial(request.materials, { id: 'M' + (i + 1) }).result.text)
+      .join('\n'),
+  ).toContain(run.result)
   expect(sent).not.toMatch(/runId|paperId|private|私有笔记/)
   expect(JSON.stringify(request)).not.toMatch(/private|私有笔记/)
   expect(reviewRequest(row, []).materials).toHaveLength(1)

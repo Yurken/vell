@@ -3,7 +3,7 @@ import type { Project, Source, Workspace } from '../../shared/model'
 import { object, type Args } from '../mcp/access'
 import { open } from '../mcp/navigation'
 import { writeTools } from '../mcp/domain'
-import { checkSource, pages } from '../mcp/papers'
+import { checkSource, checkStudyRange, pages } from '../mcp/papers'
 import { projectTool } from '../assistant/projectTools'
 import type { WorkspaceStore } from '../workspace/store'
 import { type Ask, type Decision, askOnce } from './approval'
@@ -15,6 +15,7 @@ import { gitToolRequest } from '../git/tools'
 import { codexRequest } from '../codex/tool'
 import { requestDrawing, replaySummary, type PreparedDrawing } from './drawings'
 import { saveDrawing } from '../mcp/domain/visuals'
+import { mindStream, requestMindChange, prepareMindChange, saveMindChange, type MindChange } from './mindMaps'
 import { drawingStream } from './streamDiagram'
 
 function fileFrom(decision: Decision) {
@@ -38,8 +39,7 @@ async function validateTarget(p: Project, name: string, a: Args) {
     const line = await checkSource(p, a.source as Source, name === 'vell_save_line_translation')
     if (line) a.source = line
   }
-  if (name === 'vell_add_study')
-    await pages(p, { paperId: a.paperId, page: Number(a.start) + Number(a.count) - 1 })
+  if (name === 'vell_add_study') await checkStudyRange(p, a)
   if (name === 'vell_open' && a.view === 'pdf' && a.page) await pages(p, a)
 }
 
@@ -65,6 +65,10 @@ export function actionSession(
   let userDrawing = false
   const createdDiagrams = new Set<string>()
   const stream = drawingStream()
+  let stoppedMind = false
+  const streamMind = mindStream(() => {
+    stoppedMind = true
+  })
   function current() {
     signal.throwIfAborted()
     const { data, status } = store.get()
@@ -95,6 +99,12 @@ export function actionSession(
     const privateRead = name === 'vell_read_temporary' || protectedCollections.has(collection(name, args))
     const title = titleOf(spec)
     const drawing = name.endsWith('_diagram')
+    const mind = name.endsWith('_mindmap')
+    // Let the next batch collect its cancellation result, but prevent fallback
+    // to another writer if the user stopped while the model was still planning.
+    if (mind && stoppedMind && !(name === 'vell_stream_mindmap' && Number(args.part) > 1))
+      throw Error('用户已取消本轮导图绘制。')
+    let planned: MindChange | undefined
     let prepared: PreparedDrawing | undefined
     const guarded = write || privateRead || !!(desktop && !localAnalysis.has(name))
     const guard = () => {
@@ -106,7 +116,7 @@ export function actionSession(
       )
         throw Error('项目名称或研究问题已变化，请重新操作。')
       if (
-        (name === 'vell_export_word' || name === 'vell_generate_slides') &&
+        (name === 'vell_export_word' || name === 'vell_generate_slides' || name === 'vell_compile_draft') &&
         !args.sections &&
         latest.project !== project &&
         latest.project.drafts !== project.drafts &&
@@ -126,6 +136,14 @@ export function actionSession(
     // deliberately changes that checkpoint while the same call is in flight.
     if (drawing) ids.verify(args, project)
     if (name !== 'vell_create_project') resolved.projectId = initial.id
+    if (name === 'vell_stream_mindmap') {
+      const result = await streamMind(resolved, { store, project, signal, ask, guard, origin: 'Vell 助手' })
+      if (result.status === 'saved') {
+        snapshot = current().project
+        ids.sync(snapshot)
+      }
+      return { label: title, result: ids.result(result) }
+    }
     if (name === 'vell_stream_diagram') {
       const result = await stream(resolved, {
         store,
@@ -171,7 +189,7 @@ export function actionSession(
     const key = track
       ? await operationKey(
           name,
-          drawing
+          drawing || mind
             ? Object.fromEntries(Object.entries(resolved).filter(([k]) => k !== 'speed' && k !== 'cursors'))
             : resolved,
         )
@@ -220,7 +238,8 @@ export function actionSession(
       }
     }
     if (write) await validateTarget(project, name, resolved)
-    if (writer && !drawing) {
+    if (writer && mind) planned = prepareMindChange(data, project, writer, resolved)
+    else if (writer && !drawing) {
       // Parse and preflight without publishing a change or touching other projects.
       const copy = {
         ...data,
@@ -245,36 +264,43 @@ export function actionSession(
         })
       const decision = drawing
         ? !!prepared
-        : await ask(
-            {
-              projectId: project.id,
-              project: project.name,
-              origin: 'Vell 助手',
-              title,
-              fields: displayFields(args, ids),
-              description:
-                privateRead && !desktop
-                  ? '将所选范围内的记录发送给当前模型。仅允许本轮使用。'
-                  : spec.description,
-              accept: upload ? '.pdf' : desktop?.accept,
-              chooseModel: name === 'vell_switch_model',
-              destructive:
-                /trash|restore/.test(name) ||
-                (name === 'vell_set_line_translation' && args.action === 'delete') ||
-                (Array.isArray(args.changes) && args.changes.some((c) => c.remove)),
-              button:
-                desktop?.button ??
-                (privateRead
-                  ? '允许本次查阅'
-                  : upload
-                    ? '确认导入'
-                    : name === 'vell_open'
-                      ? '打开'
-                      : '确认执行'),
-            },
-            signal,
-          )
+        : planned
+          ? await requestMindChange(
+              { store, project, signal, guard, ask, origin: 'Vell 助手' },
+              planned,
+              resolved.speed,
+            )
+          : await ask(
+              {
+                projectId: project.id,
+                project: project.name,
+                origin: 'Vell 助手',
+                title,
+                fields: displayFields(args, ids),
+                description:
+                  privateRead && !desktop
+                    ? '将所选范围内的记录发送给当前模型。仅允许本轮使用。'
+                    : spec.description,
+                accept: upload ? '.pdf' : desktop?.accept,
+                chooseModel: name === 'vell_switch_model',
+                destructive:
+                  /trash|restore/.test(name) ||
+                  (name === 'vell_set_line_translation' && args.action === 'delete') ||
+                  (Array.isArray(args.changes) && args.changes.some((c) => c.remove)),
+                button:
+                  desktop?.button ??
+                  (privateRead
+                    ? '允许本次查阅'
+                    : upload
+                      ? '确认导入'
+                      : name === 'vell_open'
+                        ? '打开'
+                        : '确认执行'),
+              },
+              signal,
+            )
       if (!decision) {
+        if (mind) stoppedMind = true
         if (drawing) userDrawing = true
         denied.add(name)
         await record('cancelled')
@@ -326,7 +352,11 @@ export function actionSession(
           open(w, p, resolved, taskId)
           output = { view: args.view }
         } else {
-          output = prepared ? saveDrawing(p, prepared.job, prepared.result) : writer!.apply(w, resolved)
+          output = planned
+            ? saveMindChange(p, planned)
+            : prepared
+              ? saveDrawing(p, prepared.job, prepared.result)
+              : writer!.apply(w, resolved)
           if (name === 'vell_add_study' && object(output)) {
             const study = p.papers
               .find((f) => f.id === resolved.paperId)

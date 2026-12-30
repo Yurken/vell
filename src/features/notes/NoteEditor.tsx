@@ -176,7 +176,7 @@ export function NoteEditor({
           })}
         </time>
         <ToolbarIcon
-          label="询问 Vell"
+          label="整理笔记"
           disabled={!text.trim() && !source?.quote.trim()}
           onClick={() => prepare(toAssistant([note]))}
         >

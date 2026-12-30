@@ -4,6 +4,7 @@ import { button, pastePictures, project, question, send, setup } from './assista
 import { fillNote } from './noteEditor'
 import { openModelSettings } from './openModelSettings'
 import { metadataPaper } from './metadataPaper'
+import { texHost } from './texHost'
 import { diagramReference } from './diagramReference'
 
 type Request = {
@@ -21,6 +22,7 @@ type Request = {
 type Result = {
   ok: boolean
   result: {
+    mindMapId?: string
     plotId?: string
     nextPart?: number
     drawing?: { outcome: string }
@@ -191,6 +193,69 @@ async function bridge(page: Page) {
                 if (summary.includes('outline') && !summary.includes('contours')) text = '已核对矢量图'
               }
             }
+            if (request.actionTools && request.prompt === '单光标导图') {
+              const catalog = await tool('list_actions', { module: '导图' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_stream_mindmap')?.[0]
+              if (!name) throw Error('缺少导图工具')
+              const args = {
+                title: '阅读提纲',
+                part: 1,
+                last: false,
+                nodes: [
+                  { topic: '研究方法', parent: 0 },
+                  { topic: '实验', parent: 0 },
+                ],
+              }
+              if ((await tool('run_action', { name, args: { ...args, projectId: 'outside' } })).ok)
+                throw Error('越权')
+              const start = await tool('run_action', { name, args })
+              text = '已取消绘制导图'
+              if (start.result.status === 'drawing') {
+                await new Promise<void>((resolve) =>
+                  window.addEventListener('fixture-next-mind', () => resolve(), { once: true }),
+                )
+                const end = await tool('run_action', {
+                  name,
+                  args: {
+                    part: start.result.nextPart,
+                    last: true,
+                    nodes: [
+                      { topic: '注意力机制', parent: 1 },
+                      { topic: '消融', parent: 2 },
+                    ],
+                  },
+                })
+                if (end.result.status === 'saved' && end.result.mindMapId) {
+                  const read = await tool('run_action', {
+                    name: 'vell_list_visuals',
+                    args: { kind: 'mindmap' },
+                  })
+                  if (JSON.stringify(read.result).includes('注意力机制')) text = '导图已核对'
+                } else {
+                  if (end.result.status !== 'cancelled') throw Error('未返回取消状态')
+                  const retry = await tool('run_action', {
+                    name: 'vell_create_mindmap',
+                    args: { title: args.title, nodes: args.nodes },
+                  })
+                  if (retry.ok) throw Error('取消后不应继续新建')
+                }
+              }
+            }
+            if (request.actionTools && request.prompt === '修订单光标导图') {
+              const read = await tool('run_action', { name: 'vell_list_visuals', args: { kind: 'mindmap' } })
+              if (!JSON.stringify(read.result).includes('研究方法')) throw Error('未找到要修改的导图')
+              const result = await tool('run_action', {
+                name: 'vell_edit_mindmap',
+                args: {
+                  mindMapId: 'mindmap:1',
+                  changes: [
+                    { node: 2, topic: '模型结构' },
+                    { parent: 2, topic: '位置编码' },
+                  ],
+                },
+              })
+              if (result.result.status === 'saved') text = '已修改原图'
+            }
             if (request.actionTools && request.prompt === '分批绘制') {
               const catalog = await tool('list_actions', { query: '实时绘图' })
               const name = catalog.result.actions?.find(([id]) => id === 'vell_stream_diagram')?.[0]
@@ -302,6 +367,18 @@ async function bridge(page: Page) {
                 result.result.status === 'saved' && png.result.status === 'saved'
                   ? '已导出框架图'
                   : '未导出框架图'
+            }
+            if (request.actionTools && request.prompt === '编译当前 LaTeX 文稿') {
+              const catalog = await tool('list_actions', { module: '写作', query: 'LaTeX' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_compile_draft')?.[0]
+              if (!name) throw Error('找不到 LaTeX 编译')
+              const outside = await tool('run_action', { name, args: { projectId: 'outside' } })
+              if (outside.ok) throw Error('接受了未授权的项目')
+              const source = await tool('run_action', { name: 'vell_export_draft', args: { format: 'tex' } })
+              if (!source.result.text?.includes('测量 $x^2$。') || source.result.text.includes('% vell:'))
+                throw Error('未收到隔离的 LaTeX 源稿')
+              const result = await tool('run_action', { name, args: {} })
+              text = result.result.status === 'compiled' ? '文稿已编译' : '已取消编译'
             }
             if (request.actionTools && request.prompt === '做笔记并生成汇报') {
               const catalog = await tool('list_actions', {})
@@ -445,7 +522,7 @@ async function bridge(page: Page) {
                 if (pdf.ok) text += ' · 已核对第七页'
               }
             }
-            if (request.locationCount && request.prompt.includes('选区位置')) {
+            if (request.locationCount && request.prompt.includes('解释这段原文')) {
               const rejected = await tool('read_location', { id: 'L2' })
               if (!rejected.ok) text = (await tool('read_location', { id: 'L1' })).result.text!
             }
@@ -519,7 +596,7 @@ test('关闭自动允许后每次对话只确认一次，关闭范围后隔离�
   const first = await trace(page)
   expect(first.calls[0].workspace?.folderToken).toBeTruthy()
   expect(JSON.stringify(first)).not.toContain('89.73')
-  await button(page, '本次对话允许').press('Enter')
+  await button(page, '本次会话允许').press('Enter')
   const exchange = page.locator('.exchange').last()
   await expect(exchange).toContainText('已核对第七页')
   await expect(exchange).toContainText('89.73')
@@ -625,14 +702,11 @@ test('论文选区只传定位，工具无法扩大范围到相邻文字或整�
   await page.getByLabel('页码', { exact: true }).press('Enter')
   const words = '按需询问时间范围或筛选标准，'
   const span = page.locator('.rd-text span').filter({ hasText: words }).first()
-  await span.selectText()
-  await page.locator('.rd-popup').getByText('询问 Vell').click()
   await bridge(page)
-  await question(page).fill('解读选区位置')
-  await expect(page.locator('#right .composer input[type="checkbox"]')).toHaveCount(0)
-  await expect(button(page, '发送预览')).toHaveCount(0)
-  await expect(button(page, '工作范围 · 仅本轮资料')).toBeVisible()
-  await button(page, '发送').click()
+  await question(page).fill('保留未执行的任务')
+  await span.selectText()
+  await page.locator('.rd-popup').getByText('解读选区').click()
+  await expect(question(page)).toHaveValue('保留未执行的任务')
   await expect(page.locator('.exchange')).toContainText(words)
   const { calls, results } = await trace(page)
   expect(JSON.stringify(calls[0])).not.toContain(words)
@@ -657,7 +731,7 @@ test('换模型后重新核对手动读取权限，授权前不发送项目相�
   await fillNote(page, '仅在授权后可见的数值 89.73')
   await bridge(page)
   await send(page, '整理我的项目')
-  await button(page, '本次对话允许').click()
+  await button(page, '本次会话允许').click()
   await expect(page.locator('.exchange')).toContainText('89.73')
   await page.getByRole('combobox', { name: '切换模型' }).selectOption({ label: 'local-test' })
   await send(page, '普通问题')
@@ -669,14 +743,14 @@ test('换模型后重新核对手动读取权限，授权前不发送项目相�
   expect(denied.workspace).toBeUndefined()
   expect(denied.history).toEqual([])
   await send(page, '接着说')
-  await button(page, '本次对话允许').click()
+  await button(page, '本次会话允许').click()
   await expect(page.locator('.exchange').last()).toContainText('普通回复')
   const { calls } = await trace(page)
   expect(calls[2].sessionId).toBe(calls[0].sessionId)
   expect(calls[2].history[1].content).toContain('89.73')
 })
 
-test('跨模型和模块追问沿用文献，确认后新建可编辑的画布和导图，新对话不带旧内容', async ({ page }) => {
+test('跨模型和模块追问沿用文献，确认后新建可编辑的画布和导图，新会话不带旧内容', async ({ page }) => {
   await setup(page)
   await openModelSettings(page)
   await page.getByLabel('模型', { exact: true }).fill('paper-reader')
@@ -752,23 +826,44 @@ test('跨模型和模块追问沿用文献，确认后新建可编辑的画布�
   await page.getByRole('button', { name: /打开示意图/ }).click()
   await expect(button(page, '模块 · 用户修订')).toBeVisible()
   expect((await project(page)).plots).toHaveLength(1)
-  await button(page, '新对话').click()
+  await button(page, '新会话').click()
   await send(page, '重新开始')
   await expect(page.locator('.exchange')).toContainText('普通回复')
   expect((await trace(page)).calls.at(-1)?.history).toEqual([])
   await project(page)
   await page.reload()
   await expect(button(page, '模块 · 用户修订')).toBeVisible()
-  await button(page, '对话记录').click()
-  await page.getByLabel('查找对话').fill('xERTE 论文精读')
+  await button(page, '任务记录').click()
+  await page.getByLabel('查找任务').fill('xERTE 论文精读')
   await page.getByRole('dialog').getByText('看一下这个文献', { exact: true }).click()
   await page
     .locator('.exchange')
     .getByRole('button', { name: /打开思维导图/ })
     .click()
   await expect(page.locator('.me-tpc')).toHaveCount(5)
-  await button(page, '返回当前对话').click()
+  await button(page, '返回当前会话').click()
   await expect(page.locator('.exchange')).toContainText('重新开始')
+})
+
+test('助手发现 LaTeX 导出和编译，拒绝越权，取消不编译，确认只打开一次本机预览', async ({ page }) => {
+  await setup(page, true)
+  await page.locator('#left').getByText('写作', { exact: true }).click()
+  await page.getByLabel('段落正文').fill('测量 $x^2$。')
+  await bridge(page)
+  const count = await texHost(page)
+  const dialog = page.getByRole('dialog', { name: '编译并预览 LaTeX' })
+  const exchange = page.locator('.exchange').last()
+  await send(page, '编译当前 LaTeX 文稿')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(exchange).toContainText('已取消编译')
+  expect(await count()).toBe(0)
+  await send(page, '编译当前 LaTeX 文稿')
+  await dialog.getByRole('button', { name: '编译并预览' }).click()
+  await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
+  await expect(exchange).toContainText('文稿已编译')
+  expect(await count()).toBe(1)
+  expect(JSON.stringify((await trace(page)).results.at(-1))).not.toContain('test-local-proof')
 })
 
 test('助手发现操作，取消不写入，重新请求可读取刚保存的笔记并生成 PPT', async ({ page }) => {
@@ -932,8 +1027,7 @@ test('目录查询不依赖项目授权，中断后键盘恢复且不会重复�
   await button(page, '暗色').click()
   await page.setViewportSize({ width: 900, height: 630 })
   await exchange.getByRole('button', { name: '继续未完成的任务' }).press('Enter')
-  await expect(question(page)).toHaveValue('任务恢复测试')
-  await question(page).press('Enter')
+  await expect(question(page)).toHaveValue('')
   await expect(exchange).toContainText('已跳过重复保存')
   await expect(page.getByRole('dialog', { name: '保存笔记' })).toHaveCount(0)
   await page.setViewportSize({ width: 1360, height: 820 })
@@ -1146,6 +1240,78 @@ test('助手发现原图重绘的独立轮廓选项，拒绝越权参数，取�
   await button(page, '立即完成').click()
   await expect(page.locator('.exchange').last()).toContainText('已核对矢量图')
   expect((await project(page)).plots).toHaveLength(1)
+})
+
+test('助手发现单光标导图，按批绘制、取消、续画及保存后读取', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await button(page, '暗色').click()
+  const next = () => page.evaluate(() => window.dispatchEvent(new Event('fixture-next-mind')))
+  const live = page.getByRole('region', { name: '实时绘制思维导图' })
+  await send(page, '单光标导图')
+  await button(page, '开始绘制').click()
+  await expect(live.locator('[data-cursor]')).toHaveCount(1)
+  await button(page, '取消绘制').click()
+  await next()
+  await expect(page.locator('.exchange').last()).toContainText('已取消绘制导图')
+  expect((await project(page)).mindMaps ?? []).toHaveLength(0)
+
+  await send(page, '单光标导图')
+  await button(page, '开始绘制').click()
+  await button(page, '暂停绘制').click()
+  await page.setViewportSize({ width: 920, height: 670 })
+  await expect(live.locator('[data-cursor]')).toHaveCount(1)
+  await expect(live.getByLabel('绘图光标')).toHaveCount(0)
+  await expect(live.getByRole('button', { name: /回放/ })).toHaveCount(0)
+  await button(page, '绘制下一步').click()
+  await expect(live.locator('.me-tpc:visible')).toHaveCount(1)
+  await expect(live.locator('g[data-topic]:visible')).toHaveCount(0)
+  await button(page, '绘制下一步').click()
+  await expect(live.locator('.me-tpc:visible')).toHaveCount(2)
+  await expect(live.locator('g[data-topic]:visible')).toHaveCount(1)
+  await expect(live.getByLabel('绘制速度')).toBeVisible()
+  expect(await live.locator('.mm-bar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+    1,
+  )
+  await live.screenshot({ path: test.info().outputPath('mindmap.png') })
+  await button(page, '显示整批').click()
+  await button(page, '继续绘制').click()
+  await expect(live).toContainText('等待下一批节点')
+  await expect(live.locator('.me-tpc:visible')).toHaveCount(3)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  expect((await project(page)).mindMaps ?? []).toHaveLength(0)
+  await next()
+  await expect(live.locator('[data-cursor]')).toHaveCount(1)
+  await expect(live.locator('.me-tpc:visible')).toHaveCount(3)
+  await live.getByLabel('绘制速度').selectOption('4')
+  await expect(page.locator('.exchange').last()).toContainText('导图已核对')
+  await expect(page.locator('[data-cursor]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /回放/ })).toHaveCount(0)
+  await expect(page.locator('.me-tpc:visible')).toHaveCount(5)
+  const { mindMaps } = await project(page)
+  expect(mindMaps).toHaveLength(1)
+  expect(mindMaps![0].nodes[3].parentId).toBe(mindMaps![0].nodes[1].id)
+  expect((await trace(page)).results.map((r) => r.result)).toContainEqual(
+    expect.objectContaining({
+      status: 'saved',
+      cursors: 1,
+      nodes: 5,
+      mindMapId: expect.stringMatching(/^mindmap:/),
+    }),
+  )
+  await send(page, '修订单光标导图')
+  const dialog = page.getByRole('dialog', { name: '修改思维导图' })
+  await expect(dialog).toContainText('研究方法 → 模型结构')
+  await expect(dialog).toContainText('模型结构 → 位置编码')
+  await button(page, '开始绘制').click()
+  await expect(live).toContainText('0 / 2')
+  await button(page, '立即完成').click()
+  await expect(page.locator('.exchange').last()).toContainText('已修改原图')
+  await expect(page.locator('.me-tpc:visible')).toHaveCount(6)
+  await button(page, '撤销').click()
+  expect((await project(page)).mindMaps![0].nodes).toEqual(mindMaps![0].nodes)
+  await button(page, '重做').click()
+  await expect(page.locator('.me-tpc').filter({ hasText: '位置编码' })).toBeVisible()
 })
 
 test('助手发现实时绘图，拒绝越权，取消不入库，末批保存后可继续查阅', async ({ page }) => {

@@ -53,7 +53,7 @@ export function useDrops(options: Options) {
       reading = true
       try {
         if (zone === 'chat') {
-          if (!chat.current) return latest.current.notify('请先返回当前对话。')
+          if (!chat.current) return latest.current.notify('请先返回当前会话。')
           await chat.current(files)
           return
         }

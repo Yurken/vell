@@ -1,3 +1,4 @@
+import { mockPaperReads } from './assistantFixture'
 import { openSkill } from './openSkill'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 import { openModelSettings } from './openModelSettings'
@@ -71,6 +72,7 @@ type Request = {
 const calls = (page: Page) =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem('mock-requests') ?? '[]') as Request[])
 async function channel(page: Page, wait = false) {
+  await mockPaperReads(page)
   await page.evaluate(
     ({ result, wait }) => {
       const callbacks = new Map<number, (data: unknown) => void>()
@@ -87,6 +89,7 @@ async function channel(page: Page, wait = false) {
             callbacks.delete(id)
           },
           async invoke(name: string, args: { request: Request; taskId: string; onEvent: { id: number } }) {
+            if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
             if (name === 'stop_assistant') {
               sessionStorage.setItem('stopped', args.taskId)
               return cancel()
@@ -102,6 +105,8 @@ async function channel(page: Page, wait = false) {
               callback({ index: index++, message: { ...request, ...event } })
             }
             send({ type: 'started' })
+            const read = await window.paperReads.run(request, send)
+            sessionStorage.setItem('preview-reads', JSON.stringify(read))
             send({ type: 'delta', text: result })
             send({ type: 'usage', usage: { calls: 1, input: 19, output: 8 } })
             if (wait)
@@ -201,10 +206,11 @@ test('翻译仅在确认后发送选区，保留所选译文到新项目，重�
   expect(sent[0].projectId).not.toBe(before.id)
   expect(sent[0].sessionId).not.toBe(before.sessionId)
   expect(sent[0].history).toEqual([])
-  expect(sent[0].tools).toBe(false)
+  expect(sent[0].tools).toBe(true)
   expect(sent[0].page).toBeUndefined()
   expect(sent[0].prompt).toContain('英语')
-  expect(sent[0].prompt.split('\n\n').at(-1)).toBe(quote)
+  expect(sent[0].prompt).not.toContain(quote)
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('preview-reads')!)[0].text)).toBe(quote)
   expect(JSON.stringify(sent)).not.toMatch(/vell-research-plan|项目中的私人草稿|我的研究/)
   await button(t, '完成').click()
   // The mock emulates the model channel only. Project switching and PDF

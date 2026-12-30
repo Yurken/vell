@@ -62,6 +62,8 @@ describe('回答转研究计划', () => {
   it('整页研读只允许明确的页锚点，不将分析或提纲伪装为原句', () => {
     const { project, message } = example()
     message.study = { paperId: 'p1', task: '复现提纲', start: 7, count: 2 }
+    expect(planFromAnswer(project, message)?.choices).toEqual([])
+    message.coverage = { total: 2, pages: [0, 1] }
     const seed = planFromAnswer(project, message)!
     const page = { paperId: 'p1', page: 7, quote: '' }
     expect(seed.choices).toEqual([page, { ...page, page: 8 }])

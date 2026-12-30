@@ -1,80 +1,77 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createProject, type Message, type StudyTarget } from '../../shared/model'
-import { studyMaterials, studyPrompt } from '../reader/study'
+import { studyFile } from './studyFile'
 import { createPaper } from '../workspace/shared'
-import { compose, historyFor, type Material } from './shared'
-import { keepStudy, studyForRequest, studyPreview } from './studyScope'
-import { locatePapers } from './paperLocations'
+import { keepStudy, studyRequest } from './studyScope'
 
 function example() {
   const project = createProject('研读')
   const paper = createPaper('private-id', '题名.pdf', 99)
   project.papers.push(paper)
   const target: StudyTarget = { paperId: paper.id, task: '翻译', language: '中文', start: 7, count: 2 }
-  const prompt = studyPrompt(target.task, '中文')
-  const items: Material[] = studyMaterials(paper.title, target, [
-    { page: 7, text: '原文七' },
-    { page: 8, text: '原文八' },
-  ])!.map((m, i) => ({ ...m, id: String(i) }))
-  const preview = studyPreview(prompt, items)
-  const request = (materials = items, question = prompt, page = false) =>
-    studyForRequest(project, preview, question, materials, page)
+  const prompt = studyRequest(project, target).prompt
   const message: Message = {
     id: 'm',
     question: prompt,
-    answer: '译文七\n译文八\n',
+    answer: '【第 7 页】\n译文七\n【第 8 页】\n译文八\n',
     created: 123,
     model: 'mock',
     sessionId: project.sessionId,
-    study: request(),
+    study: target,
+    coverage: { total: 2, pages: [0, 1] },
   }
   project.messages.push(message)
-  return { project, paper, message, target, items, request, prompt }
+  return { project, paper, message, target }
 }
 
-describe('研读授权仅适用于原始预览', () => {
-  it('只传问题和文献位置，不附原文和本地标识，后续对话不复用研读', () => {
-    const { items, prompt, request, target, project } = example()
-    expect(request()).toEqual(target)
-    const { direct, locations } = locatePapers(project, items)
-    const sent = compose(prompt, direct, locations)
-    expect(sent).toContain('read_location')
-    expect(JSON.parse(sent.split('\n').at(-1)!)).toMatchObject([{ page: 7 }, { page: 8 }])
-    expect(sent).not.toMatch(/原文七|原文八|private-id|paperId|study|source|language/)
-    expect(compose(prompt, direct, locations, false)).not.toMatch(/原文七|原文八|read_location/)
-    expect(historyFor(project)).toEqual([])
-  })
-  it('不混用其他次研读、自改问题、其他附件或当前页', () => {
-    const { items, prompt, request, target } = example()
-    expect(studyPreview(prompt, [items[0], { ...items[1], study: { ...target } }])).toBeUndefined()
-    expect(studyPreview('任意问题', items)).toBeUndefined()
-    expect(request(items, prompt + ' ')).toBeUndefined()
-    expect(request(items, prompt, true)).toBeUndefined()
-    expect(request([...items, { id: '附加', label: '附加', text: '额外' }])).toBeUndefined()
-    expect(request(items.slice(1))).toBeUndefined()
-    expect(request(items.slice().reverse())).toBeUndefined()
-    expect(request([])).toBeUndefined()
-  })
-  it('题名、文献、授权页码、正文和原始选择不可替换', () => {
-    const { items, request, paper, project } = example()
-    const source = items[0].source!
-    for (const change of [
-      { id: 'new' },
-      { text: '篡改' },
-      { label: '替换' },
-      { source: { ...source, quote: '选区' } },
-      { source: { ...source, paperId: 'other' } },
-      { source: { ...source, page: 8 } },
-      { source: undefined },
-      { study: undefined },
-      { external: true },
-    ])
-      expect(request([{ ...items[0], ...change }, items[1]])).toBeUndefined()
-    paper.title = '新题名'
-    expect(request()).toBeUndefined()
-    paper.title = '题名'
+describe('研读只授予文件和页码范围', () => {
+  it('只给 Agent 任务与文件别名，拒绝已移除文献、额外字段和错误范围', () => {
+    const { project, target } = example()
+    const { prompt, file, isolated, materialLabels } = studyRequest(project, target)
+    expect(file).toEqual({ paper: 1, start: 7, count: 2 })
+    expect(isolated).toBe(true)
+    expect(materialLabels).toEqual([])
+    expect(JSON.stringify({ prompt, file })).not.toMatch(/题名|private-id|译文七|read_location/)
+    expect(() => studyRequest(project, { ...target, start: 0 })).toThrow()
+    expect(() => studyRequest(project, { ...target, task: '精读' })).toThrow()
     project.papers = []
-    expect(request()).toBeUndefined()
+    expect(() => studyRequest(project, target)).toThrow()
+  })
+  it('只在首次有效读取时打开文件，搜索不会计入已读，长页必须续读，停止后立即撤销', async () => {
+    const { paper, target } = example()
+    const controller = new AbortController()
+    const read = vi.fn(async (page: number) => (page === 7 ? '证据'.repeat(4000) : '结果'))
+    const open = vi.fn(async () => ({ total: 9, read }))
+    const call = studyFile(paper, 'paper:1', target, controller.signal, open)
+    const args = { id: 'paper:1', page: 7 }
+    for (const other of [
+      { ...args, id: 'paper:2' },
+      { ...args, page: 9 },
+      { ...args, page: 6 },
+      { ...args, path: 'private.pdf' },
+    ])
+      await expect(call('read_paper', other)).rejects.toThrow()
+    await expect(call('read_project', args)).rejects.toThrow()
+    expect(open).not.toHaveBeenCalled()
+    expect((await call('search_paper', { id: args.id, query: '证据' })).coverage).toBeUndefined()
+    expect(read.mock.calls.flat()).toEqual([7, 8])
+    expect(await call('read_paper', args)).toMatchObject({
+      result: { nextOffset: 7000 },
+      coverage: { offset: 0, length: 7000, size: 8000 },
+    })
+    expect(await call('read_paper', { ...args, offset: 7000 })).toMatchObject({
+      result: { nextOffset: null },
+      coverage: { offset: 7000, length: 1000 },
+    })
+    expect(open).toHaveBeenCalledTimes(1)
+    controller.abort()
+    await expect(call('read_paper', args)).rejects.toThrow()
+  })
+  it('不把缺少对应页的翻译存为完整记录', () => {
+    const { project, message, paper } = example()
+    message.answer = '【第 7 页】\n译文七'
+    expect(() => keepStudy(project, message.id)).toThrow('译文缺页')
+    expect(paper.studies).toBeUndefined()
   })
   it('保留全文、页码和模型，重复保留不覆盖，删除会话不丢记录', () => {
     const { project, message, paper, target } = example()
@@ -83,7 +80,7 @@ describe('研读授权仅适用于原始预览', () => {
     keepStudy(project, message.id)
     project.messages = []
     expect(paper.studies).toEqual([
-      { ...target, id: 'm', text: '译文七\n译文八\n', model: 'mock', created: 123 },
+      { ...target, id: 'm', text: '【第 7 页】\n译文七\n【第 8 页】\n译文八\n', model: 'mock', created: 123 },
     ])
   })
   it('失败、停止、空回复、未完成、已移除和普通消息不可保留', () => {
@@ -94,6 +91,10 @@ describe('研读授权仅适用于原始预览', () => {
       { error: '超时' },
       { answer: ' ' },
       { study: undefined },
+      { coverage: undefined },
+      { coverage: { total: 2, pages: [1] } },
+      { coverage: { total: 2, pages: [0, 0] } },
+      { coverage: { total: 3, pages: [0, 1] } },
     ]) {
       project.messages = [{ ...message, ...change }]
       keepStudy(project, message.id)

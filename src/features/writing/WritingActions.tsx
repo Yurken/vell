@@ -17,6 +17,8 @@ import { MetadataDialog } from '../library/LibraryDialogs'
 import { Bibliography } from './Bibliography'
 import { CitationReview } from './CitationReview'
 import type { NumericSpan } from './citationNumbers'
+import { TexExamples } from './TexSource'
+import { TexImport } from './TexImport'
 import { PassageControls } from './PassageControls'
 import { validSelection, type PassageRange } from './passage'
 
@@ -39,6 +41,7 @@ type Props = {
 export function WritingActions({ act, project, edit, prepare, selection, onClose, show, openSource }: Props) {
   const d = currentDraft(project)
   const [id, setId] = useState('')
+  const [texTool, setTexTool] = useState<'examples' | 'import'>()
   const locate = openSource
     ? (s: Source) => {
         onClose()
@@ -59,6 +62,18 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
       )
   })
   const sections = d.blocks.filter((b) => b.section)
+  if (texTool) {
+    const Tool = texTool === 'examples' ? TexExamples : TexImport
+    return (
+      <Tool
+        draft={d}
+        project={project}
+        edit={edit}
+        close={() => setTexTool(undefined)}
+        done={(id) => show(currentDraft(project), id)}
+      />
+    )
+  }
   if (p)
     return (
       <MetadataDialog
@@ -106,6 +121,14 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
             </div>
           ))}
           {!d.blocks.some((b) => b.section) && <div className="muted">暂无章节</div>}
+          <div className="row wrap">
+            <button className="btn" onClick={() => setTexTool('examples')}>
+              公式与表格
+            </button>
+            <button className="btn" onClick={() => setTexTool('import')}>
+              导入 TeX 修改
+            </button>
+          </div>
           <PassageControls draft={d} block={target} selection={excerpt} prepare={prepare} onClose={onClose} />
         </>
       )}
@@ -114,10 +137,7 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
           project={project}
           edit={edit}
           jump={(id, span) => show(d, id, span)}
-          prepare={(input) => {
-            onClose()
-            prepare(input)
-          }}
+          prepare={(input) => prepare({ ...input, onAccepted: onClose })}
           locate={locate}
         />
       )}

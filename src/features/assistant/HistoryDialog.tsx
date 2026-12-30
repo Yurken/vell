@@ -30,7 +30,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
 
   return (
     <Dialog
-      title={target ? (target.id !== undefined ? '删除这段对话？' : '清空项目对话？') : '对话记录'}
+      title={target ? (target.id !== undefined ? '删除这个会话？' : '清空项目任务记录？') : '任务记录'}
       onClose={close}
     >
       {target ? (
@@ -38,7 +38,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
           {target.title && <p className="quote">{target.title}</p>}
           <div className="field-group">
             <p>
-              {target.id !== undefined ? '这段对话' : '当前项目的全部对话'}、其中的建议和用量记录将被删除。
+              {target.id !== undefined ? '这个会话' : '当前项目的全部会话'}、其中的建议和用量记录将被删除。
             </p>
             <p className="hint">已保存的文稿、出处、笔记、绘图、思维导图、研读和项目记忆不受影响。</p>
           </div>
@@ -65,14 +65,14 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
             type="search"
             className="field"
             data-focus
-            aria-label="查找对话"
-            placeholder="查找问题、回复、图名或模型"
+            aria-label="查找任务"
+            placeholder="查找任务、结果、图名或模型"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <div className="scroller results">
             {!groups.length && (
-              <p className="muted">{project.messages.length ? '没有匹配的对话' : '暂无对话'}</p>
+              <p className="muted">{project.messages.length ? '没有匹配的任务' : '暂无任务记录'}</p>
             )}
             {groups.map(([id, group]) => {
               const last = group.at(-1)!
@@ -106,7 +106,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
                     </span>
                   </button>
                   <IconButton
-                    label={'删除对话 ' + shorten(title, 40)}
+                    label={'删除会话 ' + shorten(title, 40)}
                     onClick={() => setTarget({ id, title })}
                   >
                     <Trash2 />
@@ -122,7 +122,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
                 {totals?.partial && <span className="hint">仅统计接口已报告的部分。</span>}
               </div>
               <button className="ghost red" onClick={() => setTarget({})}>
-                清空项目对话
+                清空项目任务记录
               </button>
             </div>
           )}

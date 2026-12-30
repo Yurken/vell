@@ -8,7 +8,7 @@ import { currentCell, mustConfirm, prepareVersion, sameAnchor, saveCell } from '
 import { saveTopic } from '../../library/topics'
 import { markKey } from '../../reader/annotations'
 import { changeTranslations, sameLine } from '../../reader/lineTranslations'
-import { maxStudyPages, tasks } from '../../reader/study'
+import { maxStudyPages, studyRecord, tasks } from '../../reader/study'
 import {
   check,
   find,
@@ -257,7 +257,8 @@ export const libraryTools = [
     (p, a) => {
       const paper = find(p.papers, a.paperId, '全文文献')
       check((a.task === '翻译') === !!a.language, '仅翻译任务需指定目标语言')
-      const study = { ...a, id: uid(), created: Date.now(), model: 'MCP' }
+      const { text, ...target } = a
+      const study = studyRecord(target, text, uid(), 'MCP')
       ;(paper.studies ??= []).unshift(study)
       return { paperId: paper.id, studyId: study.id }
     },

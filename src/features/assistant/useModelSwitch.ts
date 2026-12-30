@@ -59,10 +59,10 @@ export function useModelSwitch(
     if (running) {
       // A complete tool loop uses one route. Only the next turn sees this selection.
       schedule({ project: project.id, session: project.sessionId, task: running.id, target, tool })
-      return { status: 'scheduled', message: '本轮正常结束后切换，下次提问生效。' }
+      return { status: 'scheduled', message: '当前任务正常结束后切换，下次执行时生效。' }
     }
     apply(next, '', commitProfiles(profiles, settings, next, false))
-    return { status: 'switched', message: '已切换模型，可继续当前对话。' }
+    return { status: 'switched', message: '已切换模型，可继续当前会话。' }
   }
   const cancel = useCallback(() => schedule(undefined), [])
   useEffect(() => {

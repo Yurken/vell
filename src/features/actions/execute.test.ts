@@ -549,3 +549,24 @@ test('多光标操作限定项目，拒绝无效选项和过期预览，同一�
   ).rejects.toThrow(/已变化/)
   expect(live().plots![0].name).toBe('用户刚刚修改')
 })
+
+test('助手在同一轮导入、编译与读取 LaTeX，取消和无效文稿不会改动原稿', async () => {
+  const tex = '\\title{实测}\n\\begin{document}\n\\section{结果}测量 $x^2$。\n\\end{document}'
+  const cancel = await fixture(async () => false)
+  expect((await cancel.start().run('save_draft', { tex })).result.status).toBe('cancelled')
+  expect(cancel.live().drafts).toHaveLength(1)
+  const { start, live } = await fixture()
+  const { run } = start()
+  const created = await run('save_draft', { tex })
+  expect(created.result).toMatchObject({ draftId: 'draft:2', status: 'saved', blocks: 2 })
+  const draftId = created.result.draftId
+  await expect(run('save_draft', { tex, draftId })).rejects.toThrow(/只能新建/)
+  await expect(run('save_draft', { tex: '\\begin{document}' })).rejects.toThrow()
+  await expect(run('export_draft', { format: 'markdown', draftId })).rejects.toThrow()
+  await expect(run('compile_draft', { draftId: 'draft:100' })).rejects.toThrow()
+  const output = (await run('export_draft', { draftId })).result
+  expect(output.text).toContain('\\section{结果}')
+  expect(output.text).toContain('测量 $x^2$。')
+  expect(output.text).not.toContain(live().drafts[0].id)
+  expect(live().drafts).toHaveLength(2)
+})

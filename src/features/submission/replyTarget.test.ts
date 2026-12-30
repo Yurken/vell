@@ -1,3 +1,4 @@
+import { readMaterial } from '../assistant/taskMaterials'
 import { expect, it } from 'vitest'
 import { currentProject, emptyWorkspace, type Message, type Submission } from '../../shared/model'
 import { compose, historyFor } from '../assistant/shared'
@@ -65,7 +66,14 @@ it('回复绑定只在本地保存，按勾选范围发送，不追加到后续�
   expect(target.baseline).toMatch(/^[a-f0-9]{64}$/)
   expect(await replyKey(preview.state)).toBe(target.baseline)
   const sent = compose(prompt, materials.slice(0, 1))
-  expect(sent).toContain('补充结果')
+  expect(sent).not.toContain('补充结果')
+  expect(sent).toContain('read_material')
+  expect(
+    materials
+      .slice(0, 1)
+      .map((_, i) => readMaterial(materials.slice(0, 1), { id: 'M' + (i + 1) }).result.text)
+      .join('\n'),
+  ).toContain('补充结果')
   expect(sent).not.toMatch(
     /隐私日志|内部配置|送审原句|我的回复|已补充结果|24|comment-one|submission-one|baseline/,
   )

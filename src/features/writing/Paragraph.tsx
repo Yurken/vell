@@ -61,7 +61,10 @@ export function Paragraph({
       data-capture="文稿选区"
       rows={1}
       aria-label={b.section ? '章节标题' : '段落正文'}
-      placeholder={b.section ? '章节标题' : '开始写作…'}
+      placeholder={b.section ? '章节标题' : '输入 LaTeX 正文…'}
+      spellCheck={false}
+      autoCorrect="off"
+      autoCapitalize="off"
       value={b.text}
       onChange={(e) => onEdit(e.target.value, e.target.selectionStart)}
       onSelect={(e) => capture(e.currentTarget)}

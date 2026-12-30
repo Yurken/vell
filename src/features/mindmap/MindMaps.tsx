@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import {
   BetweenHorizontalStart,
   ChevronDown,
@@ -31,9 +31,11 @@ import type { Hit } from '../workspace/shared'
 import { appendMindNode, createMindMap, readingTopics } from './maps'
 import { shortTopic } from './references'
 import { exportMindMarkdown, exportMindPng } from './export'
+import { LiveMindMap } from './LiveMindMap'
+import { currentMindDrawing, subscribeMindDrawing } from './mindDrawing'
 import { MiniMap } from './MiniMap'
-import { layoutNames, StylePicker } from './StylePicker'
-import { appearanceOf, defaultAppearance, presets } from './styles'
+import { StylePicker } from './StylePicker'
+import { appearanceOf, defaultAppearance, layoutNames, presets } from './styles'
 import { removeSelected, useCanvas } from './useCanvas'
 import { NodeContent } from './NodeContent'
 import { NodeFormat } from './NodeFormat'
@@ -117,6 +119,19 @@ function NewMap({ onCreate, cancel }: { onCreate: (map: MindMap) => void; cancel
 }
 
 export default function MindMaps(props: Props) {
+  const session = useSyncExternalStore(subscribeMindDrawing, currentMindDrawing)
+  const playing = session?.projectId === props.project.id
+  return (
+    <>
+      {playing && <LiveMindMap key={session.target.id} session={session} notify={props.notify} />}
+      <div hidden={playing} className="mm-workspace">
+        <MapEditor {...props} />
+      </div>
+    </>
+  )
+}
+
+function MapEditor(props: Props) {
   const { project, edit, pick } = props
   const [creating, setCreating] = useState(false)
   const maps = project.mindMaps ?? []

@@ -60,8 +60,6 @@ test('提取只发送勾选原句的位置且剔除未匹配项，跨重启核�
   await show(p)
   const range = dialog(p, '从原文提取')
   await range.getByRole('checkbox').first().check()
-  await act(p, '交给 Vell')
-  await expect(p.getByRole('button', { name: '工作范围 · 仅本轮资料' })).toBeVisible()
   await mockPaperReads(p)
   await p.evaluate(() => {
     let i = 0
@@ -96,7 +94,7 @@ test('提取只发送勾选原句的位置且剔除未匹配项，跨重启核�
       },
     })
   })
-  await act(p, '发送')
+  await act(p, '提取对比项')
   await expect(p.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
   const reviewButton = p.getByRole('button', { name: '核对对比项 · 1' })
   await expect(reviewButton).toBeVisible()

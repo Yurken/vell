@@ -7,6 +7,7 @@ export interface ReaderProps {
   lineTranslations?: Paper['lineTranslations']
   changeTranslations?: (change: import('./lineTranslations').TranslationChange) => void
   translationModel?: import('./LineTranslationDialog').TranslationModel
+  studyRunner?: import('../assistant/useAssistant').Assistant['studyRunner']
   studies?: Paper['studies']
   studyId?: string
   studyPage?: number

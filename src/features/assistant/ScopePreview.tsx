@@ -18,27 +18,18 @@ export function ScopePreview({
   settings,
   history,
   onDemand,
-  page,
   items,
   issues,
   onRemove,
-  onRemovePage,
 }: Scope & {
   history: boolean
   onDemand?: boolean
-  page: boolean
   items: Material[]
   issues: ReadonlyMap<string, string>
   onRemove?: (item: Material) => void
-  onRemovePage?: () => void
 }) {
-  const access = !items.length && !page && a.agent.access
-  const selected = locatePapers(
-    project,
-    onDemand && !a.matrix ? [] : items,
-    page ? { number: a.active?.page ?? 1, text: a.context, title: a.pageLabel || '选区' } : undefined,
-    a.active,
-  )
+  const access = !items.length && a.agent.access
+  const selected = locatePapers(project, onDemand && !a.matrix ? [] : items)
   const prompt = compose(a.question, selected.direct, selected.locations, settings.tools)
   const { turns: recent, stats } = conversationPlan(
     project,
@@ -55,34 +46,21 @@ export function ScopePreview({
         <div className="scope-label">
           <strong>当前项目 · {project.name}</strong>
           {access.folder && <p>关联文件夹 · {access.folder.name}</p>}
-          {access.focus && <p>当前文献 · 第 {access.focus.page} 页，先发送文献编号和页码。</p>}
+          {access.focus && <p>当前文献 · 第 {access.focus.page} 页。Vell 会按需打开文件。</p>}
           <p className="hint">Vell 可按需查阅项目资料，模型会收到查阅结果。</p>
         </div>
       ) : (
-        !items.length && !page && <p className="muted">未附资料</p>
+        !items.length && <p className="muted">未附资料</p>
+      )}
+      {!!selected.direct.some((m) => !m.image) && (
+        <p className="hint">下方资料仅在本机预览。Vell 按编号调用工具时，模型才能读取对应内容。</p>
       )}
       {hasLocations && (
         <p className="hint">
           {settings.tools === false
-            ? '仅发送文献位置。仅文本模式无法查阅原文。'
-            : '先发送文献位置。下方原文为本机预览，模型查阅时才会收到对应内容。'}
+            ? '已关闭 Vell 工具，请在模型设置中启用。'
+            : '下方原文仅供本机预览，Vell 会按授权位置读取。'}
         </p>
-      )}
-      {page && (
-        <div>
-          <div className="row">
-            <strong className="fill cut" title={a.pageLabel}>
-              {a.pageLabel}
-            </strong>
-            <span className="muted">{settings.tools === false ? '仅位置' : '按需读取'}</span>
-            {onRemovePage && (
-              <IconButton label="移除原文" onClick={onRemovePage}>
-                <X />
-              </IconButton>
-            )}
-          </div>
-          <p className="quote">{a.context || '此页没有可用的文字'}</p>
-        </div>
       )}
       {items.map((item) => (
         <div key={item.id}>
@@ -119,7 +97,7 @@ export function ScopePreview({
           ))}
         </details>
       ) : (
-        <span className="muted">不附带历史对话</span>
+        <span className="muted">不附带历史会话</span>
       )}
     </div>
   )

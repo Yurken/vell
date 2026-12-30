@@ -105,7 +105,7 @@ test('外部选区只将校订后的笔记存入目标项目，不带入当前�
   await form.getByLabel('摘录内容').fill('经过校订的文字')
   await form.getByLabel('保存到项目').selectOption({ value: '' })
   await form.getByLabel('新项目名称').fill('另一课题')
-  await expect(form.getByRole('button', { name: /翻译|询问 Vell|用于文稿/ })).toHaveCount(0)
+  await expect(form.getByRole('button', { name: /翻译|解读摘录|用于文稿/ })).toHaveCount(0)
   await form.getByRole('button', { name: '存为笔记' }).click()
   await expect(form).toHaveCount(0)
   await expectNote(page, '经过校订的文字')

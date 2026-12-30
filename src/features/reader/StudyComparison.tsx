@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { AnswerMarkdown } from '../assistant/AnswerMarkdown'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { Workflow, ChevronLeft, ChevronRight, Trash2, List } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
@@ -24,11 +25,11 @@ type Props = Pick<
 function useCopy() {
   const article = useRef<HTMLElement>(null)
   const [message, set] = useState('')
-  async function copy() {
+  async function copy(text: string) {
     const node = article.current
     if (!node) return
     try {
-      await navigator.clipboard.writeText(node.textContent ?? '')
+      await navigator.clipboard.writeText(text)
       if (article.current === node) set('已复制')
     } catch {
       if (article.current !== node) return
@@ -97,7 +98,7 @@ export function StudyComparison({
                 <ChevronLeft />
               </IconButton>
               <select
-                className="field"
+                className="inline-value"
                 aria-label="查看来源页"
                 value={page}
                 onChange={(e) => turn(Number(e.target.value))}
@@ -143,7 +144,7 @@ export function StudyComparison({
               <strong className="fill">
                 {subject} · {sections ? '第 ' + page + ' 页' : '整段 ' + rangeLabel(record)}
               </strong>
-              <button className="ghost" onClick={clipboard.copy}>
+              <button className="ghost" onClick={() => clipboard.copy(result)}>
                 复制
               </button>
             </div>
@@ -154,14 +155,14 @@ export function StudyComparison({
               aria-label={subject}
               tabIndex={0}
             >
-              {result}
+              <AnswerMarkdown text={result} />
             </article>
           </div>
         </div>
         <div className="row wrap rd-study-actions">
           {next && resume && (
-            <button className="btn" title={rangeLabel(next)} onClick={() => resume(next)}>
-              继续研读
+            <button className="btn" aria-label="继续研读" onClick={() => resume(next)}>
+              继续研读 · {rangeLabel(next)}
             </button>
           )}
           <span className="muted fill" role="status">
@@ -169,7 +170,7 @@ export function StudyComparison({
           </span>
           {!sections && (
             <select
-              className="field"
+              className="inline-value"
               aria-label="对应页"
               value={manual ?? ''}
               onChange={(e) => {

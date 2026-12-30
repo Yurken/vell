@@ -131,7 +131,8 @@ test('浏览器保留排版源稿导出，桌面预览只传结构化段落', as
   await page.goto('/')
   await navigate(page, '写作')
   await page.getByLabel('段落正文').fill('合成测试 42%')
-  await button(page, '排版预览').click()
+  await button(page, '编译并预览').click()
+  await expect(page.getByRole('dialog')).toContainText('桌面版 Vell 和 TeX Live')
   await expect(button(page, '生成 PDF')).toHaveCount(0)
   const download = page.waitForEvent('download')
   await button(page, '导出 TeX 源稿').click()
@@ -143,6 +144,7 @@ test('浏览器保留排版源稿导出，桌面预览只传结构化段落', as
       __TAURI_INTERNALS__: {
         async invoke(command: string, args: { draft: { blocks: { text: string }[] }; token: string }) {
           if (command === 'compile_draft') {
+            document.body.dataset.compiles = String(Number(document.body.dataset.compiles ?? 0) + 1)
             if (args.draft.blocks[0].text !== '合成测试 42%' || 'source' in args.draft)
               throw Error('结构无效')
             return { token: 'proof', warnings: ['合成诊断'] }
@@ -154,10 +156,14 @@ test('浏览器保留排版源稿导出，桌面预览只传结构化段落', as
       },
     })
   }, Array.from(pdf()))
-  await button(page, '排版预览').click()
-  await button(page, '生成 PDF').click()
+  await button(page, '编译并预览').click()
+  await expect(button(page, '生成 PDF')).toHaveCount(0)
   await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
   await expect(page.getByText('合成诊断')).toBeVisible()
+  await expect(page.locator('body')).toHaveAttribute('data-compiles', '1')
+  await button(page, '重新编译').press('Enter')
+  await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
+  await expect(page.locator('body')).toHaveAttribute('data-compiles', '2')
   await button(page, '另存 PDF').click()
   await expect(page.getByText('PDF 已保存。')).toBeVisible()
 })

@@ -21,7 +21,7 @@ export const start = identity
     model: z.string().trim().min(1).max(256),
     apiKey: z.string().max(8192).nullish(),
     provider: z.enum(['openai', 'anthropic', 'responses']).default('openai'),
-    tools: z.boolean().default(true),
+    tools: z.literal(true).default(true),
     prompt: z.string().trim().min(1).max(64000),
     modelChanged: z.boolean().optional(),
     page: z

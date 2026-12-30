@@ -1,6 +1,7 @@
 import { type Guard, rect, str, bool, number, page, object, list, shape, anchor } from './guards'
 import { validBib } from '../library/bibMetadata'
 import { validTranslations } from '../reader/lineTranslations'
+import { maxStudyPages, tasks } from '../reader/study'
 export const screening = shape({ status: str, reason: str })
 const cell = shape(
   { modified: number, checked: bool },
@@ -44,9 +45,9 @@ const paperFields = shape(
 )
 const studyFields = {
   paperId: (x: unknown) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x),
-  task: (x: unknown) => x === '精读' || x === '翻译' || x === '复现提纲',
+  task: (x: unknown) => tasks.some((task) => x === task),
   start: page,
-  count: (x: unknown) => page(x) && Number(x) <= 6,
+  count: (x: unknown) => page(x) && Number(x) <= maxStudyPages,
 }
 export const study = shape(studyFields, { language: str })
 const figure = shape({

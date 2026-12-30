@@ -81,7 +81,7 @@ export default function TextTool(props: TextProps) {
           <CancelEdit />
           {translation ? (
             <button className="btn primary" disabled={t.stale || !t.text.trim()} onClick={t.translate}>
-              交给 Vell
+              开始翻译
             </button>
           ) : (
             <>

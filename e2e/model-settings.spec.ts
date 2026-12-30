@@ -8,7 +8,7 @@ const key = (page: Page) => page.getByLabel('API 密钥', { exact: true })
 const address = (page: Page) => page.getByLabel('服务地址', { exact: true })
 const model = (page: Page) => page.getByLabel('模型', { exact: true })
 const provider = (page: Page) => page.getByLabel('接口', { exact: true })
-const question = (page: Page) => page.getByLabel('询问 Vell', { exact: true })
+const question = (page: Page) => page.getByLabel('Vell 任务说明', { exact: true })
 const local = 'http://127.0.0.1:11434/v1'
 const remote = 'https://mock.invalid/api'
 const secret = 'synthetic-only-9f3'
@@ -206,7 +206,7 @@ test('直接切换常用和最近模型保留当前上下文和草稿，主动�
   const current = saved.projects[0]
   expect(current.messages.map((m) => m.model)).toEqual(['model-b', 'model-a', 'model-b'])
   expect(current.messages.every((m) => m.sessionId === current.sessionId)).toBe(true)
-  await button(page, '新对话').click()
+  await button(page, '新会话').click()
   await expect(page.locator('.exchange')).toHaveCount(0)
   await send(page, '从头开始')
   await expect(page.locator('.exchange')).toContainText('本机模拟4')

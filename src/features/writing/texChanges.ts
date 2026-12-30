@@ -61,7 +61,11 @@ export function reviewTex(p: Project, d: Draft, input: string) {
     )
       throw Error(protectedPart)
     const edited = row.slice(prefix.length, -suffix.length)
-    const next = kind === 'display' ? decodeDisplay(body, edited) : decodeText(edited)
+    let next: string | undefined
+    if (kind === 'display') {
+      const decoded = decodeDisplay(body, edited)
+      if (decoded) next = block.text.trim().startsWith('$$') ? decoded : edited
+    } else next = decodeText(edited)
     if (!next?.trim()) throw Error('请保留第 ' + (index + 1) + ' 段的正文和公式编号。')
     const check = texParagraph({ ...block, text: next }, labels)
     if (check.kind !== kind || check.body !== edited || check.issue)

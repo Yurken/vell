@@ -5,9 +5,10 @@ import { citedPages, type Project, type Draft } from '../../shared/model'
 import { draftFigures } from './figures'
 import { texBase64Limit, texPixels } from '../tools/scaleFigure'
 import { publicAddress, referenceText } from '../web/address'
+import { texInput } from './texInput'
 import { references } from './shared'
 
-type Proof = { token: string; warnings: string[]; bytes: Uint8Array }
+export type Proof = { token: string; warnings: string[]; bytes: Uint8Array }
 
 export async function compileManuscript(project: Project, draft: Draft, resized?: (count: number) => void) {
   const images = await draftFigures(draft, 'tex')
@@ -42,7 +43,7 @@ export async function compileManuscript(project: Project, draft: Draft, resized?
       const cite = block.web ? { number: numbers.get(block.web.id) ?? 0, page: 0, web: true } : pages.shift()
       return {
         figure,
-        text: block.text,
+        text: block.section ? block.text : texInput(block.text),
         section: !!block.section,
         cite,
         ...(pages.length ? { extraCites: pages } : {}),
@@ -52,10 +53,25 @@ export async function compileManuscript(project: Project, draft: Draft, resized?
   }
 }
 
-export function useCompile(project: Project, draft: Draft) {
+export async function compileProof(project: Project, draft: Draft, guard?: () => void): Promise<Proof> {
+  if (!isTauri()) throw Error('本地编译需要桌面版 Vell 和 TeX Live。')
+  let scaled = 0
+  const manuscript = await compileManuscript(project, draft, (count) => {
+    scaled = count
+  })
+  guard?.()
+  const result = await invoke<Omit<Proof, 'bytes'>>('compile_draft', { draft: manuscript })
+  guard?.()
+  const buffer = await invoke<ArrayBuffer>('read_compiled_pdf', { token: result.token })
+  guard?.()
+  const warnings = scaled ? [...result.warnings, scaled + ' 张插图已按比例缩小，原图保留。'] : result.warnings
+  return { ...result, warnings, bytes: new Uint8Array(buffer) }
+}
+
+export function useCompile(project: Project, draft: Draft, initial?: Proof) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [proof, setProof] = useState<Proof>()
+  const [proof, setProof] = useState(initial)
   const [saved, setSaved] = useState(false)
   const desktop = isTauri()
 
@@ -80,19 +96,9 @@ export function useCompile(project: Project, draft: Draft) {
   }
 
   const compile = () =>
-    perform('正在本机排版…', async () => {
+    perform('正在用 XeLaTeX 编译…', async () => {
       setProof(undefined)
-      let scaled = 0
-      const result = await invoke<Omit<Proof, 'bytes'>>('compile_draft', {
-        draft: await compileManuscript(project, draft, (count) => {
-          scaled = count
-        }),
-      })
-      const buffer = await invoke<ArrayBuffer>('read_compiled_pdf', { token: result.token })
-      const warnings = scaled
-        ? [...result.warnings, scaled + ' 张插图已按比例缩小，原图保留。']
-        : result.warnings
-      setProof({ ...result, warnings, bytes: new Uint8Array(buffer) })
+      setProof(await compileProof(project, draft))
     })
   const save = () =>
     perform('正在保存 PDF…', async () => {

@@ -1,5 +1,88 @@
-.rd-study-saved {
-  margin-left: auto;
+dialog:has(> .modal > .rd-study-launch) {
+  width: min(430px, 94vw);
+}
+dialog:has(> .modal > .rd-study-launch) > .modal {
+  gap: 12px;
+  padding: 18px clamp(14px, 4vw, 22px);
+}
+.rd-study-launch {
+  margin-inline: -9px;
+}
+.rd-study-launch .list-row {
+  min-height: 43px;
+  gap: 11px;
+  padding-inline: 9px;
+  font-weight: 500;
+}
+.rd-study-launch .muted {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.rd-study-launch .list-row > svg:first-child {
+  width: 17px;
+  height: 17px;
+  color: var(--body);
+}
+.rd-study-launch .list-row > svg:last-child {
+  width: 14px;
+}
+.rd-study-launch .list-row:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.modal .rd-study-latest {
+  font-size: 13px;
+  background: var(--side);
+}
+.rd-study-options {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-inline: -4px;
+  gap: 2px;
+}
+.rd-study-options .ghost {
+  padding-inline: 4px;
+}
+.rd-study-controls {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.rd-study-controls label {
+  gap: 4px;
+}
+.rd-study-range {
+  flex-basis: 100%;
+  column-gap: 18px;
+}
+.rd-study-range input {
+  width: 5ch;
+  height: 28px;
+}
+.rd-study-destination {
+  overflow-wrap: anywhere;
+}
+.rd-study-destination > div {
+  margin-top: 3px;
+}
+.rd-study-progress {
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  accent-color: var(--accent);
+}
+.rd-study-progress::-webkit-progress-bar {
+  background: var(--line);
+  border-radius: 2px;
+}
+.rd-study-progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 2px;
+}
+@media (forced-colors: none) {
+  dialog:has(> .modal > :is(.rd-study-launch, .rd-study-comparison, .rd-study-shelf, .rd-study-progress))
+    button:focus-visible {
+    outline: 1px solid var(--faint);
+    outline-offset: 1px;
+  }
 }
 .rd-study-shelf {
   max-height: 52vh;
@@ -30,8 +113,8 @@ dialog:has(> .modal > .rd-study-comparison) > .modal {
 .rd-study-source > .row {
   gap: 3px;
 }
-.rd-study-navigation select.field,
-.rd-study-actions select.field {
+.rd-study-navigation select,
+.rd-study-actions select {
   width: auto;
   font-size: 13px;
 }

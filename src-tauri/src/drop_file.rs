@@ -34,7 +34,7 @@ fn limit(path: &Path) -> Result<u64, &'static str> {
         .and_then(|s| s.to_str())
         .ok_or(UNSUPPORTED)?;
     let mib = match ext.to_ascii_lowercase().as_str() {
-        "txt" | "md" | "markdown" | "mdown" | "csv" | "tsv" | "log" | "html" | "htm" => 2,
+        "tex" | "txt" | "md" | "markdown" | "mdown" | "csv" | "tsv" | "log" | "html" | "htm" => 2,
         "bib" | "bibtex" | "ris" | "json" => 8,
         "png" | "jpg" | "jpeg" | "webp" => 16,
         "docx" => 32,

@@ -187,7 +187,7 @@ function ReviewParagraph({ project, edit, prepare, locate, jump, row, onRecovere
               {selected.length ? '正文 + ' + selected.length + ' 项' : '仅正文'}
             </span>
             <button className="btn primary" onClick={() => prepare(reviewRequest(row, selected))}>
-              交给 Vell
+              核对所选证据
             </button>
           </>
         )}

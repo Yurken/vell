@@ -54,7 +54,7 @@ export function Recent({ chat: c, bound }: { chat: Chat; bound: boolean }) {
               if (e.key === 'Enter' && list[0] && !e.nativeEvent.isComposing) void c.open(list[0])
             }}
           />
-          <ToolbarIcon label="返回聊天" onClick={() => c.setAll(false)}>
+          <ToolbarIcon label="返回当前任务" onClick={() => c.setAll(false)}>
             <X />
           </ToolbarIcon>
         </div>

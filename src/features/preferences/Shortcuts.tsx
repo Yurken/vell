@@ -124,7 +124,7 @@ export function Shortcuts({ captureEnabled, lockEnabled }: Props) {
     [
       '对话',
       [
-        ['发送', 'Enter'],
+        ['执行任务', 'Enter'],
         ['换行', combo(shift, 'Enter')],
         ['技能与提示模板', combo(mod, '/')],
         ['在空白行查找技能', '/'],

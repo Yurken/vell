@@ -25,7 +25,7 @@ test('默认当前项目，同名目标按编号选择并定位新笔记，原�
   await expect(choose).toHaveValue(second.id)
   await modal.getByLabel('摘录内容').fill('只存入最初的项目')
   await choose.selectOption({ label: first.name + '（2）' })
-  await expect(modal.getByRole('button', { name: '询问 Vell' })).toHaveCount(0)
+  await expect(modal.getByRole('button', { name: '解读摘录' })).toHaveCount(0)
   await expect(modal.getByRole('button', { name: '用于文稿' })).toHaveCount(0)
   await button(page, '存为笔记').click()
   await expectNote(page, '只存入最初的项目')

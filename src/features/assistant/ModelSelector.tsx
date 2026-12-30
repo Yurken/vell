@@ -63,7 +63,7 @@ export function ModelOptions({
 export function ConsentNotice({ target }: { target: ModelProfile }) {
   return (
     <WarningNote title={`切换到 ${modelLabel(target)} 将关闭「仅连接本机模型」。`}>
-      下次提问时，问题和当前对话的近期上下文会发送至
+      下次执行任务时，任务说明和当前会话的近期上下文会发送至
       {target.provider === 'codex' ? ' Codex CLI' : ' ' + target.baseUrl}。
     </WarningNote>
   )

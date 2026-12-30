@@ -1,8 +1,5 @@
-import { resumable } from './checkpoints'
 import { useReducer, useState } from 'react'
-import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
-import type { EditProject, Message, Prepare, Project, Source } from '../../shared/model'
-import { additionalSearchItems, type Material } from './materialScope'
+import type { EditProject, Message, Project } from '../../shared/model'
 import { editQuestion } from '../workspace/edits'
 import {
   changeQuestion,
@@ -13,12 +10,8 @@ import {
   type QuestionChange,
 } from './questionTransfer'
 
-export type Preparation = Parameters<Prepare>[0] & {
-  resumeId?: string
-  source?: Source
-  reminder?: string
-  keep?: Material[]
-}
+// A manually reused instruction is always plain text, never a grant.
+type Preparation = { prompt: string; isolated?: boolean; reminder?: string }
 type Transfer = { before: QuestionState } & (
   | { kind: 'incoming'; input: Preparation }
   | { kind: 'restore' | 'clear' }
@@ -27,41 +20,15 @@ type Transfer = { before: QuestionState } & (
 export function useQuestionTransfer(
   project: Project,
   edit: EditProject,
-  hasAnchor: boolean,
-  materials: Material[],
+  hasScope: boolean,
   enter: () => void,
-  receive: (input: Preparation) => void,
   notify: (message: string) => void,
 ) {
-  const hasScope = hasAnchor || materials.length > 0
   const state = questionState(project)
   const [next, show] = useState<Transfer>()
   const [skillSession, release] = useReducer((n: number) => n + 1, 0)
-  useSelectionRevocation(() => {
-    show((pending) =>
-      pending?.kind === 'incoming' && pending.input.materials.some((m) => m.captureOrigin === 'external')
-        ? undefined
-        : pending,
-    )
-  })
   const pending =
     next?.before.session === state.session && next.before.projectId === state.projectId ? next : undefined
-
-  const additions =
-    pending?.kind === 'incoming' && pending.before.draft.trim() && !hasAnchor
-      ? additionalSearchItems(project.id, materials, pending.input.materials)
-      : undefined
-  function addToDraft() {
-    if (!additions || pending?.kind !== 'incoming') return
-    const input = {
-      ...pending.input,
-      materials: additions.incoming,
-      prompt: pending.before.draft,
-      keep: additions.keep,
-      isolated: true,
-    }
-    apply({ ...pending, input }, 'replace')
-  }
 
   function setPrompt(text: string) {
     if (state.isolated && !text.trim()) {
@@ -83,7 +50,7 @@ export function useQuestionTransfer(
     } else {
       if (transfer.kind !== (action === 'clear' ? 'clear' : 'restore')) return false
       change = { action }
-      if (action !== 'clear') input = { prompt: before.paused, materials: [] }
+      if (action !== 'clear') input = { prompt: before.paused }
     }
 
     let saved = false
@@ -95,8 +62,7 @@ export function useQuestionTransfer(
     else if (input) {
       if (action !== 'replace' || input.isolated) release()
       enter()
-      receive(input)
-      input.onAccepted?.()
+      if (input.reminder) notify(input.reminder)
     }
     return saved
   }
@@ -112,42 +78,23 @@ export function useQuestionTransfer(
     show(transfer)
     return false
   }
-  const prepare: Prepare = (input) => request(input)
-  function ask(source: Source) {
-    request({ prompt: '解释这段原文，并说明适用条件。', source, materials: [] })
-  }
   function retry(message: Message) {
-    if (resumable(project, message))
-      return request({
-        prompt: message.question,
-        materials: [],
-        resumeId: message.id,
-        reminder: '已载入操作进度，确认问题后继续未完成的部分。',
-      })
-    if (message.unsent) return request({ prompt: message.question, materials: [], isolated: true })
+    if (message.unsent) return request({ prompt: message.question, isolated: true })
     request({
       prompt: message.question,
-      materials: [],
       isolated: isIsolatedMessage(message) || message.sessionId !== state.session,
       reminder:
         message.materialLabels?.length || message.source
-          ? '已填回问题，请重新选择本次资料'
-          : '已填回问题，可修改后发送',
+          ? '已载入任务说明，请重新选择本次资料'
+          : '已载入任务说明，可修改后执行',
     })
   }
   return {
-    ask,
     skillSession,
     retry,
-    prepare,
     setPrompt,
     transfer: {
       pending,
-      addition: additions && {
-        count: additions.incoming.length,
-        updated: additions.updated,
-        add: addToDraft,
-      },
       restore,
       paused: state.paused,
       clear: () => show({ kind: 'clear', before: state }),

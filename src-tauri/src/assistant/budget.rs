@@ -14,7 +14,11 @@ fn volume(data: &Value) -> usize {
     data["corpus"]["pages"]
         .as_array()
         .map_or(0, Vec::len)
-        .max(data["locationCount"].as_u64().unwrap_or(0) as usize)
+        .max(
+            (data["locationCount"].as_u64().unwrap_or(0)
+                + data["materialCount"].as_u64().unwrap_or(0)) as usize,
+        )
+        .max(data["workspace"]["study"]["count"].as_u64().unwrap_or(0) as usize)
         .max(data["matrix"].as_array().map_or(0, Vec::len))
 }
 
@@ -239,6 +243,7 @@ pub(super) fn reusable(name: &str) -> bool {
             | "inspect_selected_runs"
             | "search_selected_papers"
             | "read_location"
+            | "read_material"
             | "read_project"
             | "read_paper"
             | "search_project"

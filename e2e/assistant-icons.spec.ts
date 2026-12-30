@@ -26,7 +26,7 @@ test('窄窗中回复与摘录均为等宽图标，悬停可辨认，键盘可�
   await setup(page)
   await send(page, '整理本文的研究问题')
   const reply = page.getByRole('group', { name: '回复操作' })
-  await expectIconRow(reply, ['重试', '用于文稿', '存为笔记', '加入研究计划', '存为项目记忆'])
+  await expectIconRow(reply, ['用作任务说明', '用于文稿', '存为笔记', '加入研究计划', '存为项目记忆'])
   const write = reply.getByRole('button', { name: '用于文稿' })
   await write.hover()
   const tooltip = page.getByRole('tooltip')
@@ -43,7 +43,7 @@ test('窄窗中回复与摘录均为等宽图标，悬停可辨认，键盘可�
   await expectNote(page, '合成回复 1')
 })
 
-test('上下文用量只在输入框显示，键盘可查看，开启新对话时清零', async ({ page, browserName }) => {
+test('上下文用量只在输入框显示，键盘可查看，开启新会话时清零', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 900, height: 620 })
   await page.emulateMedia({ colorScheme: 'dark' })
   await setup(page)
@@ -71,17 +71,17 @@ test('上下文用量只在输入框显示，键盘可查看，开启新对话�
   await expect(hint).toHaveCount(0)
   await meter.press('Space')
   await expect(hint).toContainText('16,384 Token')
-  await button(page, '新对话').click()
+  await button(page, '新会话').click()
   await expect(hint).toHaveCount(0)
   await expect(meter).toHaveAttribute('aria-description', /已用 0%/)
   await expect(meter.locator('circle')).toHaveCount(1)
 })
 
-test('失败回复只保留重试图标，点击后恢复问题', async ({ page }) => {
+test('失败任务只保留复用说明的图标，点击后恢复任务说明', async ({ page }) => {
   await setup(page, false, 1)
   await send(page, '复核实验记录')
   const reply = page.getByRole('group', { name: '回复操作' })
-  await expectIconRow(reply, ['重试'])
-  await reply.getByRole('button', { name: '重试' }).click()
+  await expectIconRow(reply, ['用作任务说明'])
+  await reply.getByRole('button', { name: '用作任务说明' }).click()
   await expect(question(page)).toHaveValue('复核实验记录')
 })

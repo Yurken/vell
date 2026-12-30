@@ -4,6 +4,7 @@ import { visualProposal } from '../../assistant/visualProposal'
 import { visualDraft } from '../../assistant/visualDraft'
 import { validMindData } from '../../backup/mindMapGuard'
 import { validPlotData } from '../../backup/plotGuard'
+import { mindSpeed, mindTopics } from '../../mindmap/mindDrawing'
 import { appendMindNode } from '../../mindmap/maps'
 import { analyse } from '../../plots/science'
 import { parsePlotTable, type PlotKind } from '../../plots/data'
@@ -354,8 +355,8 @@ export const visualWriters = [
   ),
   visual(
     'create_mindmap',
-    '新建可编辑思维导图。title 是中心主题，parent=0 指中心，其他为前序项的序号，从 1 开始。',
-    { title: short, nodes: list(row({ topic: short, parent: number }, ['topic', 'parent']), 64) },
+    '新建可编辑思维导图。title 是中心主题，parent=0 指中心，其他为前序项的序号，从 1 开始。外部客户端可传 speed 经本机确认后用一个光标绘制。',
+    { title: short, nodes: mindTopics, speed: mindSpeed },
     ['title', 'nodes'],
     (p, { title, nodes }) => {
       const v = visualProposal('propose_mindmap', { title, nodes })
@@ -418,9 +419,10 @@ export const visualWriters = [
   ),
   visual(
     'edit_mindmap',
-    '修订已有导图。序号从 1 开始，根节点为 1。指定 node 修改主题、父节点或备注，省略 node 且提供 parent、topic 新增子节点。可调整风格和布局。',
+    '修订已有导图。序号从 1 开始，根节点为 1。指定 node 修改主题、父节点或备注，省略 node 且提供 parent、topic 新增子节点。可调整风格和布局。外部客户端可传 speed 经本机确认后演示修改。',
     {
       mindMapId: string,
+      speed: mindSpeed,
       style: choice(mindStyleIds),
       layout: choice(mindLayouts),
       changes: list(

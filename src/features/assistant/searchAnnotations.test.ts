@@ -1,3 +1,4 @@
+import { readMaterial } from '../assistant/taskMaterials'
 import { afterEach, expect, it } from 'vitest'
 import { createProject } from '../../shared/model'
 import { createPaper, find } from '../workspace/shared'
@@ -36,7 +37,11 @@ it('原图位置留在本机，同页相同校正文字按框区分，重新排�
   expect(next.incoming).toEqual([ranked[1]])
   expect(next.updated).toBe(0)
   const outgoing = compose('请核对', next.keep)
-  expect(outgoing).toContain('手校 85%')
+  expect(outgoing).not.toContain('手校 85%')
+  expect(outgoing).toContain('read_material')
+  expect(
+    next.keep.map((_, i) => readMaterial(next.keep, { id: 'M' + (i + 1) }).result.text).join('\n'),
+  ).toContain('手校 85%')
   expect(outgoing).not.toMatch(/未勾选的题注|rect|original|mark-|#2/)
 })
 

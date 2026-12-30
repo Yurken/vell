@@ -8,7 +8,7 @@ import { restructure, type StructureAction } from './structure'
 function focus(cursor?: Draft['cursor'], title = false) {
   if (document.querySelector('dialog[open]')) return
   const field = title
-    ? document.querySelector<HTMLInputElement>('.manuscript > input')
+    ? document.querySelector<HTMLInputElement>('.manuscript .tex-field input')
     : cursor
       ? document.getElementById(cursor.blockId)?.querySelector('textarea')
       : document.querySelector<HTMLTextAreaElement>('.manuscript textarea')

@@ -6,6 +6,7 @@ import {
   type Project,
   type Source,
 } from '../../shared/model'
+import { escapeTex } from './texSyntax'
 import { currentContent } from './shared'
 import { displayValue } from '../experiments/metricMath'
 import { description, referenceKey, runKey, locationKey, runIds } from './versionEvidence'
@@ -125,11 +126,16 @@ export function changes(copy: Snapshot, project: Project, draft: Draft) {
 
 export function changeReport(title: string, rows: Change[]) {
   return [
-    '# ' + title + ' · 修订对照',
+    '\\documentclass[UTF8,fontset=fandol]{ctexart}',
+    '\\title{' + escapeTex(title) + ' · 修订对照}',
+    '\\date{}',
+    '\\begin{document}',
+    '\\maketitle',
     ...rows.flatMap((item) => [
-      '## ' + item.label,
-      ...(item.before !== undefined ? ['原稿\n\n' + (item.before || '（空）')] : []),
-      ...(item.after !== undefined ? ['当前稿\n\n' + (item.after || '（空）')] : []),
+      '\\section*{' + escapeTex(item.label) + '}',
+      ...(item.before !== undefined ? ['原稿\n\n' + escapeTex(item.before || '（空）')] : []),
+      ...(item.after !== undefined ? ['当前稿\n\n' + escapeTex(item.after || '（空）')] : []),
     ]),
+    '\\end{document}',
   ].join('\n\n')
 }

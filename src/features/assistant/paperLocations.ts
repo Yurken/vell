@@ -2,6 +2,7 @@ import type { Project, Source } from '../../shared/model'
 import { matrixCode } from '../library/matrixRequest'
 import type { Material } from './materialScope'
 import { chunk } from './projectTools'
+import { openOriginal } from './studyFile'
 
 // Only locator crosses the bridge before a tool call. The text and its local
 // citation are snapshots of this request's selection, never a general PDF grant.
@@ -27,7 +28,7 @@ function titleOf(value: string) {
 
 function original(item: Material) {
   const { source, text } = item
-  if (item.pdfPage || item.study || (item.external && source && !source.quote)) return true
+  if (item.pdfPage || (item.external && source && !source.quote)) return true
   // Notes, OCR transcriptions and draft edits may point at a PDF without
   // containing the paper's words. Never replace their contents with its quote.
   if (!source?.quote || item.passage || item.runId || item.originRunId || item.web) return false
@@ -91,14 +92,26 @@ export function locatePapers(
   return { direct, locations }
 }
 
-export function readLocation(locations: PaperLocation[], args: Record<string, unknown>) {
+function checkLocation(locations: PaperLocation[], args: Record<string, unknown>) {
   const { id, offset = 0 } = args
   const entry = locations.find((item) => item.locator.id === id)
   if (!entry || Object.keys(args).some((key) => key !== 'id' && key !== 'offset'))
     throw Error('请使用本次提供的原文位置编号。')
-  const { locator, source, text } = entry
-  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || offset >= text.length)
+  if (
+    typeof offset !== 'number' ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset >= entry.text.length
+  )
     throw Error('请从头读取或使用上次返回的 nextOffset。')
+  return { entry, offset }
+}
+
+export function readLocation(locations: PaperLocation[], args: Record<string, unknown>) {
+  const {
+    entry: { locator, source, text },
+    offset,
+  } = checkLocation(locations, args)
   const part = chunk(text, offset)
   const cite =
     source?.quote && source.quote !== part.text
@@ -109,5 +122,35 @@ export function readLocation(locations: PaperLocation[], args: Record<string, un
     label:
       '读取原文 · ' + locator.title + ' · 第 ' + locator.page + ' 页' + (locator.selection ? ' · 选区' : ''),
     sources: cite ? [cite] : undefined,
+  }
+}
+
+// A grant for a selected range never upgrades to a whole-page grant. Read
+// indexed project PDFs from the actual file on demand. Imported quotes and
+// temporary selections without a project original remain bounded snapshots.
+export function locationReader(project: Project, locations: PaperLocation[], signal: AbortSignal) {
+  const docs = new Map<string, ReturnType<typeof openOriginal>>()
+  return async (args: Record<string, unknown>) => {
+    signal.throwIfAborted()
+    const { entry } = checkLocation(locations, args)
+    const src = entry.source
+    const paper = src && project.papers.find((p) => p.id === src.paperId)
+    if (
+      !src ||
+      !paper ||
+      (src.quote && !entry.locator.selection) ||
+      (src.quote && (entry.locator.start === undefined || entry.locator.end === undefined))
+    )
+      return readLocation(locations, args)
+    let file = docs.get(paper.id)
+    if (!file) {
+      file = openOriginal(paper, signal)
+      docs.set(paper.id, file)
+    }
+    const raw = await (await file).read(src.page)
+    signal.throwIfAborted()
+    const text = src.quote ? raw.slice(entry.locator.start, entry.locator.end) : raw
+    if (text !== entry.text) throw Error('文件或选区已经变化，请重新选择。')
+    return readLocation([{ ...entry, text }], args)
   }
 }

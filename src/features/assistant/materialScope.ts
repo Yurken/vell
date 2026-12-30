@@ -16,10 +16,7 @@ export type Material = AssistantMaterial & {
 }
 
 export function requestOnly(project: Project, materials: Material[]) {
-  return (
-    !!project.assistantDraftOnly ||
-    materials.some((item) => item.study || item.matrix || item.captureOrigin || item.oneTurn || item.image)
-  )
+  return !!project.assistantDraftOnly || materials.length > 0
 }
 
 // Preserve existing one-use grants and omit only the same search hit. Two
@@ -30,7 +27,6 @@ export function additionalSearchItems(projectId: string, current: Material[], in
     current.some(
       (item) =>
         (item.searchOrigin && item.searchOrigin.projectId !== projectId) ||
-        item.study ||
         item.matrix ||
         item.passage ||
         item.replyOrigin ||

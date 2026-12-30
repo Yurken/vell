@@ -167,7 +167,7 @@ export function ReviewEvidenceDialog({
           </button>
         )}
         <button className="btn" onClick={() => request(reviewMaterials(comment, chosen))}>
-          交给 Vell
+          选择核对资料
         </button>
         <button className="btn primary" disabled={!changes.length || error} onClick={link}>
           确认关联

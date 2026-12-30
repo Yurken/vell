@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import MindElixir, { type Topic } from 'mind-elixir'
 import { uid, type EditProject, type MindMap } from '../../shared/model'
 import { useLatest } from '../../shared/useLatest'
@@ -9,6 +9,7 @@ import { appearanceOf, storedAppearance, type Appearance } from './styles'
 import { change, detailsOf, type NodeDetails, type MapSettings } from './options'
 import { paintFormat } from './format'
 import { prepareLayout } from './layout'
+import { priorMindRevision } from './mindDrawing'
 import { freePosition } from './position'
 
 function settingsOf(map: MindMap): MapSettings {
@@ -121,6 +122,29 @@ export function useCanvas(map: MindMap, nodeId: string | undefined, edit: EditPr
   // topics can recover their metadata from this table on a structural undo.
   const details = useRef(new Map<string, NodeDetails>())
   const fitting = useRef(true)
+  const registering = useRef(false)
+
+  const rememberEdit = useCallback((canvas: Canvas, target: MindMap) => {
+    const before = priorMindRevision.get(target)
+    if (!before) return false
+    // The project already contains the exact approved document. Re-serializing
+    // it on push would reorder node numbers before the assistant can read it.
+    registering.current = true
+    try {
+      canvas.historyStack!.push('mindEdit', before, target)
+    } finally {
+      registering.current = false
+    }
+    return true
+  }, [])
+
+  const restore = useCallback((canvas: Canvas, snapshot: MindMap) => {
+    appearance.current = settingsOf(snapshot)
+    details.current = detailsOf(snapshot)
+    configure(canvas, appearance.current)
+    canvas.refresh({ nodeData: toTree(snapshot) })
+    canvas.scaleFit()
+  }, [])
 
   function setOptions(patch: MapSettings) {
     if (!mind) return
@@ -289,11 +313,27 @@ export function useCanvas(map: MindMap, nodeId: string | undefined, edit: EditPr
         (id, patch) => editDetails(canvas, details.current, id, patch, fitting.current),
         signal,
       )
+      let restored: MindMap | undefined
+      signal.addEventListener(
+        'abort',
+        stack.register('mindEdit', (entry, direction) => {
+          const snapshot: MindMap = direction === 'undo' ? entry.before : entry.after
+          restore(canvas, snapshot)
+          reveal(canvas, snapshot.nodes[0].id)
+          restored = snapshot
+        }),
+      )
       unsubscribe = stack.subscribe(() => {
         setHistory({ undo: stack.canUndo, redo: stack.canRedo })
         // clearHistory re-baselines a freshly loaded document.
-        if (!stack.size) return
+        if (!stack.size || registering.current) return
         revision.current = Math.max(revision.current + 1, Date.now())
+        if (restored) {
+          const document = restored
+          restored = undefined
+          edit(writeMindMap({ ...document, updated: revision.current }))
+          return
+        }
         edit(
           writeMindMap({
             id: map.id,
@@ -303,6 +343,7 @@ export function useCanvas(map: MindMap, nodeId: string | undefined, edit: EditPr
           }),
         )
       })
+      rememberEdit(canvas, latest.current.map)
       canvas.bus.addListener('selectNodes', syncSelection)
       canvas.bus.addListener('unselectNodes', syncSelection)
       canvas.bus.addListener('operation', (op) => {
@@ -344,22 +385,18 @@ export function useCanvas(map: MindMap, nodeId: string | undefined, edit: EditPr
       unsubscribe?.()
       canvas.destroy()
     }
-  }, [map.id, latest, edit])
+  }, [map.id, latest, edit, rememberEdit, restore])
 
   useLayoutEffect(() => {
     if (!mind) return
     if (map.updated !== revision.current) {
       // A project restore can replace the data without replacing the tab.
       revision.current = map.updated
-      appearance.current = settingsOf(map)
-      details.current = detailsOf(map)
-      configure(mind, appearance.current)
-      mind.refresh({ nodeData: toTree(map) })
-      mind.clearHistory?.()
-      mind.scaleFit()
+      restore(mind, map)
+      if (!rememberEdit(mind, map)) mind.clearHistory?.()
       if (latest.current.nodeId) reveal(mind, latest.current.nodeId)
     }
-  }, [map, mind, latest])
+  }, [map, mind, latest, rememberEdit, restore])
 
   useLayoutEffect(() => {
     if (!mind) return

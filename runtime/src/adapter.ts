@@ -60,7 +60,7 @@ export class VellAdapter extends LlmAdapter {
         }
         if (tools && (response.status === 400 || response.status === 422)) {
           throw new UserError(
-            '模型拒绝了请求，请检查接口类型和模型名称。若模型不支持工具，请使用仅文本模式。',
+            '模型拒绝了请求，请检查接口类型和模型名称，并确认模型支持工具调用。',
           )
         }
         throw new UserError('模型服务返回 HTTP ' + response.status + '，请检查地址、模型名称及凭据。')

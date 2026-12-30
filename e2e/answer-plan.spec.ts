@@ -70,10 +70,11 @@ async function start(page: Page, { pdf = false, interrupt = false, reply = answe
 test('复现提纲截取与修订，核对指定原文页后创建计划并记录实验', async ({ page }) => {
   await start(page, { pdf: true })
   await button(page, '研读文献').click()
-  await button(page, '复现提纲').click()
+  await button(page, '范围与语言').click()
+  await dialog(page, '研读文献').getByLabel('研读范围').selectOption('range')
   await dialog(page, '研读文献').getByLabel('页数').selectOption('2')
-  await button(page, '交给 Vell').click()
-  await button(page, '发送').click()
+  await button(page, '复现提纲').click()
+  await button(dialog(page, '研读对照'), '关闭').click()
   await button(page, '加入研究计划').click()
   const plan = dialog(page, '添加计划')
   const content = plan.getByLabel('计划内容')
@@ -124,12 +125,11 @@ test('复现提纲截取与修订，核对指定原文页后创建计划并记�
 test('历史答复中的摘录保留原句，取消不建计划，也可不附出处', async ({ page }) => {
   await start(page, { pdf: true })
   await page.locator('.rd-text span').filter({ hasText: original }).first().selectText()
-  await button(page.locator('.rd-popup'), '询问 Vell').click()
-  await button(page, '发送').click()
+  await button(page.locator('.rd-popup'), '解读选区').click()
   await expect(button(page, '加入研究计划')).toBeVisible()
-  await button(page, '新对话').click()
-  await button(page, '对话记录').click()
-  await dialog(page, '对话记录')
+  await button(page, '新会话').click()
+  await button(page, '任务记录').click()
+  await dialog(page, '任务记录')
     .getByText(/解释这段原文/)
     .click()
   await button(page, '加入研究计划').click()
@@ -162,7 +162,7 @@ test('历史答复中的摘录保留原句，取消不建计划，也可不附�
 test('按回答选区预填计划，修改后单独保存', async ({ page }) => {
   await start(page)
   await page.locator('#question').fill('实验建议')
-  await button(page, '发送').click()
+  await button(page, '执行任务').click()
   await page
     .locator('.exchange p')
     .filter({ hasText: fragment })
@@ -189,7 +189,7 @@ test('跨加粗与列表的选区保留换行，跨出回答的选区回退到�
   const reply = '实验建议\n\n- **核对**指标\n- 复测阈值\n- 确认结果'
   await start(page, { reply })
   await page.locator('#question').fill('如何安排实验')
-  await button(page, '发送').click()
+  await button(page, '执行任务').click()
   const entry = page.locator('.exchange')
   await expect(entry.locator('li strong')).toHaveText('核对')
   const select = (from: string) =>
@@ -216,7 +216,7 @@ test('跨加粗与列表的选区保留换行，跨出回答的选区回退到�
 test('生成中和中止后的部分回答不能加入计划', async ({ page }) => {
   await start(page, { interrupt: true })
   await page.locator('#question').fill('待停止')
-  await button(page, '发送').click()
+  await button(page, '执行任务').click()
   await expect(page.locator('.exchange')).toContainText(fragment)
   await expect(button(page, '加入研究计划')).toHaveCount(0)
   await button(page, '停止').click()

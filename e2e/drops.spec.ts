@@ -29,7 +29,7 @@ test('在写作中拖入书目先勾选，取消和返回均恢复编辑，重�
   )
   await expect(modal).toContainText('可加入 0 条')
 })
-test('同一份 Markdown 可保留到笔记或按章节另起文稿，拖入不同类型不部分提交', async ({ page: p }) => {
+test('Markdown 只存为笔记，TeX 导入文稿并识别章节，混合拖入不部分提交', async ({ page: p }) => {
   const raw = '# 拟稿\n\n## 结论\n\n效应量较小。'
   await drop(p, 'article.md', raw, true)
   await expect(p.locator('.toast')).toContainText('其他文件请逐个拖入')
@@ -42,7 +42,13 @@ test('同一份 Markdown 可保留到笔记或按章节另起文稿，拖入不�
   await button(p, '存为笔记').click()
   await expect(p.locator('.toast')).toHaveText('已打开相同笔记')
   await drop(p, 'article.mdown', raw)
-  await button(p, '作为文稿').click()
+  await expect(button(p, '作为文稿')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await drop(
+    p,
+    'article.tex',
+    '\\title{拟稿}\n\\begin{document}\n\\section{结论}效应量较小。\n\\end{document}',
+  )
   await button(p, '导入为新文稿').click()
   await expect(p.getByLabel('文稿标题')).toHaveValue('拟稿')
   await expect(p.getByLabel('章节标题')).toHaveValue('结论')

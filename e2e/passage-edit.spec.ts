@@ -1,3 +1,4 @@
+import { mockPaperReads } from './assistantFixture'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 import { openModelSettings } from './openModelSettings'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -17,6 +18,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('服务地址').fill('http://127.0.0.1:11434/v1')
   await page.getByLabel('模型', { exact: true }).fill('writing-test')
   await button(page, '保存设置').click()
+  await mockPaperReads(page)
   await page.evaluate(() => {
     let id = 0
     const listeners = new Map<number, (event: unknown) => void>()
@@ -35,6 +37,7 @@ test.beforeEach(async ({ page }) => {
           name: string,
           args: { request: { prompt: string; taskId: string }; onEvent: { id: number } },
         ) {
+          if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
           if (name !== 'start_assistant') throw Error(name)
           const { request, onEvent } = args
           calls.push(request)
@@ -43,6 +46,8 @@ test.beforeEach(async ({ page }) => {
           let index = 0
           const send = (event: object) => emit({ index: index++, message: { ...request, ...event } })
           send({ type: 'started' })
+          const records = await window.paperReads.run(request, send)
+          sessionStorage.setItem('passage-reads', JSON.stringify(records.map((m) => m.text)))
           send({ type: 'delta', text: '回复正文示例' })
           if (request.prompt.includes('润色'))
             send({ type: 'proposal', proposalId: request.taskId, text: '建议改文' })
@@ -63,12 +68,13 @@ test('润色只发送选区和确认的上下文，提案可修改和撤销，�
   await expect(page.getByRole('dialog').locator('.quote')).toHaveText('原句')
   await page.getByLabel('选区前').check()
   await button(page, '润色').click()
-  expect(await requests(page)).toEqual([])
-  await button(page, '发送').click()
   await button(page, '查看修改').click()
   const [first] = await requests(page)
-  expect(first.prompt).toContain('前言')
-  expect(first.prompt).toContain('原句')
+  expect(first.prompt).not.toMatch(/前言|原句/)
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('passage-reads')!))).toEqual([
+    '原句',
+    '前言',
+  ])
   expect(JSON.stringify(first)).not.toMatch(/尾段|baseline|blockId|draftId/)
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('del')).toHaveText('原句')
@@ -96,7 +102,6 @@ test('翻译请求锁定原稿位置，正文变化后禁止覆盖，重试不�
   await field.fill('作者刚修改的段落')
   await expect(field).toHaveValue('作者刚修改的段落')
   await expect(page.locator('#question')).not.toHaveValue(/作者刚修改/)
-  await button(page, '发送').click()
   await button(page, '查看修改').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('alert')).toContainText('段落已修改')
@@ -106,9 +111,9 @@ test('翻译请求锁定原稿位置，正文变化后禁止覆盖，重试不�
   await expect(button(page, '确认插入')).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(field).toHaveValue('作者刚修改的段落')
-  await button(page, '重试').click()
+  await button(page, '用作任务说明').click()
   await expect(page.locator('.assistant-files')).toHaveCount(0)
-  await button(page, '发送').click()
+  await button(page, '执行任务').click()
   await expect(page.locator('.exchange')).toHaveCount(2)
   await expect(button(page, '查看修改')).toHaveCount(1)
   expect((await requests(page))[1].prompt).not.toContain('翻译目标段落')
@@ -123,14 +128,13 @@ test('续写从选区结束处插入，切换稿件后仍在原稿就位，删�
   await button(page, '文稿').click()
   await button(page, '新建文稿').click()
   await body(page).fill('另一个稿件')
-  await button(page, '发送').click()
   await button(page, '查看修改').click()
   await expect(button(page, '插在选区后')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('dialog')).toContainText('未命名文稿')
   await button(page, '确认插入').click()
   await expect(body(page)).toHaveValue('甲乙丙回复正文示例丁')
-  await button(page, '对话记录').click()
-  await button(page, '清空项目对话').click()
+  await button(page, '任务记录').click()
+  await button(page, '清空项目任务记录').click()
   await button(page, '确认删除').click()
   await page.keyboard.press('Escape')
   await button(page, '撤销修改').click()

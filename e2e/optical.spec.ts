@@ -1,7 +1,7 @@
 import { openSkill } from './openSkill'
 import { expect, test, type Page } from '@playwright/test'
 import { expectNote } from './noteEditor'
-import { calls, project, question, send, setup, transport } from './assistantFixture'
+import { calls, completedMaterials, project, question, send, setup, transport } from './assistantFixture'
 const modal = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const act = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 async function host(page: Page) {
@@ -71,7 +71,7 @@ test('截图在本机识字后可修订并追加，取消忽略迟到响应，�
 })
 
 test('框选识别只传入所选区域，送给 Vell 前能编辑文字并保留页码', async ({ page }) => {
-  await page.goto('/')
+  await setup(page)
   await page.getByText(/打开示例文献/).click()
   await expect(page.locator('.rd-page canvas').first()).toBeVisible()
   await host(page)
@@ -85,10 +85,11 @@ test('框选识别只传入所选区域，送给 Vell 前能编辑文字并保�
   expect(crop.width).toBeGreaterThan(120)
   expect(crop.height).toBeLessThan(450)
   await page.getByLabel('识别结果').fill('图注内容')
+  await transport(page)
   await act(page, '翻译文字')
-  await expect(page.locator('.assistant-files button').first()).toHaveAttribute('title', '图注内容')
-  await expect(page.locator('.assistant-files')).toContainText('第 1 页')
-  await expect(page.getByLabel('询问 Vell', { exact: true })).toHaveValue(/翻译识别文本/)
+  expect(await completedMaterials(page)).toBe('图注内容')
+  expect((await calls(page))[0].prompt).toContain('翻译识别文本')
+  await expect(page.locator('.exchange')).toContainText('第 1 页')
 })
 
 test('保留原稿后可继续校正，接受后仅发送识别文字，不附当前页及历史', async ({ page }) => {
@@ -108,8 +109,6 @@ test('保留原稿后可继续校正，接受后仅发送识别文字，不附�
   await act(page, '本机识字')
   const result = editor.getByLabel('识别结果')
   await result.fill('局部校正')
-  await editor.getByRole('button', { name: '询问 Vell' }).click()
-  await act(page, '保留原稿')
   await expect(result).toHaveValue('局部校正')
   await expect(page.locator('#question')).toHaveValue('未发问题')
   await expect(scope).toBeVisible()
@@ -117,24 +116,13 @@ test('保留原稿后可继续校正，接受后仅发送识别文字，不附�
   await editor.getByRole('button', { name: '关闭', exact: true }).click()
   await act(page, '继续编辑')
   await expect(result).toHaveValue('单位修订为 300 μm')
-  await editor.getByRole('button', { name: '询问 Vell' }).click()
-  await act(page, '替换草稿')
-  await expect(editor).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '工作范围 · 仅本轮资料' })).toBeVisible()
-  await expect(question(page)).toHaveValue(/解释识别文本/)
-  await expect(page.locator('.assistant-files .selected-quote')).toHaveCount(1)
-  await act(page, '本次资料')
-  const preview = modal(page, '本次资料')
-  await expect(preview).toContainText('单位修订为 300 μm')
-  await expect(preview).toContainText('不附带历史对话')
-  await expect(preview).not.toContainText(/旧会话内容|未发问题|原始识别结果/)
-  expect(await calls(page)).toHaveLength(1)
-  await preview.getByRole('button', { name: '取消', exact: true }).click()
   await transport(page)
-  await act(page, '发送')
-  await expect.poll(async () => (await calls(page)).length).toBe(2)
+  await editor.getByRole('button', { name: '解读文字' }).click()
+  await expect(editor).toHaveCount(0)
+  await expect(question(page)).toHaveValue('未发问题')
+  expect(await completedMaterials(page, 2)).toBe('单位修订为 300 μm')
   const actual = (await calls(page))[1]
-  expect(actual.prompt).toContain('单位修订为 300 μm')
+  expect(actual.prompt).not.toContain('单位修订为 300 μm')
   expect(actual.prompt).not.toMatch(/旧会话内容|未发问题|原始识别结果/)
   expect(actual.page).toBeFalsy()
   expect(actual).not.toHaveProperty('workspace')
@@ -181,7 +169,7 @@ test('临时识字先留在临时摘录，回看原区域后勾选保留才写�
   const box = modal(page, '框选识字')
   await act(page, '本机识字')
   await box.getByLabel('识别结果').fill('仅在临时窗口校正')
-  await expect(box.getByRole('button', { name: '询问 Vell' })).toHaveCount(0)
+  await expect(box.getByRole('button', { name: '解读文字' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await act(page, '继续编辑')
   await expect(box.getByLabel('识别结果')).toHaveValue('仅在临时窗口校正')

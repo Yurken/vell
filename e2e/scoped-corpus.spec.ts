@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { button, setup, send, calls, project } from './assistantFixture'
+import { button, setup, send, calls, project, reads } from './assistantFixture'
 
-test('项目内多页单次授权，按需开关仅本轮有效，按需模式隔离历史且不推断未读取的出处', async ({ page }) => {
+test('项目内多页单次授权，自动按需读取并隔离历史，不附加未读取的出处', async ({ page }) => {
   await setup(page)
   await page.getByText(/打开示例文献/).click()
   await expect(page.locator('.rd-page canvas').first()).toBeVisible()
@@ -19,11 +19,8 @@ test('项目内多页单次授权，按需开关仅本轮有效，按需模式�
   await expect(page.getByText('已选择 2 页', { exact: true })).toBeVisible()
   await button(page, '确认范围').click()
   const scope = page.getByLabel('仅按需读取勾选的文献页与实验')
-  await expect(scope).not.toBeChecked()
-  await scope.check()
-  await scope.uncheck()
+  await expect(scope).toHaveCount(0)
   expect(await calls(page)).toHaveLength(1)
-  await scope.check()
   await send(page, '核对研究设计')
   await expect(page.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
   await expect(scope).toHaveCount(0)
@@ -34,14 +31,12 @@ test('项目内多页单次授权，按需开关仅本轮有效，按需模式�
     history: unknown[]
     corpus?: { pages: { paperId: string; page: number; text: string }[] }
   }
-  expect(req.prompt).toBe('核对研究设计')
+  expect(req.prompt).toContain('read_location')
   expect(req.history).toEqual([])
-  expect(req.corpus?.pages.map((p) => [p.paperId, p.page])).toEqual([
-    ['P1', 6],
-    ['P1', 7],
-  ])
+  expect(req.corpus).toBeUndefined()
+  expect((await reads(page)).map((p) => p.page)).toEqual([6, 7])
   expect(JSON.stringify(req)).not.toContain(data.papers[0].id)
-  expect(data.messages[1].materialSources).toBeUndefined()
+  expect(data.messages[1].materialSources?.map((s) => s.page)).toEqual([6, 7])
   expect(data.messages[1].source).toBeUndefined()
   await send(page, '后续问题')
   expect((await calls(page))[2]).not.toHaveProperty('corpus')

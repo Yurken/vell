@@ -43,7 +43,7 @@ const configs = [
     { code: 'E1', column: '方法', text: '对照', quote: '对照实验' },
   ],
   ['batch', {page:null,corpus:{pages:[{paperId:'P1',page:4,label:'文献',text:'方法'},{paperId:'P1',page:7,label:'文献',text:'验证'}],runs:[]}},'read_selected_pages',{offset:0,count:2}],
-  ['text', { tools: false }],
+  ['disabled tools', { tools: false }],
   ['denied', {}, 'read_page', { path: 'elsewhere' }],
 ]
 async function capture(provider, settings, name, args, native) {
@@ -87,7 +87,7 @@ async function capture(provider, settings, name, args, native) {
     )
     const events = await test.run({ provider, ...settings })
     for (const e of events) delete e.proposalId
-    assert.equal(events.at(-1).type, 'done',JSON.stringify(events))
+    assert.equal(events.at(-1).type, settings.tools === false ? 'error' : 'done',JSON.stringify(events))
     return { events, requests: test.requests.map(({ url, body }) => ({ url, body })) }
   } finally {
     for (const f of clean) f()

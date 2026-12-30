@@ -1,3 +1,4 @@
+import { readMaterial } from '../assistant/taskMaterials'
 import { describe, expect, it } from 'vitest'
 import { createProject } from '../../shared/model'
 import {
@@ -40,7 +41,14 @@ describe('助手授权范围', () => {
     p.runs.push({ id: 'r', name: '实验', config: 'seed=1', result: '7', log: 'private-log', created: 1 })
     const materials = projectMaterials(p)
     const prompt = compose('检查', materials.slice(0, 1))
-    expect(prompt).toContain('样本限制')
+    expect(prompt).not.toContain('样本限制')
+    expect(prompt).toContain('read_material')
+    expect(
+      materials
+        .slice(0, 1)
+        .map((_, i) => readMaterial(materials.slice(0, 1), { id: 'M' + (i + 1) }).result.text)
+        .join('\n'),
+    ).toContain('样本限制')
     expect(prompt).not.toMatch(/private|seed/)
     expect(compose('检查', [])).toBe('检查')
   })

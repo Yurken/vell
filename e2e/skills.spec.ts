@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises'
 import { openSkill } from './openSkill'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const prompt = (page: Page) => page.getByLabel('询问 Vell', { exact: true })
+const prompt = (page: Page) => page.getByLabel('Vell 任务说明', { exact: true })
 async function manage(page: Page) {
   await prompt(page).press('Control+/')
   await button(page, '管理技能').click()
 }
 
-test('未连接模型也能在聊天中打开内置技能，关闭弹窗后保留问题草稿和原页面', async ({ page }) => {
+test('未连接模型也能在任务栏打开内置技能，关闭弹窗后保留问题草稿和原页面', async ({ page }) => {
   await page.goto('/')
   await prompt(page).fill('保留我的问题草稿')
   const dialogs = new Map([
@@ -153,7 +153,7 @@ test('项目技能隔离，通用项跨项目可用，复制产生独立副本�
   await expect(button(page, '约束')).toHaveCount(0)
   await button(page, '核查术语').click()
   await page.getByLabel('术语', { exact: true }).fill('观测误差')
-  await button(page, '填入问题').click()
+  await button(page, '编辑任务说明').click()
   await expect(prompt(page)).toHaveValue('核查观测误差')
   await picker.click()
   await button(page, '我的研究').click()

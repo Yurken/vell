@@ -26,7 +26,7 @@ for (const [theme, name] of [
     expect(await field.boundingBox()).toEqual(bounds)
     await page.keyboard.press('Escape')
 
-    const prompt = page.getByRole('textbox', { name: '询问 Vell', exact: true })
+    const prompt = page.getByRole('textbox', { name: 'Vell 任务说明', exact: true })
     await prompt.click()
     await expect(prompt).toHaveCSS('outline-style', 'none')
     await expect(page.locator('.composer')).toHaveCSS('border-color', line)

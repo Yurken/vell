@@ -131,11 +131,10 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
             className="btn primary"
             disabled={!items.length}
             onClick={() => {
-              dismiss()
-              prepare(matrixRequest(items))
+              prepare({ ...matrixRequest(items), onAccepted: dismiss })
             }}
           >
-            交给 Vell
+            提取对比项
           </button>
         )}
       </div>

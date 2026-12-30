@@ -126,10 +126,7 @@ function Reading({
   const dirty = guide !== saved
   const caption = sample
     ? '示例'
-    : '第 ' +
-      page +
-      ' 页 · ' +
-      (origin === 'import' ? '导入图解' : origin === 'page' ? '图像与正文' : '仅图像')
+    : '第 ' + page + ' 页 · ' + (origin === 'import' ? '导入图解' : origin === 'page' ? '文献图解' : '仅图像')
   function go(pos: number) {
     play(false)
     mark(false)

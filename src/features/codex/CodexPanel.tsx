@@ -88,16 +88,9 @@ function Panel({
   const story = c.thread || c.rows.length > 0
   const visible = panelVisible && a.mode === 'assist'
   const model = c.history.models.find((m) => m.id === (c.model || c.currentModel))
-  const handoff =
-    draft?.prompt ??
-    [
-      a.prompt,
-      a.context && [a.pageLabel, a.context].join('\n'),
-      ...a.materials.filter((item) => !item.image).map((item) => [item.label, item.text].join('\n')),
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-      .trim()
+  // Scoped grants belong to the Vell task. Never forward snapshots or
+  // silently omit attachments when changing execution surfaces.
+  const handoff = draft?.prompt ?? (a.materials.length ? '' : a.prompt.trim())
   const close = () => setSheet(undefined)
   useLayoutEffect(() => {
     function clear() {
@@ -151,9 +144,9 @@ function Panel({
   }
   const settings = sheet === 'settings'
   return (
-    <section className="codex-panel" aria-label="Codex 聊天" hidden={!visible}>
+    <section className="codex-panel" aria-label="Codex 编程任务" hidden={!visible}>
       <header className="row cx-bar">
-        <span className="fill cut">{c.all ? '历史对话' : c.thread?.title || '聊天'}</span>
+        <span className="fill cut">{c.all ? '历史对话' : c.thread?.title || '编程任务'}</span>
         <ToolbarIcon
           label="Codex 对话记录"
           disabled={c.sending}
@@ -236,8 +229,8 @@ function Panel({
           </span>
         )}
         <textarea
-          aria-label="发给 Codex"
-          placeholder={c.images.length ? imagePrompt : '随心输入'}
+          aria-label="Codex 任务说明"
+          placeholder={c.images.length ? imagePrompt : '描述要完成的编程任务'}
           ref={input}
           rows={2}
           value={c.prompt}
@@ -281,7 +274,7 @@ function Panel({
             </ToolbarIcon>
           ) : (
             <ToolbarIcon
-              label="发送给 Codex"
+              label="执行 Codex 任务"
               className="cx-send"
               disabled={!c.canSend || local.busy}
               onClick={send}
@@ -446,7 +439,7 @@ function Panel({
                 {handoff && (
                   <button className="btn" onClick={() => bring(handoff, !!draft)}>
                     <ClipboardPaste />
-                    带入 Vell 草稿和资料
+                    带入 Vell 任务说明
                   </button>
                 )}
                 <p className="hint hint-parts">
@@ -458,7 +451,7 @@ function Panel({
             {sheet === 'review' && (
               <>
                 <WarningNote id="cx-review-hint" title="请移除密钥和不需要的指令。">
-                  填入草稿后由你发送。
+                  确认任务说明后再执行。
                 </WarningNote>
                 <textarea
                   className="field"

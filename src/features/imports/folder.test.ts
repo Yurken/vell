@@ -77,7 +77,7 @@ it('归档和恢复研读记录，分屏定位起始页，译文不充当原文'
     at: 9328,
   })
   expect(paperImpact(p, id)[0].label).toBe('研读记录')
-  for (const bad of [{ paperId: 'a'.repeat(64) }, { text: '  ' }, { count: 7 }, { start: 0 }, { id: '' }]) {
+  for (const bad of [{ paperId: 'a'.repeat(64) }, { text: '  ' }, { count: 65 }, { start: 0 }, { id: '' }]) {
     p.papers[0].studies = [{ ...record, ...bad }]
     expect(() => decodeManifest(manifest(w))).toThrow()
   }

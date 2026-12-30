@@ -11,6 +11,9 @@ pub(crate) const NAMES: [&str; 7] = [
 ];
 
 pub(super) fn workspace_tool(name: &Value, request: &Value) -> bool {
+    if request["workspace"]["study"].is_object() {
+        return matches!(name.as_str(), Some("search_paper" | "read_paper"));
+    }
     match name.as_str() {
         Some("list_actions" | "run_action") => {
             request["workspace"].is_object()
@@ -18,6 +21,7 @@ pub(super) fn workspace_tool(name: &Value, request: &Value) -> bool {
                 && request["tools"] == true
                 && request["readOnly"] != true
         }
+        Some("read_material") => request["materialCount"].is_number(),
         Some("read_location") => request["locationCount"].is_number(),
         Some(
             "list_project" | "search_project" | "read_project" | "search_paper" | "read_paper",
@@ -30,7 +34,7 @@ pub(super) fn workspace_tool(name: &Value, request: &Value) -> bool {
 }
 
 pub(super) fn permitted(event: &Value, request: &Value) -> bool {
-    if request["tools"] == false {
+    if request["tools"] == false || request["workspace"]["study"].is_object() {
         return false;
     }
     let corpus = &request["corpus"];
@@ -89,6 +93,25 @@ pub(super) fn permitted(event: &Value, request: &Value) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn study_can_only_read_the_requested_paper() {
+        let data = json!({"workspace":{"study":{"paper":1,"start":1,"count":9}},"readOnly":true,"tools":true});
+        for name in ["read_paper", "search_paper"] {
+            assert!(workspace_tool(&json!(name), &data));
+        }
+        for name in [
+            "run_action",
+            "read_location",
+            "list_project",
+            "read_project",
+            "read_file",
+            "read_pdf_file",
+            "propose_draft",
+        ] {
+            assert!(!workspace_tool(&json!(name), &data));
+            assert!(!permitted(&json!({"name":name}), &data));
+        }
+    }
     #[test]
     fn scopes_are_explicit_and_disjoint() {
         let mut req = json!({"corpus":{"pages":[{}],"runs":[]}});

@@ -1,10 +1,19 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Locator } from '@playwright/test'
 import { openModelSettings } from './openModelSettings'
 import { resolve } from 'node:path'
-import { mockPaperReads } from './assistantFixture'
+import { mockPaperReads, project } from './assistantFixture'
 
-type Request = { taskId: string; prompt: string; history: unknown[]; page?: unknown; locationCount?: number }
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+test.use({ headless: true })
+
+type Request = {
+  workspace?: { study: { paper: number; start: number; count: number } }
+  taskId: string
+  prompt: string
+  history: unknown[]
+  page?: unknown
+  locationCount?: number
+}
+const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const calls = (page: Page) =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem('requests') ?? '[]') as Request[])
@@ -39,11 +48,21 @@ async function mock(page: Page, mode: 'done' | 'error' | 'wait' | 'partial' = 'd
           function emit(event: object) {
             callback({ index: index++, message: { ...request, ...event } })
           }
-          const outline = request.prompt.includes('实验复现提纲')
+          const outline = request.prompt.includes('实验复现提纲') || request.prompt.startsWith('精读')
           emit({ type: 'started' })
-          const reads = mode === 'partial' ? { ...request, locationCount: 1 } : request
+          const reads =
+            mode === 'partial'
+              ? { ...request, workspace: { study: { ...request.workspace!.study, count: 1 } } }
+              : request
           const pages = await window.paperReads.run(reads, emit)
           sessionStorage.setItem('study-reads', JSON.stringify(pages.map((p) => p.text)))
+          if (request.prompt.includes('只输出一个 JSON 对象')) {
+            const guide = request.prompt.split('\n').find((l) => l.startsWith('{"title"'))!
+            emit({ type: 'delta', text: guide })
+            emit({ type: 'done' })
+            callback({ index, end: true })
+            return
+          }
           emit({
             type: 'delta',
             text: outline
@@ -69,19 +88,17 @@ async function mock(page: Page, mode: 'done' | 'error' | 'wait' | 'partial' = 'd
   }, mode)
 }
 
-async function prepare(page: Page) {
+async function prepare(page: Page, task = '翻译') {
   await button(page, '研读文献').click()
   const scope = dialog(page, '研读文献')
+  await expect(scope.getByLabel('起始页')).toHaveCount(0)
+  await expect(scope.locator('details')).toHaveCount(0)
+  await button(page, '范围与语言').click()
+  await scope.getByLabel('研读范围').selectOption('range')
   await scope.getByLabel('起始页').fill('7')
   await scope.getByLabel('页数').selectOption('2')
-  await button(page, '翻译').click()
   await scope.getByLabel('目标语言').selectOption('英语')
-  await expect(scope.locator('details')).toHaveCount(2)
-  const texts = await scope.locator('details > div').allTextContents()
-  await button(page, '交给 Vell').click()
-  await expect(page.locator('#question')).toHaveValue(/翻译为英语/)
-  await expect(button(page, '工作范围 · 仅本轮资料')).toBeVisible()
-  return texts
+  await button(page, task).click()
 }
 
 test.beforeEach(async ({ page }) => {
@@ -96,52 +113,42 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.rd-sheet canvas').first()).toBeVisible()
 })
 
-test('研读只发送预览页的位置，手动保留、逐页核对、删除对话后仍能打开', async ({ page }) => {
+test('选择任务后自主打开文件，研读与草稿、上次任务隔离，结果逐页保存', async ({ page }) => {
   await mock(page)
   await page.locator('#question').fill('上轮私密问题')
-  await button(page, '发送').click()
+  await button(page, '执行任务').click()
   await expect(page.locator('.exchange')).toContainText('私人备注')
-  const pages = await prepare(page)
-  await button(page, '本次资料').click()
-  const scope = dialog(page, '本次资料')
-  await expect(scope).toContainText('不附带历史对话')
-  await expect(scope).toContainText('先发送文献位置')
-  await scope.getByRole('button', { name: '取消', exact: true }).click()
-  await button(page, '本次资料').click()
-  await expect(scope).toContainText('不附带历史对话')
-  await button(page, '确认范围').click()
-  expect(await calls(page)).toHaveLength(1)
-  await button(page, '发送').click()
-  await expect(button(page, '保留研读')).toBeVisible()
-  await expect(button(page, '工作范围 · 当前项目')).toBeVisible()
-  const request = (await calls(page))[1]
-  expect(request.history).toEqual([])
-  expect(request.page).toBeUndefined()
-  expect(request).not.toHaveProperty('study')
-  expect(request.prompt).not.toContain('私人备注')
-  expect(request.locationCount).toBe(2)
-  expect(request).not.toHaveProperty('corpus')
-  for (const text of pages) expect(request.prompt).not.toContain(JSON.stringify(text).slice(1, -1))
-  expect(JSON.parse(request.prompt.split('\n').at(-1)!)).toEqual([
-    { id: 'L1', title: expect.any(String), page: 7 },
-    { id: 'L2', title: expect.any(String), page: 8 },
-  ])
-  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('study-reads')!))).toEqual(pages)
-  await button(page, '研读文献').click()
-  await expect(dialog(page, '研读文献')).not.toContainText('已保留')
-  await dialog(page, '研读文献').getByRole('button', { name: '取消', exact: true }).click()
-  await button(page, '保留研读').click()
-  await button(page, '打开研读').click()
+  await prepare(page)
+  await expect(dialog(page, '研读对照')).toBeVisible()
+  const requests = await calls(page)
+  expect(requests).toHaveLength(2)
+  const job = requests[1]
+  expect(job).toMatchObject({
+    workspace: { study: { paper: 1, start: 7, count: 2 } },
+    history: [],
+    readOnly: true,
+    tools: true,
+  })
+  expect(job.prompt).toContain('翻译为英语')
+  for (const key of ['locationCount', 'page', 'images', 'actionTools', 'mcpEnabled', 'corpus', 'visualTools'])
+    expect(job).not.toHaveProperty(key)
+  const reads = await page.evaluate(() => JSON.parse(sessionStorage.getItem('study-reads')!) as string[])
+  expect(reads).toHaveLength(2)
+  for (const raw of reads) {
+    expect(raw.length).toBeGreaterThan(30)
+    expect(job.prompt).not.toContain(raw.slice(0, 30))
+  }
+  expect(JSON.stringify(job)).not.toMatch(/上轮私密问题|私人备注|vell-research-plan|read_location/)
   const comparison = dialog(page, '研读对照')
   await expect(comparison).toContainText('翻译 · 英语 · 第 7–8 页')
   await expect(comparison.locator('.rd-study-body')).toHaveText('译文七')
   await comparison.getByLabel('查看来源页').selectOption('8')
   await expect(comparison.locator('.rd-study-body')).toHaveText('译文八')
   await comparison.getByRole('button', { name: '关闭', exact: true }).click()
-  await button(page, '对话记录').click()
-  await button(page, '清空项目对话').click()
+  await button(page, '任务记录').click()
+  await button(page, '清空项目任务记录').click()
   await button(page, '确认删除').click()
-  await expect(dialog(page, '对话记录')).toContainText('暂无对话')
+  await expect(dialog(page, '任务记录')).toContainText('暂无任务记录')
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
   await page.reload()
   await expect(page.locator('.exchange')).toHaveCount(0)
@@ -153,81 +160,61 @@ test('研读只发送预览页的位置，手动保留、逐页核对、删除�
   await expect(comparison.locator('.rd-study-body')).toHaveText('译文七')
 })
 
-test('改动问题、删减材料或重试，均不沿用研读授权', async ({ page }) => {
+test('精读默认全文，无需填写页码或再次发送，进度来自文件工具回执', async ({ page }) => {
   await mock(page)
-  await prepare(page)
-  await page.locator('#question').fill('改成比较')
-  await button(page, '发送').click()
-  await expect(button(page, '重试')).toHaveCount(1)
-  await prepare(page)
-  await page
-    .locator('.assistant-files')
-    .getByRole('button', { name: /移除 .*第 8 页/ })
-    .click()
-  await button(page, '发送').click()
-  await expect(button(page, '重试')).toHaveCount(2)
-  await button(page, '重试').last().click()
-  await expect(page.locator('.assistant-files')).toHaveCount(0)
-  await button(page, '发送').click()
-  await expect(button(page, '重试')).toHaveCount(3)
-  await expect(button(page, '保留研读')).toHaveCount(0)
-  const requests = await calls(page)
-  expect(requests[0].locationCount).toBe(2)
-  expect(requests[1].locationCount).toBe(1)
-  expect(requests[2].locationCount).toBeUndefined()
-  expect(requests[2].prompt).not.toContain('参考材料')
+  await button(page, '研读文献').click()
+  await button(page, '精读').press('Enter')
+  await expect(dialog(page, '研读对照')).toContainText('第 1–9 页')
+  expect((await calls(page))[0].workspace).toEqual({ study: { paper: 1, start: 1, count: 9 } })
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('study-reads')!).length)).toBe(9)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#question')).toHaveValue('')
+  await expect(button(page, '打开研读')).toBeVisible()
 })
 
 test('模型仅读取第一页时，返回两页译文也不能保留为研读', async ({ page }) => {
   await mock(page, 'partial')
-  const texts = await prepare(page)
-  await button(page, '发送').click()
-  await expect(page.locator('.exchange')).toContainText('译文八')
-  await expect(page.locator('.exchange')).toContainText('模型未读完指定原文')
-  expect((await calls(page))[0].locationCount).toBe(2)
-  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('study-reads')!))).toEqual([texts[0]])
-  await expect(button(page, '保留研读')).toHaveCount(0)
+  await prepare(page)
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('未读完')
+  await mock(page)
+  await button(page, '重新研读').click()
+  await expect(dialog(page, '研读对照')).toContainText('译文七')
+  await page.keyboard.press('Escape')
+  await button(page, '研读文献').click()
+  await expect(button(page, '已保留 · 1')).toBeVisible()
 })
 
-test('中断和停止的部分译文不能保留', async ({ page }) => {
+test('中断和停止的部分译文不能保留，后台运行时可返回原任务', async ({ page }) => {
   await mock(page, 'error')
   await prepare(page)
-  await button(page, '发送').click()
-  await expect(page.locator('.exchange')).toContainText('合成中断')
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('合成中断')
   await mock(page, 'wait')
-  await prepare(page)
-  await button(page, '发送').click()
-  await expect(page.locator('.exchange').last()).toContainText('译文七')
-  await expect(button(page, '保留研读')).toHaveCount(0)
-  await button(page, '停止').click()
+  await button(page, '重新研读').click()
+  await expect(page.getByLabel('研读进度')).toHaveAttribute('value', '2')
+  await button(page, '后台运行').click()
+  await button(page, '研读文献').click()
+  await button(page, '停止研读').click()
   await expect(page.locator('.exchange').last()).toContainText('任务已停止')
-  await expect(button(page, '保留研读')).toHaveCount(0)
-  const exchanges = page.locator('.exchange')
-  await expect(exchanges.getByRole('button', { name: '重试' })).toHaveCount(2)
-  await expect(
-    exchanges.getByRole('button', { name: /用于文稿|存为笔记|存为项目记忆|预览插入|添加到研究计划/ }),
-  ).toHaveCount(0)
+  await button(page, '研读文献').click()
+  await expect(dialog(page, '研读文献')).not.toContainText('已保留')
+  expect(await calls(page)).toHaveLength(2)
 })
 
-test('移除原文后拒绝发送暂存页，恢复同一文献才允许保留并跨模块打开', async ({ page }) => {
+test('移除原文后仍可恢复同一文献并跨模块打开成果', async ({ page }) => {
   await mock(page)
   await prepare(page)
-  await button(page, '发送').click()
-  await expect(button(page, '保留研读')).toBeVisible()
-  await prepare(page)
+  await expect(dialog(page, '研读对照')).toBeVisible()
+  await page.keyboard.press('Escape')
   const library = page.locator('#left .nav').filter({ hasText: '文献库' }).first()
   await library.click()
   await button(page, '编辑文献信息').click()
   await button(page, '从项目移除').click()
   await button(page, '确认移除').click()
-  await expect(button(page, '保留研读')).toHaveCount(0)
-  await button(page, '发送').click()
-  await expect(page.getByText('研读文献已移除，请恢复文献或移除对应资料')).toBeVisible()
+  await expect(button(page, '打开研读')).toHaveCount(0)
   expect(await calls(page)).toHaveLength(1)
   await button(page, '恢复已移除的文献').click()
   await button(page, '恢复并定位').click()
   await expect(page.locator('.rd-pagenum')).toHaveValue('7')
-  await button(page, '保留研读').click()
   await library.click()
   await button(page, '打开研读').click()
   await expect(dialog(page, '研读对照').locator('.rd-study-body')).toHaveText('译文七')
@@ -235,16 +222,7 @@ test('移除原文后拒绝发送暂存页，恢复同一文献才允许保留�
 
 test('复现提纲指定页后筹备实验，取消无副作用，往返恢复对应页，计划中不作为结果', async ({ page }) => {
   await mock(page)
-  await button(page, '研读文献').click()
-  const preview = dialog(page, '研读文献')
-  await preview.getByLabel('起始页').fill('7')
-  await preview.getByLabel('页数').selectOption('2')
-  await preview.getByRole('button', { name: '复现提纲' }).click()
-  await expect(preview.getByRole('button', { name: '复现提纲' })).toHaveAttribute('aria-pressed', 'true')
-  await button(page, '交给 Vell').click()
-  await button(page, '发送').click()
-  await button(page, '保留研读').click()
-  await button(page, '打开研读').click()
+  await prepare(page, '复现提纲')
   const comparison = dialog(page, '研读对照')
   await expect(button(page, '筹备实验')).toBeDisabled()
   await comparison.getByLabel('对应页', { exact: true }).selectOption('8')
@@ -295,4 +273,42 @@ test('复现提纲指定页后筹备实验，取消无副作用，往返恢复�
   await expect(run).toContainText('复现提纲已移除')
   await expect(run).toContainText('研究者核对后的条件')
   await expect(button(page, '查看复现提纲 · 第 8 页')).toHaveCount(0)
+})
+
+test('架构图解只授权本页，读取图注后直接打开保存的图解', async ({ page }) => {
+  await mock(page)
+  await button(page, '研读文献').click()
+  await button(page, '架构图解').click()
+  await expect(button(page, '图解已保存')).toBeVisible()
+  const [job] = await calls(page)
+  expect(job.workspace).toEqual({ study: { paper: 1, start: 1, count: 1 } })
+  expect(job).not.toHaveProperty('images')
+  expect((await project(page)).papers[0].studies?.[0]).toMatchObject({
+    task: '架构图解',
+    figure: { origin: 'page' },
+  })
+})
+
+test('亮暗窄窗可用键盘直接研读，范围选项不溢出', async ({ page }, info) => {
+  await mock(page)
+  const view = dialog(page, '研读文献')
+  for (const [theme, label] of [
+    ['light', '亮色'],
+    ['dark', '暗色'],
+  ]) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await button(page, label).click()
+    await page.setViewportSize({ width: 880, height: 630 })
+    await button(page, '研读文献').press('Enter')
+    await expect(button(view, '精读')).toBeFocused()
+    await view.screenshot({ path: info.outputPath('study-' + theme + '.png') })
+    await button(view, '范围与语言').press('Space')
+    await view.getByLabel('研读范围').selectOption('range')
+    await view.getByLabel('起始页').fill('0')
+    await expect(button(view, '精读')).toBeDisabled()
+    await view.getByLabel('起始页').fill('1')
+    expect(await view.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+  }
+  expect(await calls(page)).toHaveLength(0)
 })

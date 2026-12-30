@@ -30,13 +30,13 @@ test('在本机核对资料包，报告缺失、变更与未列文件，保留�
   await dialog.getByText('清单 SHA-256').click()
   await expect(dialog.locator('code')).toHaveText(/^[0-9a-f]{64}$/)
   delete contents['实验.json']
-  contents['Drafts/1-交付稿.md'] = strToU8('![标签](https://untrusted.invalid/load)')
+  contents['Drafts/1-交付稿.tex'] = strToU8('![标签](https://untrusted.invalid/load)')
   contents['未导入.html'] = strToU8('<img src="https://untrusted.invalid/image">')
   await check(Buffer.from(zipSync(contents)))
   await expect(dialog.getByRole('status')).toHaveText('发现 3 项异常')
   for (const [name, state] of [
     ['实验.json', '缺失'],
-    ['Drafts/1-交付稿.md', '已变更'],
+    ['Drafts/1-交付稿.tex', '已变更'],
     ['未导入.html', '清单外'],
   ]) {
     await expect(dialog.locator('.package-results .row').filter({ hasText: name })).toContainText(state)

@@ -122,7 +122,7 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
           </>
         )}
         <button type="button" onClick={ask}>
-          询问 Vell
+          解读选区
         </button>
         <button type="button" onClick={quote}>
           用于文稿

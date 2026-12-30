@@ -265,7 +265,7 @@ export function FileMaterials({
       )}
       {!file && !paper ? (
         <p className="hint hint-parts">
-          <strong>仅发送勾选的文件名和提取的文字。</strong>
+          <strong>Vell 仅可按需查阅勾选的资料。</strong>
           <span>支持 PDF、DOCX、文本、表格、书目和图片。</span>
         </p>
       ) : error ? (

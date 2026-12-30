@@ -1,3 +1,4 @@
+import { connectAgent, completedMaterials } from './assistantFixture'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { project, question } from './assistantFixture'
 
@@ -112,6 +113,7 @@ test('按样本量区分同名同结果的实验，逐项追加到手写回复�
 
 test('取消条件预览不关联、不改稿，交给 Vell 仅包含授权的实测结果', async ({ page }) => {
   await setup(page)
+  await connectAgent(page)
   const view = await choose(page)
   await button(view, '引用条件').click()
   const box = dialog(page, '引用实验条件')
@@ -119,21 +121,17 @@ test('取消条件预览不关联、不改稿，交给 Vell 仅包含授权的�
   await page.keyboard.press('Escape')
   await expect(box).toHaveCount(0)
   await expect(view).toBeVisible()
-  await button(view, '交给 Vell').click()
+  await button(view, '选择核对资料').click()
   const consent = dialog(page, '选择核对资料')
   await expect(consent).not.toContainText(/317|911|109|种子|private-|dataset-v8/)
   await consent.getByLabel('实验结果 · 对照试验', { exact: true }).check()
-  await button(consent, '带入 Vell').click()
-  await expect(page.locator('.assistant-files')).toContainText('实验结果 · 对照试验')
-  await button(page, '本次资料').click()
-  const scope = dialog(page, '本次资料')
-  await scope.getByRole('button', { name: /^范围预览/ }).click()
-  await expect(scope).toContainText(result)
-  await expect(scope).not.toContainText(/317|911|109|随机种子|private-|dataset-v8|感谢审稿人/)
-  await page.keyboard.press('Escape')
+  await button(consent, '开始核对').click()
+  const actual = await completedMaterials(page)
+  expect(actual).toContain(result)
+  expect(actual).not.toMatch(/317|911|109|随机种子|private-|dataset-v8|感谢审稿人/)
   await expect(reply(page)).toHaveValue(original)
   await expect(page.getByLabel('关联实验', { exact: true })).toHaveValue('')
-  await expect(page.locator('.exchange')).toHaveCount(0)
+  await expect(page.locator('.exchange')).toHaveCount(1)
 })
 
 test('补充实验可把勾选的复现条件随实测值带回意见，取消预览不改回复', async ({ page }) => {

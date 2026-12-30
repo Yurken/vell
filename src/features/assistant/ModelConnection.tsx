@@ -33,7 +33,7 @@ function QuickSwitch({ state }: { state: Profiles }) {
               item.provider === 'codex'
                 ? 'Codex CLI · ' + (item.model === 'default' ? '默认模型' : item.model)
                 : [item.model, providers[item.provider], item.baseUrl].join(' · ')
-            return name + (item.offline ? ' · 仅本机' : '') + (item.tools ? '' : ' · 仅文本')
+            return name + (item.offline ? ' · 仅本机' : '') + (item.tools ? '' : ' · 已停用任务工具')
           }}
         />
       </select>
@@ -202,8 +202,8 @@ export function ModelConnection({ state }: { state: Profiles }) {
               </>
             ) : (
               <>
-                <strong>远端模型会收到</strong>问题、当前对话的近期问答和早期摘要、指定材料和按需查阅的内容。
-                {cli ? 'Codex CLI 使用隔离会话。' : '新对话不会带入之前的问答。'}
+                <strong>远端模型会收到</strong>任务说明、相关历史、你附加的图片和工具按需查阅的内容。
+                {cli ? 'Codex CLI 使用隔离会话。' : '新会话不会带入之前的任务。'}
               </>
             )}
           </p>
@@ -215,7 +215,7 @@ export function ModelConnection({ state }: { state: Profiles }) {
           checked={settings.tools !== false}
           onChange={(e) => change({ ...settings, tools: e.target.checked })}
         />
-        允许模型按需查阅项目和原文，使用 Vell 工具{isTauri() && '及已授权的 MCP 工具'}
+        启用 Vell 任务工具，允许按需查阅授权范围内的资料{isTauri() && '及已授权的 MCP 工具'}
       </label>
       <div className="field-group">
         <label className="row">

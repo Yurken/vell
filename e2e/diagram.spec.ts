@@ -11,7 +11,7 @@ const open = async (page: Page) => {
 }
 const setup = async (p: Page) => {
   await button(p, '研读文献').click()
-  await button(pop(p), '架构图解').click()
+  await button(pop(p), '选图或导入图解').click()
   await expect(p.getByAltText('框选论文插图')).toBeVisible()
 }
 async function crop(p: Page, locator: Locator) {
@@ -140,7 +140,9 @@ test('框选标注可直接带入图解，只发送预览图像，拒绝未提�
           )
           const data = JSON.parse(raw)
           for (const node of data.nodes)
-            node.evidence = [{ kind: 'paper', locator: '原文', claim: '待核实的解释' }]
+            node.evidence = [
+              { kind: count ? 'figure' : 'paper', locator: count ? '图中' : '原文', claim: '待核实的解释' },
+            ]
           count++
           return JSON.stringify(data)
         },
@@ -149,7 +151,7 @@ test('框选标注可直接带入图解，只发送预览图像，拒绝未提�
   }, sample)
   await button(pop(p), '架构图解').click()
   await expect(p.getByAltText('选区预览')).toBeVisible()
-  await expect(p.getByLabel(/附带第/)).not.toBeChecked()
+  await expect(p.getByLabel(/附带第/)).toHaveCount(0)
   await p.getByLabel('关注点').fill('核对残差连接')
   await button(pop(p), '生成图解').click()
   await expect(pop(p).getByRole('alert')).toContainText('未附正文')
@@ -158,12 +160,11 @@ test('框选标注可直接带入图解，只发送预览图像，拒绝未提�
   expect(req.prompt).toContain('核对残差连接')
   expect(req.prompt).toContain('未附正文')
   expect(req.keys.sort()).toEqual(['apiKey', 'baseUrl', 'model', 'offline', 'provider', 'taskId'])
-  await p.getByLabel(/附带第/).check()
-  const text = await p.locator('.fg-context').innerText()
+  await expect(p.locator('.fg-context')).toHaveCount(0)
   await button(pop(p), '生成图解').click()
   await expect(p.getByAltText('论文原图')).toBeVisible()
   const sent = await p.evaluate(() => JSON.parse(sessionStorage.getItem('sent1')!))
-  expect(sent.prompt).toContain(text.trim().slice(0, 24))
+  expect(sent.prompt).toBe(req.prompt)
   await button(pop(p), '依据').click()
   await expect(p.locator('.fg-article')).toContainText('待核实的解释')
 })

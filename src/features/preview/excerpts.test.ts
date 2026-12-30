@@ -80,9 +80,9 @@ it('does not bind link-looking text produced by the model to local project notes
   expect(needsChoice(p.notes[0], '私有笔记')).toBe(true)
   expect(indexNotes(p.notes).resolve(p.notes[0], '私有笔记')).toEqual([])
 })
-it('the translation instruction contains only the chosen language and excerpt', () => {
-  const prompt = translationPrompt(phrase, '西班牙语')
+it('the translation instruction contains the language but never the excerpt', () => {
+  const prompt = translationPrompt('西班牙语')
   expect(prompt).toContain('西班牙语')
-  expect(prompt.split('\n\n').at(-1)).toBe(phrase)
+  expect(prompt).not.toContain(phrase)
   expect(prompt).not.toMatch(/ephemeral|saved.pdf/)
 })

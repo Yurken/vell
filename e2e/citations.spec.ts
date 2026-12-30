@@ -28,7 +28,6 @@ test('BibTeX 关联全文，摘录入稿时可补全书目且保留编辑中的�
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByLabel('段落预览')).toHaveValue('检索先确定时间范围。')
   await click('插入段落与引用')
-  await page.locator('.writing').getByRole('button', { name: 'LaTeX' }).click()
   await expect(page.locator('.tex')).toContainText('\\cite[p.~7]{Vell:Li_26}')
   await expect(page.locator('.tex')).toContainText('\\bibitem{Vell:Li_26} Li. 科研写作. 2026')
 })

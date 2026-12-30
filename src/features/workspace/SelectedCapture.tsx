@@ -104,7 +104,7 @@ export function SelectedCapture({
               翻译
             </button>
             <button className="btn" disabled={!valid} onClick={() => ask(false)}>
-              询问 Vell
+              解读摘录
             </button>
             <button className="btn" disabled={!valid} onClick={draft}>
               用于文稿

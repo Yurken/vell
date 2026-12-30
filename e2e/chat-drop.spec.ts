@@ -45,7 +45,7 @@ test('Vell 粘贴图片可预览和撤销，回车直接发给本轮模型', asy
   await button(p, '移除 粘贴图片 1').click()
   await button(p, '本次资料').click()
   await expect(materials(p).getByAltText('粘贴图片 2')).toHaveAttribute('src', src!)
-  await expect(materials(p)).toContainText('不附带历史对话')
+  await expect(materials(p)).toContainText('不附带历史会话')
   await button(p, '确认范围').click()
   expect(await calls(p)).toHaveLength(0)
   await expect(p.locator('.chat-images img')).toHaveCount(1)
@@ -67,7 +67,7 @@ test('Vell 粘贴图片可预览和撤销，回车直接发给本轮模型', asy
   expect(next.history).toEqual([])
 })
 
-test('Vell 可分批粘贴多张小图，锁定及新对话不会误带图片', async ({ page: p }) => {
+test('Vell 可分批粘贴多张小图，锁定及新会话不会误带图片', async ({ page: p }) => {
   await setup(p)
   const input = question(p)
   await p.emulateMedia({ colorScheme: 'dark' })
@@ -84,17 +84,17 @@ test('Vell 可分批粘贴多张小图，锁定及新对话不会误带图片', 
   expect(await p.locator('.composer').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
     1,
   )
-  await button(p, '新对话').click()
+  await button(p, '新会话').click()
   await expect(p.locator('.chat-images')).toHaveCount(0)
   await pastePictures(input, 1, 'image/webp')
-  await expect(input).toHaveAttribute('placeholder','请解读图片。')
+  await expect(input).toHaveAttribute('placeholder', '请解读图片。')
   await button(p, '本次资料').click()
   await p.evaluate(() => window.dispatchEvent(new Event('vell-cover')))
   await expect(p.getByRole('dialog')).toHaveCount(0)
   await expect(p.locator('.chat-images')).toHaveCount(0)
-  await expect(button(p, '发送')).toBeDisabled()
+  await expect(button(p, '执行任务')).toBeDisabled()
   await pastePictures(input, 8)
-  await button(p, '发送').click()
+  await button(p, '执行任务').click()
   await expect(p.getByText('合成回复 1')).toBeVisible()
   expect((await calls(p))[0].images).toHaveLength(8)
 })
@@ -150,10 +150,11 @@ test('拖入对话保留问题、去重、移除，发送前预览且不将附�
   expect(await calls(p)).toHaveLength(0)
   await button(p, '取消').click()
   await expect(button(p, '移除 记录.md')).toBeVisible()
-  await button(p, '发送').click()
+  await button(p, '执行任务').click()
   await expect(p.getByText('合成回复 1')).toBeVisible()
   const [request] = await calls(p)
-  expect(request.prompt).toContain('临时材料X1')
+  expect(request.prompt).not.toContain('临时材料X1')
+  expect((await reads(p))[0].text).toContain('临时材料X1')
   expect(request.prompt).not.toContain('测量.csv')
   expect(JSON.stringify(await project(p))).not.toContain('临时材料X1')
   await expect(p.locator('.assistant-files')).toHaveCount(0)
@@ -189,12 +190,16 @@ test('本地 PDF 和文本可混拖，取消不改变范围，多页没有伪造
   await expect(p.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
   await expect(p.getByText('合成回复 1')).toBeVisible()
   const [request] = await calls(p)
-  expect(request.prompt).toContain('新材料')
-  expect(request.prompt).toContain('旧材料')
+  expect(request.prompt).not.toMatch(/新材料|旧材料/)
+  expect((await reads(p)).filter((m) => m.id.startsWith('M')).map((m) => m.text)).toEqual(
+    expect.arrayContaining(['新材料', '旧材料']),
+  )
   expect(request.locationCount).toBe(1)
   expect(JSON.parse(request.prompt.split('\n').at(-1)!)).toEqual([{ id: 'L1', title: '文献.PDF', page: 6 }])
   expect(request.prompt).not.toMatch(/选中原句|第 7 页|按需询问时间范围或筛选标准|%PDF|空白.pdf/)
-  expect(await reads(p)).toMatchObject([{ page: 6, text: expect.stringContaining('选中原句') }])
+  expect((await reads(p)).filter((m) => m.id.startsWith('L'))).toMatchObject([
+    { page: 6, text: expect.stringContaining('选中原句') },
+  ])
   const saved = await project(p)
   expect(saved.papers).toHaveLength(0)
   expect(saved.messages[0].source).toBeUndefined()
@@ -225,7 +230,7 @@ test('拖入文稿和网页只取正文，异常文件整批拒绝且不会转�
   await drag(p, { '资料.vell': 'backup' })
   await expect(p.locator('.toast')).toContainText('无法附加')
   await expect(p.getByRole('dialog')).toHaveCount(0)
-  await button(p, '新对话').click()
+  await button(p, '新会话').click()
   await expect(p.locator('.assistant-files')).toHaveCount(0)
   await expect(question(p)).toHaveValue('检查')
   await drag(p, { '外部.md': 'outside' }, '#middle')
@@ -268,7 +273,7 @@ test('原生高分屏按对话区分流，PDF 只读预览，路径不在界面�
   expect(await p.evaluate(() => sessionStorage.getItem('model'))).toBeNull()
 })
 
-test('异步拖入在锁定与新对话时撤销，解锁后可以继续添加截图识别文字', async ({ page: p }) => {
+test('异步拖入在锁定与新会话时撤销，解锁后可以继续添加截图识别文字', async ({ page: p }) => {
   await setupShortcut(p)
   await question(p).fill('保持草稿')
   await p.evaluate(() => {
@@ -308,7 +313,7 @@ test('异步拖入在锁定与新对话时撤销，解锁后可以继续添加�
   for (const change of ['new', 'lock']) {
     await sendDrop('delay.md')
     await expect(p.locator('.chat-drop')).toContainText('正在读取')
-    if (change === 'new') await button(p, '新对话').click()
+    if (change === 'new') await button(p, '新会话').click()
     else await p.evaluate(() => window.dispatchEvent(new Event('vell-cover')))
     await p.evaluate(() => window.dispatchEvent(new Event('finish-read')))
     await expect(p.locator('.chat-drop')).toHaveCount(0)

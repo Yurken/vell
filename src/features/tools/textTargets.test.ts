@@ -1,3 +1,4 @@
+import { readMaterial } from '../assistant/taskMaterials'
 import { it, expect } from 'vitest'
 import { createProject, newDraft, newBlock, type Source } from '../../shared/model'
 import { compose } from '../assistant/shared'
@@ -150,7 +151,13 @@ it('翻译只授权选中的文字，手改后不再关联目标和引文，保�
     passage: { draftId: draft.id, blockId: block.id, action: '翻译' },
   })
   const payload = compose(request.prompt, request.materials)
-  expect(payload).toContain(block.text)
+  expect(payload).not.toContain(block.text)
+  expect(payload).toContain('read_material')
+  expect(
+    request.materials
+      .map((_, i) => readMaterial(request.materials, { id: 'M' + (i + 1) }).result.text)
+      .join('\n'),
+  ).toContain(block.text)
   expect(payload).not.toMatch(/相邻段落|私有稿名|禁止外发|baseline|blockId|draftId/)
   const edited = translationInput(p, selected, '手动改写')!
   expect(edited.isolated).toBe(true)

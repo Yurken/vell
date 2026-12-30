@@ -16,7 +16,7 @@ export function route(files: Input[]) {
   // A backup is streamed by its own reader, never through read_drop_file.
   if (/\.vell$/i.test(name)) return 'backup' as const
   if (/\.(bib|bibtex|ris|json)$/i.test(name)) return 'references' as const
-  if (/\.(docx)$/i.test(name)) return 'draft' as const
+  if (/\.(docx|tex)$/i.test(name)) return 'draft' as const
   if (/\.(txt|md|markdown|mdown)$/i.test(name)) return 'text' as const
   if (/\.(csv|tsv|log)$/i.test(name)) return 'experiment' as const
   if (/\.html?$/i.test(name)) return 'web' as const
@@ -34,8 +34,8 @@ export async function readDrop(input: Input, target: Target, batch?: string[]): 
           name,
         )
       : input
-  if (file.size > limits[target] * 1024 ** 2)
-    throw Error('文件超过 ' + limits[target] + ' MiB，请拆分后导入。')
+  const limit = /\.tex$/i.test(file.name) ? 2 : limits[target]
+  if (file.size > limit * 1024 ** 2) throw Error('文件超过 ' + limit + ' MiB，请拆分后导入。')
   if (!file.size) throw Error('文件为空。')
   if (target === 'image') {
     const type = /\.png$/i.test(name) ? 'image/png' : /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg'

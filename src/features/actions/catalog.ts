@@ -3,7 +3,7 @@ import { type Tool, type Args, tool, object, validate } from '../mcp/access'
 import { writeTools } from '../mcp/domain'
 import { readTools } from '../mcp/records'
 import { openView } from '../mcp/navigation'
-import { readPages } from '../mcp/papers'
+import { prepareStudy, readPages } from '../mcp/papers'
 import { actionSkills } from '../tools/catalog'
 import { desktopTools } from './desktop'
 import type { TaskAliases } from './aliases'
@@ -31,10 +31,12 @@ const labels: Record<string, string> = {
   save_annotation: '保存原文标注',
   save_line_translation: '保存 PDF 原位翻译',
   set_line_translation: '管理 PDF 原位译文',
+  prepare_study: '确定研读范围',
   add_study: '保存研读记录',
   save_run: '保存实验记录',
   record_outcome: '记录实验结果',
   save_draft: '保存文稿',
+  export_draft: '导出 LaTeX 文稿',
   save_paragraph: '保存段落',
   add_citation: '添加引用',
   snapshot_draft: '保存文稿版本',
@@ -68,6 +70,7 @@ const labels: Record<string, string> = {
 }
 const fields: Record<string, string> = {
   format: '格式',
+  tex: 'LaTeX 源稿',
   turn: '对话轮次',
   url: '网址',
   quote: '摘录原文',
@@ -133,6 +136,7 @@ const allReads = readTools({ privateRecords: true, write: false })
 export const actions = [
   ...allReads,
   readPages,
+  prepareStudy,
   ...writeTools,
   openView,
   tool('import_pdf', '选择本机 PDF 并加入当前项目，不接收路径或文件字节。', {}, []),
@@ -141,6 +145,7 @@ export const actions = [
   // Single-project assistant grants never accept an identifier for the workspace.
   const props = { ...(spec.inputSchema.properties as Args) }
   delete props.projectId
+  if (spec.name === 'vell_stream_mindmap') delete props.stream
   const required = (spec.inputSchema.required as string[]).filter((k) => k !== 'projectId')
   return {
     name: spec.name,

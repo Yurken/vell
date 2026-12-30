@@ -29,6 +29,7 @@ export function PaperContent({
   prepare,
   figureModel,
   translationModel,
+  studyRunner,
   split = false,
 }: {
   paper: Paper
@@ -47,6 +48,7 @@ export function PaperContent({
   prepare?: Prepare
   figureModel?: ReaderProps['figureModel']
   translationModel?: ReaderProps['translationModel']
+  studyRunner?: ReaderProps['studyRunner']
   split?: boolean
 }) {
   const data = usePaperBytes(paper.id)
@@ -81,6 +83,7 @@ export function PaperContent({
         key={project.id}
         figureModel={figureModel}
         translationModel={translationModel}
+        studyRunner={studyRunner}
         lineTranslations={paper.lineTranslations}
         changeTranslations={(change) =>
           edit((p) => {

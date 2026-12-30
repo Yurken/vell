@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Network, Workflow } from 'lucide-react'
 import type { EditProject, Message, Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
+import { runMindDrawing } from '../mindmap/mindDrawing'
 import { orderedMindNodes } from '../mindmap/maps'
 import { DiagramSvg } from '../plots/DiagramSvg'
 import { DrawingControls } from '../plots/DrawingControls'
@@ -61,10 +62,19 @@ export default function VisualAction({ proposal, message, project, edit, pick }:
         })
         if (!result) return
         save(result)
-      } else
+      } else {
+        show(undefined)
+        const map = await runMindDrawing({ project, edit, target: draft })
+        if (!map) return
         edit((p) => {
-          hit = saveVisual(p, message, opened.proposal, draft)
+          hit = saveVisual(p, message, opened.proposal, map)
+          if (hit?.mindMapId === map.id) {
+            p.mindMapId = map.id
+            p.mindNodeId = map.nodes[0].id
+          }
         })
+        if (hit?.mindMapId === map.id) return
+      }
     } catch (e) {
       show(opened)
       return report(e instanceof Error ? e.message : '未能新建' + label)

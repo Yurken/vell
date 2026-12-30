@@ -38,27 +38,7 @@ export function nextStudy(record: StudyTarget, total: number): StudyTarget | und
   }
 }
 
-// Never guess a page boundary from paragraph breaks or a number in prose.
-// Multi-page analysis and malformed translations remain intact as one range.
-export function studySections(record: StudyRecord): string[] | undefined {
-  const { text, start, count, task } = record
-  if (task !== '翻译') return count === 1 ? [text] : undefined
-  const lines = text.trim().split(/\r\n?|\n/)
-  const parts: string[] = []
-  for (const line of lines) {
-    const marker = /^【第\s*([1-9]\d*)\s*页】$/.exec(line.trim())
-    if (marker) {
-      if (Number(marker[1]) !== start + parts.length || parts.length >= count) return
-      parts.push('')
-    } else {
-      if (/【\s*第/.test(line)) return
-      if (!parts.length) return count === 1 && !/【\s*第/.test(text) ? [text] : undefined
-      parts[parts.length - 1] += line + '\n'
-    }
-  }
-  if (parts.length !== count || parts.some((part) => !part.trim())) return
-  return parts.map((part) => part.trim())
-}
+export { studySections } from './study'
 
 export function studySource(target: StudyTarget, page?: number): Source | undefined {
   if (!page || !Number.isInteger(page) || page < target.start || page > endPage(target)) return

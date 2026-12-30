@@ -23,7 +23,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 function edge(
-  layer: DocumentFragment,
+  layer: DocumentFragment | SVGGElement,
   d: string,
   options: LineOptions,
   ink: string,
@@ -56,7 +56,15 @@ function edge(
     )
 }
 
-function tie(layer: DocumentFragment, a: Box, b: Box, label: string, ink: string, text: string, bg: string) {
+function tie(
+  layer: DocumentFragment | SVGGElement,
+  a: Box,
+  b: Box,
+  label: string,
+  ink: string,
+  text: string,
+  bg: string,
+) {
   const dx = b.x + b.w / 2 - a.x - a.w / 2,
     dy = b.y + b.h / 2 - a.y - a.h / 2
   const horizontal = Math.abs(dx) > Math.abs(dy)
@@ -99,9 +107,11 @@ export function drawConnections(
   preset: Preset,
   details: Map<string, NodeDetails>,
   colors: Map<string, string>,
+  separate = false,
 ) {
   const branches = Array.from(details.values(), (v) => v.branch)
   const custom =
+    separate ||
     sheet.end ||
     sheet.dash ||
     sheet.align ||
@@ -110,6 +120,15 @@ export function drawConnections(
   const topics = Array.from(mind.nodes.querySelectorAll<Topic>('.me-tpc'))
   const boxes = new Map(topics.map((t) => [t.nodeObj.id, bounds(t, mind.nodes)]))
   const lines = document.createDocumentFragment()
+  // During live drawing the cursor traces each real branch path. Keep its
+  // endpoint decorations with the path, and ties with both of their topics.
+  function layer(id: string, target?: string) {
+    if (!separate) return lines
+    const group = svg('g', { 'data-topic': id })
+    if (target) group.dataset.tie = target
+    lines.append(group)
+    return group
+  }
   if (custom) {
     mind.lines.replaceChildren()
     mind.nodes.querySelectorAll('.subLines').forEach((svg) => svg.replaceChildren())
@@ -157,13 +176,14 @@ export function drawConnections(
             : left
               ? 180
               : 0
-      edge(lines, preset.sketch ? sketchLine(path) : path, options, ink, width, x, y, angle)
+      edge(layer(id), preset.sketch ? sketchLine(path) : path, options, ink, width, x, y, angle)
     }
   }
   for (const [id, a] of boxes)
     for (const { target, label } of details.get(id)?.branch?.ties ?? []) {
       const b = boxes.get(target)
-      if (b && target !== id) tie(lines, a, b, label, preset.palette[0], preset.text, preset.background)
+      if (b && target !== id)
+        tie(layer(id, target), a, b, label, preset.palette[0], preset.text, preset.background)
     }
   mind.lines.append(lines)
 }

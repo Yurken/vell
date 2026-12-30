@@ -85,7 +85,7 @@ export function AgentScope({ agent, running }: { agent: AgentWorkspace; running:
               <WarningNote id="remote-scope" title="远端模型会直接收到按需查阅的内容。" />
             ) : (
               <p className="hint" id="remote-scope">
-                每个远端模型在本次对话中首次查阅项目或接收相关上下文前会请求确认。
+                每个远端模型在本次会话中首次查阅项目或接收相关上下文前会请求确认。
               </p>
             ))}
         </Dialog>
@@ -106,11 +106,29 @@ export function WorkspacePermission({
   const request = agent.permission
   if (!request) return null
   const decline = () => request.respond(false)
+  if (request.file || request.items)
+    return (
+      <Dialog title={request.file ? '允许查阅这篇文献？' : '允许查阅所选资料？'} compact onClose={decline}>
+        <strong className="scope-label">{destination}</strong>
+        <p className="scope-label">{request.file ?? '本次选择了 ' + request.items + ' 项资料'}</p>
+        <p className="hint">
+          仅本次任务有效。{agent.remote ? '远端模型' : '本机模型'}可通过工具读取指定范围内的内容。
+        </p>
+        <div className="actions">
+          <button className="btn" data-focus onClick={decline}>
+            拒绝
+          </button>
+          <button className="btn primary" onClick={() => request.respond(true)}>
+            {request.file ? '允许本次研读' : '允许本次查阅'}
+          </button>
+        </div>
+      </Dialog>
+    )
   return (
     <Dialog title="允许远端模型查阅项目？" compact onClose={decline}>
       <strong className="scope-label">{destination}</strong>
       <p className="scope-label">
-        本次对话中，模型可查阅「{project}」的文献、笔记、文稿、实验日志和代码等资料
+        本次会话中，模型可查阅「{project}」的文献、笔记、文稿、实验日志和代码等资料
         {agent.folder && <>，以及关联文件夹「{agent.folder.name}」中的文件</>}。
       </p>
       <WarningNote id="workspace-permission-hint" title="以下内容会发送给该模型。">
@@ -125,7 +143,7 @@ export function WorkspacePermission({
           aria-describedby="workspace-permission-hint"
           onClick={() => request.respond(true)}
         >
-          本次对话允许
+          本次会话允许
         </button>
       </div>
     </Dialog>

@@ -7,7 +7,8 @@ import { publicAddress } from '../web/address'
 import { checklist } from '../submission/revisions'
 import { links } from '../research/shared'
 import { find } from '../workspace/find'
-import { asMarkdown, references } from '../writing/shared'
+import { references } from '../writing/shared'
+import { asTex } from '../writing/texWriter'
 import { type Access, type Args, tool, string, pageFields, offset, page, project, projects } from './access'
 
 const names = {
@@ -196,9 +197,9 @@ export function readTools(access: Access) {
       { ...scoped, collection, id: string, index: offset, offset },
       ['projectId', 'collection'],
     ),
-    tool('export_draft', '导出文稿 Markdown、参考文献、校验结果或幻灯片提纲。默认当前文稿。', {
+    tool('export_draft', '导出 LaTeX 源稿、参考文献、校验结果或幻灯片提纲。默认当前文稿的 TeX 源码。', {
       ...draftArgs,
-      format: { type: 'string', enum: ['markdown', 'references', 'check', 'slides'] },
+      format: { type: 'string', enum: ['tex', 'references', 'check', 'slides'] },
       offset,
     }),
     tool(
@@ -279,7 +280,7 @@ export async function read(data: Workspace, access: Access, name: string, args: 
       case 'slides':
         return segment((await import('../tools/outline')).outline(p, draft), args)
       default:
-        return segment(asMarkdown(p, draft), args)
+        return segment(asTex(p, draft, undefined, true), args)
     }
   }
   const kind = collections(access).find(

@@ -131,8 +131,8 @@ test('独立窗口保留对话拖放与提示，锁定时同步关闭', async ({
   const popup = await detach(page)
   // After detaching, the main window's own return button sits under the old pointer.
   await page.mouse.move(220, 300)
-  await button(popup, '新对话').hover()
-  await expect(popup.getByRole('tooltip')).toHaveText('新对话')
+  await button(popup, '新会话').hover()
+  await expect(popup.getByRole('tooltip')).toHaveText('新会话')
   await button(popup, '上下文用量').click()
   await expect(popup.getByRole('tooltip')).toHaveText('连接模型后显示上下文用量')
   await expect(popup.getByRole('tooltip')).toBeInViewport({ ratio: 1 })

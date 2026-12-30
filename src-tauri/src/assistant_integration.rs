@@ -273,7 +273,7 @@ async fn pasted_image_bypasses_only_the_text_budget_and_reaches_the_model() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut request = start(&listener).data;
     request.as_object_mut().unwrap().remove("page");
-    request["tools"] = json!(false);
+    request["tools"] = json!(true);
     let mut pixels = vec![0; 600 * 600 * 3];
     let mut seed = 1u32;
     for byte in &mut pixels {
@@ -320,7 +320,7 @@ async fn pasted_image_bypasses_only_the_text_budget_and_reaches_the_model() {
         }
         let instructions = body["messages"][0]["content"].as_str().unwrap();
         assert!(instructions.contains("用户附有图片"));
-        assert!(!instructions.contains("仅文本模式"));
+        assert!(body["tools"].as_array().is_some_and(|tools| !tools.is_empty()));
         reply(
             &mut socket,
             &[(json!({"content":"已收到图片"}), Some("stop"))],
@@ -714,11 +714,20 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
     // Reuse the same project, session and task ID. Only the first turn grants
     // the project and its folder. Neither request includes a file name or body.
     let mut stale = String::new();
-    for isolated in [false, true] {
+    for mode in ["project", "selection", "study", "material"] {
+        let isolated = mode != "project";
         let mut request = start(&listener).data;
         request.as_object_mut().unwrap().remove("page");
         request["projectId"] = json!(project);
-        if isolated {
+        if mode == "study" {
+            request["readOnly"] = json!(true);
+            request["workspace"] = json!({"study":{"paper":2,"start":7,"count":1}});
+            request["prompt"] = json!("精读指定文件。");
+        } else if mode == "material" {
+            request["readOnly"] = json!(true);
+            request["materialCount"] = json!(1);
+            request["prompt"] = json!("核对 M1。");
+        } else if isolated {
             request["locationCount"] = json!(1);
             request["prompt"] = json!("只看所选位置 L1。");
         } else {
@@ -741,7 +750,15 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                     .iter()
                     .any(|t| t["function"]["name"] == name)
             };
-            assert_eq!(allowed("read_location"), isolated);
+            assert_eq!(allowed("read_location"), mode == "selection");
+            assert_eq!(allowed("read_material"), mode == "material");
+            assert_eq!(allowed("read_paper"), matches!(mode, "project" | "study"));
+            assert!(!first.to_string().contains("仅工具可读的内容"));
+            if mode == "study" {
+                assert_eq!(first["tools"].as_array().unwrap().len(), 2);
+                assert!(allowed("search_paper"));
+                assert!(first.to_string().contains("paper:2"));
+            }
             for name in [
                 "list_project",
                 "read_project",
@@ -771,7 +788,11 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
             check(&first);
             assert!(!first.to_string().contains(&file));
             assert!(!first.to_string().contains("0.9837"));
-            let mut step = if isolated {
+            let mut step = if mode == "study" {
+                ("read_paper", json!({"id":"paper:2","page":7}))
+            } else if mode == "material" {
+                ("read_material", json!({"id":"M1"}))
+            } else if isolated {
                 ("read_location", json!({"id":"L1"}))
             } else {
                 ("list_project", json!({"kind":"note"}))
@@ -805,6 +826,9 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                     "list_project" => json!({"items":[{"id":"note:1","title":"实验设计"}]}),
                     "read_project" => json!({"text":"指标记录在项目目录的 CSV 中"}),
                     "read_location" => json!({"id":"L1","text":"选定段落"}),
+                    "read_material" | "read_paper" => {
+                        json!({"id":args["id"],"text":"仅工具可读的内容"})
+                    }
                     _ => Value::Null,
                 };
                 respond("t", id, result).await.unwrap();
@@ -846,6 +870,10 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                     "run_action" => {
                         assert_eq!(output["noteId"], "note:2");
                         assert_eq!(output["status"], "saved");
+                        break;
+                    }
+                    "read_material" | "read_paper" => {
+                        assert_eq!(output["text"], "仅工具可读的内容");
                         break;
                     }
                     "read_location" => {

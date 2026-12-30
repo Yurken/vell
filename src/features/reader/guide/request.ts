@@ -19,7 +19,7 @@ export function figureModel(settings: Config, key: string, configure: () => void
     baseUrl: provider === 'codex' ? '远程模型' : baseUrl,
     async explain(prompt: string, image: string, signal: AbortSignal) {
       if (reason || signal.aborted) throw Error(reason || '已停止。')
-      if (prompt.length > 64000) throw Error('附带文字过长，请缩短关注点或取消附带正文。')
+      if (prompt.length > 64000) throw Error('请缩短图解关注点。')
       const taskId = uid()
       const cancel = () => void invoke('stop_assistant', { taskId }).catch(() => {})
       signal.addEventListener('abort', cancel, { once: true })

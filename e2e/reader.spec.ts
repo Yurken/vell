@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNote, fillNote } from './noteEditor'
 import { resolve } from 'node:path'
+import { setup, calls, reads } from './assistantFixture'
 import { openComparison } from './openComparison'
 
 const pdf = resolve('docs/vell-research-plan.pdf')
@@ -94,9 +95,7 @@ test('PDF 原句在摘录、引文和文稿往返后仍可定位和撤销', asyn
   await page.reload()
   await expect(text).toHaveValue(paragraph)
   await expect(cite).toHaveAttribute('title', quote)
-  await page.locator('.writing').getByRole('button', { name: 'LaTeX' }).click()
   await expect(page.locator('.tex')).toContainText('\\cite[p.~7]')
-  await page.locator('.writing').getByRole('button', { name: '正文', exact: true }).click()
   await page.getByRole('button', { name: '撤销插入' }).click()
   await expect(cite).toHaveCount(0)
   await expect(page.locator('.paragraph')).toHaveCount(1)
@@ -215,8 +214,10 @@ test('文献对比保留单元格和出处，笔记修改不会覆盖原句', as
   await expect(library.locator('.lib-source .cite')).toHaveAttribute('title', quote)
 })
 
-test('鼠标拖选 PDF 原文后，Vell 仅带入选区并等待确认发送', async ({ page }) => {
-  await openPdf(page)
+test('鼠标拖选 PDF 后直接解读，只有工具可读取所选的原句', async ({ page }) => {
+  await setup(page)
+  await page.locator('input[type=file][accept*="pdf" i]').setInputFiles(pdf)
+  await expect(reader(page).locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await jumpToSeven(page)
   const words = reader(page).locator('.rd-text span').filter({ hasText: quote })
   await words.scrollIntoViewIfNeeded()
@@ -228,12 +229,11 @@ test('鼠标拖选 PDF 原文后，Vell 仅带入选区并等待确认发送', a
   await page.mouse.move(rect.x + rect.width - 2, y, { steps: 12 })
   await page.mouse.up()
   await expect(page.locator('.rd-popup')).toBeVisible()
-  await page.locator('.rd-popup').getByText('询问 Vell').click()
-  await expect(page.locator('#right .selected-quote')).toContainText('时间范围')
-  await expect(page.locator('#question')).toBeFocused()
-  await expect(page.getByRole('button', { name: '工作范围 · 仅本轮资料' })).toBeVisible()
-  await expect(page.locator('#right .exchange')).toHaveCount(0)
-  await page.getByRole('button', { name: '取消选区' }).click()
+  await page.locator('.rd-popup').getByText('解读选区').click()
+  await expect(page.locator('#right .exchange')).toContainText('合成回复 1')
+  expect(JSON.stringify(await calls(page))).not.toContain('时间范围')
+  expect((await reads(page))[0].text).toContain('时间范围')
+  await expect(page.locator('#question')).toHaveValue('')
   await expect(page.locator('#right .selected-quote')).toHaveCount(0)
 })
 

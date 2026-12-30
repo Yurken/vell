@@ -169,12 +169,8 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
     const prefix = 'Drafts/' + stem(i, d.title)
     const frozen = new Map(d.frozenRuns?.map((r) => [r.id, r]))
     lines.push(
-      '### ' + (i + 1) + '. ' + link(label(d.title), prefix + '.md'),
-      join([
-        link('TeX', prefix + '.tex'),
-        link('书目', prefix + '.bib'),
-        link('逐段出处', prefix + '-出处.json'),
-      ]),
+      '### ' + (i + 1) + '. ' + link(label(d.title), prefix + '.tex'),
+      join([link('书目', prefix + '.bib'), link('逐段出处', prefix + '-出处.json')]),
     )
     const blocks: string[] = []
     for (const [j, b] of d.blocks.entries()) {

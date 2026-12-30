@@ -56,31 +56,13 @@ test('Responses does not dispatch partial tool output or replay on failure', { t
 })
 
 for (const provider of ['openai', 'anthropic', 'responses']) {
-  test(provider + ' text-only mode never includes a page or tools', { timeout: 5000 }, async t => {
-    const { requests, run } = await fixture(t, res => {
-      const content = '文本回答'
-      const output = {
-        openai: { choices: [{ message: { content }, finish_reason: 'stop' }] },
-        anthropic: { type: 'message', stop_reason: 'end_turn', content: [{ type: 'text', text: content }] },
-        responses: { object: 'response', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: content }] }] },
-      }
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify(output[provider]))
-    })
+  test(provider + ' rejects a task without tools before contacting the model', { timeout: 5000 }, async t => {
+    const { requests, run } = await fixture(t, () => assert.fail('unexpected model call'))
     const events = await run({ provider, tools: false })
-    assert.deepEqual(events.map(e => e.type), ['started', 'delta', 'done'], JSON.stringify(events))
-    assert.equal(requests.length, 1)
-    assert.equal(requests[0].body.tools, undefined)
-    assert.doesNotMatch(JSON.stringify(requests[0].body), /The sample size|read_page/)
+    assert.deepEqual(events.map(e => e.type), ['error'])
+    assert.equal(requests.length, 0)
   })
 }
-
-test('text-only mode rejects a forged tool call even when page data is supplied', { timeout: 5000 }, async t => {
-  const { requests, run } = await fixture(t, res => sse(res, call('read_page', {})))
-  const events = await run({ tools: false })
-  assert.deepEqual(events.map(e => e.type), ['started', 'error'])
-  assert.equal(requests.length, 1)
-})
 
 test('unsupported model does not silently retry or change provider', { timeout: 5000 }, async t => {
   const { requests, run } = await fixture(t, res => {
@@ -88,7 +70,7 @@ test('unsupported model does not silently retry or change provider', { timeout: 
     res.end('fixture-only-credential')
   })
   const events = await run()
-  assert.match(events.at(-1).message, /仅文本/)
+  assert.match(events.at(-1).message, /支持工具调用/)
   assert.equal(requests.length, 1)
 })
 

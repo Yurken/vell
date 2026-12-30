@@ -77,7 +77,7 @@ export function ProfileHistory({ state, onSelect }: Props) {
                 <span className="cut muted">
                   {providers[item.provider]}
                   {item.offline ? ' · 仅本机' : ''}
-                  {!item.tools ? ' · 仅文本' : ''}
+                  {!item.tools ? ' · 已停用任务工具' : ''}
                 </span>
               </span>
               {item.updated > 0 && (

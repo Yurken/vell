@@ -1,3 +1,4 @@
+import { completedMaterials, setup } from './assistantFixture'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { fillNote } from './noteEditor'
 
@@ -10,7 +11,7 @@ async function open(page: Page) {
 }
 
 async function write(page: Page, excerpt = false) {
-  await page.goto('/')
+  await setup(page)
   await page.getByText(/打开示例文献/).click()
   const number = page.locator('.rd-pagenum')
   await number.fill('7')
@@ -29,7 +30,7 @@ async function write(page: Page, excerpt = false) {
   return body
 }
 
-test('从线索选原文补引可撤销，逐条选择后只准备正文和摘录', async ({ page }) => {
+test('从线索选原文补引可撤销，只核对勾选的正文和摘录', async ({ page }) => {
   const body = await write(page, true)
   const review = await open(page)
   await expect(review).toContainText('数字未关联来源')
@@ -57,14 +58,11 @@ test('从线索选原文补引可撤销，逐条选择后只准备正文和摘�
   const quote = review.getByRole('checkbox', { name: /第 7 页/ })
   await expect(quote).not.toBeChecked()
   await quote.check()
-  await button(review, '交给 Vell').click()
-  await expect(page.getByLabel('询问 Vell', { exact: true })).toHaveValue(/逐项对照正文/)
-  await button(page, '本次资料').click()
-  const materials = page.getByRole('dialog')
-  await expect(materials).toContainText(phrase)
-  await expect(materials).toContainText('83 条')
-  await expect(materials).not.toContainText('私有笔记')
-  await expect(page.locator('.exchange')).toHaveCount(0)
+  await button(review, '核对所选证据').click()
+  const material = await completedMaterials(page)
+  expect(material).toContain(phrase)
+  expect(material).toContain('83 条')
+  expect(material).not.toContain('私有笔记')
 })
 
 test('仅有页码时不构造原句，可从窄窗定位段落和原文', async ({ page }) => {
@@ -86,7 +84,7 @@ test('仅有页码时不构造原句，可从窄窗定位段落和原文', async
 })
 
 test('实验只选入已记录结果，配置和日志不进入助手资料', async ({ page }) => {
-  await page.goto('/')
+  await setup(page)
   await page.locator('#left').getByText('实验', { exact: true }).click()
   await button(page, '记录实验').click()
   const dialog = page.getByRole('dialog')
@@ -103,10 +101,9 @@ test('实验只选入已记录结果，配置和日志不进入助手资料', as
   await expect(review).toContainText('数值待核对')
   await expect(review).not.toContainText('private-')
   await review.getByRole('checkbox', { name: '实验结果 · 基线' }).check()
-  await button(review, '交给 Vell').click()
-  await button(page, '本次资料').click()
-  await expect(dialog).toContainText('准确率 87%')
-  await expect(dialog).toContainText('acc=79%')
-  await expect(dialog).not.toContainText('private-')
-  await expect(page.locator('.exchange')).toHaveCount(0)
+  await button(review, '核对所选证据').click()
+  const material = await completedMaterials(page)
+  expect(material).toContain('准确率 87%')
+  expect(material).toContain('acc=79%')
+  expect(material).not.toContain('private-')
 })

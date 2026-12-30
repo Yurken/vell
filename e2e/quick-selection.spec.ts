@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { expectNote } from './noteEditor'
+import { calls, completedMaterials, question, setup } from './assistantFixture'
 const shortcut = (p: Page) => p.keyboard.press('Alt+Shift+v')
 const dialog = (p: Page) => p.getByRole('dialog', { name: '快速摘录' })
 const btn = (p: Page, name: string) => dialog(p).getByRole('button', { name, exact: true })
@@ -62,24 +63,28 @@ test('跨页快捷摘录按原页编辑存档，关闭对话框不保存', async
   await expect(p.locator('#left .nav').filter({ hasText: '笔记' }).locator('.count')).toHaveText('2')
   await expect(p.locator('.nt-source .cite')).toContainText('7')
 })
-test('仅带入手选正文，不读取提问框，未发送的摘录不进入聊天记录', async ({ page: p }) => {
-  await p.goto('/')
+test('直接翻译手选正文，任务说明和未选文字都不随工具请求带入', async ({ page: p }) => {
+  await setup(p)
   await p.getByText('开始写作').click()
+  await question(p).fill('另一个任务的草稿')
   const field = p.getByLabel('段落正文')
   await field.fill('前文摘录原文后文')
   await field.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(2, 6))
   await shortcut(p)
   await expect(dialog(p).getByLabel('摘录内容')).toHaveValue('摘录原文')
   await btn(p, '翻译').click()
-  await expect(p.locator('#question')).toBeFocused()
-  await expect(p.locator('.exchange')).toHaveCount(0)
-  await expect(p.locator('.assistant-files')).toContainText('文稿选区')
-  await p.locator('#question').selectText()
+  expect(await completedMaterials(p)).toBe('摘录原文')
+  const requests = await calls(p)
+  expect(requests).toHaveLength(1)
+  expect(JSON.stringify(requests)).not.toMatch(/前文|后文|摘录原文|另一个任务的草稿/)
+  await expect(question(p)).toHaveValue('另一个任务的草稿')
+  await expect(p.locator('.assistant-files')).toHaveCount(0)
+  await question(p).selectText()
   await shortcut(p)
   await expect(dialog(p).getByLabel('摘录内容')).toHaveValue('')
 })
 
-test('校订选区后可取消清空、关闭、替换提问和插入文稿，确认插入后才关闭', async ({ page: p }) => {
+test('校订选区后取消清空、关闭、设置模型和插入文稿，确认插入后才关闭', async ({ page: p }) => {
   await p.goto('/')
   await p.getByText('开始写作').click()
   const body = p.getByLabel('段落正文')
@@ -96,7 +101,7 @@ test('校订选区后可取消清空、关闭、替换提问和插入文稿，�
   await p.keyboard.press('Escape')
   await p.getByRole('dialog', { name: '放弃未保存的更改？' }).getByText('继续编辑').click()
   await btn(p, '翻译').click()
-  await p.getByRole('button', { name: '保留原稿' }).click()
+  await p.getByRole('dialog', { name: '模型设置' }).getByRole('button', { name: '取消' }).click()
   await expect(input).toHaveValue('保留校订文本')
   await expect(p.locator('#question')).toHaveValue('需要保留的原问题')
   await btn(p, '用于文稿').click()

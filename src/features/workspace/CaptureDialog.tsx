@@ -119,7 +119,7 @@ export function CaptureDialog(props: QuickCaptureProps) {
               翻译
             </button>
             <button className="btn" disabled={!text.trim() || locked} onClick={() => q.ask(false)}>
-              询问 Vell
+              解读摘录
             </button>
             {onInsert && (
               <button className="btn" disabled={!text.trim() || locked} onClick={q.insert}>

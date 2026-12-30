@@ -24,14 +24,15 @@ function useTranslation({ source, settings, apiKey, blocked, add }: Props) {
   useEffect(() => {
     if (text) save.current({ source, translation: { language, text } })
   }, [source, language, text, save])
-  const prompt = translationPrompt(source.quote, language)
+  const prompt = translationPrompt(language)
   return {
     ...task,
     language,
     choose,
     issue: task.issue || (prompt.length > 64000 ? '选区过长，请缩小范围。' : ''),
     send: () => {
-      if (languages.includes(language)) task.send('选区翻译', prompt)
+      if (languages.includes(language))
+        task.send('选区翻译', prompt, [{ source, text: source.quote, label: '选区' }])
     },
   }
 }
@@ -69,7 +70,7 @@ export function TemporaryTranslation(props: Props) {
       {showEndpoint && !text && !running && (
         <div className="stack temp-scope">
           <strong>{modelDestination(settings)}</strong>
-          <span className="hint">仅发送选区和翻译要求，不附带文件、历史对话或项目资料。</span>
+          <span className="hint">Vell 仅可查阅此选区，无法访问其他页面和项目资料。</span>
         </div>
       )}
       {reply?.answer && !error && (

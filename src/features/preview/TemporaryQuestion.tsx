@@ -3,7 +3,6 @@ import { CancelEdit, Dialog } from '../../shared/ui'
 import type { Prepare, Workspace } from '../../shared/model'
 import { AnswerMarkdown } from '../assistant/AnswerMarkdown'
 import { modelDestination } from '../assistant/profiles'
-import { compose } from '../assistant/shared'
 import { useTemporaryTask } from './useTemporaryTask'
 import './temporary.css'
 
@@ -47,11 +46,10 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
     apiKey,
     blocked,
   })
-  const prompt = compose(question.trim(), input.materials)
-  const warning = issue || (prompt.length > 64000 ? '内容超过 64,000 字符，请缩小摘录范围。' : '')
+  const warning = issue || (question.length > 64000 ? '内容超过 64,000 字符，请缩小摘录范围。' : '')
   return (
     <Dialog
-      title="临时提问"
+      title="临时任务"
       onClose={() => {
         if (running) void stop()
         else close()
@@ -62,7 +60,7 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
       <textarea
         className="field"
         rows={2}
-        aria-label="本次提问"
+        aria-label="任务说明"
         data-focus
         value={question}
         disabled={!!running || !!text}
@@ -78,7 +76,7 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
       {showEndpoint && !running && !text && (
         <div className="stack temp-scope">
           <strong>{modelDestination(settings)}</strong>
-          <span className="hint">仅发送以上内容。临时问答不写入项目。</span>
+          <span className="hint">Vell 仅能按需读取以上摘录。结果不会自动写入项目。</span>
         </div>
       )}
       {reply?.answer && !error && (
@@ -91,7 +89,7 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
         {running ? (
           <>
             <span className="fill muted" role="status">
-              正在回答…
+              正在处理…
             </span>
             <button className="btn" onClick={() => void stop()}>
               停止
@@ -114,9 +112,9 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
               <button
                 className="btn primary"
                 disabled={!!warning || !question.trim()}
-                onClick={() => send(question.trim(), prompt)}
+                onClick={() => send(question.trim(), question.trim(), input.materials)}
               >
-                确认发送
+                开始执行
               </button>
             )}
           </>

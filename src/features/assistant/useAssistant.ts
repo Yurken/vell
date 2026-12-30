@@ -1,14 +1,16 @@
+import { resumable } from './checkpoints'
 import { eligibleScope, scopedRequest } from './corpus'
 import { availableForComparison, matrixScope } from '../library/matrixRequest'
-import { useQuestionTransfer, type Preparation } from './useQuestionTransfer'
+import { useQuestionTransfer } from './useQuestionTransfer'
 import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
-import { paperAt, uid, type EditProject, type Project, type Source } from '../../shared/model'
+import { uid, type EditProject, type Prepare, type Message, type Project } from '../../shared/model'
 import { activeMaterials, compose, materialIssue, materialAnchors, type Material } from './shared'
-import { requestOnly } from './materialScope'
+import { additionalSearchItems, requestOnly } from './materialScope'
 import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import { runSelection } from './runEvidence'
-import { studyForRequest, studyPreview } from './studyScope'
+import { studyRequest } from './studyScope'
+import { modelDestination } from './profiles'
 import { useTask } from './useTask'
 import { chatPrompt, type ChatImage } from './useImagePaste'
 import { locatePapers } from './paperLocations'
@@ -19,9 +21,7 @@ type Selection = {
   session: string
   items: Material[]
   query?: 'matrix' | 'corpus'
-  preview?: ReturnType<typeof studyPreview>
 }
-type Attachment = { source: Source; session: string }
 
 export function useAssistant(
   project: Project,
@@ -42,8 +42,7 @@ export function useAssistant(
   }, [focusRequest])
   const session = project.sessionId
   const prompt = project.assistantDraft ?? ''
-  const [resumeId, setResumeId] = useState<string>()
-  const [attachment, setAttachment] = useState<Attachment>()
+  const [readerTaskId, setReaderTaskId] = useState<string>()
   const [selection, setSelection] = useState<Selection>()
   useLayoutEffect(() => {
     function clearImages() {
@@ -78,68 +77,38 @@ export function useAssistant(
     notify,
   )
 
-  const paper = paperAt(project)
-  const scoped =
-    attachment?.session === session &&
-    attachment.source.paperId === paper?.id &&
-    attachment.source.page === paper.page
-      ? attachment
-      : undefined
   useEffect(() => {
-    if (attachment && !scoped) setAttachment(undefined)
-    if ((attachment && attachment.session !== session) || (selection && selection.session !== session)) {
+    if (selection && selection.session !== session) {
       setSelection(undefined)
-      notify('对话已切换，请重新选择本次资料')
+      notify('会话已切换，请重新选择本次资料')
     }
-  }, [attachment, scoped, selection, session, notify])
+  }, [selection, session, notify])
 
   // Only the question survives a project change or restart. Permissions are per request.
   const materials = selection?.session === session ? activeMaterials(project, selection.items) : []
   const images = materials.filter((item): item is Material & ChatImage => !!item.image)
   const question = chatPrompt(prompt, images)
-  const active = scoped?.source
-  const include = !!active
   const isolated = requestOnly(project, materials)
-  const agent = useAgentWorkspace(project, preferences, isolated || include || !!materials.length, notify)
-  const hasStudyPages = materials.some((item) => !!item.study)
+  const agent = useAgentWorkspace(project, preferences, isolated, notify)
   const hasComparison = materials.some((item) => item.matrix)
-  const matrix = hasComparison && matrixScope(prompt, materials, include)
-  const study = studyForRequest(project, selection?.preview, prompt, materials, include)
-  const context = active?.quote ?? ''
-  const pageLabel = paper && active && '选区 · ' + paper.title + ' · 第 ' + paper.page + ' 页'
-
+  const matrix = hasComparison && matrixScope(prompt, materials, false)
   function setMaterials(items: Material[]) {
     const unchanged =
       materials.length === items.length && items.every((item, i) => item.id === materials[i].id)
     setSelection(
-      items.length
-        ? { session, items, preview: selection?.preview, query: unchanged ? selection?.query : undefined }
-        : undefined,
+      items.length ? { session, items, query: unchanged ? selection?.query : undefined } : undefined,
     )
-  }
-  function receive(input: Preparation) {
-    setResumeId(input.resumeId)
-    setAttachment(input.source ? { source: input.source, session } : undefined)
-    const incoming = input.materials
-      .filter((item) => item.text.trim())
-      .map((item) => ({ ...item, id: uid(), oneTurn: input.isolated }))
-    const items = input.keep ? [...input.keep, ...incoming] : incoming
-    const preview =
-      !input.keep && items.length === input.materials.length ? studyPreview(input.prompt, items) : undefined
-    setSelection(items.length ? { session, items, preview } : undefined)
-    if (input.reminder) notify(input.reminder)
-    focusInput()
   }
   const questions = useQuestionTransfer(
     project,
     edit,
-    include,
-    materials,
+    materials.length > 0,
     () => {
       setMode('assist')
       setArchive(undefined)
+      setMaterials([])
+      focusInput()
     },
-    receive,
     notify,
   )
   function removeConversation(id?: string) {
@@ -147,7 +116,6 @@ export function useAssistant(
     const all = id === undefined
     if (id === archive || all) setArchive(undefined)
     if (all || id === session) {
-      setAttachment(undefined)
       setMaterials([])
     }
     edit((p) => {
@@ -160,78 +128,186 @@ export function useAssistant(
   function newConversation() {
     if (running) return
     setArchive(undefined)
-    setAttachment(undefined)
     setMaterials([])
     edit((p) => {
       p.sessionId = uid()
     })
-    if (prompt.trim()) notify('已保留未发出的问题，请重新选择资料')
+    if (prompt.trim()) notify('已保留任务草稿，请重新选择资料')
     focusInput()
   }
 
-  const canQuery = settings.tools !== false && eligibleScope(materials, matrix, include)
+  // Project PDF pages always stay behind a live file grant. The optional
+  // native inspector is for structured experiment records only.
+  const canQuery =
+    settings.tools !== false &&
+    !matrix &&
+    materials.every((m) => !!m.originRunId) &&
+    eligibleScope(materials, false, false)
   const modeForSelection = matrix ? 'matrix' : 'corpus'
   const onDemand = canQuery && selection?.query === modeForSelection
   function setOnDemand(enabled: boolean) {
     if (!canQuery || !selection) return
     setSelection({ ...selection, query: enabled ? modeForSelection : undefined })
   }
-  function send() {
+  const studyRunner = {
+    destination: ready ? modelDestination(settings) : '',
+    configure: config,
+    stop,
+    blocked: !!running || !!questions.transfer.pending,
+    issue: !ready ? '尚未连接模型' : settings.tools === false ? '研读需要启用模型工具' : '',
+    latest: readerTaskId
+      ? project.messages.find((m) => m.id === readerTaskId && m.sessionId === session)
+      : undefined,
+    start(target: Parameters<typeof studyRequest>[1]) {
+      if (!isTauri()) throw Error('请在 Vell 桌面端连接模型。')
+      if (!ready || settings.tools === false) throw Error('请先连接模型并启用模型工具。')
+      if (running || questions.transfer.pending) throw Error('请先结束当前任务。')
+      if (document.documentElement.dataset.vellLocked) throw Error('请先解锁工作区。')
+      const request = studyRequest(project, target)
+      const fileLabel = project.papers[request.file.paper - 1].title + ' · ' + request.question
+      const id = uid()
+      setReaderTaskId(id)
+      void run({
+        ...request,
+        readerTaskId: id,
+        authorizeFile: (signal) => agent.authorizeFile(signal, fileLabel),
+      })
+      return id
+    },
+  }
+  // A command from another module is a complete task. It has its own scope,
+  // and can run while an unrelated draft and attachments stay in the editor.
+  const prepare: Prepare = (input) => {
+    if (running || questions.transfer.pending) return notify('请先结束当前任务。')
+    if (document.documentElement.dataset.vellLocked) return
+    if (input.attachReferences) {
+      const added = additionalSearchItems(project.id, materials, input.materials)
+      if (!added) return notify('当前任务无法合并这些资料。')
+      const items = [...added.keep, ...added.incoming.map((item) => ({ ...item, id: uid(), oneTurn: true }))]
+      const issue = materialIssue(project, items)
+      if (issue) return notify(issue)
+      setMaterials(items)
+      setMode('assist')
+      setArchive(undefined)
+      input.onAccepted?.()
+      focusInput()
+      return
+    }
+    if (!ready || settings.tools === false) {
+      notify(settings.tools === false ? '需要允许模型使用工具才能执行此任务。' : '请先连接模型。')
+      return config()
+    }
+    if (!isTauri()) return notify('请在 Vell 桌面端执行任务。')
+    const selected = input.materials
+      .filter((m) => m.text.trim())
+      .map((m) => ({ ...m, id: uid(), oneTurn: true }))
+    const task = input.prompt.trim()
+    if (!selected.length || !task) return notify('没有可用的任务或资料。')
+    const comparison = matrixScope(task, selected, false)
+    if (
+      selected.some(
+        (item) =>
+          item.matrix &&
+          (!comparison || !item.source || !availableForComparison(project, item.source.paperId)),
+      )
+    )
+      return notify('对比范围已变化，请重新选择。')
+    const issue = materialIssue(project, selected)
+    if (issue) return notify(issue)
+    const selectedRuns = runSelection(project, selected)
+    if (!selectedRuns) return notify('实验记录已变化，请重新选择。')
+    const { direct, locations } = locatePapers(project, selected)
+    const prompt = compose(task, direct, locations)
+    if (prompt.length > 64000 || locations.length > 256 || direct.length > 256)
+      return notify('任务范围过大，请减少资料数量。')
+    setMode('assist')
+    setArchive(undefined)
+    input.onAccepted?.()
+    void run({
+      question: task,
+      prompt,
+      materials: direct,
+      locations,
+      standalone: true,
+      requireReads: true,
+      authorizeSelection: (signal) => agent.authorizeSelection(signal, selected.length),
+      isolated: true,
+      matrix: comparison,
+      materialLabels: selected.map((item) => item.label),
+      selectedRuns,
+      anchors: materialAnchors(project, comparison ? selected : direct),
+      webSources: selected.map((item) => item.web),
+      submissionTarget: selected.find((item) => item.submissionTarget)?.submissionTarget,
+      replyOrigin: selected.find((item) => item.replyOrigin)?.replyOrigin,
+      passage: selected.find((item) => item.passage)?.passage,
+    })
+  }
+
+  function retry(message: Message) {
+    if (!resumable(project, message)) return questions.retry(message)
+    if (running || questions.transfer.pending) return notify('请先结束当前任务。')
+    if (!ready || settings.tools === false) return config()
+    if (!isTauri()) return notify('请在 Vell 桌面端执行任务。')
+    if (!agent.access || agent.busy) return notify('继续此任务需要允许 Vell 使用项目工具。')
+    setMode('assist')
+    setArchive(undefined)
+    void run({
+      resume: message,
+      question: message.question,
+      prompt: message.question,
+      standalone: true,
+      isolated: false,
+      access: agent.access,
+      selectedRuns: [],
+      webSources: [],
+      anchors: [],
+      materialLabels: [],
+    })
+  }
+
+  function send(instruction?: string) {
+    const question = chatPrompt(instruction ?? prompt, images)
     if (!question || running || archive || questions.transfer.pending) return
     if (!isTauri()) return notify('请在 Vell 桌面端连接模型')
-    if (!ready) return config()
+    if (!ready || settings.tools === false) {
+      if (settings.tools === false) notify('请先启用 Vell 工具。')
+      return config()
+    }
     if (agent.access && agent.busy) return notify('正在关联项目文件夹，请稍后再试。')
-    if (study && settings.tools === false) return notify('研读需要启用模型工具，才能按位置查阅原文。')
+    if (hasComparison && !matrix) return notify('对比范围已变化，请重新选择文献。')
     if (
       materials.some(
         (item) => item.matrix && (!item.source || !availableForComparison(project, item.source.paperId)),
       )
     )
       return notify('文献已移除或退出对比，请重新选择资料')
-    if (materials.some((item) => item.study && !project.papers.some((p) => p.id === item.study?.paperId)))
-      return notify('研读文献已移除，请恢复文献或移除对应资料')
-    if (include && !context.trim()) return notify('选区没有可用的文字，请重新选择或取消选区')
-    if (context.length > 128000) return notify('选区超过 128,000 字符，请缩小选区')
-    const page = context && paper ? { number: paper.page, text: context, title: paper.title } : undefined
     const issue = materialIssue(project, materials)
     if (issue) return notify(issue)
     const selectedRuns = runSelection(project, materials)
     if (!selectedRuns) return notify('实验记录已变化，请移除相关资料或重新选择。')
     const grant = onDemand && canQuery ? scopedRequest(materials, matrix) : undefined
-    if (onDemand && !grant) return notify('请重新选择资料，最多 64 页和 24 条实验。文字过长时请缩小范围。')
-    const { direct, locations } = locatePapers(project, grant?.corpus ? [] : materials, page, active)
-    if (locations.length > 256) return notify('本次文献位置过多，请减少页数或选区')
-    const resume =
-      resumeId && !include && !materials.length && !isolated
-        ? project.messages.find(
-            (m) =>
-              m.id === resumeId &&
-              m.sessionId === session &&
-              m.question.trim() === question &&
-              m.error &&
-              m.receipts?.length,
-          )
-        : undefined
-    if (resume && !agent.access) return notify('继续此任务需要允许 Vell 使用项目工具。')
+    if (onDemand && !grant) return notify('一次最多查阅 24 条实验，请缩小范围。')
+    const { direct, locations } = locatePapers(project, grant?.corpus ? [] : materials)
+    const references = direct.filter((item) => !item.image)
+    if (locations.length > 256 || references.length > 256) return notify('任务范围过大，请减少页数或资料。')
     const fullPrompt = compose(question, direct, locations, settings.tools)
     if (fullPrompt.length > 64000) return notify('问题与所选材料超过 64,000 字符，请缩小范围')
     const materialLabels = materials.map((item) => item.label)
-    if (page && pageLabel) materialLabels.push(pageLabel)
-    setAttachment(undefined)
     setMaterials([])
-    setResumeId(undefined)
     return run({
-      resume,
       question,
-      study,
       isolated: isolated || !!grant,
       grant,
       matrix,
       prompt: fullPrompt,
+      materials: references,
+      authorizeSelection:
+        references.length || locations.length
+          ? (signal) => agent.authorizeSelection(signal, references.length + locations.length)
+          : undefined,
       images,
       access: agent.access,
       locations,
-      source: active,
       materialLabels,
       webSources: materials.map((item) => item.web),
       submissionTarget: materials.find((item) => item.submissionTarget)?.submissionTarget,
@@ -244,6 +320,8 @@ export function useAssistant(
 
   return {
     ...questions,
+    retry,
+    prepare,
     questionInput,
     focusInput,
     newConversation,
@@ -251,6 +329,7 @@ export function useAssistant(
     archive,
     setArchive,
     send,
+    studyRunner,
     canQuery,
     onDemand,
     setOnDemand,
@@ -265,21 +344,14 @@ export function useAssistant(
     prompt,
     question,
     images,
-    include,
-    study,
-    hasStudyPages,
     matrix,
     hasComparison,
     isolated,
-    active,
     tabs,
     mode,
     setMode,
     materials,
     setMaterials,
-    context,
-    pageLabel,
-    clearSelection: () => setAttachment(undefined),
   }
 }
 export type Assistant = ReturnType<typeof useAssistant>

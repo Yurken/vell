@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { button, project, setup } from './assistantFixture'
+import { button, project, setup, type PaperRequest } from './assistantFixture'
 
 test.use({ headless: true })
 const left = [
@@ -56,13 +56,14 @@ function twoColumns(paired: boolean) {
 async function host(page: Page, reply: string, wait = false) {
   await page.evaluate(
     ({ reply, wait }) => {
-      type Args = { request: object; onEvent: { onmessage: (event: object) => void } }
+      type Args = { request: PaperRequest; onEvent: { onmessage: (event: object) => void } }
       const ipc = (
         window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: Args) => unknown } }
       ).__TAURI_INTERNALS__
       const original = ipc.invoke.bind(ipc)
       let finish: () => void
       ipc.invoke = async (cmd, args) => {
+        if (cmd === 'assistant_workspace_reply') return window.paperReads.reply(args)
         if (cmd === 'stop_assistant') {
           sessionStorage.setItem('line-stop', 'yes')
           return finish()
@@ -71,6 +72,8 @@ async function host(page: Page, reply: string, wait = false) {
         const send = (event: object) => args.onEvent.onmessage({ ...args.request, ...event })
         sessionStorage.setItem('line-request', JSON.stringify(args.request))
         send({ type: 'started' })
+        const reads = await window.paperReads.run(args.request, send)
+        sessionStorage.setItem('line-reads', JSON.stringify(reads))
         send({ type: 'delta', text: reply })
         if (wait)
           await new Promise<void>((resolve) => {
@@ -117,10 +120,13 @@ test('跨行原位翻译不移动任一栏，按住临时查看，切换、删�
   await button(page, '确认翻译').press('Enter')
   await expect(rows).toHaveCount(2)
   const request = await page.evaluate(() => JSON.parse(sessionStorage.getItem('line-request')!))
-  expect(request.prompt).toContain(left[0])
+  expect(request.prompt).not.toContain(left[0])
+  const read = await page.evaluate(() => JSON.parse(sessionStorage.getItem('line-reads')!)[0].text)
+  expect(read).toContain(left[0])
+  expect(read).not.toContain(right[0])
   expect(request.prompt).not.toContain(left[2])
   expect(request.prompt).not.toContain(right[0])
-  expect(request).toMatchObject({ tools: false, history: [] })
+  expect(request).toMatchObject({ tools: true, readOnly: true, locationCount: 1, history: [] })
   expect(request.workspace).toBeUndefined()
   expect((await rows.allTextContents()).join('')).toBe(translations.join(''))
   expect(await positions()).toEqual(before)

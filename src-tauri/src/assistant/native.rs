@@ -67,7 +67,9 @@ pub(super) fn prepare(mut data: Value) -> Result<Request, String> {
 }
 
 pub(super) fn agent(request: &Value) -> bool {
-    request["workspace"].is_object() || request["locationCount"].is_number()
+    request["workspace"].is_object()
+        || request["locationCount"].is_number()
+        || request["materialCount"].is_number()
 }
 
 fn valid_usage(value: &Value, max: usize) -> bool {
@@ -223,8 +225,8 @@ async fn run(
         streamed?;
         // A completed preview can be the entire answer. An unconfirmed
         // tool call, truncated stream or ordinary empty answer still fails.
-        decoder.has_output =
-            proposals.completed.contains("propose_diagram") || proposals.completed.contains("propose_mindmap");
+        decoder.has_output = proposals.completed.contains("propose_diagram")
+            || proposals.completed.contains("propose_mindmap");
         // A forged tool anywhere in a response invalidates the whole batch.
         let turn =
             decoder.finish_with_limit(if closing { &[] } else { &allowed }, &mut seen, limit)?;
@@ -294,7 +296,12 @@ async fn run(
 fn parallel_read(name: &str) -> bool {
     matches!(
         name,
-        "read_location" | "read_project" | "read_paper" | "search_paper" | "search_project"
+        "read_location"
+            | "read_material"
+            | "read_project"
+            | "read_paper"
+            | "search_paper"
+            | "search_project"
     )
 }
 

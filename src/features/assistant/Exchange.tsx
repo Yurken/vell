@@ -60,7 +60,43 @@ function RequestTime({ since }: { since: number }) {
 
 export function Exchange(props: Props) {
   if (props.message.unsent) return <UnsentQuestion message={props.message} assistant={props.assistant} />
+  if (props.message.study) return <StudyTask {...props} />
   return <SentExchange {...props} />
+}
+
+function StudyTask({ message, project, edit, pick, openSource }: Props) {
+  const answer = useRef<HTMLDivElement>(null)
+  const { coverage, busy, error } = message
+  return (
+    <div className="exchange" role="group" aria-label="文献研读任务">
+      <div className="row wrap">
+        <strong className="fill">{message.question}</strong>
+        {busy && message.created && <RequestTime since={message.created} />}
+        {coverage && (
+          <span className="muted">
+            已读 {coverage.pages.length} / {coverage.total} 页
+          </span>
+        )}
+      </div>
+      {busy && <span role="status">{message.tools?.at(-1) || '正在研读…'}</span>}
+      {error && <p role="alert">{error}</p>}
+      <StudyAction message={message} project={project} pick={pick} openSource={openSource} />
+      {message.answer && !busy && (
+        <details>
+          <summary>{error ? '查看未保存的输出' : '查看研读结果'}</summary>
+          <div ref={answer}>
+            <AnswerMarkdown text={message.answer} />
+          </div>
+        </details>
+      )}
+      <div className="row wrap">
+        <span className="muted fill">
+          {[modelLabel(message), usageLabel(message.usage)].filter(Boolean).join(' · ')}
+        </span>
+        <PlanAction message={message} project={project} answer={answer} edit={edit} pick={pick} />
+      </div>
+    </div>
+  )
 }
 
 function SentExchange({
@@ -81,7 +117,7 @@ function SentExchange({
   const { choose, choosing, close, note, insert } = useAnswerActions(m, onNote, onInsert)
   return (
     <div className="exchange">
-      <p className="question">{m.question}</p>
+      {m.coverage ? <strong>{m.question}</strong> : <p className="question">{m.question}</p>}
       {m.materialLabels?.length && (
         <details>
           <summary>本轮资料 · {m.materialLabels.length}</summary>
@@ -112,9 +148,9 @@ function SentExchange({
       {m.coverage && (
         <details className="task-stats">
           <summary>
-            已读取 {m.coverage.pages.length} / {m.coverage.total} 处原文
+            已读取 {m.coverage.pages.length} / {m.coverage.total} 项资料
           </summary>
-          <p>仅统计工具已读取的原文位置，检索片段不计入。</p>
+          <p>仅统计已完整读取的资料。</p>
         </details>
       )}
       {m.tools?.length && (
@@ -165,11 +201,7 @@ function SentExchange({
       )}
       {m.busy && !drawing && (a.progress || !m.answer) && (
         <p role="status" className="muted">
-          {a.progress
-            ? '正在' + a.progress + '…'
-            : m.tools?.length
-              ? '正在整理查阅结果…'
-              : '正在等待模型回复…'}
+          {a.progress ? '正在' + a.progress + '…' : m.tools?.length ? '正在整理查阅结果…' : '正在执行任务…'}
         </p>
       )}
       {m.answer && <AnswerMarkdown ref={answer} text={m.answer} />}
@@ -233,7 +265,6 @@ function SentExchange({
           />
         </Suspense>
       )}
-      {m.study && <StudyAction message={m} project={p} edit={edit} pick={pick} openSource={openSource} />}
       {!!m.receipts?.length && (
         <details open={!!m.error}>
           <summary>操作进度 · {m.receipts.length}</summary>
@@ -307,7 +338,7 @@ function SentExchange({
       {!m.busy && (
         <div className="row wrap reply-actions" role="group" aria-label="回复操作">
           <ToolbarIcon
-            label={resumable(p, m) ? '继续未完成的任务' : '重试'}
+            label={resumable(p, m) ? '继续未完成的任务' : '用作任务说明'}
             disabled={!!a.running}
             onClick={() => a.retry(m)}
           >

@@ -23,7 +23,7 @@ export function VersionChanges({
         <button
           className="ghost"
           onClick={() =>
-            download(draft.title + '-修订对照.md', changeReport(draft.title, rows), 'text/markdown')
+            download(draft.title + '-修订对照.tex', changeReport(draft.title, rows), 'application/x-tex')
           }
         >
           导出修订对照

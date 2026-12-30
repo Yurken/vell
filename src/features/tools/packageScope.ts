@@ -41,14 +41,14 @@ export function packageScope(project: Project, options: PackageOptions | boolean
   const originals = request.originals === true && papers.length > 0
   const reviews = request.reviews === true && annotations + screening > 0
   const details = request.details === true && experiments > 0
-  // Required files, SHA256SUMS, optional bibliography groups, notes, four
+  // Required files, SHA256SUMS, optional bibliography groups, notes, three
   // documents per manuscript, embedded figures and selected full PDFs.
   const count =
     required.length +
     1 +
     Number(classification) +
     notes.length +
-    drafts.length * 4 +
+    drafts.length * 3 +
     figures +
     (originals ? papers.length : 0)
   const summary = [

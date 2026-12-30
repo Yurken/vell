@@ -1,4 +1,5 @@
 import { newDraft, newBlock, type Project } from '../../shared/model'
+import { texManuscript } from './importTex'
 
 export interface ImportPreview {
   title?: string
@@ -7,7 +8,7 @@ export interface ImportPreview {
 }
 
 export function textManuscript(raw: string, markdown: boolean): ImportPreview {
-  if (raw.includes('\0')) throw Error('请使用 UTF-8 编码的纯文本或 Markdown。')
+  if (raw.includes('\0')) throw Error('请使用 UTF-8 编码的纯文本文件。')
   const lines = raw
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
@@ -43,21 +44,26 @@ export function textManuscript(raw: string, markdown: boolean): ImportPreview {
   return out
 }
 
-export function readText(bytes: Uint8Array, markdown: boolean) {
+export function readText(bytes: Uint8Array, format: 'tex' | 'text') {
   let raw: string
   try {
     raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
     throw Error('文字编码无法识别，请将文件另存为 UTF-8。')
   }
-  return textManuscript(raw, markdown)
+  return format === 'tex' ? texManuscript(raw) : textManuscript(raw, false)
+}
+
+export function importedDraft(data: ImportPreview, title: string) {
+  const draft = newDraft(title.trim())
+  draft.blocks = data.blocks.map((b) => newBlock(b.text, !!b.section))
+  draft.cursor = { blockId: draft.blocks[0].id, offset: 0 }
+  return draft
 }
 
 export function addManuscript(p: Project, data: ImportPreview, title: string) {
   if (!title.trim() || !data.blocks.length || data.blocks.length > 3000) return false
-  const draft = newDraft(title.trim())
-  draft.blocks = data.blocks.map((b) => newBlock(b.text, !!b.section))
-  draft.cursor = { blockId: draft.blocks[0].id, offset: 0 }
+  const draft = importedDraft(data, title)
   p.drafts.push(draft)
   p.draftId = draft.id
   return true

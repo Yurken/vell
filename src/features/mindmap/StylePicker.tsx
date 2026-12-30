@@ -2,9 +2,7 @@ import { Fragment } from 'react'
 import { Check } from 'lucide-react'
 import { mindLayouts, mindStyleIds, type MindLayout } from '../../shared/model'
 import { MiniMap } from './MiniMap'
-import { presets, type Appearance } from './styles'
-
-export const layoutNames = { side: '双向', right: '向右', left: '向左', down: '向下' }
+import { layoutNames, presets, type Appearance } from './styles'
 
 const sections = [
   { label: '经典', styles: mindStyleIds.filter((id) => !presets[id].sketch) },

@@ -27,14 +27,13 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
   )
   const selected = useMemo(() => activeMaterials(project, pending), [project, pending])
   const issues = useMemo(() => materialConflicts(project, selected, items), [project, selected, items])
-  const [tab, setTab] = useState(
-    incoming ? '文件' : a.materials.length || a.include ? '范围预览' : '项目资料',
-  )
-  const [page, setPage] = useState(a.include)
+  const [tab, setTab] = useState(incoming ? '文件' : a.materials.length ? '范围预览' : '项目资料')
   const isolated = requestOnly(project, selected)
-  const onDemand = a.onDemand && page === a.include && selected.length === a.materials.length &&
+  const onDemand =
+    a.onDemand &&
+    selected.length === a.materials.length &&
     selected.every((item, i) => item.id === a.materials[i].id)
-  const count = selected.length + Number(page)
+  const count = selected.length
   const [reading, setReading] = useState(false)
   const disabled =
     !!issues.size ||
@@ -55,7 +54,6 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
   function apply() {
     if (disabled) return
     a.setMaterials(selected)
-    if (!page && a.include) a.clearSelection()
     onClose()
     if (incoming) a.focusInput()
   }
@@ -117,11 +115,9 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
             settings={settings}
             history={!isolated && !onDemand}
             onDemand={onDemand}
-            page={page}
             items={selected}
             issues={issues}
             onRemove={remove}
-            onRemovePage={() => setPage(false)}
           />
         </>
       )}

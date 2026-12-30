@@ -90,21 +90,11 @@ export function Composer({
       {(drop.over || reading) && (
         <div role="status" className="chat-drop">
           <Paperclip />
-          {reading ? '正在读取文件…' : '松开以添加到本次对话'}
+          {reading ? '正在读取文件…' : '松开以添加到当前任务'}
         </div>
       )}
       <QuestionTransfer transfer={a.transfer} />
       {settings.tools !== false && <AgentScope agent={a.agent} running={!!a.running} />}
-      {a.active && (
-        <div className="row selected-quote">
-          <div className="cut fill" title={a.active.quote}>
-            {a.active.quote}
-          </div>
-          <IconButton label="取消选区" onClick={a.clearSelection}>
-            <X />
-          </IconButton>
-        </div>
-      )}
       <ChatImages images={a.images} remove={remove} />
       {documents.length > 0 && (
         <div className="scroller assistant-files">
@@ -131,19 +121,10 @@ export function Composer({
             checked={a.onDemand}
             onChange={(event) => a.setOnDemand(event.target.checked)}
           />
-          {a.matrix ? '允许模型逐条提出对比建议' : '仅按需读取勾选的文献页与实验'}
+          仅按需读取勾选的实验
         </label>
       )}
-      {a.hasStudyPages && !a.study && (
-        <span className="hint">
-          研读范围或问题已变更，<strong>将按普通问答发送。</strong>
-        </span>
-      )}
-      {a.hasComparison && !a.matrix && (
-        <span className="hint">
-          资料或问题已变更，<strong>将按普通问答发送。</strong>
-        </span>
-      )}
+      {a.hasComparison && !a.matrix && <span className="hint">对比范围已变化，请重新选择文献。</span>}
       {skills.active && (
         <div className="row selected-quote">
           <button className="fill" onClick={() => skills.setMenu('repeat')}>
@@ -158,9 +139,9 @@ export function Composer({
         id="question"
         ref={a.questionInput}
         rows={3}
-        aria-label="询问 Vell"
+        aria-label="Vell 任务说明"
         aria-keyshortcuts="/ Control+/ Meta+/"
-        placeholder={a.images.length ? imagePrompt : '询问 Vell，或输入 / 查找技能'}
+        placeholder={a.images.length ? imagePrompt : '描述要完成的任务，或输入 / 查找技能'}
         value={a.prompt}
         onPaste={paste.onPaste}
         onChange={(e) => {
@@ -223,7 +204,7 @@ export function Composer({
             <Square />
           </IconButton>
         ) : (
-          <IconButton label="发送" className="send" disabled={reading || !a.question} onClick={submit}>
+          <IconButton label="执行任务" className="send" disabled={reading || !a.question} onClick={submit}>
             <ArrowUp />
           </IconButton>
         )}
@@ -247,6 +228,7 @@ export function Composer({
             update={update}
             actions={actions}
             onClose={() => skills.setMenu(undefined)}
+            canExecute={a.ready && settings.tools !== false && !reading && !a.running && !a.transfer.pending}
             onApply={skills.apply}
             repeat={skills.active}
             onRelease={skills.release}

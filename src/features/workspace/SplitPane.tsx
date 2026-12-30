@@ -97,6 +97,7 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
       <PaperView
         figureModel={workflow.figureModel}
         translationModel={workflow.translationModel}
+        studyRunner={workflow.assistant.studyRunner}
         pick={nav.pick}
         studyId={nav.study?.paperId === paper.id ? nav.study.id : undefined}
         studyPage={nav.study?.paperId === paper.id ? nav.study.page : undefined}

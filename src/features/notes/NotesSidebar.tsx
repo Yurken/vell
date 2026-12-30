@@ -171,11 +171,10 @@ export function NotesSidebar({
             className="btn nt-batch"
             disabled={!ready}
             onClick={() => {
-              prepare(toAssistant(picked))
-              setChosen(undefined)
+              prepare({ ...toAssistant(picked), onAccepted: () => setChosen(undefined) })
             }}
           >
-            交给 Vell · {picked.length}
+            {picked.length === 1 ? '整理笔记' : '比较笔记'} · {picked.length}
           </button>
         </div>
       )}

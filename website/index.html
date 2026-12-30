@@ -813,15 +813,16 @@ svg.ic-lg { width: 20px; height: 20px; }
   flex-direction: column;
   gap: 14px;
 }
-.chat-ask {
-  align-self: flex-end;
-  max-width: 90%;
-  padding: 8px 13px;
-  border-radius: 12px 12px 3px 12px;
-  background: var(--app-hover);
+.app-task-title {
+  font-size: 14px;
+  font-weight: 600;
   color: var(--ink);
-  font-size: 12.5px;
   line-height: 1.55;
+}
+.app-task-source {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
 }
 .chat-ans p + p { margin-top: 8px; }
 .chat-ans strong { color: var(--ink); font-weight: 600; }
@@ -863,50 +864,6 @@ svg.ic-lg { width: 20px; height: 20px; }
   color: var(--ink);
   border-color: var(--app-edge);
 }
-.composer-box {
-  border: 1px solid var(--app-edge);
-  border-radius: 11px;
-  padding: 9px 11px;
-  background: var(--app-base);
-  transition: border-color 0.14s;
-}
-.composer-box:focus-within {
-  border-color: var(--faint);
-}
-.composer-scope {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--app-side);
-  color: var(--muted);
-  font-size: 11px;
-  margin-bottom: 6px;
-}
-.composer-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.composer-row input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  font-size: 12.5px;
-  color: var(--ink);
-}
-.composer-row input::placeholder { color: var(--faint); }
-.composer-send {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--app-base);
-  flex: none;
-}
-
 /* =========================================================================
    3. MANIFESTO & ICON SQUIRCLE — Generous Breathing Room, 24px Statements
    ========================================================================= */
@@ -1871,23 +1828,12 @@ svg.ic-lg { width: 20px; height: 20px; }
           <div class="app-chat" id="app-chat" aria-live="polite"></div>
 
           <div class="app-composer" id="app-composer">
-            <div class="composer-chips">
-              <button class="composer-chip" type="button" data-ask-key="peak" aria-pressed="true">多检索段落会更准吗？</button>
+            <div class="composer-chips" role="group" aria-label="示例任务">
+              <button class="composer-chip" type="button" data-ask-key="peak" aria-pressed="true">精读图 3</button>
               <button class="composer-chip" type="button" data-ask-key="runs" aria-pressed="false">对照本机实验</button>
-              <button class="composer-chip" type="button" data-ask-key="limit" aria-pressed="false">能否跨领域外推？</button>
+              <button class="composer-chip" type="button" data-ask-key="limit" aria-pressed="false">核对适用范围</button>
             </div>
-            <form class="composer-box" id="app-ask-form">
-              <div class="composer-scope">
-                <svg class="ic ic-sm" style="width:12px;height:12px" aria-hidden="true"><use href="#i-book-open"/></svg>
-                <span>当前文献 · 第 7 页</span>
-              </div>
-              <div class="composer-row">
-                <input type="text" id="app-ask-input" placeholder="询问 Vell…" aria-label="询问 Vell" autocomplete="off">
-                <button class="composer-send" type="submit" aria-label="发送">
-                  <svg class="ic ic-sm" style="width:13px;height:13px" aria-hidden="true"><use href="#i-arrow-up"/></svg>
-                </button>
-              </div>
-            </form>
+            <div class="app-task-source">示例任务 · 仅使用演示数据</div>
           </div>
         </aside>
       </div>
@@ -2079,11 +2025,11 @@ svg.ic-lg { width: 20px; height: 20px; }
       </div>
       <div class="plain-col">
         <h3><svg class="ic ic-lg" aria-hidden="true"><use href="#i-shield"/></svg>双向 MCP 权限边界</h3>
-        <p>对外可按只读或读写范围向本机客户端开放最多 65 个科研工具；对内调用任何外部 MCP 服务前均展示参数明细，逐次由你确认。</p>
+        <p>按项目和权限向本机客户端开放科研工具。Vell 调用外部 MCP 服务前会展示参数，由你逐次确认。</p>
       </div>
       <div class="plain-col">
-        <h3><svg class="ic ic-lg" aria-hidden="true"><use href="#i-book-open"/></svg>按页限定本轮材料</h3>
-        <p>将文件拖入对话即可勾选单页或页码范围作为本轮材料，不自动混入文献库；输入 <code style="font-family:var(--mono)">/</code> 即可唤起学术翻译、文稿校验与汇报提纲技能。</p>
+        <h3><svg class="ic ic-lg" aria-hidden="true"><use href="#i-book-open"/></svg>自主研读文献</h3>
+        <p>打开 PDF，点「研读文献」选择精读、翻译、复现提纲或架构图解。Vell 会自行查阅文件，完成后将结果保存到这篇文献。</p>
       </div>
     </div>
 
@@ -2093,7 +2039,7 @@ svg.ic-lg { width: 20px; height: 20px; }
         <div class="seg-mini" role="tablist" aria-label="切换模型接入协议">
           <button type="button" role="tab" data-proto-btn="codex" aria-selected="true">Codex CLI 隔离会话</button>
           <button type="button" role="tab" data-proto-btn="local" aria-selected="false">仅连接本机模型</button>
-          <button type="button" role="tab" data-proto-btn="mcp-out" aria-selected="false">对外共享 65 个工具</button>
+          <button type="button" role="tab" data-proto-btn="mcp-out" aria-selected="false">对外共享工具</button>
         </div>
       </div>
       <div class="console-grid">
@@ -2372,27 +2318,29 @@ cd vell && pnpm install && pnpm desktop</pre>
     ret: null,
     hl: 'peak',
     inserted: false,
-    noteSaved: false,
+    savedNotes: [],
     rtab: 'vell',
-    askKey: 'peak',
-    customMsgs: []
+    askKey: 'peak'
   };
 
-  var CHAT_PRESETS = {
+  var DEMO_TASKS = {
     peak: {
-      q: '多检索一些段落，回答会更准吗？',
+      q: '精读图 3，归纳检索深度对准确率的影响',
+      scope: '已查阅 PDF 第 7 页 · 图 3 与正文',
       a: '<p><strong>检索 8 个段落时准确率最高。</strong>重排序后达到 74.2%，比直接检索高 8.4 个百分点。</p><p>增加到 32 个段落后，准确率降至 66.8%。这一结果仅适用于本文的测试集。</p>',
       src: '第 7 页 · 图 3',
       hl: 'peak'
     },
     runs: {
       q: '对照本机实验记录与论文数值',
+      scope: '已查阅 PDF 第 7 页和 2 条实验记录',
       a: '<p><strong>趋势一致。</strong>本机固定生成器（seed 42）复测：run #042（<em>k</em> = 8）准确率为 74.2%，run #043（<em>k</em> = 32）回落至 66.8%。</p><p>可直接带入审稿意见 R2.1 的回复草稿。</p>',
       src: '实验 · run #042 / #043',
       hl: 'peak'
     },
     limit: {
-      q: '结论能直接外推到其他领域吗？',
+      q: '核对跨领域外推的适用条件',
+      scope: '已查阅 PDF 第 7 页 · 4.2 节',
       a: '<p><strong>不能直接外推。</strong>作者在 4.2 节注明：「These gains are specific to the test collection used here.」</p><p>换领域评测前应在自有数据集上重新核对最优 <em>k</em> 值。</p>',
       src: '第 7 页 · 限定条件原句',
       hl: 'limit'
@@ -2508,7 +2456,7 @@ cd vell && pnpm install && pnpm desktop</pre>
     var activeNav = TAB_META[appState.view].nav;
     var isCompact = appState.sidebar === 'compact';
     $('#app-nav').innerHTML = APP_NAV.map(function (n) {
-      var cnt = n.id === 'notes' ? (2 + (appState.noteSaved ? 1 : 0)) : n.cnt;
+      var cnt = n.id === 'notes' ? (2 + appState.savedNotes.length) : n.cnt;
       var cur = activeNav === n.id;
       var tip = isCompact ? ' data-tip="' + esc(n.label) + '" class="app-nav-item tip-right"' : ' class="app-nav-item"';
       return '<button type="button"' + tip + ' data-app-nav="' + n.id + '" aria-label="' + esc(n.label) + '"' + (cur ? ' aria-current="page"' : '') + '>' +
@@ -2557,7 +2505,7 @@ cd vell && pnpm install && pnpm desktop</pre>
             ? '<div style="padding:11px 14px;background:var(--soft);border-radius:6px;margin:12px 0">' +
                 '<p style="font-size:14.5px;line-height:1.85;color:var(--ink)">在本文测试集上，Lin 与 Chen 的实验表明重排序准确率在 <em>k</em> = 8 时达到峰值 74.2%，扩展至 32 个段落时回落至 66.8% <button type="button" class="cite-tag" data-app-act="jump-cite">[1] 第 7 页</button>。</p>' +
               '</div>'
-            : '<p style="font-size:13.5px;color:var(--muted);padding:10px 0">点击右上角「插入第 7 页结论」或右侧 Vell 回答下方的「用于文稿」，将带页码出处的段落写入此处。</p>') +
+            : '<p style="font-size:13.5px;color:var(--muted);padding:10px 0">点击右上角「插入第 7 页结论」或右侧研读结果下方的「用于文稿」，将带页码出处的段落写入此处。</p>') +
           '<p style="font-size:14.5px;line-height:1.9;color:var(--normal)">为比较检索规模对生成质量的影响，本文在固定生成模型与评测集的前提下复测不同检索深度。</p>' +
         '</article>';
     } else if (appState.view === 'diagram') {
@@ -2609,7 +2557,11 @@ cd vell && pnpm install && pnpm desktop</pre>
         '<div style="max-width:560px;margin:0 auto;line-height:1.85;font-size:14px;color:var(--normal)">' +
           '<h3 style="font-size:18px;color:var(--ink);margin-bottom:10px">k 的取值边界</h3>' +
           '<p>最优检索深度受测试集与重排器共同影响。Lin &amp; Chen (2025) 在 <em>k</em> = 8 达到 74.2%，<em>k</em> = 32 时回落至 66.8%。</p>' +
-          (appState.noteSaved ? '<p style="margin-top:10px;padding:9px 12px;background:var(--soft);border-radius:6px;color:var(--ink)">已同步 Vell 回答摘录（附第 7 页图 3 链接）。</p>' : '') +
+          appState.savedNotes.map(function (key) {
+            var result = DEMO_TASKS[key];
+            return '<div style="margin-top:12px"><strong>' + esc(result.q) + '</strong>' + result.a +
+              '<button type="button" class="chat-src" data-saved-source="' + key + '">' + esc(result.src) + '</button></div>';
+          }).join('') +
         '</div>';
     } else if (appState.view === 'mindmap') {
       subL.innerHTML = '<span>思维导图 · 检索深度脉络</span>';
@@ -2656,26 +2608,21 @@ cd vell && pnpm install && pnpm desktop</pre>
         '<button type="button" class="app-nav-item" aria-current="page" data-app-open="pdf"><span>4.2 Effect of Retrieval Depth</span><span class="app-nav-cnt">7</span></button>';
     } else {
       comp.hidden = false;
-      var cur = CHAT_PRESETS[appState.askKey];
+      var cur = DEMO_TASKS[appState.askKey];
       $$('[data-ask-key]', appWin).forEach(function (c) {
-        c.setAttribute('aria-pressed', c.getAttribute('data-ask-key') === appState.askKey && !appState.customMsgs.length ? 'true' : 'false');
+        c.setAttribute('aria-pressed', c.getAttribute('data-ask-key') === appState.askKey ? 'true' : 'false');
       });
-      var extra = appState.customMsgs.map(function (m) {
-        return '<div class="chat-ask">' + esc(m.q) + '</div>' +
-          '<div class="chat-ans"><div style="margin-bottom:6px;font-size:13.5px">' + wordmark() + '</div><p>' + m.a + '</p></div>';
-      }).join('');
-
       chat.innerHTML =
-        '<div class="chat-ask">' + esc(cur.q) + '</div>' +
+        '<div><h3 class="app-task-title">' + esc(cur.q) + '</h3><p class="app-task-source">' + esc(cur.scope) + '</p></div>' +
         '<div class="chat-ans">' +
           '<div style="margin-bottom:7px;font-size:14px">' + wordmark() + '</div>' +
           cur.a +
           '<button type="button" class="chat-src" data-app-act="src-jump">' + ic('book-open', 'ic-sm') + '<span>' + esc(cur.src) + '</span></button>' +
           '<div style="display:flex;gap:7px;margin-top:12px;flex-wrap:wrap">' +
-            '<button type="button" class="app-btn-sm primary" data-app-act="use-in-tex">' + ic('file-pen', 'ic-sm') + (appState.inserted ? '查看文稿' : '用于文稿') + '</button>' +
-            '<button type="button" class="app-btn-sm" data-app-act="save-note">' + ic('notebook', 'ic-sm') + '存为笔记</button>' +
+            (appState.askKey === 'peak' ? '<button type="button" class="app-btn-sm primary" data-app-act="use-in-tex">' + ic('file-pen', 'ic-sm') + (appState.inserted ? '查看文稿' : '用于文稿') + '</button>' : '') +
+            '<button type="button" class="app-btn-sm" data-app-act="save-note">' + ic('notebook', 'ic-sm') + (appState.savedNotes.includes(appState.askKey) ? '查看笔记' : '存为笔记') + '</button>' +
           '</div>' +
-        '</div>' + extra;
+        '</div>';
     }
   }
 
@@ -2731,14 +2678,19 @@ cd vell && pnpm install && pnpm desktop</pre>
     var ak = e.target.closest('[data-ask-key]');
     if (ak) {
       appState.askKey = ak.getAttribute('data-ask-key');
-      appState.customMsgs = [];
-      var p = CHAT_PRESETS[appState.askKey];
+      var p = DEMO_TASKS[appState.askKey];
       appState.hl = p.hl;
       renderApp();
       if (appState.view === 'pdf') goAppView('pdf', { hl: p.hl, flash: true, history: false });
       return;
     }
 
+    var saved = e.target.closest('[data-saved-source]');
+    if (saved) {
+      var key = saved.getAttribute('data-saved-source');
+      goAppView(key === 'runs' ? 'experiments' : 'pdf', { hl: DEMO_TASKS[key].hl, flash: true, mpane: 'doc' });
+      return;
+    }
     var act = e.target.closest('[data-app-act]');
     if (!act) return;
     var k = act.getAttribute('data-app-act');
@@ -2757,26 +2709,13 @@ cd vell && pnpm install && pnpm desktop</pre>
       goAppView('pdf', { hl: 'peak', flash: true, ret: { view: from, label: '返回 ' + TAB_META[from].title } });
     } else if (k === 'src-jump') {
       if (appState.askKey === 'runs') goAppView('experiments', { mpane: 'doc' });
-      else goAppView('pdf', { hl: CHAT_PRESETS[appState.askKey].hl, flash: true, mpane: 'doc' });
+      else goAppView('pdf', { hl: DEMO_TASKS[appState.askKey].hl, flash: true, mpane: 'doc' });
     } else if (k === 'save-note') {
-      appState.noteSaved = true;
+      var added = !appState.savedNotes.includes(appState.askKey);
+      if (added) appState.savedNotes.push(appState.askKey);
       goAppView('notes', { mpane: 'doc' });
-      showToast('已存入项目笔记');
+      if (added) showToast('已存入项目笔记');
     }
-  });
-
-  $('#app-ask-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var inp = $('#app-ask-input');
-    var q = inp.value.trim();
-    if (!q) return;
-    inp.value = '';
-    appState.customMsgs.push({
-      q: q,
-      a: '已核对当前文献第 7 页与项目实验记录：重排序在 <em>k</em> = 8 时达到峰值 <strong>74.2%</strong>（run #042），<em>k</em> = 32 时回落至 <strong>66.8%</strong>（run #043）。写入文稿前需由你确认。'
-    });
-    renderApp();
-    $('#app-chat').scrollTop = $('#app-chat').scrollHeight;
   });
 
   // =========================================================================
@@ -3043,7 +2982,7 @@ cd vell && pnpm install && pnpm desktop</pre>
     } else {
       left.innerHTML =
         '<div style="font-weight:600;color:var(--ink);font-size:14.5px">对外共享 Vell（Streamable HTTP）</div>' +
-        '<p style="font-size:13px;color:var(--muted);margin-top:4px">默认关闭；开启读写授权时开放 65 个科研工具与 4 个提示模板，锁定或退出应用后令牌立即失效。</p>' +
+        '<p style="font-size:13px;color:var(--muted);margin-top:4px">默认关闭。可用的工具取决于共享项目与读写权限，锁定或退出应用后令牌失效。</p>' +
         '<pre class="code-pre">POST http://127.0.0.1:43819/mcp\nAuthorization: Bearer vell_session_***</pre>';
     }
 
@@ -3113,7 +3052,7 @@ cd vell && pnpm install && pnpm desktop</pre>
     { grp: '产品能力', scope: 'features', icon: 'scan', title: '架构图解与本机张量试算', sub: '贯通研究全程', app: null, sec: '#features' },
     { grp: '产品能力', scope: 'features', icon: 'pen-tool', title: '单栏 85 mm / 双栏 180 mm 科研绘图与思维导图', sub: '贯通研究全程', app: null, sec: '#features' },
     { grp: '产品能力', scope: 'features', icon: 'lock', title: '送审快照 Submission v3 与审稿意见溯源', sub: '经得起审稿追问', app: null, sec: '#traceability' },
-    { grp: '产品能力', scope: 'features', icon: 'shield', title: 'Codex CLI 隔离会话与双向 MCP（65 个工具）', sub: '开放，且受你节制', app: null, sec: '#open-mcp' },
+    { grp: '产品能力', scope: 'features', icon: 'shield', title: 'Codex CLI 隔离会话与双向 MCP 与工具授权', sub: '开放，且受你节制', app: null, sec: '#open-mcp' },
     { grp: '产品能力', scope: 'features', icon: 'download', title: '下载 Vell 0.41.3（macOS / Windows）', sub: '获取安装包或打开原型', app: null, sec: '#download' }
   ];
   var sState = { open: false, scope: 'all', q: '', idx: 0, hits: [] };

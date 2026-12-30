@@ -8,6 +8,7 @@ import {
 import type { BranchLine } from './branches'
 
 export type Appearance = { style: MindStyleId; layout: MindLayout }
+export const layoutNames = { side: '双向', right: '向右', left: '向左', down: '向下' }
 export const defaultAppearance: Appearance = { style: 'vell', layout: 'side' }
 
 export type StoredAppearance = Pick<MindMap, 'style' | 'layout'>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { pageLayout, selectionSources } from './spread'
-import { readingMaterial, studyPages, studyPrompt } from './study'
+import { readingMaterial, studyTarget, studyPrompt } from './study'
 
 describe('PDF page pairs', () => {
   it('keeps the actual page on narrow screens and for legacy papers', () => {
@@ -59,14 +59,13 @@ describe('PDF page pairs', () => {
   })
 })
 
-describe('PDF material preview', () => {
-  it('includes only the consecutive pages explicitly chosen', async () => {
-    const read = vi.fn(async (page: number) => '  p' + page + '\n')
-    expect(await studyPages(4, 2, 5, read)).toEqual([
-      { page: 4, text: '  p4\n' },
-      { page: 5, text: '  p5\n' },
-    ])
-    expect(read).toHaveBeenCalledTimes(2)
+describe('PDF task scope', () => {
+  it('uses the actual file and page without asking the reader to supply text', () => {
+    expect(studyTarget('p', 2, 9)).toEqual({ paperId: 'p', start: 1, count: 9, task: '精读' })
+    expect(studyTarget('p', 2, 9, { task: '复现提纲' })).toMatchObject({ start: 1, count: 9 })
+    expect(studyTarget('p', 2, 9, { task: '翻译' })).toMatchObject({ start: 2, count: 1, language: '中文' })
+    expect(studyTarget('p', 2, 9, { task: '架构图解' })).toMatchObject({ start: 2, count: 1 })
+    expect(studyTarget('p', 2, 90)).toMatchObject({ start: 2, count: 64 })
     const source = { paperId: 'id', page: 4, quote: '' }
     expect(readingMaterial('Study', source, '  p4\n')).toEqual({
       label: 'Study · 第 4 页',
@@ -76,21 +75,16 @@ describe('PDF material preview', () => {
     expect(studyPrompt('翻译', '日语')).toContain('日语')
     expect(studyPrompt('复现提纲', '中文')).toContain('待确认')
   })
-  it('rejects invalid ranges, missing text and failed page reads without substituting another page', async () => {
-    const read = vi.fn(async () => ' ')
+  it('rejects invalid ranges instead of silently switching pages', () => {
     for (const [start, count] of [
       [0, 1],
       [2, 1.1],
       [8, 3],
-      [3, 7],
       [1, 0],
     ]) {
-      await expect(studyPages(start, count, 9, read)).rejects.toThrow('范围')
+      expect(() => studyTarget('p', 1, 9, { scope: 'range', start, count })).toThrow('范围')
     }
-    expect(read).not.toHaveBeenCalled()
-    await expect(studyPages(5, 1, 9, read)).rejects.toThrow('第 5 页没有可选文字')
-    await expect(studyPages(4, 2, 9, async (n) => (n === 4 ? 'first' : Promise.reject()))).rejects.toThrow(
-      '无法读取第 5 页',
-    )
+    expect(() => studyTarget('p', 1, 90, { scope: 'full' })).toThrow('范围')
+    expect(() => studyTarget('p', 1, 9, { task: '架构图解', scope: 'full' })).toThrow('一页')
   })
 })

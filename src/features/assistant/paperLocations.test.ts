@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest'
 import { createProject, type Source } from '../../shared/model'
 import { matrixRequest } from '../library/matrixRequest'
-import { studyMaterials } from '../reader/study'
 import { createPaper } from '../workspace/shared'
 import type { Material } from './materialScope'
 import { locatePapers, readLocation } from './paperLocations'
@@ -36,12 +35,14 @@ it('当前页和选区仅传位置，读取选区不扩大为整页', () => {
   expect(readLocation(full.locations, { id: 'L1' }).result.text).toBe(page.text)
 })
 
-it('多页研读、项目与临时 PDF 按选择顺序编号，临时文件不伪造项目引用', () => {
+it('手动选择的项目与临时 PDF 按选择顺序编号，临时文件不伪造项目引用', () => {
   const { project, paper } = fixture()
-  const study = studyMaterials(paper.title, { paperId: paper.id, start: 1, count: 2, task: '精读' }, [
-    { page: 1, text: '首页正文' },
-    { page: 2, text: '第二页正文' },
-  ])!
+  const study = ['首页正文', '第二页正文'].map((text, i) => ({
+    source: { paperId: paper.id, page: i + 1, quote: '' },
+    text,
+    external: true,
+    label: paper.title,
+  }))
   const { locations, direct } = locatePapers(project, [
     ...study.map((m, i) => ({ ...m, id: 'study-' + i })),
     {

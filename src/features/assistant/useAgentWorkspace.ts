@@ -4,7 +4,7 @@ import { paperAt, type Project, type Workspace } from '../../shared/model'
 import { localEndpoint } from './shared'
 
 type Folder = { token: string; name: string }
-type Permission = { respond: (allow: boolean) => void }
+type Permission = { file?: string; items?: number; respond: (allow: boolean) => void }
 export type AssistantPreferences = Pick<Workspace, 'settings' | 'autoAllowProjectReads'>
 export type ProjectAccess = {
   folder?: Folder
@@ -38,6 +38,7 @@ export function useAgentWorkspace(
   const [permission, ask] = useState<Permission>()
   const [history, setHistory] = useState(new Set<string>())
   const consent = useRef(false)
+  const revokePending = useRef<(() => void) | undefined>(undefined)
   const folder = binding?.projectId === projectId ? binding.folder : undefined
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   const enabled = settings.tools !== false && !disabled
@@ -64,7 +65,7 @@ export function useAgentWorkspace(
     function reset() {
       consent.current = false
       setHistory(new Set())
-      ask(undefined)
+      revokePending.current?.()
     }
     reset()
     window.addEventListener('vell-cover', reset)
@@ -74,6 +75,7 @@ export function useAgentWorkspace(
   // The conversation keeps its project references. A new model needs its own grant.
   useEffect(() => {
     consent.current = false
+    revokePending.current?.()
   }, [settings.provider, settings.baseUrl, settings.model, settings.useSavedKey])
 
   function disable(value: boolean) {
@@ -106,21 +108,28 @@ export function useAgentWorkspace(
     }
   }
 
-  async function authorize(signal: AbortSignal) {
+  async function authorize(signal: AbortSignal, file?: string, items?: number) {
     if (signal.aborted || document.documentElement.dataset.vellLocked) return false
-    if (!remote || autoAllowProjectReads || consent.current) return true
+    // A single-file request never needs to re-enable general access to the project.
+    const askForFile = !!file && disabled
+    if (!askForFile && (!remote || autoAllowProjectReads || (!file && !items && consent.current))) return true
     return new Promise<boolean>((resolve) => {
       function cancel() {
         respond(false)
       }
       function respond(allowed: boolean) {
+        if (revokePending.current !== cancel) return
+        revokePending.current = undefined
         signal.removeEventListener('abort', cancel)
         ask(undefined)
-        consent.current = allowed && !signal.aborted && !document.documentElement.dataset.vellLocked
-        resolve(consent.current)
+        const approved = allowed && !signal.aborted && !document.documentElement.dataset.vellLocked
+        if (!file && !items) consent.current = approved
+        resolve(approved)
       }
+      revokePending.current?.()
+      revokePending.current = cancel
       signal.addEventListener('abort', cancel, { once: true })
-      ask({ respond })
+      ask({ file, items, respond })
     })
   }
 
@@ -145,6 +154,8 @@ export function useAgentWorkspace(
     disable,
     changeFolder,
     permission,
+    authorizeFile: authorize,
+    authorizeSelection: (signal: AbortSignal, count: number) => authorize(signal, undefined, count),
     remote,
     autoAllowProjectReads,
   }

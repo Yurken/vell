@@ -109,9 +109,9 @@ test('手动混合检索可找到同义表述，复用索引、失败回退，�
   await click(page, '运行混合检索')
   await expect(modal(page)).toContainText('保留关键词结果')
   await expect(modal(page).locator('.search-entry')).toContainText('精度有提高')
-  await click(page, '交给 Vell')
+  await click(page, '添加到任务')
   await expect(page.locator('.assistant-files')).toContainText('精度有提高')
-  await expect(page.getByRole('textbox', { name: '询问 Vell', exact: true })).toHaveValue('精度')
+  await expect(page.getByRole('textbox', { name: 'Vell 任务说明', exact: true })).toHaveValue('')
 })
 
 test('停止混合检索后丢弃在途结果，并停止发送后续段落', async ({ page }) => {

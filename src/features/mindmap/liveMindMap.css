@@ -1,0 +1,43 @@
+.mm-workspace {
+  height: 100%;
+  min-height: 0;
+}
+.mm-live {
+  outline: none;
+}
+.mm-live .mm-stage {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+}
+.mm-live .mm-bar {
+  gap: 10px;
+  font-size: 13px;
+  flex-wrap: nowrap;
+}
+.mm-live .mm-bar strong {
+  border-right: 1px solid var(--line);
+  padding-right: 10px;
+  flex: none;
+}
+.mm-live .mm-bar select {
+  width: auto;
+  min-width: 70px;
+}
+.mm-live .mm-status {
+  min-height: 43px;
+  font-variant-numeric: tabular-nums;
+}
+.mm-live .mm-status > svg {
+  margin-right: 6px;
+}
+.mm-live .me-tpc[data-writing] {
+  outline: 1px solid var(--muted);
+  outline-offset: 3px;
+}
+@container (max-width: 420px) {
+  .mm-live .mm-bar > strong,
+  .mm-live .mm-status > svg {
+    display: none;
+  }
+}

@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import type { Source, StudyTarget } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import type { ReaderProps } from './shared'
-import { StudyDialog } from './StudyDialog'
+import { StudyDialog, StudyProgress } from './StudyDialog'
 import { StudyComparison } from './StudyComparison'
 import { endPage, paperStudies, rangeLabel, taskLabel } from './studyRecords'
 import './study.css'
@@ -13,6 +13,7 @@ const Diagram = lazy(() => import('./guide/Diagram'))
 type Panel =
   | { mode: 'diagram'; page: number; rect?: Source['rect'] }
   | { mode: 'prepare'; initial?: StudyTarget }
+  | { mode: 'run'; id: string; target: StudyTarget }
   | { mode: 'shelf' }
   | { mode: 'view'; id: string; page?: number }
 type Stored = Pick<ReaderProps, 'paperId' | 'page' | 'studies' | 'studyId' | 'studyPage' | 'consumedStudy'>
@@ -40,7 +41,7 @@ function useStudyPanels(
   page: number,
   source?: { reader: ReaderProps; pdf: PDFDocumentProxy },
 ) {
-  const { prepare, deleteStudy } = source?.reader ?? {}
+  const { studyRunner: runner, deleteStudy } = source?.reader ?? {}
   const total = source?.pdf.numPages
   const [panel, set] = useState<Panel>()
   const shelf = useMemo(() => paperStudies(studies, paperId, total), [studies, paperId, total])
@@ -59,27 +60,56 @@ function useStudyPanels(
   const diagram = source?.reader.saveFigure
     ? (page: number, rect?: Source['rect']) => set({ mode: 'diagram', page, rect })
     : undefined
-  const start = () => set({ mode: 'prepare' })
+  const active = runner?.latest
+  const start = () => {
+    if (active?.busy && active.study?.paperId === paperId)
+      set({ mode: 'run', id: active.id, target: active.study })
+    else set({ mode: 'prepare' })
+  }
+  const run = (target: StudyTarget) => {
+    if (runner && target.paperId === paperId) set({ mode: 'run', target, id: runner.start(target) })
+  }
+  const resume = (target: StudyTarget) => {
+    if (runner && !runner.issue && !runner.blocked) {
+      try {
+        return run(target)
+      } catch {
+        // Let the task picker explain unavailable settings or a changed scope.
+      }
+    }
+    set({ mode: 'prepare', initial: target })
+  }
   const close = () => set(undefined)
   const browse = () => set({ mode: 'shelf' })
   function content() {
     if (!panel) return null
-    if (panel.mode === 'prepare' && prepare && source)
+    if (panel.mode === 'prepare' && runner && source)
       return (
         <StudyDialog
-          pdf={source.pdf}
+          runner={runner}
+          total={source.pdf.numPages}
           paperId={paperId}
-          title={source.reader.title ?? ''}
           page={page}
           close={close}
-          prepare={prepare}
+          run={run}
           diagram={diagram}
           initial={panel.initial}
-          records={shelf.length}
+          records={shelf}
+          view={(id) => set({ mode: 'view', id })}
           browse={browse}
         />
       )
-    const record = panel.mode === 'view' && shelf.find((r) => r.id === panel.id)
+    const record = (panel.mode === 'view' || panel.mode === 'run') && shelf.find((r) => r.id === panel.id)
+    if (panel.mode === 'run' && !record && runner)
+      return (
+        <StudyProgress
+          runner={runner}
+          id={panel.id}
+          close={close}
+          retry={() => resume(panel.target)}
+          adjust={() => set({ mode: 'prepare', initial: panel.target })}
+        />
+      )
     const remove =
       record && deleteStudy
         ? () => {
@@ -145,7 +175,7 @@ function useStudyPanels(
           onInsert={source.reader.onInsert}
           diagram={diagram}
           remove={remove}
-          resume={prepare ? (initial) => set({ mode: 'prepare', initial }) : undefined}
+          resume={runner ? resume : undefined}
         />
       )
     return (
@@ -169,7 +199,7 @@ function useStudyPanels(
             </button>
           ))}
         </div>
-        {prepare && (
+        {runner && (
           <div className="actions">
             <button className="btn" onClick={start}>
               新建研读
@@ -181,7 +211,7 @@ function useStudyPanels(
   }
   return {
     diagram: diagram && ((s: Source) => diagram(s.page, s.rect)),
-    open: prepare ? start : shelf.length ? browse : undefined,
+    open: runner ? start : shelf.length ? browse : undefined,
     dialog: content(),
   }
 }

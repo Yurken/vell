@@ -13,7 +13,7 @@ import {
   type Motion,
 } from './drawingPlan'
 import { currentDrawing, type DrawingSession } from './drawingSession'
-import './liveDrawing.css'
+import { DrawingPointer } from './DrawingPointer'
 
 const inks = ['#315dc3', '#008566', '#a044ae', '#be5318', '#137a94', '#b63557', '#5944bf', '#706422']
 
@@ -83,36 +83,7 @@ function Pointer({ step, time, sheet }: { step: Motion; time: number; sheet: Dia
           />
         )}
       </svg>
-      <div
-        className="drawing-pointer"
-        aria-hidden
-        data-cursor={cursor + 1}
-        data-left={x > 0.8 || undefined}
-        data-up={y > 0.84 || undefined}
-        style={{ color, left: x * 100 + '%', top: y * 100 + '%', opacity: Math.min(1, 0.5 + time * 6) }}
-      >
-        {travel === 1 && action < 1 && (
-          <i
-            style={{
-              opacity: 1 - action,
-              transform: 'translate(-50%,-50%) scale(' + (0.52 + action * 0.8) + ')',
-            }}
-          />
-        )}
-        <svg width="20" height="23" viewBox="0 0 20 23">
-          <path
-            d="M1 1 18 12.3 9.8 13.2 5.4 21Z"
-            fill="currentColor"
-            stroke="#fff"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span style={{ backgroundColor: color }}>
-          <b>Vell </b>
-          {cursor + 1}
-        </span>
-      </div>
+      <DrawingPointer {...{ x, y, color, cursor, time, travel, action }} />
     </>
   )
 }

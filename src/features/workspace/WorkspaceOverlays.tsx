@@ -13,6 +13,7 @@ import { ReturnAction } from './ReturnAction'
 const AnnotationUses = lazy(() => import('../annotations/AnnotationUses'))
 const Discovery = lazy(() => import('../library/Discovery').then((m) => ({ default: m.Discovery })))
 const ToolPanel = lazy(() => import('../tools/ToolPanel'))
+const CompileDialog = lazy(() => import('../writing/CompileDialog').then((m) => ({ default: m.CompileDialog })))
 const InsertDialog = lazy(() => import('../writing/InsertDialog').then((m) => ({ default: m.InsertDialog })))
 const RunPreview = lazy(() => import('../experiments/RunPreview').then((m) => ({ default: m.RunPreview })))
 
@@ -85,6 +86,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         </Suspense>
       )}
       <Suspense fallback={null}>
+        {workflow.compilePreview && <CompileDialog project={project} {...workflow.compilePreview} />}
         {workflow.drops.pending && (
           <DropDialog
             temporaryKey={temporaryKey}
@@ -208,13 +210,13 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         {overlay === 'projects' && (
           <ProjectDialog workspace={workspace} actions={workflow.projectSwitch} onClose={close} />
         )}
-        {overlay === 'settings' && (
+        {(overlay === 'settings' || workflow.nestedSettings) && (
           <Settings
             initial={workspace.settings}
             apiKey={apiKey}
             workspace={workspace}
             apply={applySettings}
-            onClose={close}
+            onClose={workflow.closeSettings}
           />
         )}
       </Suspense>

@@ -11,45 +11,88 @@
   z-index: 1;
   flex-wrap: wrap;
 }
-.manuscript,
-.tex {
-  width: min(100%, 840px);
-  padding: clamp(30px, 5vw, 70px) clamp(34px, 5vw, 75px);
+.writebar .compile-draft {
+  background: var(--cta);
+  color: var(--on);
+}
+.writebar .compile-draft:hover {
+  opacity: 0.87;
+}
+.writebar .compile-draft svg {
+  width: 14px;
+  height: 14px;
+}
+.manuscript {
+  width: min(100%, 900px);
+  padding: 28px clamp(38px, 5vw, 70px) 56px;
   margin: auto;
+  --tex-font: 15px/1.8 'SF Mono', Consolas, monospace;
 }
-.tex {
-  overflow-wrap: anywhere;
+.tex-generated,
+.tex-field,
+.tex-field input,
+.paragraph textarea {
+  font: var(--tex-font);
+}
+.tex-generated,
+.tex-field {
+  color: var(--muted);
+}
+.tex-generated {
+  user-select: text;
   white-space: pre-wrap;
-  font:
-    14px/1.9 'SF Mono',
-    Consolas,
-    monospace;
+  overflow-wrap: anywhere;
 }
-.manuscript > input {
-  width: 100%;
-  font-size: 26px;
-  font-weight: 650;
-  letter-spacing: -0.5px;
-  margin-bottom: 30px;
+.tex-opening,
+.paragraph {
+  margin-bottom: 15px;
 }
-.manuscript > input:focus,
+.tex-bibliography {
+  margin-block: 16px;
+}
+.tex-field {
+  display: flex;
+  align-items: baseline;
+}
+.tex-field input,
+.paragraph textarea {
+  color: var(--ink);
+  padding: 0;
+  min-width: 0;
+}
+.tex-field input,
+.tex-field textarea {
+  flex: 0 1 auto;
+  field-sizing: content;
+  min-width: min(6em, 40%);
+}
+.tex-field input {
+  font-weight: 600;
+}
+.tex-field:focus-within {
+  color: var(--body);
+}
+.tex-field input:focus,
 .paragraph textarea:focus {
   outline: none;
 }
 .paragraph {
   position: relative;
-  margin: 0 0 19px;
 }
 .paragraph textarea {
-  font: 17px/1.94 var(--roman);
   overflow: hidden;
   resize: none;
-  width: 100%;
   display: block;
 }
+.paragraph:not(.section) textarea {
+  width: 100%;
+}
 .paragraph.section textarea {
-  font: 600 19px/1.5 var(--font);
-  margin-top: 30px;
+  font-weight: 600;
+}
+.tex-issue {
+  font-size: 13px;
+  color: var(--muted);
 }
 .delete-block {
   position: absolute;
@@ -125,9 +168,6 @@
     gap: 1px;
     padding-inline: 6px;
   }
-  .writebar .segments button {
-    padding-inline: 7px;
-  }
   .writebar .ghost {
     padding-inline: 5px;
   }
@@ -135,8 +175,5 @@
 @container (max-width:399px) {
   .writebar .icon {
     width: 26px;
-  }
-  .writebar .segments button {
-    padding-inline: 5px;
   }
 }

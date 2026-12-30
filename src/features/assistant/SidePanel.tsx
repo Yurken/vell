@@ -124,10 +124,10 @@ export function SidePanel({
           <div className="row assistant-actions" {...drag}>
             {!codex && a.mode === 'assist' && (
               <>
-                <ToolbarIcon label="对话记录" disabled={!!a.running} onClick={() => setHistory(true)}>
+                <ToolbarIcon label="任务记录" disabled={!!a.running} onClick={() => setHistory(true)}>
                   <History />
                 </ToolbarIcon>
-                <ToolbarIcon label="新对话" disabled={!!a.running} onClick={a.newConversation}>
+                <ToolbarIcon label="新会话" disabled={!!a.running} onClick={a.newConversation}>
                   <SquarePen />
                 </ToolbarIcon>
               </>
@@ -215,9 +215,9 @@ export function SidePanel({
           </div>
           {a.archive ? (
             <div className="row between archived">
-              <span className="muted">历史对话</span>
+              <span className="muted">历史会话</span>
               <button className="btn" onClick={() => a.setArchive(undefined)}>
-                返回当前对话
+                返回当前会话
               </button>
             </div>
           ) : (

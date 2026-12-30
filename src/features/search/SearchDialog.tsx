@@ -75,6 +75,14 @@ function ProjectSearch({
 }: LocalProps) {
   const state = useProjectSearch(p, localQuery, workspaceSearch.blocked)
   const { q, picked, select, expanded, expand, list, pending, result, choices, lost, toggle, save } = state
+  function handleReferences(attachReferences = false) {
+    prepare({
+      attachReferences,
+      onAccepted: () => leave(),
+      prompt: '核对所选资料及其依据，区分已有结论、证据和待验证的问题。',
+      materials: picked.map((item) => materialForQuestion(p, item)),
+    })
+  }
   function leave(row?: Result) {
     save(row)
     onClose()
@@ -153,18 +161,11 @@ function ProjectSearch({
           >
             批量入稿
           </button>
-          <button
-            className="btn primary"
-            onClick={() => {
-              prepare({
-                onAccepted: () => leave(),
-                isolated: true,
-                prompt: q.trim() || '核对所选资料及其依据。',
-                materials: picked.map((item) => materialForQuestion(p, item)),
-              })
-            }}
-          >
-            交给 Vell
+          <button className="btn" onClick={() => handleReferences(true)}>
+            添加到任务
+          </button>
+          <button className="btn primary" onClick={() => handleReferences()}>
+            核对所选资料
           </button>
         </div>
       )}

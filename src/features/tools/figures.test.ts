@@ -163,7 +163,7 @@ describe('实验插图贯通文稿和导出', () => {
     const { p, d, image, read } = await setup()
     const zip = unzipSync(await exportDraft(p, d))
     expect(zip['figures/1-2.png']).toEqual(bytes)
-    expect(strFromU8(zip['1-分析.md'])).toContain('![插图](figures/1-2.png)')
+    expect(zip['1-分析.md']).toBeUndefined()
     expect(strFromU8(zip['1-分析.tex'])).toBe(asTex(p, d))
     expect(asTex(p, d)).toContain('keepaspectratio]{figures/1-2.png}')
     const source = unzipSync(await exportDraft(p, d, true))

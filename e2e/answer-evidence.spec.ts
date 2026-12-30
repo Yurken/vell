@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { button, calls, project, setup, send } from './assistantFixture'
+import { button, calls, project, reads, setup, send } from './assistantFixture'
 
 const go = (p: Page, label: string) => p.locator('#left .nav').filter({ hasText: label }).first().click()
 const dialog = (p: Page, name: string) => p.getByRole('dialog', { name, exact: true })
@@ -47,7 +47,14 @@ async function prepare(p: Page, withPapers: boolean) {
   await expect(button(p, '预览插入')).toBeVisible()
   const current = await project(p)
   const request = (await calls(p))[0]
-  expect(request.prompt).toContain('77%')
+  expect(request.prompt).not.toContain('77%')
+  const evidence = (await reads(p))
+    .filter((item) => item.id.startsWith('M'))
+    .map((item) => item.text)
+    .join(' ')
+  expect(evidence).toContain('77%')
+  expect(evidence).toContain('82%')
+  expect(evidence).not.toMatch(/仅本地运行日志|未选项|99%/)
   expect(request.prompt).not.toMatch(/仅本地运行日志|未选项|runId|baseline/)
   for (const run of current.runs) expect(JSON.stringify(request)).not.toContain(run.id)
   expect(current.messages.at(-1)?.runChoices).toHaveLength(2)

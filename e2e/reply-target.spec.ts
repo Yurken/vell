@@ -1,3 +1,4 @@
+import { mockPaperReads, type PaperRequest } from './assistantFixture'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { openModelSettings } from './openModelSettings'
 
@@ -8,6 +9,7 @@ const go = (p: Page, name: string) => p.locator('#left .nav').filter({ hasText: 
 
 // Pause the transport so the researcher can continue editing another response.
 async function pauseModel(p: Page) {
+  await mockPaperReads(p)
   await p.evaluate(() => {
     const callbacks = new Map<number, (value: unknown) => void>()
     let id = 0
@@ -22,17 +24,23 @@ async function pauseModel(p: Page) {
           callbacks.delete(n)
         },
         async invoke(name: string, args: { request: Record<string, unknown>; onEvent: { id: number } }) {
+          if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
           if (name !== 'start_assistant') throw Error(name)
           const { request, onEvent } = args
           const send = callbacks.get(onEvent.id)!
           sessionStorage.setItem('last-reply', JSON.stringify(request))
           send({ index: 0, message: { ...request, type: 'started' } })
+          let index = 1
+          const material = await window.paperReads.run(request as PaperRequest, (event) =>
+            send({ index: index++, message: { ...request, ...event } }),
+          )
+          sessionStorage.setItem('reply-materials', JSON.stringify(material))
           await new Promise<void>((resolve) =>
             window.addEventListener('finish-reply', () => resolve(), { once: true }),
           )
-          send({ index: 1, message: { ...request, type: 'delta', text: '我方已补充抽样依据。' } })
-          send({ index: 2, message: { ...request, type: 'done' } })
-          send({ index: 3, end: true })
+          send({ index: index++, message: { ...request, type: 'delta', text: '我方已补充抽样依据。' } })
+          send({ index: index++, message: { ...request, type: 'done' } })
+          send({ index, end: true })
         },
       },
     })
@@ -70,23 +78,13 @@ async function setup(p: Page) {
   await p.getByLabel('关联段落').selectOption({ index: 1 })
   await pauseModel(p)
   await button(p, '起草回复').click()
-  await button(p, '本次资料').click()
-  const scope = p.getByRole('dialog', { name: '本次资料' })
-  await expect(button(scope, '移除 回复草稿')).toHaveCount(1)
-  await button(scope, '移除 回复草稿').click()
-  await expect(scope).not.toContainText('手写初稿')
-  await button(scope, '确认范围').click()
-  await expect(button(p, '移除 回复草稿')).toHaveCount(0)
-  await button(p, '发送').click()
   await expect
-    .poll(() => p.evaluate(() => sessionStorage.getItem('last-reply')))
+    .poll(() => p.evaluate(() => sessionStorage.getItem('reply-materials')))
     .toContain('请解释样本选择。')
+  const actual = await p.evaluate(() => JSON.parse(sessionStorage.getItem('reply-materials')!))
+  expect(actual.map((m: { text: string }) => m.text)).toEqual(['请解释样本选择。', '第一轮送审原文。'])
   const sent = await p.evaluate(() => sessionStorage.getItem('last-reply'))
-  const { prompt } = JSON.parse(sent!) as { prompt: string }
-  expect(JSON.parse(prompt.split('\n').at(-1)!)).toEqual([
-    { label: '审稿意见', text: '请解释样本选择。' },
-    { label: '送审原文', text: '第一轮送审原文。' },
-  ])
+  expect(sent).not.toMatch(/第一轮送审原文|请解释样本选择/)
   expect(sent).not.toMatch(
     /手写初稿|第二条|请说明参数|commentId|submissionId|replyOrigin|baseline|replyTarget/,
   )

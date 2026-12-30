@@ -1,4 +1,5 @@
 import type { Block, Draft } from '../../shared/model'
+import { texInput } from './texInput'
 import { safeMath } from './texMath'
 
 export const escapeTex = (s: string) =>
@@ -23,8 +24,8 @@ function display(value: string) {
 export function equationLabels(blocks: Block[]) {
   const labels = new Map<string, number>()
   for (const b of blocks) {
-    if (b.section || !b.text.includes('$$')) continue
-    const key = display(b.text.trim())?.label
+    if (b.section || (!b.text.includes('$$') && !b.text.includes('\\begin{equation}'))) continue
+    const key = display(texInput(b.text).trim())?.label
     if (key) labels.set(key, 1 + (labels.get(key) ?? 0))
   }
   return labels
@@ -52,8 +53,8 @@ function table(value: string) {
 }
 
 export function texParagraph(block: Block, labels: Map<string, number>) {
-  const raw = block.text.replace(/\r\n/g, '\n')
-  if (block.section) return { body: escapeTex(raw), kind: 'section' }
+  if (block.section) return { body: escapeTex(block.text.replace(/\r\n/g, '\n')), kind: 'section' }
+  const raw = texInput(block.text)
   const trimmed = raw.trim()
   if (trimmed.startsWith('$$')) {
     const eq = display(trimmed)
@@ -66,6 +67,10 @@ export function texParagraph(block: Block, labels: Map<string, number>) {
     return { body: '\\[' + eq.math + '\\]', kind: 'display', issue: eq.label ? '公式编号重复' : undefined }
   }
   let issue = ''
+  function literal(text: string) {
+    if (!issue && /\\(?:[a-zA-Z]+|[[(])/.test(text)) issue = '未支持的命令按原文保留'
+    return escapeTex(text)
+  }
   function inline(text: string) {
     let output = '',
       start = 0
@@ -78,10 +83,10 @@ export function texParagraph(block: Block, labels: Map<string, number>) {
         issue = key ? '公式编号未找到或重复' : '公式按原文保留'
         continue
       }
-      output += escapeTex(text.slice(start, match.index)) + token
+      output += literal(text.slice(start, match.index)) + token
       start = match.index + token.length
     }
-    return output + escapeTex(text.slice(start))
+    return output + literal(text.slice(start))
   }
   const grid = table(trimmed)
   if (grid) {

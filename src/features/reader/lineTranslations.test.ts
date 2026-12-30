@@ -48,7 +48,8 @@ it('按视觉行合并单词和上标，保留真正选中的半行及 UTF-16 �
   expect(p.lines).toHaveLength(3)
   expect(p.text.slice(lines[1].start, lines[1].end)).toBe('experi')
   const prompt = linePrompt(lines, '英语')
-  expect(prompt).toContain('A2 in')
+  expect(prompt).not.toContain('A2 in')
+  expect(prompt).toContain('L1')
   for (const secret of ['See', 'ments', 'other column', paperId]) expect(prompt).not.toContain(secret)
 })
 

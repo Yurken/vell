@@ -296,12 +296,27 @@ async fn codex_uses_task_scoped_workspace_tools_and_anonymous_positions() {
     .to_string()
     .contains(&token));
 
+    let mut file = data.clone();
+    file["workspace"] = json!({"study":{"paper":2,"start":7,"count":1}});
+    file["readOnly"] = json!(true);
+    file["history"] = json!([]);
+    let mut study = native::prepare(file).unwrap();
+    super::super::workspace::attach(&mut study, &state, &pool).unwrap();
+    let config = thread_params(Path::new("."), "default", Some(&study));
+    let list = config["dynamicTools"].as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().any(|t| t["name"] == "read_paper"));
+    assert!(config["developerInstructions"]
+        .as_str()
+        .unwrap()
+        .contains("paper:2"));
     data.as_object_mut().unwrap().remove("workspace");
     data["locationCount"] = json!(1);
+    data["materialCount"] = json!(2);
     let mut task = native::prepare(data).unwrap();
     super::super::workspace::attach(&mut task, &state, &pool).unwrap();
     let tools = thread_params(Path::new("."), "default", Some(&task))["dynamicTools"].to_string();
-    assert!(tools.contains("read_location"));
+    assert!(tools.contains("read_location") && tools.contains("read_material"));
     assert!(!tools.contains("list_project") && !tools.contains("read_file"));
 }
 

@@ -6,15 +6,20 @@ import { type Skill, type Destination, usedName, validSkill } from './skills'
 type FillProps = {
   item: Skill
   repeat: boolean
-  apply: (text: string, repeat: boolean) => void
+  canExecute: boolean
+  instruction?: string
+  apply: (text: string, repeat: boolean, execute: boolean) => void
 }
 
-export function FillSkill({ item, repeat, apply }: FillProps) {
+export function FillSkill({ item, repeat, apply, canExecute, instruction }: FillProps) {
   const template = item.template
   const [values, setValues] = useState(new Map<string, string>())
   const [again, setAgain] = useState(repeat)
   const fields = variables(template.text)
   const rendered = renderTemplate(template.text, values)
+  const task = instruction?.trim() ? instruction.trimEnd() + '\n\n' + rendered : rendered
+  const invalid =
+    !!template.disabled || fields.some((field) => !values.get(field)?.trim()) || task.length > 64000
   return (
     <>
       <div className="scroller results stack">
@@ -29,9 +34,9 @@ export function FillSkill({ item, repeat, apply }: FillProps) {
             />
           </label>
         ))}
-        <p className="quote">{rendered}</p>
+        <p className="quote">{task}</p>
       </div>
-      {rendered.length > 64000 && (
+      {task.length > 64000 && (
         <p role="alert" className="red">
           内容超过 64,000 字符，请缩短变量值。
         </p>
@@ -39,19 +44,22 @@ export function FillSkill({ item, repeat, apply }: FillProps) {
       <div className="row between wrap">
         <label className="row">
           <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />
-          在本次对话中连续使用
+          在本次会话中连续使用
         </label>
-        <button
-          className="btn primary"
-          disabled={
-            !!template.disabled ||
-            fields.some((field) => !values.get(field)?.trim()) ||
-            rendered.length > 64000
-          }
-          onClick={() => apply(rendered, again)}
-        >
-          填入问题
-        </button>
+        <div className="row">
+          <button
+            className={canExecute ? 'btn' : 'btn primary'}
+            disabled={invalid}
+            onClick={() => apply(rendered, again, false)}
+          >
+            编辑任务说明
+          </button>
+          {canExecute && (
+            <button className="btn primary" disabled={invalid} onClick={() => apply(rendered, again, true)}>
+              执行技能
+            </button>
+          )}
+        </div>
       </div>
     </>
   )

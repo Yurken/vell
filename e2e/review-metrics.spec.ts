@@ -1,3 +1,4 @@
+import { connectAgent, completedMaterials } from './assistantFixture'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Workspace } from '../src/shared/model'
 import { project, question } from './assistantFixture'
@@ -141,6 +142,7 @@ test('从核对材料追加加权计算，原关联实验保持，重启去重�
 
 test('取消不绑定段落，重新打开不保留计算选项，只把明确授权的审稿意见带入 Vell', async ({ page }) => {
   await setup(page)
+  await connectAgent(page)
   const box = await chooseParagraph(page)
   await calculation(box).check()
   await expect(preview(box)).toHaveText(detailed)
@@ -152,19 +154,16 @@ test('取消不绑定段落，重新打开不保留计算选项，只把明确�
   await samples(box).check()
   await expect(preview(box)).toHaveText(summary + '\n每次样本数为 10、30。')
   await page.keyboard.press('Escape')
-  await button(view, '交给 Vell').click()
+  await button(view, '选择核对资料').click()
   const consent = dialog(page, '选择核对资料')
   await consent.getByLabel('审稿意见', { exact: true }).check()
-  await button(consent, '带入 Vell').click()
-  await button(page, '本次资料').click()
-  const scope = dialog(page, '本次资料')
-  await scope.getByRole('button', { name: /^范围预览/ }).click()
-  await expect(scope).toContainText(opinion)
-  await expect(scope).not.toContainText(/85%|70%|90%|82%|405|999|随机种子|每次样本数|private-|感谢审稿人/)
-  await page.keyboard.press('Escape')
+  await button(consent, '开始核对').click()
+  const actual = await completedMaterials(page)
+  expect(actual).toContain(opinion)
+  expect(actual).not.toMatch(/85%|70%|90%|82%|405|999|随机种子|每次样本数|private-|感谢审稿人/)
   await expect(reply(page)).toHaveValue(original)
   await expect(paragraph(page)).toHaveValue('')
-  await expect(page.locator('.exchange')).toHaveCount(0)
+  await expect(page.locator('.exchange')).toHaveCount(1)
 })
 
 test('关联段落手改数字须先核对差异，默认仅追加原汇总结果与规则', async ({ page }) => {
