@@ -2,7 +2,7 @@
 
 面向 Windows 和 macOS 的科研工作区。文献、笔记、实验、文稿和投稿记录按项目组织，研究者可以从正文中的引用回到原文，也可以从审稿意见找到对应的实验记录。
 
-**桌面开发版 0.40.0**　面向 macOS 与 Windows。下方 HTML 用于演示，桌面安装包尚未公开发布。
+**桌面开发版 0.40.0**　[下载安装包与校验文件](https://github.com/Yurken/vell/releases/latest)。支持 macOS（Apple 芯片）和 Windows x64（离线版、精简版）。安装包未签名，macOS 版未公证。
 
 ## 从文献到返修
 
