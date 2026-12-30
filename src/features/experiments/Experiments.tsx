@@ -116,7 +116,7 @@ function ProjectRuns({ project, edit, go, prepare, pick, onInsertRun, openSource
       {project.supplement && (
         <SupplementPanel project={project} flow={supplement} openRelated={setDetailId} />
       )}
-      <DirectoryBar local={local} importLog={(file) => void openLog(file)} />
+      <DirectoryBar local={local} openGit={() => go('git')} importLog={(file) => void openLog(file)} />
       {selected.length >= 2 && (
         <Comparison
           runs={selected}

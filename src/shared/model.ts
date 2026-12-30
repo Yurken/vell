@@ -71,6 +71,14 @@ export type Source = {
   end?: number
 }
 
+export type LineTranslation = {
+  id: string
+  source: Pick<Source, 'paperId' | 'page' | 'quote'> & { start: number; end: number }
+  language: string
+  text: string
+  hidden?: boolean
+}
+
 export type Theme = 'light' | 'dark' | 'system'
 export type Tab =
   | 'home'
@@ -78,6 +86,7 @@ export type Tab =
   | 'notes'
   | 'mindmap'
   | 'experiments'
+  | 'git'
   | 'plots'
   | 'write'
   | 'submission'
@@ -86,6 +95,7 @@ export type Tab =
   | `pdf:${string}`
 export interface Paper {
   studies?: StudyRecord[]
+  lineTranslations?: LineTranslation[]
   id: string
   title: string
   fileName: string

@@ -62,7 +62,7 @@ export function AgendaDialog({ project, open, close }: Props) {
           导出日历
         </button>
       </div>
-      {includeTitles && <span className="quiet">计划标题取首个非空行，最多 {titleLimit} 个字符。</span>}
+      {includeTitles && <span className="hint">计划标题取首个非空行，最多 {titleLimit} 个字符。</span>}
       {error && (
         <div className="red" role="alert">
           未能生成日历，请重试。

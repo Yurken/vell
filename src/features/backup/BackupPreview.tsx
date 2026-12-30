@@ -84,18 +84,20 @@ export function BackupPreview({ backup: b }: { backup: ReturnType<typeof useBack
         )}
         {p.legacy?.issues.map((item) => <div key={item}>{item}</div>)}
         {p.legacy && (
-          <div className="muted">
+          <div className="hint">
             {!!p.legacy.counts.wiki_pages && 'Wiki 页面转为笔记。'}
             {!!p.legacy.counts.surveys && '综述转为文稿。'}
             旧版设置、对话、索引和代码会话留在原处。
           </div>
         )}
       </div>
-      <div>
-        {selection?.selected.size ?? p.projects.length} 个项目副本
-        {p.draft && ' · 原件已在本机核对'}
-        {files.length ? ' · 原件去重后 ' + size(files.reduce((n, f) => n + f.size, 0)) : ''}
-        。保留现有项目和本机设置。
+      <div className="field-group">
+        <strong>
+          {selection?.selected.size ?? p.projects.length} 个项目副本
+          {p.draft && ' · 原件已在本机核对'}
+          {files.length ? ' · 原件去重后 ' + size(files.reduce((n, f) => n + f.size, 0)) : ''}
+        </strong>
+        <p className="hint">保留现有项目和本机设置。</p>
       </div>
       <div className="actions">
         <button className="btn" disabled={!!b.busy} onClick={b.back}>

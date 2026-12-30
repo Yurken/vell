@@ -18,7 +18,8 @@ function links(view: Tab, shortcuts: boolean, hiddenTabs: Tab[] = []) {
 
 test('主导航和快捷入口分开显示，隐藏全部快捷入口后不留空组', () => {
   const main = links(paperTab('a'), false)
-  expect(main.match(/<button /g)).toHaveLength(8)
+  expect(main.match(/<button /g)).toHaveLength(9)
+  expect(main).toContain('aria-label="Git 仓库"')
   expect(main).toContain('aria-label="项目概览"')
   expect(main).not.toContain('研究计划')
   expect(pages.map(([, name]) => name)).not.toContain('研究计划')

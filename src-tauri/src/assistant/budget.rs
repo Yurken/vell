@@ -25,6 +25,9 @@ pub(crate) fn limits(data: &Value) -> (usize, usize) {
     let (rounds, tools) = if agent(data) {
         let extra = (data["contextWindow"].as_u64().unwrap_or(0) as usize / 8192).min(20);
         (16 + extra, 32 + 2 * extra)
+    } else if data["visualTools"] == true && data["imageSizes"].is_array() {
+        // A small opening layout and up to seven independently checked sections.
+        (11, 14)
     } else {
         (6, 12)
     };
@@ -77,14 +80,29 @@ fn trim_output(field: &mut Value, excess: &mut usize) -> bool {
     true
 }
 
-pub(super) fn payload(
+fn encrypted_overhead(body: &Value, field: &str) -> usize {
+    body[field]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["type"] == "reasoning")
+        .filter_map(|row| row["encrypted_content"].as_str())
+        .map(|enc| {
+            let raw = estimate(enc);
+            raw.saturating_sub((raw / 16).min(1024))
+        })
+        .sum()
+}
+
+pub(crate) fn payload(
     data: &Value,
+    images: &super::super::chat_images::Images,
     defs: &[Value],
     previous: &[Value],
     closing: bool,
     pressure: bool,
 ) -> Result<(Value, usize, usize), String> {
-    let mut body = super::messages::payload(data, defs, previous);
+    let mut body = super::messages::payload(data, defs, previous, !images.is_empty());
     let field = if data["provider"] == "responses" {
         "input"
     } else {
@@ -107,7 +125,12 @@ pub(super) fn payload(
         *prompt = json!(format!("{}\n{note}", prompt.as_str().unwrap_or_default()));
     }
     let capacity = data["contextWindow"].as_u64().unwrap_or(32768) as usize;
-    let reserve = (capacity / 5).min(4096);
+    let anthropic_visual = data["provider"] == "anthropic" && super::tools::visual::enabled(data);
+    let reserve = if anthropic_visual {
+        (capacity / 4).clamp(1, 16384).max((capacity / 5).min(4096))
+    } else {
+        (capacity / 5).min(4096)
+    };
     let max = if pressure {
         capacity * 3 / 5
     } else {
@@ -116,7 +139,11 @@ pub(super) fn payload(
     if data["provider"] == "anthropic" {
         body["max_tokens"] = json!(reserve);
     }
-    let mut used = estimate(&body.to_string());
+    // Attach bytes after trimming text. The estimate uses rendered dimensions.
+    let cost = |body: &Value| {
+        estimate(&body.to_string()).saturating_sub(encrypted_overhead(body, field)) + images.tokens
+    };
+    let mut used = cost(&body);
     let mut excess = used.saturating_sub(max);
     let mut pruned = 0;
     if excess > 0 {
@@ -140,7 +167,7 @@ pub(super) fn payload(
                 break;
             }
         }
-        used = estimate(&body.to_string());
+        used = cost(&body);
         // Only remove whole old history pairs, never the current prompt or tool calls.
         let first = usize::from(data["provider"] == "openai");
         let mut pairs = data["history"].as_array().map_or(0, Vec::len) / 2;
@@ -148,13 +175,39 @@ pub(super) fn payload(
             body[field].as_array_mut().unwrap().drain(first..first + 2);
             pairs -= 1;
             pruned += 1;
-            used = estimate(&body.to_string());
+            used = cost(&body);
+        }
+        if used > max {
+            let start = body[field].as_array().unwrap().len() - previous.len();
+            let end = body[field].as_array().unwrap().len();
+            for i in start..end {
+                let has_reasoning = body[field][i]
+                    .get("reasoning_content")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty());
+                if has_reasoning {
+                    body[field][i]["reasoning_content"] = json!("");
+                    pruned += 1;
+                    used = cost(&body);
+                    if used <= max {
+                        break;
+                    }
+                }
+            }
         }
         if used > max {
             return Err(
                 "当前问题与工具记录仍超出上下文预算，请缩小资料范围或核对模型容量。".into(),
             );
         }
+    }
+    if !images.is_empty() {
+        let index = body[field].as_array().unwrap().len() - previous.len() - 1;
+        body[field][index]["content"] = super::messages::image_content(
+            data["provider"].as_str().unwrap_or_default(),
+            &data["prompt"],
+            &images.inline,
+        );
     }
     Ok((body, used, pruned))
 }
@@ -252,7 +305,8 @@ mod tests {
                     json!({"role":"tool","tool_call_id":"r1","content":old}),
                 ],
             };
-            let (body, used, pruned) = payload(&data, &[], &rows, true, false).unwrap();
+            let (body, used, pruned) =
+                payload(&data, &Default::default(), &[], &rows, true, false).unwrap();
             assert!(body.get("tools").is_none());
             assert_eq!(pruned, 1);
             assert!(used < 4096);
@@ -300,5 +354,69 @@ mod tests {
         let (steps, calls) = limits(&json!({"corpus":{"pages":vec![true;64]}}));
         assert!(steps > 64 && calls > 64);
         assert!(limits(&json!({"locationCount":256})).1 <= 320);
+    }
+
+    #[test]
+    fn encrypted_reasoning_and_prior_traces_do_not_exhaust_multi_step_drawing_budget() {
+        let encrypted = "A".repeat(96_000);
+        let responses_data = json!({
+            "provider":"responses","model":"x","tools":true,"visualTools":true,
+            "prompt":"绘制Transformer原图，一比一复刻","contextWindow":32768
+        });
+        let rows = vec![
+            json!({"type":"reasoning","id":"rs_1","encrypted_content":encrypted,"summary":[]}),
+            json!({"type":"function_call","id":"fc_1","call_id":"c1","name":"list_actions","arguments":"{}"}),
+            json!({"type":"function_call_output","call_id":"c1","output":"{\"status\":\"drawing\"}"}),
+        ];
+        let (_, used, pruned) = payload(
+            &responses_data,
+            &Default::default(),
+            &[],
+            &rows,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(pruned, 0);
+        assert!(used < 4096);
+
+        let chat_data = json!({
+            "provider":"openai","model":"x","tools":true,"visualTools":true,
+            "prompt":"绘制Transformer原图，一比一复刻","contextWindow":8192
+        });
+        let trace = "推演坐标".repeat(2200);
+        let chat_rows = vec![
+            json!({"role":"assistant","content":null,"reasoning_content":trace,"tool_calls":[{"id":"c1"}]}),
+            json!({"role":"tool","tool_call_id":"c1","content":"{\"nextPart\":2}"}),
+            json!({"role":"assistant","content":null,"reasoning_content":"保留最新推演","tool_calls":[{"id":"c2"}]}),
+            json!({"role":"tool","tool_call_id":"c2","content":"{\"nextPart\":3}"}),
+        ];
+        let (body, _, pruned) = payload(
+            &chat_data,
+            &Default::default(),
+            &[],
+            &chat_rows,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(pruned, 1);
+        assert_eq!(body["messages"][2]["reasoning_content"], "");
+        assert_eq!(body["messages"][4]["reasoning_content"], "保留最新推演");
+
+        let anthropic_visual = json!({
+            "provider":"anthropic","model":"x","tools":true,"visualTools":true,
+            "prompt":"绘制Transformer原图","contextWindow":65536
+        });
+        let (body, _, _) = payload(
+            &anthropic_visual,
+            &Default::default(),
+            &[],
+            &[],
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(body["max_tokens"], 16384);
     }
 }

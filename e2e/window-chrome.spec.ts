@@ -246,6 +246,9 @@ for (const mac of [true, false]) {
     const shortcuts = page.getByRole('region', { name: '快捷键' })
     await expect(shortcuts.locator('dt').first()).toHaveText('搜索')
     await expect(shortcuts.locator('kbd').first()).toHaveText(mac ? '⌘ K' : 'Ctrl + K')
+    await expect(shortcuts.locator('.row').filter({ hasText: '撤销标注' }).locator('kbd')).toHaveText(
+      mac ? '⌘ Z' : 'Ctrl + Z',
+    )
     await expect(shortcuts.getByText(mac ? '⌥ ⇧ V' : 'Alt + Shift + V', { exact: true })).toBeVisible()
     await expect(shortcuts.getByRole('heading')).toHaveText([
       '工作区',

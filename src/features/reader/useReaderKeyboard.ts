@@ -7,6 +7,7 @@ type KeyboardState = Pick<ReaderProps, 'page' | 'onPage' | 'zoom' | 'onZoom'> & 
   count: number
   rowHeight: number
   clearSelection: () => void
+  undoAnnotation?: () => void
   pane: React.RefObject<HTMLDivElement | null>
 }
 
@@ -20,6 +21,7 @@ export function useReaderKeyboard({
   rowHeight,
   pane,
   clearSelection,
+  undoAnnotation,
 }: KeyboardState) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -45,6 +47,12 @@ export function useReaderKeyboard({
       if (editable && !editable.closest('.rd-root')) return
       if (event.ctrlKey || event.metaKey) {
         switch (event.key.toLowerCase()) {
+          case 'z':
+            if (!owner || editable || !undoAnnotation || event.shiftKey || (event.ctrlKey && event.metaKey))
+              return
+            event.preventDefault()
+            if (!event.repeat) undoAnnotation()
+            break
           case 'f':
             event.preventDefault()
             find.show()
@@ -94,5 +102,5 @@ export function useReaderKeyboard({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [page, onPage, zoom, onZoom, find, count, rowHeight, pane, clearSelection])
+  }, [page, onPage, zoom, onZoom, find, count, rowHeight, pane, clearSelection, undoAnnotation])
 }

@@ -43,7 +43,8 @@ export async function exportVisual(p: Project, args: Args, guard: () => void) {
       guard()
       return saveText(name + '.svg', xml, 'image/svg+xml')
     }
-    const bytes = await plotPng(svg, plot.width, 300)
+    if (format === 'png_canvas' && plot.kind !== 'diagram') throw Error('按画布尺寸导出仅适用于示意图。')
+    const bytes = await plotPng(svg, plot.width, format === 'png_canvas' ? 'canvas' : 300)
     guard()
     return savePackage('png', bytes, name)
   } finally {

@@ -136,7 +136,7 @@ fn visual_proposals_are_opt_in_and_do_not_expand_read_permissions() {
         let previous = allowed(&request);
         request["visualTools"] = json!(true);
         let mut next = allowed(&request);
-        for name in ["propose_diagram", "propose_mindmap"] {
+        for name in ["propose_diagram", "propose_drawing", "propose_mindmap"] {
             assert!(next.contains(&name));
             next.retain(|tool| *tool != name);
         }
@@ -147,6 +147,80 @@ fn visual_proposals_are_opt_in_and_do_not_expand_read_permissions() {
             &request
         ));
     }
+}
+
+#[test]
+fn reference_drawing_uses_modules_and_rejects_unbound_references() {
+    let request = json!({"tools":true,"visualTools":true,"imageSizes":[[800,500]]});
+    let mut proposals = Proposals::default();
+    let name = "propose_drawing";
+    assert!(!allowed(&request).contains(&"propose_trace"));
+    let plan = "G outer 10 20 760 430 10 222222 ffffff\nN input 20 30 100 60 5 000000 eeeeee 18 222222 r Input\nP graph line 200 30 100 60 2266aa 5 70 10\nT @out 410 60 20 222222 r Output\nE input.R graph.L 222222 2\nE graph.R out.L 222222 2";
+    let args = |drawing: &str| json!({"title":"图示","width":800,"height":500,"drawing":drawing});
+    for bad in [
+        "E input.R missing.L 222222 2",
+        "E input.T input.B 222222 2",
+        "G input 50 60 100 50 5 - -",
+        "P p line 10 10 60 55 222222 0 101",
+    ] {
+        rejected(invoke(
+            &request,
+            name,
+            args(&format!("{plan}\n{bad}")),
+            &mut proposals,
+        ));
+    }
+    let output = invoke(&request, name, args(plan), &mut proposals);
+    assert!(!output.error);
+    assert!(visual::permitted(&output.events[0], &request));
+    rejected(invoke(&request, name, args(plan), &mut proposals));
+}
+
+#[test]
+fn partial_diagrams_share_only_the_validated_prefix_of_one_turn() {
+    let request = json!({"tools":true,"visualTools":true,"imageSizes":[[800,500]]});
+    let name = "propose_drawing";
+    let mut proposals = Proposals::default();
+    let part = |i, last, line: &str| json!({"title":"图示","width":800,"height":500,"drawing":line,"part":i,"last":last});
+    let frame = part(1,false,"G group 10 20 760 430 10 222222 ffffff\nN a 30 60 110 50 6 000000 ffffff 18 222222 b Input");
+    let finish = part(
+        2,
+        true,
+        "T @b 410 60 20 222222 r Output\nE a.R b.L 222222 2",
+    );
+    rejected(invoke(&request, name, finish.clone(), &mut proposals));
+    let first = invoke(&request, name, frame.clone(), &mut proposals);
+    assert_eq!(first.events[0]["drawingPart"], 1);
+    assert!(visual::permitted(&first.events[0], &request));
+    assert!(!visual::permitted(
+        &first.events[0],
+        &json!({"tools":false,"visualTools":true})
+    ));
+    rejected(invoke(&request, name, frame, &mut proposals));
+    rejected(invoke(
+        &request,
+        name,
+        part(2, true, "E a.R missing.L 222222 2"),
+        &mut proposals,
+    ));
+    rejected(invoke(
+        &request,
+        name,
+        finish.clone(),
+        &mut Proposals::default(),
+    ));
+    let done = invoke(&request, name, finish.clone(), &mut proposals);
+    assert!(!done.error);
+    assert_eq!(
+        done.events[0]["visual"]["drawing"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .count(),
+        4
+    );
+    assert!(done.events[0].get("drawingPart").is_none());
+    rejected(invoke(&request, name, finish, &mut proposals));
 }
 
 #[test]
@@ -346,4 +420,41 @@ fn batch_reader_only_visits_selected_rows_and_continues_at_the_first_unread_page
     let second = batch(json!({"offset":1,"count":2}), &mut proposed);
     assert_eq!(second.events[0]["pages"], json!([1]));
     assert!(serde_json::from_str::<Value>(&second.text).unwrap()["nextOffset"].is_null());
+}
+
+#[test]
+fn reference_drawing_is_scoped_and_shares_one_diagram_preview() {
+    let req = json!({"tools":true,"visualTools":true});
+    let mut proposals = Proposals::default();
+    let drawing = json!({"title":"竖版参考图","width":2000,"height":3000,"drawing":"T 300 300 40 000000 r 输入\nA 225588 3 400 300 500 300"});
+    for patch in [
+        json!({"width":0}),
+        json!({"height":20001}),
+        json!({"drawing":"<svg/>"}),
+        json!({"drawing":"B 1800 100 300 200 12 225588 ffffff"}),
+        json!({"drawing":"T 300 300 40 badhex r 输入"}),
+        json!({"drawing":"I unknown 100 100 80 80 225588"}),
+        json!({"drawing":"A 225588 3 400 300 400 300"}),
+        json!({"projectId":"outside"}),
+    ] {
+        let mut invalid = drawing.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        rejected(invoke(&req, "propose_drawing", invalid, &mut proposals));
+    }
+    let output = invoke(&req, "propose_drawing", drawing, &mut proposals);
+    assert!(!output.error);
+    assert!(visual::permitted(&output.events[0], &req));
+    assert!(!visual::permitted(
+        &output.events[0],
+        &json!({"tools":false,"visualTools":true})
+    ));
+    rejected(invoke(
+        &req,
+        "propose_diagram",
+        json!({"title":"重复","nodes":["a","b"],"edges":[{"from":1,"to":2}]}),
+        &mut proposals,
+    ));
 }

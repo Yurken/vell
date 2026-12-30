@@ -161,6 +161,13 @@ describe('project archive', () => {
     original.settings.baseUrl = 'https://fixture.invalid/private-service'
     original.projects.push(createProject('独立研究'))
     const paper = createPaper(await token(pdf), '测试.pdf', bytes.length)
+    paper.lineTranslations = [{
+      id: 'line',
+      source: { paperId: paper.id, page: 2, start: 3, end: 10, quote: 'results' },
+      language: '中文',
+      text: '研究结果',
+      hidden: true,
+    }]
     for (const p of original.projects) p.papers.push(paper)
     currentProject(original).notes.push({
       id: 'n',
@@ -182,6 +189,19 @@ describe('project archive', () => {
     expect(restored.active).not.toBe(original.active)
     expect(restored.projects[0].name).toBe('我的研究（副本）')
     expect(restored.projects[0].notes[0].source?.paperId).toBe(paper.id)
+    expect(restored.projects[0].papers[0].lineTranslations).toEqual(paper.lineTranslations)
+    const line = paper.lineTranslations[0]
+    for (const bad of [
+      [line, line],
+      [{ ...line, hidden: 'no' }],
+      [{ ...line, source: { ...line.source, paperId: 'a'.repeat(64) } }],
+      [{ ...line, source: { ...line.source, end: 2 } }],
+    ]) {
+      const invalid = JSON.parse(raw)
+      invalid.projects[0].papers[0].lineTranslations = bad
+      expect(() => decodeManifest(JSON.stringify(invalid))).toThrow()
+      expect(() => parseWorkspace(JSON.stringify({ ...original, projects: invalid.projects }))).toThrow()
+    }
   })
 
   it('rejects broken envelopes, missing blobs, forged names, content and duplicate project IDs', async () => {

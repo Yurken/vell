@@ -1,12 +1,14 @@
 import {
   BookOpen,
   BookText,
+  Eye,
   File,
   ChevronDown,
   ChevronUp,
   CornerUpLeft,
   List,
   LayoutGrid,
+  Languages,
   Link2,
   Highlighter,
   MessagesSquare,
@@ -16,6 +18,7 @@ import {
   Quote,
   Search,
 } from 'lucide-react'
+import { useEffect } from 'react'
 import { Tool } from './ReaderTool'
 import { ReaderFindBar } from './ReaderFindBar'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
@@ -28,11 +31,58 @@ import type { pageLayout } from './spread'
 
 type PageProps = Pick<ReaderProps, 'page' | 'onPage'> & { count: number }
 
-type ControlProps = PageProps & Pick<ReaderProps, 'zoom' | 'onZoom' | 'spread' | 'onSpread'> & {
-  layout: ReturnType<typeof pageLayout>
+type ControlProps = PageProps &
+  Pick<ReaderProps, 'zoom' | 'onZoom' | 'spread' | 'onSpread'> & {
+    layout: ReturnType<typeof pageLayout>
+    peek?: (on: boolean) => void
+  }
+
+function HoldOriginal({ peek }: { peek: (on: boolean) => void }) {
+  useEffect(() => {
+    const reset = () => peek(false)
+    window.addEventListener('blur', reset)
+    return () => {
+      window.removeEventListener('blur', reset)
+      reset()
+    }
+  }, [peek])
+  return (
+    <ToolbarIcon
+      label="按住看原文"
+      className="rd-peek"
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        peek(true)
+      }}
+      onPointerUp={() => peek(false)}
+      onPointerCancel={() => peek(false)}
+      onLostPointerCapture={() => peek(false)}
+      onKeyDown={(event) => {
+        if (event.key === ' ' || event.key === 'Enter') {
+          event.preventDefault()
+          peek(true)
+        }
+      }}
+      onKeyUp={() => peek(false)}
+      onBlurCapture={() => peek(false)}
+    >
+      <Eye />
+    </ToolbarIcon>
+  )
 }
 
-export function ReaderControls({ page, onPage, count, zoom, onZoom, layout, spread, onSpread }: ControlProps) {
+export function ReaderControls({
+  page,
+  onPage,
+  count,
+  zoom,
+  onZoom,
+  layout,
+  spread,
+  onSpread,
+  peek,
+}: ControlProps) {
   const { previous, next, available } = layout
   return (
     <div className="rd-controls" role="group" aria-label="翻页与缩放">
@@ -66,6 +116,7 @@ export function ReaderControls({ page, onPage, count, zoom, onZoom, layout, spre
         <Tool icon={ChevronDown} label="下一页" disabled={!next} action={() => next && onPage(next)} />
       </div>
       <div>
+        {peek && <HoldOriginal peek={peek} />}
         {onSpread && count > 1 && (
           <ToolbarIcon
             label={spread ? '单页阅读' : '双页阅读'}
@@ -103,15 +154,17 @@ export function ReaderControls({ page, onPage, count, zoom, onZoom, layout, spre
   )
 }
 
-type Props = PageProps & Pick<ReaderProps, 'onBack' | 'backLabel' | 'onReferences'> & {
-  study?: () => void
-  outline?: () => void
-  find: FindState
-  clip: () => void
-  quote: () => void
-  tools: AnnotationTools
-  canAnnotate: boolean
-}
+type Props = PageProps &
+  Pick<ReaderProps, 'onBack' | 'backLabel' | 'onReferences'> & {
+    study?: () => void
+    translations?: () => void
+    outline?: () => void
+    find: FindState
+    clip: () => void
+    quote: () => void
+    tools: AnnotationTools
+    canAnnotate: boolean
+  }
 
 export function ReaderToolbar({
   page,
@@ -126,6 +179,7 @@ export function ReaderToolbar({
   tools,
   canAnnotate,
   study,
+  translations,
   onReferences,
 }: Props) {
   return (
@@ -136,6 +190,7 @@ export function ReaderToolbar({
           {outline && <Tool icon={List} label="文献目录" action={outline} />}
           <Tool icon={Search} label="查找文内文字" action={find.open ? find.close : find.show} />
           {study && <Tool icon={BookText} label="研读文献" action={study} />}
+          {translations && <Tool icon={Languages} label="原位译文" action={translations} />}
           {onReferences && <Tool icon={Link2} label="引用位置" action={() => onReferences(page, count)} />}
           {canAnnotate && (
             <ToolbarIcon

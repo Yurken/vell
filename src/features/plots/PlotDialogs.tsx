@@ -140,7 +140,7 @@ export function DataDialog({
             <FileUp />
             {busy ? '正在读取' : '选择文件'}
           </button>
-          <span className="muted cut">{file.name || 'UTF-8 · 最多 512 KiB'}</span>
+          <span className={file.name ? 'muted cut' : 'hint'}>{file.name || 'UTF-8 · 最多 512 KiB'}</span>
         </div>
       )}
       {method === 'runs' && (
@@ -157,7 +157,7 @@ export function DataDialog({
               <option value="all">全部实验</option>
               {!!project.compareRuns?.length && <option value="selected">已勾选的实验</option>}
             </select>
-            <span className="muted">仅导入已记录的数值指标，单位不同的指标分列。</span>
+            <span className="hint">仅导入已记录的数值指标，单位不同的指标分列。</span>
           </div>
         </>
       )}
@@ -218,7 +218,7 @@ export function OutputDialog({
 }) {
   const [target, setTarget] = useState(() => destination(currentDraft(project)))
   const [caption, setCaption] = useState(plot.kind === 'diagram' ? plot.name : plot.title || plot.name)
-  const [format, setFormat] = useState<'svg' | 300 | 600>('svg')
+  const [format, setFormat] = useState<'svg' | 'canvas' | 300 | 600>('svg')
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   async function submit() {
@@ -239,10 +239,12 @@ export function OutputDialog({
   const size =
     format === 'svg' || insert
       ? plot.width + ' × ' + Number(((plot.width * box.height) / box.width).toFixed(1)) + ' mm'
-      : Math.round((plot.width * format) / 25.4) +
-        ' × ' +
-        Math.round((((plot.width * format) / 25.4) * box.height) / box.width) +
-        ' px'
+      : format === 'canvas'
+        ? box.width + ' × ' + box.height + ' px'
+        : Math.round((plot.width * format) / 25.4) +
+          ' × ' +
+          Math.round((((plot.width * format) / 25.4) * box.height) / box.width) +
+          ' px'
   return (
     <Dialog
       compact={!insert}
@@ -274,20 +276,29 @@ export function OutputDialog({
             value={format}
             data-focus
             disabled={busy}
-            onChange={(e) =>
-              setFormat(e.target.value === 'svg' ? 'svg' : e.target.value === '300' ? 300 : 600)
-            }
+            onChange={(e) => {
+              const value = e.target.value
+              setFormat(value === 'svg' || value === 'canvas' ? value : value === '300' ? 300 : 600)
+            }}
           >
             <option value="svg">SVG 矢量图</option>
+            {plot.kind === 'diagram' && <option value="canvas">PNG · 画布尺寸</option>}
             <option value="300">PNG · 300 dpi</option>
             <option value="600">PNG · 600 dpi</option>
           </select>
         </label>
       )}
-      <p className="muted">
-        {size}
-        {insert && ' · 插入 300 dpi 的 PNG 快照，原图修改后文稿不会同步变化。'}
-      </p>
+      <div className="field-group">
+        <span className="muted">
+          {size}
+          {insert && ' · PNG · 300 dpi'}
+        </span>
+        {insert && (
+          <p className="hint">
+            插入的是快照，<strong>修改原图后文稿不会同步更新。</strong>
+          </p>
+        )}
+      </div>
       {error && (
         <p className="red" role="alert">
           {error}

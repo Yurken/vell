@@ -32,6 +32,33 @@ async function jumpToSeven(page: Page) {
   await expect(reader(page).locator('.rd-sheet[aria-current=page] .rd-text')).toContainText(quote)
 }
 
+test('阅读器渲染失败时保留分屏文稿和导航，重试只重开文献', async ({ page }) => {
+  await openPdf(page)
+  await jumpToSeven(page)
+  await page.evaluate(() => {
+    const observe = ResizeObserver.prototype.observe
+    ResizeObserver.prototype.observe = function (target, options) {
+      if (target.matches('.split-paper .rd-pane')) {
+        ResizeObserver.prototype.observe = observe
+        throw Error('模拟阅读器挂载失败')
+      }
+      observe.call(this, target, options)
+    }
+  })
+  await page.getByRole('button', { name: '分屏写作', exact: true }).click()
+  const split = page.locator('.split-paper')
+  await expect(split.getByRole('alert')).toContainText('暂时无法显示这篇文献')
+  await expect(sidebar(page)).toBeVisible()
+  const draft = page.getByLabel('段落正文')
+  await draft.fill('重试阅读器时保留这段文字')
+  const original = await draft.elementHandle()
+  await split.getByRole('button', { name: '重新打开文献' }).click()
+  await expect(split.locator('.rd-sheet[aria-current=page] .rd-text')).toContainText(quote)
+  await expect(number(page)).toHaveValue('7')
+  expect(await original?.evaluate((el) => el.isConnected)).toBe(true)
+  await expect(draft).toHaveValue('重试阅读器时保留这段文字')
+})
+
 test('PDF 原句在摘录、引文和文稿往返后仍可定位和撤销', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))

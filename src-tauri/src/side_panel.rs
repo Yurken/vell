@@ -111,6 +111,9 @@ pub fn window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             let _ = window.emit_to(MAIN, CLOSED, ());
         }
         MAIN => {
+            if let Some(console) = window.try_state::<crate::assistant::coding::CodingState>() {
+                console.set_locked(true);
+            }
             let _ = destroy_panel(window.app_handle());
         }
         _ => {}

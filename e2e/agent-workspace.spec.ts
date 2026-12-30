@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { button, project, question, send, setup } from './assistantFixture'
+import { button, pastePictures, project, question, send, setup } from './assistantFixture'
 import { fillNote } from './noteEditor'
 import { openModelSettings } from './openModelSettings'
+import { metadataPaper } from './metadataPaper'
+import { diagramReference } from './diagramReference'
 
 type Request = {
   taskId: string
@@ -20,10 +22,13 @@ type Result = {
   ok: boolean
   result: {
     plotId?: string
+    nextPart?: number
+    drawing?: { outcome: string }
     status?: string
     noteId?: string
+    translationId?: string
     actions?: string[][]
-    items?: { id: string }[]
+    items?: { id: string; plotId?: string }[]
     text?: string
     page?: number
   }
@@ -83,6 +88,11 @@ async function bridge(page: Page) {
             }
             if (command === 'export_package') {
               const data = args as unknown as Uint8Array
+              if (data[0] === 137 && data[1] === 80) {
+                const png = new DataView(data.buffer, data.byteOffset, data.byteLength)
+                sessionStorage.setItem('exported-png', png.getUint32(16) + 'x' + png.getUint32(20))
+                return true
+              }
               if (data[0] !== 80 || data[1] !== 75 || data.length < 2000) throw Error('无效的 PPT')
               sessionStorage.setItem('ppt-size', String(data.length))
               return true
@@ -123,6 +133,27 @@ async function bridge(page: Page) {
                 : '未找到导图'
             }
             const focus = request.workspace?.focus
+            if (request.actionTools && focus && request.prompt === '在第一行下翻译原文') {
+              const list = await tool('list_actions', { query: '原位翻译' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_save_line_translation')?.[0]
+              if (!name) throw Error('未找到原位翻译')
+              const paperId = 'paper:' + focus.paper
+              const original = await tool('read_paper', { id: paperId, page: 1 })
+              const quote = original.result.text?.split('\n')[0]
+              const args = { source: { paperId, page: 1, quote }, language: '中文', text: '已定位的证据' }
+              const unsafe = await tool('run_action', { name, args: { ...args, projectId: 'other' } })
+              if (unsafe.ok) throw Error('工具越权')
+              const saved = await tool('run_action', { name, args })
+              const translationId = saved.result.translationId
+              const read = await tool('run_action', { name: 'vell_list_line_translations', args: {} })
+              if (translationId && read.result.items?.[0]?.id === translationId) {
+                const hide = await tool('run_action', {
+                  name: 'vell_set_line_translation',
+                  args: { paperId, translationId, action: 'hide' },
+                })
+                if (hide.result.status === 'cancelled') text = '已插入译文，取消收起'
+              }
+            }
             if (request.actionTools && request.prompt === '切换到另一个模型') {
               const name = 'vell_switch_model'
               const catalog = await tool('list_actions', { name })
@@ -140,16 +171,133 @@ async function bridge(page: Page) {
               const result = await tool('run_action', { name, args: {} })
               text = result.result.status === 'opened' ? '项目目录已打开' : '已取消打开'
             }
+            if (request.actionTools && request.prompt === '请仅描摹轮廓') {
+              const catalog = await tool('list_actions', { query: '描摹轮廓' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_trace_diagram')?.[0]
+              if (!name) throw Error('未找到描摹轮廓')
+              for (const args of [{ path: 'private.png' }, { projectId: 'outside' }])
+                if ((await tool('run_action', { name, args })).ok) throw Error('拒绝越权失败')
+              const output = await tool('run_action', { name, args: { title: '重绘结果', cursors: 4 } })
+              text = '已取消重绘'
+              if (output.result.status === 'saved' && output.result.plotId) {
+                const read = await tool('run_action', {
+                  name: 'vell_list_visuals', args: { plotId: output.result.plotId },
+                })
+                const summary = JSON.stringify(read.result)
+                if (summary.includes('outline') && !summary.includes('contours')) text = '已核对矢量图'
+              }
+            }
+            if (request.actionTools && request.prompt === '分批绘制') {
+              const catalog = await tool('list_actions', { query: '实时绘图' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_stream_diagram')?.[0]
+              if (!name) throw Error('缺少实时绘图工具')
+              const args = {
+                title: '模型',
+                width: 1000,
+                height: 600,
+                part: 1,
+                last: false,
+                drawing: 'T 200 100 22 223344 b 输入',
+              }
+              if ((await tool('run_action', { name, args: { ...args, projectId: 'outside' } })).ok)
+                throw Error('越权')
+              const start = await tool('run_action', { name, args })
+              text = '取消实时绘图'
+              if (start.result.status === 'drawing') {
+                const end = await tool('run_action', {
+                  name,
+                  args: {
+                    part: start.result.nextPart,
+                    last: true,
+                    drawing: 'T 750 100 22 223344 b 输出\nA 223344 2 300 100 650 100',
+                  },
+                })
+                if (end.result.status === 'saved' && end.result.plotId) {
+                  const read = await tool('run_action', {
+                    name: 'vell_list_visuals',
+                    args: { plotId: end.result.plotId },
+                  })
+                  text = JSON.stringify(read.result).includes('输出') ? '实时绘图已核对' : '未找到结果'
+                }
+              }
+            }
+            if (request.actionTools && request.prompt === '多光标回放') {
+              const list = await tool('run_action', { name: 'vell_list_visuals', args: { kind: 'plot' } })
+              const plotId = list.result.items?.[0].plotId
+              const replay = await tool('run_action', {
+                name: 'vell_replay_diagram',
+                args: { plotId, cursors: 3 },
+              })
+              text = replay.result.status === 'completed' ? '已完成回放' : '未完成回放'
+            }
+            if (request.actionTools && request.prompt === '多光标绘制和修订') {
+              const catalog = await tool('list_actions', { query: '多光标' })
+              if (!catalog.result.actions?.some(([id]) => id === 'vell_edit_diagram'))
+                throw Error('未发现多光标绘制')
+              const name = 'vell_create_diagram'
+              const args = {
+                title: '多路检索',
+                cursors: 3,
+                nodes: ['图像', '文本', '融合', '检索'],
+                edges: [
+                  { from: 1, to: 3 },
+                  { from: 2, to: 3 },
+                  { from: 3, to: 4 },
+                ],
+              }
+              const unsafe = await tool('run_action', { name, args: { ...args, projectId: 'outside' } })
+              if (unsafe.ok) throw Error('越权未被拒绝')
+              const created = await tool('run_action', { name, args })
+              const plotId = created.result.plotId
+              text = '已取消绘制'
+              if (created.result.drawing?.outcome === 'taken_over') {
+                const denied = await tool('run_action', {
+                  name: 'vell_edit_diagram',
+                  args: { plotId, changes: [{ node: 1, label: '自动改写' }] },
+                })
+                if (denied.ok) throw Error('接管后仍在继续修改')
+                text = '画布已交还'
+              } else if (plotId) {
+                const changed = await tool('run_action', {
+                  name: 'vell_edit_diagram',
+                  args: {
+                    plotId,
+                    cursors: 2,
+                    changes: [
+                      { node: 1, label: '视觉' },
+                      { node: 2, label: '语言' },
+                    ],
+                  },
+                })
+                if (changed.result.status === 'saved') {
+                  const read = await tool('run_action', { name: 'vell_list_visuals', args: { plotId } })
+                  text = JSON.stringify(read.result).includes('视觉') ? '已核对新标签' : '未找到新标签'
+                }
+              }
+            }
             if (request.actionTools && request.prompt === '画图并导出') {
               const figure = await tool('run_action', {
                 name: 'vell_create_diagram',
-                args: { title: '论文框架', nodes: ['时序查询', '子图推理'], edges: [{ from: 1, to: 2 }] },
+                args: {
+                  title: '论文框架',
+                  nodes: ['时序查询', '子图推理'],
+                  edges: [{ from: 1, to: 2 }],
+                  canvasWidth: 720,
+                  height: 960,
+                },
               })
               const result = await tool('run_action', {
                 name: 'vell_export_visual',
                 args: { plotId: figure.result.plotId, format: 'svg' },
               })
-              text = result.result.status === 'saved' ? '已导出框架图' : '未导出框架图'
+              const png = await tool('run_action', {
+                name: 'vell_export_visual',
+                args: { plotId: figure.result.plotId, format: 'png_canvas' },
+              })
+              text =
+                result.result.status === 'saved' && png.result.status === 'saved'
+                  ? '已导出框架图'
+                  : '未导出框架图'
             }
             if (request.actionTools && request.prompt === '做笔记并生成汇报') {
               const catalog = await tool('list_actions', {})
@@ -165,6 +313,13 @@ async function bridge(page: Page) {
                 text = slides.result.status === 'saved' ? '汇报已保存' : '未保存汇报'
               }
             }
+            if (request.actionTools && request.prompt === '请我补一张图片') {
+              const list = await tool('list_actions', { query: '粘贴图片' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_codex')?.[0]
+              if (!name) throw Error('未找到粘贴图片操作')
+              const result = await tool('run_action', { name, args: { action: 'pasteImage' } })
+              text = result.result.status === 'completed' ? '已添加到下轮草稿' : '没有添加图片'
+            }
             if (request.actionTools && request.prompt === '临时看一份文本') {
               const result = await tool('run_action', { name: 'vell_read_temporary', args: {} })
               text = result.result.text ?? '未读取'
@@ -174,6 +329,49 @@ async function bridge(page: Page) {
               await tool('read_paper', { id, page: 1 })
               const read = await tool('read_paper', { id, page: focus.page })
               if (read.ok) text = 'xERTE 通过时序子图和注意力对候选实体排序。'
+            }
+            if (request.visualTools && request.prompt.includes('原样复刻所附图片')) {
+              if (request.actionTools || request.workspace) throw Error('贴图不应扩大项目权限')
+              const frame = {
+                title: '按图复刻',
+                width: 800,
+                height: 450,
+                drawing: 'G encoder 20 20 450 350 10 111111 ffffff',
+              }
+              emit({ type: 'tool', name: 'propose_drawing', drawingPart: 1, visual: frame })
+              await new Promise<void>((resolve) =>
+                window.addEventListener('fixture-next-drawing', () => resolve(), { once: true }),
+              )
+              emit({
+                type: 'tool',
+                name: 'propose_drawing',
+                visual: {
+                  title: '按图复刻',
+                  width: 800,
+                  height: 450,
+                  drawing: [
+                    'G encoder 20 20 450 350 10 111111 ffffff',
+                    'N heading 20 20 450 45 0 - 315590 24 ffffff b Encoder',
+                    'G block 40 90 400 200 8 001122 ffffff',
+                    'N input 80 150 130 60 8 112244 ffefee 20 111111 r Input',
+                    'P chart bars 290 150 80 60 115599 20 80 55',
+                    'T 325 238 18 222222 r Scores',
+                    'N result 560 150 140 60 8 220011 eeeeff 20 111111 r Output',
+                    'E input.R chart.L 223355 2',
+                    'E chart.R result.L 223355 2',
+                  ].join('\n'),
+                },
+              })
+              await new Promise<void>((resolve) =>
+                window.addEventListener('fixture-finish-drawing', () => resolve(), { once: true }),
+              )
+              text = ''
+            }
+            if (request.visualTools && request.prompt.includes('按参考图重绘')) {
+              if (request.actionTools || request.workspace) throw Error('贴图不应扩大项目权限')
+              const visual = JSON.parse(sessionStorage.getItem('test-drawing')!)
+              emit({ type: 'tool', name: 'propose_drawing', visual })
+              text = ''
             }
             if (request.visualTools && request.prompt === '用绘画画此文档核心图') {
               emit({
@@ -366,6 +564,24 @@ test('窄窗暗色下可拒绝读取，切换项目不沿用文件夹，返回�
   await expect(page.getByRole('dialog')).toContainText('未关联项目文件夹')
   await page.keyboard.press('Escape')
   await expect(button(page, '关联项目文件夹')).toBeVisible()
+})
+
+test('助手发现原位翻译、核对原文和写入结果，在同一轮用译文编号继续操作并尊重取消', async ({ page }) => {
+  await setup(page)
+  await page.locator('input[type=file][accept*="pdf" i]').setInputFiles(metadataPaper('article.pdf', 'v1'))
+  await expect(page.locator('.rd-text')).toContainText('Anchored evidence')
+  await bridge(page)
+  await send(page, '在第一行下翻译原文')
+  const save = page.getByRole('dialog', { name: '保存 PDF 原位翻译' })
+  await expect(save).toContainText('Anchored evidence v1')
+  await save.getByText('确认执行').click()
+  await page.getByRole('dialog', { name: '管理 PDF 原位译文' }).getByText('取消').click()
+  await expect(page.locator('.exchange')).toContainText('已插入译文，取消收起')
+  await expect(page.locator('.rd-line-text')).toHaveText('已定位的证据')
+  const { results } = await trace(page)
+  expect(results[2].ok).toBe(false)
+  expect(results[3].result).toMatchObject({ status: 'saved', translationId: 'translation:1' })
+  expect(results.at(-1)?.result.status).toBe('cancelled')
 })
 
 test('阅读器中直接提问会带上文献编号和当前位置，模型可自行按页查阅', async ({ page }) => {
@@ -570,6 +786,30 @@ test('助手发现操作，取消不写入，重新请求可读取刚保存的�
   expect(results.at(-1)?.result.status).toBe('saved')
 })
 
+test('Vell 请求粘贴图片须用户确认，当前任务只收到添加结果', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  const dialog = page.getByRole('dialog', { name: '粘贴图片到右栏草稿' })
+  const target = dialog.getByLabel('粘贴图片', { exact: true })
+  const add = dialog.getByRole('button', { name: '添加到草稿' })
+  await send(page, '请我补一张图片')
+  await expect(add).toBeDisabled()
+  await pastePictures(target)
+  await expect(add).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('没有添加图片')
+  await expect(page.locator('.composer .chat-images')).toHaveCount(0)
+  await send(page, '请我补一张图片')
+  await pastePictures(target, 6)
+  await add.click()
+  await expect(page.locator('.exchange').last()).toContainText('已添加到下轮草稿')
+  await expect(page.locator('.composer .chat-images img')).toHaveCount(6)
+  const log = await trace(page)
+  expect(log.calls).toHaveLength(2)
+  expect(log.results.at(-1)?.result).toEqual({ status: 'completed', mode: 'vell', added: 6, sent: false })
+  expect(JSON.stringify(log)).not.toContain('data:image/')
+})
+
 test('临时文件只允许用户选择，读取内容不带入下一次请求', async ({ page }) => {
   await setup(page, true)
   await bridge(page)
@@ -595,12 +835,14 @@ test('无需打开编辑器即可创建并导出刚生成的示意图', async ({
   await setup(page, true)
   await bridge(page)
   await send(page, '画图并导出')
-  await page.getByRole('dialog', { name: '新建示意图' }).getByRole('button', { name: '确认执行' }).click()
+  await button(page, '立即完成').click()
   const dialog = page.getByRole('dialog', { name: '导出绘图或导图' })
   await expect(dialog).toContainText('论文框架')
   await dialog.getByRole('button', { name: '导出' }).click()
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('exported-svg'))).toContain('子图推理')
+  await dialog.getByRole('button', { name: '导出' }).click()
   await expect(page.locator('.exchange').last()).toContainText('已导出框架图')
-  expect(await page.evaluate(() => sessionStorage.getItem('exported-svg'))).toContain('子图推理')
+  expect(await page.evaluate(() => sessionStorage.getItem('exported-png'))).toBe('720x960')
   expect((await project(page)).plots).toHaveLength(1)
 })
 
@@ -665,8 +907,15 @@ test('目录查询不依赖项目授权，中断后键盘恢复且不会重复�
   await page.getByRole('dialog', { name: '保存笔记' }).getByRole('button', { name: '确认执行' }).click()
   await expect(exchange).toContainText('模拟模型中断')
   await expect(exchange).toContainText('保存笔记 · 已保存')
-  await exchange.locator('.task-stats summary').press('Enter')
-  await expect(exchange).toContainText('另精简 2 项')
+  await expect(exchange).not.toContainText('上下文约')
+  const meter = page.locator('.composer-tools').getByRole('button', { name: '上下文用量' })
+  await meter.press('Enter')
+  const hint = page.getByRole('tooltip')
+  await expect(hint).toContainText('15%')
+  await expect(hint).toContainText('4,800 / 32,768 Token')
+  await expect(hint).toContainText('另精简 2 项')
+  await meter.press('Escape')
+  await expect(hint).toHaveCount(0)
   await button(page, '暗色').click()
   await page.setViewportSize({ width: 900, height: 630 })
   await exchange.getByRole('button', { name: '继续未完成的任务' }).press('Enter')
@@ -677,4 +926,228 @@ test('目录查询不依赖项目授权，中断后键盘恢复且不会重复�
   await page.setViewportSize({ width: 1360, height: 820 })
   expect((await project(page)).notes).toHaveLength(1)
   expect((await trace(page)).calls.at(-1)?.prompt).not.toContain('只记录一次')
+})
+
+test('参考图只生成可编辑的预览，取消不写入，确认后可双击改字', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  const input = process.env.VELL_TEST_SCENE
+    ? readFileSync(process.env.VELL_TEST_SCENE + '.json', 'utf8')
+    : JSON.stringify({
+        title: '多层融合',
+        width: 1000,
+        height: 600,
+        drawing:
+          'B 40 30 920 540 20 325599 ffffff\nT 500 100 24 000000 b Stage I\nI vector 90 140 60 280 224466\nA 223355 2 170 270 650 270 650 340\nO 620 340 60 60 223355 ffffff',
+      })
+  await page.evaluate((input) => sessionStorage.setItem('test-drawing', input), input)
+  await pastePictures(question(page))
+  await expect(page.locator('.chat-images img').first()).toBeVisible()
+  await send(page, '按参考图重绘')
+  await expect(page.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
+  const preview = page.getByRole('button', { name: /预览示意图/ })
+  await expect(preview).toBeVisible()
+  await preview.click()
+  await expect(page.getByRole('dialog').getByRole('img', { name: JSON.parse(input).title })).toContainText(
+    'Stage I',
+  )
+  await page.keyboard.press('Escape')
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await preview.click()
+  await button(page, '新建画布并打开').click()
+  await button(page, '暂停绘制').click()
+  await button(page, '绘制下一步').click()
+  await button(page, '接管画布').click()
+  await button(page, '让 AI 继续').click()
+  await button(page, '立即完成').click()
+  const heading = page.getByRole('button', { name: /文字 · Stage I/ }).first()
+  await heading.dblclick()
+  await page.getByLabel('元素文字').fill('新阶段')
+  await page.getByLabel('元素文字').press('Enter')
+  await expect(button(page, '文字 · 新阶段')).toBeVisible()
+  expect((await project(page)).plots).toHaveLength(1)
+})
+
+test('原图重绘保留组件、文字与嵌套分区，双击改字、拖动标题带走子组和连线，取消不写入', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  const bytes = process.env.VELL_TEST_REFERENCE
+    ? readFileSync(process.env.VELL_TEST_REFERENCE)
+    : (await diagramReference(page)).buffer
+  await page
+    .getByLabel('选择对话图片')
+    .setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: bytes })
+  await expect(page.locator('.chat-images img').first()).toBeVisible()
+  await send(page, '原样复刻所附图片')
+  await expect(page.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
+  await expect(page.locator('.drawing-progress-preview')).toContainText('已收到第 1 批')
+  await expect(page.locator('.drawing-progress-preview svg')).toBeVisible()
+  await expect(page.getByRole('timer')).toContainText('本轮用时')
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-next-drawing')))
+  const progress = page.locator('.drawing-progress-preview')
+  await expect(progress).toContainText('已收到完整草图')
+  await expect(progress).toContainText('2 条连线')
+  await expect(progress.locator('svg')).toBeVisible()
+  await expect(page.getByRole('button', { name: /预览示意图/ })).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-finish-drawing')))
+  await expect(progress).toHaveCount(0)
+  await expect(page.getByRole('timer')).toHaveCount(0)
+  const preview = page.getByRole('button', { name: /预览示意图/ })
+  await preview.click()
+  const sheet = page.getByRole('dialog').getByRole('img', { name: '按图复刻' })
+  await expect(sheet.locator('path')).not.toHaveCount(0)
+  await expect(sheet.locator('image')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await preview.click()
+  await button(page, '新建画布并打开').click()
+  await button(page, '暂停绘制').click()
+  await button(page, '绘制下一步').click()
+  await button(page, '立即完成').click()
+  const module = button(page, '模块 · Input')
+  await expect(module).toBeVisible()
+  await module.dblclick()
+  await page.getByLabel('元素文字').fill('Embedding')
+  await page.getByLabel('元素文字').press('Enter')
+  const renamed = button(page, '模块 · Embedding')
+  await expect(renamed).toBeVisible()
+  await renamed.click()
+  await button(page, '选中上级分组').click()
+  await expect(button(page, '分组框 · block')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, '选中上级分组').click()
+  await expect(button(page, '分组框 · encoder')).toHaveAttribute('aria-pressed', 'true')
+  const before = await renamed.boundingBox()
+  const header = button(page, '模块 · Encoder')
+  const start = await header.boundingBox()
+  const result = button(page, '模块 · Output')
+  const end = await result.boundingBox()
+  const edge = page.locator('.diagram-overlay [data-edge]').last()
+  const oldPath = await edge.getAttribute('d')
+  const x = start!.x + start!.width / 2,
+    y = start!.y + start!.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 20, y + 24, { steps: 4 })
+  await page.mouse.up()
+  expect((await renamed.boundingBox())!.x).toBeGreaterThan(before!.x + 10)
+  expect((await result.boundingBox())!.x).toBeCloseTo(end!.x, 1)
+  expect(await edge.getAttribute('d')).not.toEqual(oldPath)
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  const stored = await project(page)
+  expect(stored.plots).toHaveLength(1)
+  expect(JSON.stringify(stored)).not.toContain('data:image/png')
+  await page.reload()
+  await expect(renamed).toBeVisible()
+  await expect(button(page, '文字 · Scores')).toBeVisible()
+  await expect(page.getByRole('button', { name: '矢量轮廓' })).toHaveCount(0)
+})
+
+test('助手发现原图重绘的独立轮廓选项，拒绝越权参数，取消不落盘，保存后能继续查看画布', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await send(page, '请仅描摹轮廓')
+  const dialog = page.getByRole('dialog', { name: '描摹轮廓' })
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已取消重绘')
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await send(page, '请仅描摹轮廓')
+  await dialog.getByLabel('选择本机文件').setInputFiles(await diagramReference(page))
+  await button(page, '开始重绘').click()
+  await button(page, '立即完成').click()
+  await expect(page.locator('.exchange').last()).toContainText('已核对矢量图')
+  expect((await project(page)).plots).toHaveLength(1)
+})
+
+test('助手发现实时绘图，拒绝越权，取消不入库，末批保存后可继续查阅', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await send(page, '分批绘制')
+  await button(page, '取消绘制').click()
+  await expect(page.locator('.exchange').last()).toContainText('取消实时绘图')
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await send(page, '分批绘制')
+  await expect(page.locator('.drawing-live')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.exchange').last()).toContainText('实时绘图已核对')
+  await expect(button(page, '文字 · 输入')).toBeVisible()
+  await expect(button(page, '文字 · 输出')).toBeVisible()
+})
+
+test('助手多光标绘制和修订可取消，完成后同轮读取并可整轮撤销', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await send(page, '多光标绘制和修订')
+  await expect(page.locator('[data-cursor]')).toHaveCount(3)
+  await button(page, '取消绘制').click()
+  await expect(page.locator('.exchange').last()).toContainText('已取消绘制')
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await send(page, '多光标绘制和修订')
+  await button(page, '暂停绘制').click()
+  await button(page, '立即完成').click()
+  await expect(page.locator('[data-cursor]')).toHaveCount(2)
+  await expect(page.locator('.exchange').last()).toContainText('已核对新标签')
+  await expect(button(page, '模块 · 视觉')).toBeVisible()
+  const { results } = await trace(page)
+  expect(results.map((r) => r.result)).toContainEqual(
+    expect.objectContaining({
+      status: 'saved',
+      drawing: { outcome: 'completed', completed: 2, total: 2, cursors: 2 },
+    }),
+  )
+  await button(page, '撤销绘图更改').click()
+  await expect(button(page, '模块 · 图像')).toBeVisible()
+  await expect(button(page, '模块 · 文本')).toBeVisible()
+  await button(page, '重做绘图更改').click()
+  await expect(button(page, '模块 · 语言')).toBeVisible()
+  const saved = (await project(page)).plots
+  await send(page, '多光标回放')
+  await expect(page.getByRole('region', { name: '绘图回放' })).toBeVisible()
+  await button(page, '立即完成').click()
+  await expect(page.locator('.exchange').last()).toContainText('已完成回放')
+  expect((await project(page)).plots).toEqual(saved)
+})
+
+test('暗色窄窗口中手改再交还，助手完成剩余步骤并接着修订', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await button(page, '暗色').click()
+  await send(page, '多光标绘制和修订')
+  await button(page, '暂停绘制').click()
+  await button(page, '绘制下一步').click()
+  await button(page, '接管画布').click()
+  await page.setViewportSize({ width: 920, height: 670 })
+  const bar = page.getByRole('group', { name: '已接管画布' })
+  await expect(bar).toBeVisible()
+  expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await button(page, '模块 · 融合').dblclick()
+  await page.getByLabel('元素文字').fill('手动融合')
+  await page.getByLabel('元素文字').press('Enter')
+  await button(page, '让 AI 继续').press('Enter')
+  await button(page, '立即完成').click()
+  await expect(page.locator('.exchange').last()).toContainText('已核对新标签')
+  await expect(button(page, '模块 · 手动融合')).toBeVisible()
+  await expect(button(page, '模块 · 检索')).toBeVisible()
+  await expect(page.locator('[data-edge]')).toHaveCount(3)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  expect((await project(page)).plots).toHaveLength(1)
+})
+
+test('助手接管后选择结束绘制，余下步骤及本轮后续自动修改都停止', async ({ page }) => {
+  await setup(page, true)
+  await bridge(page)
+  await send(page, '多光标绘制和修订')
+  await button(page, '暂停绘制').click()
+  await page.locator('.drawing-live').getByLabel('绘图光标').selectOption('2')
+  await button(page, '绘制下一步').click()
+  await button(page, '接管画布').click()
+  await expect(button(page, '让 AI 继续')).toBeVisible()
+  await expect(page.locator('[data-node]')).toHaveCount(2)
+  await expect(page.locator('[data-edge]')).toHaveCount(0)
+  await page.locator('[data-node]').first().dblclick()
+  await page.getByLabel('元素文字').fill('手工接管')
+  await page.getByLabel('元素文字').press('Enter')
+  await button(page, '结束绘制').click()
+  await expect(page.locator('.exchange').last()).toContainText('画布已交还')
+  await expect(button(page, '模块 · 手工接管')).toBeVisible()
 })

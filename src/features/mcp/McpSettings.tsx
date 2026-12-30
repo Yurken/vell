@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, Eye, EyeOff } from 'lucide-react'
-import { IconButton } from '../../shared/ui'
+import { IconButton, WarningNote } from '../../shared/ui'
 import type { Workspace } from '../../shared/model'
 import { workspaceStore } from '../workspace/useWorkspace'
 import { projectNames } from '../workspace/projectNames'
@@ -76,11 +76,14 @@ function Sharing({ workspace }: { workspace: Workspace }) {
           </div>
           <CopyField label="MCP 地址" value={host.url} />
           <CopyField label="访问令牌" value={host.token} secret />
+          <WarningNote id="mcp-token-hint" title="配置含访问令牌，请仅交给受信任的客户端。">
+            停止共享、锁定或退出后令牌失效。
+          </WarningNote>
           <div className="row">
             <span className="muted fill">
               仅本机 · {host.access.privateRecords ? '含对话、日志与代码' : '不含对话、日志与代码'}
             </span>
-            <button className="btn" onClick={() => void copy(config)}>
+            <button className="btn" aria-describedby="mcp-token-hint" onClick={() => void copy(config)}>
               {copied ? <Check /> : <Copy />}
               {copied ? '已复制' : '复制连接配置'}
             </button>
@@ -95,7 +98,6 @@ function Sharing({ workspace }: { workspace: Workspace }) {
               onClick={(e) => e.currentTarget.select()}
             />
           </details>
-          <p className="quiet">配置含访问令牌，请仅交给受信任的客户端。停止共享、锁定或退出后令牌失效。</p>
         </>
       ) : (
         <>
@@ -115,18 +117,30 @@ function Sharing({ workspace }: { workspace: Workspace }) {
               <option value="">全部项目</option>
             </select>
           </label>
-          <label className="row pref-row">
-            <span className="fill">访问权限</span>
-            <select
-              className="field"
-              aria-label="访问权限"
-              value={write ? 'write' : 'read'}
-              onChange={(e) => enableWrite(e.target.value === 'write')}
-            >
-              <option value="read">只读</option>
-              <option value="write">读写</option>
-            </select>
-          </label>
+          <div className="field-group">
+            <label className="row pref-row">
+              <span className="fill">访问权限</span>
+              <select
+                className="field"
+                aria-label="访问权限"
+                aria-describedby="mcp-access-hint"
+                value={write ? 'write' : 'read'}
+                onChange={(e) => enableWrite(e.target.value === 'write')}
+              >
+                <option value="read">只读</option>
+                <option value="write">读写</option>
+              </select>
+            </label>
+            {write ? (
+              <WarningNote id="mcp-access-hint" title="持有令牌的客户端可直接修改所选项目，变更立即保存。">
+                Git、Codex、联网、选择文件、导出和备份仍需逐次确认。
+              </WarningNote>
+            ) : (
+              <p className="hint" id="mcp-access-hint">
+                持有令牌的客户端可读取所选项目的研究资料和 PDF 正文。
+              </p>
+            )}
+          </div>
           <label className="row pref-row">
             <span className="fill">本机端口</span>
             <input
@@ -139,19 +153,27 @@ function Sharing({ workspace }: { workspace: Workspace }) {
               onChange={(e) => setPort(e.target.value)}
             />
           </label>
-          <label className="row">
-            <input type="checkbox" checked={privateRecords} onChange={(e) => include(e.target.checked)} />
-            包含助手对话、实验日志和代码快照
-          </label>
-          <p className="muted">
-            {write
-              ? '持有令牌的客户端可直接修改所选项目，变更立即保存。联网、选择文件、导出和备份仍需逐次确认。'
-              : '持有令牌的客户端可以读取所选项目的研究资料和 PDF 正文。'}
-          </p>
+          <div className="field-group">
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={privateRecords}
+                onChange={(e) => include(e.target.checked)}
+                aria-describedby={write ? 'mcp-private-hint' : undefined}
+              />
+              包含助手对话、实验日志和代码快照
+            </label>
+            {write && (
+              <p className="hint" id="mcp-private-hint">
+                勾选后，客户端也可请求 Git 和 Codex 操作。
+              </p>
+            )}
+          </div>
           <div className="actions">
-            <span className="quiet fill">仅本机 · 锁定或退出后关闭</span>
+            <span className="hint fill">仅本机 · 锁定或退出后关闭</span>
             <button
               className="btn primary"
+              aria-describedby="mcp-access-hint"
               disabled={busy}
               onClick={() =>
                 void run(async () => {

@@ -42,8 +42,9 @@ export function useTemporaryTask({ settings, apiKey, blocked }: Options) {
         : blocked
           ? '请等待当前任务结束。'
           : '')
-  function send(question: string, prompt: string) {
-    if (issue || running || text || !question.trim() || !prompt.trim() || prompt.length > 64000) return
+  function send(question: string, prompt: string, retry = false) {
+    if (issue || running || (text && !retry) || !question.trim() || !prompt.trim() || prompt.length > 64000)
+      return
     report('')
     void run({
       question,

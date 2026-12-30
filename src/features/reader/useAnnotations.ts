@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { uid, type Source } from '../../shared/model'
 import { anchorKey, markKey } from './annotations'
 import { attachCaption } from './captions'
@@ -9,7 +9,11 @@ import { usePageWidth } from './usePdfPage'
 type Mode = 'list' | 'thumbs' | 'draw' | 'figures' | 'caption'
 type Change = { before: PdfAnnotation[]; after: PdfAnnotation[] }
 
-export function useAnnotations(props: ReaderProps, closeFind: () => void) {
+export function useAnnotations(
+  props: ReaderProps,
+  closeFind: () => void,
+  pane: React.RefObject<HTMLDivElement | null>,
+) {
   const { annotations = [], onAnnotations, onPage, page, remarkSide, onRemarkSide } = props
   const [mode, setMode] = useState<Mode>()
   const [shape, setShape] = useState<Shape>('area')
@@ -26,6 +30,15 @@ export function useAnnotations(props: ReaderProps, closeFind: () => void) {
   const floating = props.split || width < (props.spread ? 840 : 625) || !onRemarkSide
   const dock = !floating ? remarkSide : undefined
   const showList = mode === 'list' || !!dock
+  // Selection actions live outside the reader, and closing a dialog can
+  // restore focus to an unrelated input. Keep a focused toolbar button usable.
+  useLayoutEffect(() => {
+    if (!history.length || document.querySelector('dialog[open], [aria-modal="true"]')) return
+    const active = document.activeElement
+    if (active?.matches('button:enabled') && active.closest('.rd-root')?.contains(pane.current)) return
+    pane.current?.focus({ preventScroll: true })
+  }, [history, pane])
+
   function toggleList() {
     close()
     if (floating) setMode(mode === 'list' ? undefined : 'list')

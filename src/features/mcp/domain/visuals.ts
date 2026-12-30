@@ -1,4 +1,5 @@
 import { mindLayouts, mindStyleIds, type Project } from '../../../shared/model'
+import { layoutDiagram } from '../../assistant/diagramLayout'
 import { visualProposal } from '../../assistant/visualProposal'
 import { visualDraft } from '../../assistant/visualDraft'
 import { validMindData } from '../../backup/mindMapGuard'
@@ -7,15 +8,28 @@ import { appendMindNode } from '../../mindmap/maps'
 import { analyse } from '../../plots/science'
 import { parsePlotTable, type PlotKind } from '../../plots/data'
 import {
+  attach,
+  detachMissingParents,
+  validConnection,
+  type Point,
+  patchNode,
+  patchEdge,
+  nodeLimit,
   newEdge,
   newNode,
-  sheetWidth,
+  canvasWidth,
+  maxCanvasSide,
+  minCanvasSide,
   tones,
   shapes,
   ports,
   type Diagram,
   type Shape,
 } from '../../plots/diagram'
+import { drawDiagram, drawingGuide, drawingLimit } from '../../plots/drawing'
+import { drawingFields, drawingHelp, drawingSummary, recordDrawing } from '../../plots/drawingSession'
+import { overlappingBlocks, type DrawingJob, type DrawingResult } from '../../plots/drawingPlan'
+import { transforms, transformNodes, type Transform } from '../../plots/diagramTransforms'
 import { addPlot, checkPlotLimit, createPlot, remap, type ResearchFigure } from '../../plots/model'
 import { kinds, palettes } from '../../plots/options'
 import { positive, string, tool, validate, type Args } from '../access'
@@ -24,11 +38,15 @@ import { check, find, type WriteTool } from './fields'
 const short = { ...string, maxLength: 100 }
 const number = { type: 'integer', minimum: 0 }
 const bool = { type: 'boolean' }
+const side = { type: 'integer', minimum: minCanvasSide, maximum: maxCanvasSide }
+const canvasSize = { canvasWidth: side, height: side }
 const paperStyle = {
   width: { type: 'integer', enum: [85, 180] },
   font: { type: 'string', enum: ['sans', 'serif'] },
 }
+const pointField = { type: 'array', items: number, minItems: 2, maxItems: 2 }
 const edgeFields = {
+  waypoints: { type: 'array', items: pointField, maxItems: 8 },
   start: choice(Object.keys(ports)),
   end: choice(Object.keys(ports)),
   route: choice(['straight', 'elbow', 'curve']),
@@ -53,7 +71,13 @@ function visual(
   required: string[],
   run: (p: Project, a: Args) => Args,
 ): WriteTool {
-  const spec = tool(name, description, { projectId: string, ...fields }, ['projectId', ...required])
+  const drawing = name.endsWith('_diagram')
+  const spec = tool(
+    name,
+    description + (drawing ? drawingHelp : ''),
+    { projectId: string, ...fields, ...(drawing ? drawingFields : {}) },
+    ['projectId', ...required],
+  )
   return {
     ...spec,
     apply(w, a) {
@@ -65,8 +89,8 @@ function visual(
 }
 
 function save(p: Project, plot: ResearchFigure, update = false) {
-  check(validPlotData(JSON.parse(JSON.stringify({ plots: [plot] }))), '图形内容、位置或大小无效')
   checkPlotLimit(p, plot)
+  check(validPlotData(JSON.parse(JSON.stringify({ plots: [plot] }))), '图形内容、位置或大小无效')
   plot.updated = Math.max(Date.now(), plot.updated + 1)
   if (update) p.plots = p.plots!.map((item) => (item.id === plot.id ? plot : item))
   else {
@@ -74,7 +98,39 @@ function save(p: Project, plot: ResearchFigure, update = false) {
     addPlot(p, plot)
     if (previous) p.plotId = previous
   }
-  return { plotId: plot.id }
+  return plot.kind === 'diagram'
+    ? { plotId: plot.id, canvasWidth: canvasWidth(plot), height: plot.height, widthMm: plot.width }
+    : { plotId: plot.id }
+}
+
+export function saveDrawing(p: Project, job: DrawingJob, result: DrawingResult) {
+  const { diagram } = result
+  const old = p.plots?.find((plot) => plot.id === diagram.id)
+  check(
+    !job.replay && diagram.id === job.target.id && JSON.stringify(old) === JSON.stringify(job.before),
+    '目标画布已变化，请重新核对。',
+  )
+  const retained = result.outcome === 'taken_over' && job.before === diagram
+  const info = retained
+    ? {
+        plotId: diagram.id,
+        canvasWidth: canvasWidth(diagram),
+        height: diagram.height,
+        widthMm: diagram.width,
+      }
+    : save(p, diagram, !!old)
+  if (result.cursors || p.view === 'plots') p.plotId = diagram.id
+  if (!retained) recordDrawing(p, diagram, job.before)
+  return {
+    ...info,
+    nodeCount: diagram.nodes.length,
+    edgeCount: diagram.edges.length,
+    sections: diagram.nodes.filter(n => n.section).length,
+    textCount: diagram.nodes.filter(n => n.label).length,
+    connectedEdges: diagram.edges.filter(e => e.from && e.to).length,
+    drawing: drawingSummary(result),
+    overlappingBlocks: overlappingBlocks(diagram),
+  }
 }
 
 function editDiagram(p: Project, a: Args) {
@@ -86,36 +142,73 @@ function editDiagram(p: Project, a: Args) {
     return n
   }
   check(
-    Object.keys(a).some((k) => k !== 'projectId' && k !== 'plotId'),
+    Object.keys(a).some((k) => !['projectId', 'plotId', 'cursors', 'speed'].includes(k)),
     '请指定修改项',
   )
-  for (const key of ['name', 'height', 'font', 'width', 'sketch'])
+  for (const key of ['name', 'canvasWidth', 'height', 'font', 'width', 'sketch'])
     if (a[key] !== undefined) Object.assign(d, { [key]: a[key] })
   const removed = new Set<string>()
+  const edgeIds = d.edges.map((edge) => edge.id)
+  const operation = a.transform as Args | undefined
+  const selection = operation ? (operation.nodes as number[]).map((i) => idx(i).id) : []
   for (const change of (a.changes ?? []) as Args[]) {
-    if (change.from || change.to) {
+    if (change.edge || change.from || change.to || change.startPoint || change.endPoint) {
       check(
         Object.keys(change).every((k) =>
-          ['from', 'to', 'label', 'color', 'dashed', 'remove', ...Object.keys(edgeFields)].includes(k),
+          [
+            'edge',
+            'from',
+            'to',
+            'startPoint',
+            'endPoint',
+            'label',
+            'color',
+            'dashed',
+            'remove',
+            ...Object.keys(edgeFields),
+          ].includes(k),
         ),
         '连线参数无效',
       )
-      const from = idx(change.from).id,
-        to = idx(change.to).id
-      check(from !== to, '不能连接模块自身')
-      const found = d.edges.find((e) => e.from === from && e.to === to)
+      check(
+        !(change.from && change.startPoint) && !(change.to && change.endPoint),
+        '端点只能绑定模块或指定坐标',
+      )
+      const from = change.from ? idx(change.from).id : ''
+      const to = change.to ? idx(change.to).id : ''
+      const found = change.edge
+        ? d.edges.find((e) => e.id === edgeIds[Number(change.edge) - 1])
+        : from && to
+          ? d.edges.find((e) => e.from === from && e.to === to)
+          : undefined
+      if (change.edge) check(found, '连线序号无效')
       if (change.remove) {
         check(found, '找不到要移除的连线')
         d.edges = d.edges.filter((e) => e !== found)
         continue
       }
-      const edge = found ?? newEdge(from, to)
+      let edge = patchEdge(found ?? newEdge(from, to), {
+        ...(change.color ? { color: change.color as Diagram['edges'][number]['color'] } : {}),
+        ...(change.route ? { route: change.route as Diagram['edges'][number]['route'] } : {}),
+      })
+      if (change.startPoint) edge = attach(edge, 'start', { point: change.startPoint as Point })
+      else if (from && edge.from !== from) edge = attach(edge, 'start', { node: from })
+      if (change.endPoint) edge = attach(edge, 'end', { point: change.endPoint as Point })
+      else if (to && edge.to !== to) edge = attach(edge, 'end', { node: to })
+      check(
+        (edge.from || edge.startPoint) && (edge.to || edge.endPoint) && validConnection(edge),
+        '请指定两个不同的端点',
+      )
       for (const key of Object.keys(edgeFields))
         if (change[key] !== undefined) Object.assign(edge, { [key]: change[key] })
-      if (change.label !== undefined) edge.label = String(change.label)
-      if (change.color) edge.color = change.color as typeof edge.color
+      check(!edge.waypoints?.length || edge.route === 'straight', '自定义折点需使用直线路径。')
+      if (change.label !== undefined) {
+        check(String(change.label).length <= 80, '连线标注最多 80 个字符')
+        edge.label = String(change.label).replaceAll(/\r?\n/g, ' ')
+      }
       if (change.dashed !== undefined) edge.dashed = Boolean(change.dashed)
-      if (!found) d.edges.push(edge)
+      if (found) d.edges[d.edges.indexOf(found)] = edge
+      else d.edges.push(edge)
     } else {
       check(!Object.keys(change).some((k) => Object.hasOwn(edgeFields, k)), '连线参数需指定 from 和 to')
       if (change.remove) {
@@ -129,8 +222,12 @@ function editDiagram(p: Project, a: Args) {
         check(change.label && change.x !== undefined && change.y !== undefined, '新增模块需 label、x、y')
         d.nodes.push(n)
       }
-      for (const key of ['x', 'y', 'w', 'h', 'label', 'dashed', 'color', 'bold', 'size', 'shape'] as const)
-        if (change[key] !== undefined) Object.assign(n, { [key]: change[key] })
+      const patch = Object.fromEntries(
+        ['x', 'y', 'w', 'h', 'label', 'dashed', 'color', 'bold', 'size', 'shape']
+          .filter((k) => change[k] !== undefined)
+          .map((k) => [k, change[k]]),
+      )
+      d.nodes[d.nodes.indexOf(n)] = patchNode(n, patch)
     }
   }
   // Keep the original numbering throughout the batch.
@@ -138,50 +235,106 @@ function editDiagram(p: Project, a: Args) {
     d.nodes = d.nodes.filter((n) => !removed.has(n.id))
     d.edges = d.edges.filter((e) => !removed.has(e.from) && !removed.has(e.to))
   }
+  d.nodes = detachMissingParents(d.nodes)
+  if (operation) {
+    const op = operation.action as Transform
+    check(
+      !selection.some((id) => removed.has(id)) && new Set(selection).size === selection.length,
+      '操作对象已移除或重复',
+    )
+    if (op === 'group') check(selection.length > 1, '组合需要至少两个模块')
+    const offset = op === 'duplicate' ? 24 : 0
+    const result = transformNodes(
+      d,
+      selection,
+      op,
+      Number(operation.dx ?? offset),
+      Number(operation.dy ?? offset),
+    )
+    return save(p, result, true)
+  }
   return save(p, d, true)
 }
 
-export function diagramInfo(d: Diagram) {
+export function diagramInfo(d: Diagram, offset = 0) {
+  const count = d.nodes.length + d.edges.length
+  const end = Math.min(offset + 72, count)
+  const groups = [...new Set(d.nodes.map((n) => n.groupId).filter(Boolean))]
   const index = new Map(d.nodes.map((n, i) => [n.id, i + 1]))
   return {
-    width: sheetWidth,
+    width: canvasWidth(d),
     height: d.height,
     sketch: d.sketch,
     font: d.font,
     widthMm: d.width,
-    nodes: d.nodes.map(({ label, x, y, w, h, shape, color, size, bold, dashed }, i) => ({
-      node: i + 1,
-      label,
-      x,
-      y,
-      w,
-      h,
-      shape,
-      color,
-      size,
-      bold,
-      dashed,
-    })),
-    edges: d.edges.map(({ from, to, label, dashed, color, route, arrow, start, end }) => ({
-      from: index.get(from),
-      to: index.get(to),
-      label,
-      dashed,
-      color,
-      route,
-      arrow,
-      start,
-      end,
-    })),
+    nodeCount: d.nodes.length,
+    edgeCount: d.edges.length,
+    nextItemOffset: end < count ? end : undefined,
+    nodes: d.nodes
+      .map(({ label, x, y, w, h, shape, color, size, bold, dashed }, i) => ({
+        node: i + 1,
+        section: d.nodes[i].section,
+        parent: index.get(d.nodes[i].parentId ?? ''),
+        graphic: d.nodes[i].graphic?.kind === 'outline'
+          ? { kind: 'outline', stroke: d.nodes[i].graphic?.stroke }
+          : d.nodes[i].graphic,
+        group: d.nodes[i].groupId ? groups.indexOf(d.nodes[i].groupId) + 1 : undefined,
+        label,
+        x,
+        y,
+        w,
+        h,
+        shape,
+        color,
+        size,
+        bold,
+        dashed,
+      }))
+      .slice(offset, end),
+    edges: d.edges
+      .map(({ from, to, label, dashed, color, route, arrow, start, end, startPoint, endPoint }, i) => ({
+        edge: i + 1,
+        ink: d.edges[i].ink,
+        weight: d.edges[i].weight,
+        waypoints: d.edges[i].waypoints,
+        startPoint,
+        endPoint,
+        from: index.get(from),
+        to: index.get(to),
+        label,
+        dashed,
+        color,
+        route,
+        arrow,
+        start,
+        end,
+      }))
+      .slice(Math.max(0, offset - d.nodes.length), Math.max(0, end - d.nodes.length)),
   }
 }
 
 export const visualWriters = [
   visual(
-    'create_diagram',
-    '新建可编辑的流程或框架图，模块编号从 1 开始。',
+    'draw_diagram',
+    '根据参考图或坐标绘制可编辑科研示意图。width 和 height 为参考图宽高，按比例转换为画布坐标。按 drawing 的格式分行提供图元，新建独立画布。',
     {
       title: short,
+      width: side,
+      height: { ...side, minimum: 30 },
+      drawing: { ...string, maxLength: drawingLimit, description: drawingGuide },
+    },
+    ['title', 'width', 'height', 'drawing'],
+    (p, a) => {
+      const d = drawDiagram(a)
+      return { ...save(p, d), nodeCount: d.nodes.length, edgeCount: d.edges.length }
+    },
+  ),
+  visual(
+    'create_diagram',
+    '新建可编辑的流程或框架图，模块编号从 1 开始。可用 canvasWidth 和 height 指定画布宽高。',
+    {
+      title: short,
+      ...canvasSize,
       nodes: list({ ...short, maxLength: 32 }, 12, 2),
       edges: list(
         row({ from: positive, to: positive, label: { type: 'string', maxLength: 12 } }, ['from', 'to']),
@@ -189,11 +342,13 @@ export const visualWriters = [
       ),
     },
     ['title', 'nodes', 'edges'],
-    (p, { title, nodes, edges }) => {
+    (p, { title, nodes, edges, canvasWidth, height }) => {
       const v = visualProposal('propose_diagram', { title, nodes, edges })
-      check(v, '模块或连线无效')
-      const d = visualDraft(v)
-      check('kind' in d, '无效的示意图')
+      check(v?.kind === 'diagram' && 'nodes' in v.input, '模块或连线无效')
+      const d = layoutDiagram(v.input, {
+        canvasWidth: canvasWidth === undefined ? undefined : Number(canvasWidth),
+        height: height === undefined ? undefined : Number(height),
+      })
       return save(p, d)
     },
   ),
@@ -215,23 +370,35 @@ export const visualWriters = [
   ),
   visual(
     'edit_diagram',
-    '修改已有画布。changes 每项用 node 更新模块，省略 node 时提供 label、x、y 新增。用 from、to 新增或改连线，remove 删除连线或指定模块及其连线。序号从 1 开始，批量修改中保持不变。',
+    '修改已有画布。canvasWidth、height 设置画布宽高，保留原坐标，不可裁掉内容。width 仅设置印刷图宽（毫米）。changes 每项用 node 更新模块，省略 node 时提供 label、x、y 新增。连线用 from/to 绑定模块或用 startPoint/endPoint 指定 [x,y]，用 edge 序号改接或编辑标注，straight 可用 waypoints 指定最多 8 个折点。remove 删除。transform 按模块序号组合、复制、移动、缩放、对齐或调整图层，dx/dy 为增量。序号从 1 开始。',
     {
       plotId: string,
       name: short,
       ...paperStyle,
       sketch: bool,
-      height: { type: 'integer', minimum: 300, maximum: 800 },
+      ...canvasSize,
+      transform: row(
+        {
+          action: choice(transforms),
+          nodes: list(positive, nodeLimit),
+          dx: { type: 'integer', minimum: -maxCanvasSide, maximum: maxCanvasSide },
+          dy: { type: 'integer', minimum: -maxCanvasSide, maximum: maxCanvasSide },
+        },
+        ['action', 'nodes'],
+      ),
       changes: list(
         row(
           {
             node: positive,
             from: positive,
             to: positive,
+            edge: positive,
+            startPoint: pointField,
+            endPoint: pointField,
             ...edgeFields,
             shape: choice(Object.keys(shapes).filter((k) => !['pen', 'image'].includes(k))),
             bold: bool,
-            size: { type: 'integer', minimum: 10, maximum: 64 },
+            size: { type: 'number', minimum: 1, maximum: 64 },
             x: number,
             y: number,
             w: positive,

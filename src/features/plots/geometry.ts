@@ -1,5 +1,6 @@
 import { sheetWidth, type DiagramEdge, type DiagramNode } from './diagram'
 
+type Anchor = Pick<DiagramNode, 'x' | 'y' | 'w' | 'h' | 'shape'>
 type Point = { x: number; y: number }
 type Side = Exclude<DiagramEdge['start'], 'auto'>
 const normal = {
@@ -8,19 +9,20 @@ const normal = {
   top: { x: 0, y: -1 },
   bottom: { x: 0, y: 1 },
 }
-const center = (n: DiagramNode) => ({ x: n.x + n.w / 2, y: n.y + n.h / 2 })
+const center = (n: Anchor) => ({ x: n.x + n.w / 2, y: n.y + n.h / 2 })
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
 const coords = (p: Point) => Number(p.x.toFixed(3)) + ',' + Number(p.y.toFixed(3))
 const offset = (p: Point, side: Side, d: number) => ({
   x: p.x + d * normal[side].x,
   y: p.y + d * normal[side].y,
 })
-const port = (n: DiagramNode, side: Side) => offset(center(n), side, (normal[side].x ? n.w : n.h) / 2)
+const port = (n: Anchor, side: Side) => offset(center(n), side, (normal[side].x ? n.w : n.h) / 2)
 
 // Intersect a ray from the centre with the actual silhouette. Normalising
 // by the two radii gives the L2, L1 and L-infinity unit balls respectively.
-function boundary(n: DiagramNode, target: Point) {
+function boundary(n: Anchor, target: Point) {
   const c = center(n)
+  if (!n.w || !n.h) return c
   const dx = target.x - c.x,
     dy = target.y - c.y
   const u = (Math.abs(dx) * 2) / n.w,
@@ -30,16 +32,16 @@ function boundary(n: DiagramNode, target: Point) {
 }
 
 // Leave a margin for a return path unless the user picked an outward port at the sheet edge.
-function clearance(p: Point, side: Side, height: number) {
-  return Math.max(6, { left: p.x, right: sheetWidth - p.x, top: p.y, bottom: height - p.y }[side] - 8)
+function clearance(p: Point, side: Side, height: number, width: number) {
+  return Math.max(6, { left: p.x, right: width - p.x, top: p.y, bottom: height - p.y }[side] - 8)
 }
 
-function outside(a: DiagramNode, b: DiagramNode, horizontal: boolean, height: number): Side {
-  if (horizontal) return Math.min(a.x, b.x) > sheetWidth - Math.max(a.x + a.w, b.x + b.w) ? 'left' : 'right'
+function outside(a: Anchor, b: Anchor, horizontal: boolean, height: number, width: number): Side {
+  if (horizontal) return Math.min(a.x, b.x) > width - Math.max(a.x + a.w, b.x + b.w) ? 'left' : 'right'
   return Math.min(a.y, b.y) > height - Math.max(a.y + a.h, b.y + b.h) ? 'top' : 'bottom'
 }
 
-function ports(a: DiagramNode, b: DiagramNode, height: number): [Side, Side] {
+function ports(a: Anchor, b: Anchor, height: number, width: number): [Side, Side] {
   const dx = center(b).x - center(a).x,
     dy = center(b).y - center(a).y
   const gapX = Math.abs(dx) - (a.w + b.w) / 2,
@@ -47,27 +49,28 @@ function ports(a: DiagramNode, b: DiagramNode, height: number): [Side, Side] {
   if (gapX > 0 && (gapY <= 0 || Math.abs(dx) >= Math.abs(dy)))
     return dx > 0 ? ['right', 'left'] : ['left', 'right']
   if (gapY > 0) return dy > 0 ? ['bottom', 'top'] : ['top', 'bottom']
-  if (!dx && !dy) return [outside(a, b, true, height), outside(a, b, false, height)]
-  const side = outside(a, b, Math.abs(dy) > Math.abs(dx), height)
+  if (!dx && !dy) return [outside(a, b, true, height, width), outside(a, b, false, height, width)]
+  const side = outside(a, b, Math.abs(dy) > Math.abs(dx), height, width)
   return [side, side]
 }
 
 function bends(
-  a: DiagramNode,
-  b: DiagramNode,
+  a: Anchor,
+  b: Anchor,
   start: Side,
   end: Side,
   p: Point,
   q: Point,
   height: number,
+  width: number,
 ): Point[] {
   const horizontal = !!normal[start].x
   const u = horizontal ? 'x' : 'y',
     v = horizontal ? 'y' : 'x'
   const at = (i: number, j: number) => (horizontal ? { x: i, y: j } : { x: j, y: i })
   const forward = (q[u] - p[u]) * normal[start][u]
-  const first = offset(p, start, Math.min(24, clearance(p, start, height)))
-  const last = offset(q, end, Math.min(24, clearance(q, end, height)))
+  const first = offset(p, start, Math.min(24, clearance(p, start, height, width)))
+  const last = offset(q, end, Math.min(24, clearance(q, end, height, width)))
   if (normal[end][v]) {
     if (forward > 0 && (p[v] - q[v]) * normal[end][v] > 0) return [at(q[u], p[v])]
     return [first, at(first[u], last[v]), last]
@@ -82,7 +85,7 @@ function bends(
     return [at(mid, p[v]), at(mid, q[v])]
   }
   // Both ports point away, or a same-side return would double back on itself.
-  const side = outside(a, b, !horizontal, height)
+  const side = outside(a, b, !horizontal, height, width)
   const lane =
     normal[side][v] < 0
       ? Math.min(port(a, side)[v], port(b, side)[v]) - 24
@@ -90,10 +93,10 @@ function bends(
   return [first, at(first[u], lane), at(last[u], lane), last]
 }
 
-function arrow(tip: Point, previous: Point, maxRatio: number) {
+function arrow(tip: Point, previous: Point, maxRatio: number, weight?: number) {
   const d = distance(tip, previous)
   if (!d) return ''
-  const k = Math.min(10 / d, maxRatio)
+  const k = Math.min((weight ? Math.max(2, weight * 5) : 10) / d, maxRatio)
   const dx = (previous.x - tip.x) * k,
     dy = (previous.y - tip.y) * k
   const base = (sign: number) => ({ x: tip.x + dx - dy * sign, y: tip.y + dy + dx * sign })
@@ -107,7 +110,7 @@ function midpoint(points: Point[]) {
     if (remaining <= lengths[i]) {
       const a = points[i],
         b = points[i + 1],
-        t = remaining / lengths[i]
+        t = lengths[i] ? remaining / lengths[i] : 0
       return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }
     }
     remaining -= lengths[i]
@@ -115,8 +118,22 @@ function midpoint(points: Point[]) {
   return points[0]
 }
 
-export function connector(a: DiagramNode, b: DiagramNode, edge: DiagramEdge, height = 600) {
-  const [autoStart, autoEnd] = ports(a, b, height)
+function anchor(node: DiagramNode | undefined, point?: [number, number]): Anchor {
+  if (node) return node
+  if (!point) throw Error('连线端点缺失')
+  return { shape: 'box', x: point[0], y: point[1], w: 0, h: 0 }
+}
+
+export function connector(
+  from: DiagramNode | undefined,
+  to: DiagramNode | undefined,
+  edge: DiagramEdge,
+  height = 600,
+  width = sheetWidth,
+) {
+  const a = anchor(from, edge.startPoint)
+  const b = anchor(to, edge.endPoint)
+  const [autoStart, autoEnd] = ports(a, b, height, width)
   const start = edge.start === 'auto' ? autoStart : edge.start
   const end = edge.end === 'auto' ? autoEnd : edge.end
   let p = port(a, start),
@@ -141,13 +158,14 @@ export function connector(a: DiagramNode, b: DiagramNode, edge: DiagramEdge, hei
     const reach = Math.min(
       132,
       Math.max(22, distance(p, q) * 0.42),
-      clearance(p, start, height),
-      clearance(q, end, height),
+      clearance(p, start, height, width),
+      clearance(q, end, height, width),
       facing && gap > 0 ? gap / 2 : Infinity,
     )
     points = [p, offset(p, start, reach), offset(q, end, reach), q]
   }
-  if (!points.length) points = [p, ...bends(a, b, start, end, p, q, height), q]
+  if (!points.length) points = [p, ...bends(a, b, start, end, p, q, height, width), q]
+  if (edge.waypoints?.length && !curve) points = [p, ...edge.waypoints.map(([x, y]) => ({ x, y })), q]
   const ratio = points.length === 2 && edge.arrow === 'both' ? 0.45 : 0.85
   const middle = curve
     ? {
@@ -159,8 +177,10 @@ export function connector(a: DiagramNode, b: DiagramNode, edge: DiagramEdge, hei
     path: curve
       ? 'M' + coords(p) + 'C' + points.slice(1).map(coords).join(' ')
       : 'M' + points.map(coords).join('L'),
-    head: edge.arrow === 'none' ? '' : arrow(q, points[points.length - 2], ratio),
-    tail: edge.arrow === 'both' ? arrow(p, points[1], ratio) : '',
+    head: edge.arrow === 'none' ? '' : arrow(q, points[points.length - 2], ratio, edge.weight),
+    tail: edge.arrow === 'both' ? arrow(p, points[1], ratio, edge.weight) : '',
+    start: p,
+    end: q,
     ...middle,
   }
 }

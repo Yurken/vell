@@ -80,6 +80,14 @@ function rows(p: Project, ids: TaskAliases, kind: string): RecordRow[] {
       })
   }
   switch (kind) {
+    case 'line_translations':
+      return p.papers.flatMap((paper) =>
+        (paper.lineTranslations ?? []).map(({ id, source, ...row }) => ({
+          ...row,
+          id: ref('translation', id),
+          source: { ...source, paperId: ref('paper', paper.id) },
+        })),
+      )
     case 'projects':
       return [{ id: 'project:1', title: p.name, text: p.question }]
     case 'removed_papers':

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Eye, EyeOff, Plus } from 'lucide-react'
-import { IconButton } from '../../shared/ui'
+import { IconButton, WarningNote } from '../../shared/ui'
 import { entries, readConfig } from './config'
 import type { Config } from './session'
 import type { Workspace } from '../../shared/model'
@@ -197,7 +197,9 @@ function Connect({ cancel }: { cancel: () => void }) {
               </IconButton>
             )}
           </div>
-          <p className="muted">本机程序可以访问文件和网络。请核对程序路径、参数和环境变量后再启动。</p>
+          <WarningNote id="mcp-program-risk" title="本机程序可以访问文件和网络。">
+            启动前请核对程序路径、参数和环境变量。
+          </WarningNote>
         </>
       ) : (
         <>
@@ -232,6 +234,7 @@ function Connect({ cancel }: { cancel: () => void }) {
         <button
           type="submit"
           className="btn primary"
+          aria-describedby={stdio ? 'mcp-program-risk' : undefined}
           disabled={busy || !name.trim() || !(stdio ? program : url).trim()}
         >
           {busy ? '正在连接…' : stdio ? '启动并连接' : '连接'}
@@ -310,7 +313,9 @@ function Service({ remote, offline }: { remote: Remote; offline: boolean }) {
         </button>
       </div>
       {offline && !remote.local && (
-        <p className="muted">如需在对话中使用此服务，请在模型设置中关闭「仅连接本机模型」。</p>
+        <p className="hint">
+          <strong>对话中暂不可用。</strong>请在模型设置中关闭「仅连接本机模型」。
+        </p>
       )}
       {remote.tools.length > 6 && (
         <input
@@ -358,7 +363,7 @@ function Service({ remote, offline }: { remote: Remote; offline: boolean }) {
                   </button>
                 )}
               </div>
-              {tool.description && <p className="quiet">{tool.description}</p>}
+              {tool.description && <p className="hint">{tool.description}</p>}
               {test === tool.name && checked && <TestTool remote={remote} tool={tool} />}
             </div>
           )
@@ -378,7 +383,7 @@ export function ExternalServers({ settings }: { settings: Workspace['settings'] 
   return (
     <>
       {settings.tools === false && (
-        <p className="muted">如需在对话中使用工具，请在模型设置中允许调用 MCP 工具。</p>
+        <p className="hint">如需在对话中使用工具，请在模型设置中允许调用 MCP 工具。</p>
       )}
       {remotes.map((r) => (
         <Service key={r.id} remote={r} offline={settings.offline} />
@@ -391,7 +396,9 @@ export function ExternalServers({ settings }: { settings: Workspace['settings'] 
           添加服务
         </button>
       )}
-      <p className="quiet">模型可见已选工具的定义。每次调用需确认，锁定或退出后断开。</p>
+      <p className="hint">
+        模型可见已选工具的定义。<strong>每次调用需确认。</strong>锁定或退出后断开。
+      </p>
     </>
   )
 }

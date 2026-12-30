@@ -31,17 +31,62 @@
   min-height: 480px;
 }
 .plot-bar {
-  padding: 7px 14px;
-  gap: 3px;
+  padding: 4px 12px;
+  gap: 4px;
   border-bottom: 1px solid var(--line);
+  flex: none;
 }
-.plot-outputs,
-.diagram-zoom {
-  gap: inherit;
+.plot-menu-trigger {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 13px;
+  gap: 5px;
+  color: var(--body);
+}
+.plot-menu-trigger[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.plot-menu-trigger svg.plot-caret {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.plot-title {
+  gap: 0;
+  max-width: min(42%, 360px);
+}
+.plot-title input {
+  field-sizing: content;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  padding: 5px 4px;
+  border-bottom: 1px solid transparent;
+  text-overflow: ellipsis;
+}
+.plot-title input:focus {
+  border-color: var(--muted);
+}
+.plot-title select {
+  max-width: 100%;
+  font-weight: 550;
+}
+.plot-title input + select {
+  flex: none;
+  width: 26px;
+}
+.plot-title input + select:enabled:hover {
+  background-color: var(--hover);
+}
+.plot-history,
+.plot-outputs {
+  flex: none;
+  gap: 2px;
+}
+.plot-outputs {
   margin-left: auto;
-}
-.plot-bar select {
-  width: clamp(100px, 26%, 260px);
 }
 .plot-stage {
   display: flex;
@@ -286,17 +331,20 @@
     border: 0;
   }
   .plot-bar {
-    padding: 6px 9px;
-    gap: 1px;
+    padding-inline: 8px;
+    gap: 2px;
   }
 }
 @container plots (max-width: 490px) {
-  .plot-bar .icon,
-  .diagram-tools .icon {
+  .plot-bar .icon {
     width: 27px;
   }
-  .plot-bar select {
-    width: 100px;
+  .plot-bar .vr {
+    margin-inline: 2px;
+  }
+  .plot-history,
+  .plot-outputs {
+    gap: 0;
   }
   .plot-kinds button svg {
     display: none;

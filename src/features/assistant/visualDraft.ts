@@ -2,11 +2,15 @@ import type { Message, Project } from '../../shared/model'
 import { appendMindNode, createMindMap } from '../mindmap/maps'
 import { addPlot, checkPlotLimit } from '../plots/model'
 import type { Hit } from '../workspace/find'
+import { drawDiagram } from '../plots/drawing'
+import { recordDrawing } from '../plots/drawingSession'
 import { layoutDiagram } from './diagramLayout'
 import type { VisualProposal } from './visualProposal'
 
 export function visualDraft(proposal: VisualProposal) {
-  if (proposal.kind === 'diagram') return layoutDiagram(proposal.input)
+  if (proposal.kind === 'diagram') {
+    return 'drawing' in proposal.input ? drawDiagram(proposal.input) : layoutDiagram(proposal.input)
+  }
   const { title, nodes } = proposal.input
   const map = createMindMap(title)
   let side = 0
@@ -52,6 +56,8 @@ export function saveVisual(
     if (item.kind !== 'diagram') return
     checkPlotLimit(project, draft)
     addPlot(project, { ...draft, updated: Date.now() })
+    const created = project.plots?.[0]
+    if (created?.kind === 'diagram') recordDrawing(project, created)
   } else {
     if (item.kind !== 'mindmap') return
     project.mindMaps = [{ ...draft, updated: Date.now() }, ...(project.mindMaps ?? [])]

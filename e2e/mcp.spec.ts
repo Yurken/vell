@@ -4,6 +4,8 @@ import { openModelSettings } from './openModelSettings'
 import { expectNote } from './noteEditor'
 import { button, send } from './assistantFixture'
 import { setupShortcut } from './shortcutHost'
+import { metadataPaper } from './metadataPaper'
+import { diagramReference } from './diagramReference'
 
 async function setup(page: Page) {
   await page.addInitScript(() => {
@@ -31,6 +33,11 @@ async function setup(page: Page) {
         if (cmd === 'mcp_reply') {
           window.dispatchEvent(new CustomEvent('test-mcp-reply', { detail: args.response }))
           return
+        }
+        if (cmd === 'export_package' && args instanceof Uint8Array && args[0] === 137 && args[1] === 80) {
+          const png = new DataView(args.buffer, args.byteOffset, args.byteLength)
+          sessionStorage.setItem('exported-png', png.getUint32(16) + 'x' + png.getUint32(20))
+          return true
         }
         if (cmd === 'open_project_folder') {
           const saved = JSON.parse(sessionStorage.getItem('saved') ?? '{}')
@@ -128,6 +135,52 @@ async function preferences(page: Page) {
   await button(page, '设置').click()
   await button(page, 'MCP').click()
 }
+test('MCP 核对原文，原位切换译文，拒绝越权或错误位置并支持取消删除', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const list = await call(page, 'find_actions', { module: '阅读', query: '原位翻译' })
+  expect(JSON.stringify(list)).toContain('vell_save_line_translation')
+  const pdf = metadataPaper('article.pdf', 'v1')
+  const upload = await call(page, 'import_pdf', {
+    projectId,
+    fileName: pdf.name,
+    base64: pdf.buffer.toString('base64'),
+  })
+  const paperId = upload.structuredContent!.paperId
+  const source = { paperId, page: 1, quote: 'Anchored evidence v1' }
+  const args = { projectId, source, language: '中文', text: '已定位的证据' }
+  const save = (fields: object) => call(page, 'save_line_translation', { ...args, ...fields })
+  expect((await save({ projectId: 'other' })).isError).toBe(true)
+  expect((await save({ source: { ...source, quote: 'another phrase' } })).isError).toBe(true)
+  expect((await save({ source: { ...source, start: 2, end: 5 } })).isError).toBe(true)
+  const saved = await save({})
+  expect(saved.structuredContent).toMatchObject({ paperId, text: args.text, hidden: false })
+  const translationId = saved.structuredContent!.translationId
+  await call(page, 'open', { projectId, view: 'pdf', paperId })
+  await expect(page.locator('.rd-line-text')).toHaveText(args.text)
+  const edit = (action: string) =>
+    call(page, 'set_line_translation', { projectId, paperId, translationId, action })
+  expect((await edit('hide')).structuredContent?.hidden).toBe(true)
+  await expect(page.locator('.rd-line-text')).toHaveAttribute('data-original', 'true')
+  expect((await edit('show')).structuredContent?.hidden).toBe(false)
+  await expect(page.locator('.rd-line-text')).toHaveText(args.text)
+  await edit('hide')
+  const cancel = edit('delete')
+  await page.getByRole('dialog', { name: '删除原位译文' }).getByText('取消').click()
+  expect((await cancel).structuredContent?.status).toBe('cancelled')
+  expect((await call(page, 'list_line_translations', { projectId })).structuredContent).toMatchObject({
+    items: [{ id: translationId, hidden: true, text: args.text }],
+  })
+  const remove = edit('delete')
+  await button(page, '删除译文').click()
+  expect((await remove).structuredContent?.deleted).toBe(true)
+  expect((await call(page, 'list_line_translations', { projectId })).structuredContent?.total).toBe(0)
+})
 test('共享当前项目导入 PDF，按页核对证据，保存后导航至笔记，锁定撤销共享', async ({ page }) => {
   await setup(page)
   await preferences(page)
@@ -272,9 +325,24 @@ test('MCP 新建和修改画布，查看节点须本机确认，取消不回传�
   const edit = await call(page, 'edit_diagram', {
     projectId,
     plotId,
-    changes: [{ node: 1, label: '时序查询' }],
+    canvasWidth: 1430,
+    height: 930,
+    changes: [
+      { node: 1, label: '时序查询' },
+      { edge: 1, startPoint: [80, 112], label: '参考' },
+    ],
+    transform: { action: 'group', nodes: [1, 2] },
   })
   expect(edit.structuredContent?.plotId).toBe(plotId)
+  expect(
+    (
+      await call(page, 'edit_diagram', {
+        projectId: 'outside',
+        plotId,
+        transform: { action: 'remove', nodes: [1] },
+      })
+    ).isError,
+  ).toBe(true)
   const dialog = page.getByRole('dialog', { name: '查看绘图与导图' })
   const cancel = call(page, 'list_visuals', { projectId, kind: 'plot' })
   await expect(dialog).toContainText('外部 MCP 客户端')
@@ -283,8 +351,21 @@ test('MCP 新建和修改画布，查看节点须本机确认，取消不回传�
   const approved = call(page, 'list_visuals', { projectId, kind: 'plot' })
   await dialog.getByRole('button', { name: '允许查看' }).click()
   expect((await approved).structuredContent?.items).toMatchObject([
-    { plotId, nodes: [{ label: '时序查询' }, { label: '未来链接' }] },
+    {
+      plotId,
+      width: 1430,
+      height: 930,
+      nodes: [
+        { label: '时序查询', group: 1 },
+        { label: '未来链接', group: 1 },
+      ],
+      edges: [{ edge: 1, startPoint: [80, 112], to: 2, label: '参考' }],
+    },
   ])
+  const exportRequest = call(page, 'export_visual', { projectId, plotId, format: 'png_canvas' })
+  await page.getByRole('dialog', { name: '导出绘图或导图' }).getByRole('button', { name: '导出' }).click()
+  expect((await exportRequest).structuredContent).toMatchObject({ status: 'saved' })
+  expect(await page.evaluate(() => sessionStorage.getItem('exported-png'))).toBe('1430x930')
 })
 
 test('MCP 切换模型拒绝越权和外部指定，用户可取消，确认后仅回传状态', async ({ page }) => {
@@ -312,10 +393,11 @@ test('MCP 切换模型拒绝越权和外部指定，用户可取消，确认后�
   expect((await cancel).structuredContent).toEqual({ status: 'cancelled' })
   const label = page.locator('.composer .model option:checked')
   await expect(label).toHaveText('本地 · second')
-  const sessions = () => page.evaluate(() => {
-    const saved = JSON.parse(sessionStorage.getItem('saved')!)
-    return saved.projects.map((p: { sessionId: string }) => p.sessionId)
-  })
+  const sessions = () =>
+    page.evaluate(() => {
+      const saved = JSON.parse(sessionStorage.getItem('saved')!)
+      return saved.projects.map((p: { sessionId: string }) => p.sessionId)
+    })
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
   const before = await sessions()
   const approved = call(page, 'switch_model', { projectId })
@@ -382,4 +464,165 @@ test('当前项目的英文目录可从项目概览和授权 MCP 打开，拒绝
   expect(result).toMatchObject({ status: 'opened', directories: ['Papers', 'Notes'] })
   expect(result).not.toHaveProperty('path')
   expect(await calls()).toEqual([projectId, projectId, projectId])
+})
+
+test('MCP 多光标请求须确认，写回真实进度，允许接管、回放、取消并拒绝越权', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const args = {
+    projectId,
+    cursors: 3,
+    speed: 1,
+    title: '研究路线',
+    nodes: ['数据', '训练', '评估', '输出'],
+    edges: [
+      { from: 1, to: 2 },
+      { from: 2, to: 3 },
+      { from: 3, to: 4 },
+    ],
+  }
+  expect((await call(page, 'create_diagram', { ...args, projectId: 'outside' })).isError).toBe(true)
+  expect((await call(page, 'create_diagram', { ...args, cursors: 9 })).isError).toBe(true)
+  const denied = call(page, 'create_diagram', args)
+  await page.getByRole('dialog', { name: '新建示意图' }).getByRole('button', { name: '取消' }).click()
+  expect((await denied).structuredContent).toEqual({ status: 'cancelled' })
+  const next = call(page, 'create_diagram', args)
+  const confirm = page.getByRole('button', { name: '确认执行' })
+  await expect(page.getByLabel('绘图光标')).toHaveValue('3')
+  await confirm.click()
+  await button(page, '暂停绘制').click()
+  await button(page, '绘制下一步').click()
+  await button(page, '接管画布').click()
+  await button(page, '结束绘制').click()
+  const response = (await next).structuredContent
+  expect(response).toMatchObject({
+    status: 'saved',
+    nodeCount: 3,
+    edgeCount: 0,
+    drawing: { outcome: 'taken_over', completed: 3, cursors: 3, total: 7 },
+  })
+  const plotId = response?.plotId
+  expect(plotId).toBeTruthy()
+  const edit = call(page, 'edit_diagram', {
+    projectId,
+    plotId,
+    cursors: 2,
+    changes: [
+      { node: 1, label: '篡改' },
+      { node: 2, label: '新值' },
+    ],
+  })
+  await confirm.click()
+  await button(page, '取消绘制').click()
+  expect((await edit).structuredContent).toEqual({ status: 'cancelled' })
+  await expect(button(page, '模块 · 数据')).toBeVisible()
+  const replay = call(page, 'replay_diagram', { projectId, plotId, cursors: 2 })
+  await button(page, '开始回放').click()
+  await expect(page.locator('[data-cursor]')).toHaveCount(2)
+  await button(page, '立即完成').click()
+  expect((await replay).structuredContent).toMatchObject({
+    status: 'completed',
+    drawing: { total: 3, cursors: 2 },
+  })
+  const done = call(page, 'edit_diagram', {
+    projectId,
+    plotId,
+    cursors: 1,
+    changes: [{ node: 1, label: '输入' }],
+  })
+  await confirm.click()
+  expect((await done).structuredContent).toMatchObject({
+    status: 'saved',
+    plotId,
+    drawing: { completed: 1, outcome: 'completed' },
+  })
+  await expect(button(page, '模块 · 输入')).toBeVisible()
+  await button(page, '撤销绘图更改').click()
+  await expect(button(page, '模块 · 数据')).toBeVisible()
+})
+
+test('MCP 原图重绘限制项目、路径与文件选择，取消或确认后回传实际结果', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const name = 'trace_diagram'
+  const args = { projectId, title: '参考图', cursors: 2 }
+  expect((await call(page, name, { ...args, projectId: 'outside' })).isError).toBe(true)
+  expect((await call(page, name, { ...args, path: 'private.png' })).isError).toBe(true)
+  const dialog = page.getByRole('dialog', { name: '描摹轮廓' })
+  const denied = call(page, name, args)
+  await expect(button(page, '开始重绘')).toBeDisabled()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect((await denied).structuredContent?.status).toBe('cancelled')
+  const file = await diagramReference(page)
+  for (const cancel of [true, false]) {
+    const running = call(page, name, args)
+    await dialog.getByLabel('选择本机文件').setInputFiles(file)
+    await button(page, '开始重绘').click()
+    await button(page, cancel ? '取消绘制' : '立即完成').click()
+    const output = (await running).structuredContent
+    if (cancel) expect(output?.status).toBe('cancelled')
+    else {
+      expect(output).toMatchObject({ status: 'saved', drawing: { outcome: 'completed', cursors: 2 } })
+      expect(output?.plotId).toBeTruthy()
+      expect(Number(output?.nodeCount)).toBeGreaterThan(2)
+      expect(JSON.stringify(output)).not.toMatch(/reference\.png|base64|contours/)
+    }
+  }
+})
+
+test('MCP 分批实时绘图限制共享项目和续绘权限，取消不落盘，只在末批回传已保存', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const start = {
+    projectId,
+    title: '模型图',
+    width: 1000,
+    height: 600,
+    part: 1,
+    last: false,
+    drawing: 'G region 50 30 400 180 8 123456 ffffff\nN input 220 70 160 60 8 123456 ffffff 22 123456 b 起点',
+  }
+  const name = 'stream_diagram'
+  expect((await call(page, name, { ...start, projectId: 'outside' })).isError).toBe(true)
+  const rejected = call(page, name, start)
+  await page.getByRole('dialog', { name: '实时绘图' }).getByRole('button', { name: '取消' }).click()
+  expect((await rejected).structuredContent?.status).toBe('cancelled')
+  const first = call(page, name, start)
+  await button(page, '开始绘制').click()
+  const progress = (await first).structuredContent
+  expect(progress).toMatchObject({ status: 'drawing', nodeCount: 2, nextPart: 2 })
+  await expect(page.locator('.drawing-live')).toContainText('起点')
+  const last = {
+    projectId,
+    stream: progress?.stream,
+    part: 2,
+    last: true,
+    drawing: 'T @end 700 100 22 123456 b 终点\nE input.R end.L 223344 2',
+  }
+  expect((await call(page, name, { ...last, stream: 'outside' })).isError).toBe(true)
+  expect((await call(page, name, { ...last, part: 3 })).isError).toBe(true)
+  expect((await call(page, name, { ...last, drawing: 'bad' })).isError).toBe(true)
+  expect((await call(page, name, { ...last, drawing: start.drawing })).isError).toBe(true)
+  await button(page, '接管画布').click()
+  const waiting = call(page, name, last)
+  await expect(button(page, '模块 · 起点')).toBeVisible()
+  await button(page, '让 AI 继续').click()
+  const result = (await waiting).structuredContent
+  expect(result).toMatchObject({ status: 'saved', nodeCount: 3, sections: 1, textCount:2, connectedEdges:1, drawing: { completed: 4, total: 4 } })
+  await expect(button(page, '文字 · 终点')).toBeVisible()
 })

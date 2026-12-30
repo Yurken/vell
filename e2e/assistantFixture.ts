@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { openModelSettings } from './openModelSettings'
 import type { Project, Workspace } from '../src/shared/model'
 
@@ -7,6 +7,9 @@ type Request = {
   prompt: string
   taskId: string
   history: { content: string }[]
+  images?: string[]
+  workspace?: unknown
+  mcpEnabled?: boolean
   page?: unknown
   locationCount?: number
 }
@@ -54,6 +57,35 @@ export async function mockPaperReads(page: Page) {
 
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 export const question = (page: Page) => page.getByRole('textbox', { name: '询问 Vell', exact: true })
+// Synthetic clipboard events never replace the developer's system clipboard.
+export async function pastePictures(input: Locator, count = 1, mime = 'image/png') {
+  await input.focus()
+  return input.evaluate(
+    async (el, { count, mime }) => {
+      const data = new DataTransfer()
+      data.setData('text/plain', '剪贴板的备用文字')
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')!
+      for (let i = 0; i < count; i++) {
+        ctx.fillStyle = ['#2e655d', '#d08855', '#28374d', '#d2bd76'][i % 4]
+        ctx.fillRect(0, 0, 300, 150)
+        // WebKit 的 canvas 不支持编码 WebP，会返回 PNG。使用真实的 4 × 4 WebP 样本。
+        const blob =
+          mime === 'image/webp'
+            ? Uint8Array.from(
+                atob('UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoEAAQAAUAmJZgCdAFAAAD+8Pocm7Dv/4D+Jf2BYgAAAA=='),
+                (c) => c.charCodeAt(0),
+              )
+            : await new Promise<Blob>((resolve) => canvas.toBlob((v) => resolve(v!), mime))
+        data.items.add(new File([blob], 'image', { type: mime }))
+      }
+      return !el.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+      )
+    },
+    { count, mime },
+  )
+}
 export const calls = (page: Page) =>
   page.evaluate(() => JSON.parse(sessionStorage.getItem('assistant-calls') ?? '[]') as Request[])
 export const reads = (page: Page) =>

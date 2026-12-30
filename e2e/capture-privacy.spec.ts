@@ -44,7 +44,7 @@ test('外部选区在替换提问和预览插入时锁定，保留原问题和�
   expect(await page.evaluate(() => sessionStorage.getItem('saved'))).not.toContain(secret)
 })
 
-test('锁定或撤销外部选区时同时清除本次资料与发送预览，保留手动输入的问题', async ({ page }) => {
+test('锁定或撤销外部选区时同时清除本次资料与附件，保留手动输入的问题', async ({ page }) => {
   await grant(page)
   await external(page)
   await button(page, '翻译').click()
@@ -60,8 +60,8 @@ test('锁定或撤销外部选区时同时清除本次资料与发送预览，�
   await external(page)
   await button(page, '询问 Vell').click()
   await button(page, '暂存并切换').click()
-  await button(page, '发送').click()
-  await expect(dialog(page, '发送预览')).toContainText(secret)
+  await button(page, '本次资料').click()
+  await expect(dialog(page, '本次资料')).toContainText(secret)
   await revoke(page, 'vell-revoke-selection')
   await expect(button(page, '恢复问题')).toBeVisible()
   await button(page, '本次资料').click()
@@ -87,8 +87,7 @@ test('同一摘录修改提问后仍只发本轮文字，后续提问不会带�
   await expect(dialog(page, '本次资料')).toContainText('不附带历史对话')
   await page.keyboard.press('Escape')
   await button(page, '发送').click()
-  await expect(dialog(page, '发送预览')).toContainText('不附带历史对话')
-  await button(page, '确认发送').click()
+  await expect(page.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
   await expect(page.getByText('合成回复 2', { exact: true }).first()).toBeVisible()
   const request = (await calls(page))[1]
   expect(request.history).toEqual([])

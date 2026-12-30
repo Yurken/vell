@@ -11,7 +11,8 @@ async function openData(page: Page, dark = false) {
   await page.goto('/')
   await button(page.locator('#left'), '绘图').click()
   if (dark) await button(page.locator('#left'), '暗色').click()
-  await button(page, '导入绘图数据').click()
+  await button(page, '文件').click()
+  await page.getByRole('menuitem', { name: '导入绘图数据' }).click()
 }
 
 test('粘贴实验表格后校验缺失值、误差和对数轴，拟合与分析仅使用选定的数据', async ({ page }) => {
@@ -151,7 +152,12 @@ test('暗色窄窗可以用键盘切换分布图、调整分箱并编辑原表',
   await expect(page.getByText(/1.5 倍四分位距/)).toBeVisible()
   await button(page, '直方图').press('Space')
   await field(page, '样本列').selectOption('组 A')
-  await field(page, '分箱数').press('Enter')
+  const bins = field(page, '分箱数')
+  await bins.scrollIntoViewIfNeeded()
+  await bins.focus()
+  await expect(bins).toBeInViewport()
+  await bins.press('Enter')
+  await expect(page.getByRole('listbox', { name: '分箱数选项' })).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page.getByText(/2 个等宽区间/)).toBeVisible()

@@ -47,9 +47,14 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
         db.folders.store_media(id, data.clone()).await.unwrap();
     }
     let data = json!({"schema":1,"active":"a","theme":"dark","projects":[
-        {"id":"a","name":"HORIZON 中文","notes":[note("第一条")],"papers":[{"id":hash,"size":pdf.len(),"title":"../../xERTE","studies":[{"text":"证据"}],"page":4}],
+        {"id":"a","name":"HORIZON 中文","notes":[note("第一条")],"papers":[{"id":hash,"size":pdf.len(),"title":"../../xERTE","studies":[{"text":"证据"}],"page":4,
+            "lineTranslations":[{"id":"line","source":{"paperId":hash,"page":4,"start":7,"end":14,"quote":"results"},"language":"中文","text":"实验结果","hidden":true}]}],
         "drafts":[{"id":"d","title":"初稿","blocks":[{"text":"背景","section":true},{"text":"论点"}],"versions":[{"id":"old","blocks":[{"text":"历史内容","image":{"id":png,"name":"1.png","kind":"png","size":image.len()}}]}]}],
-        "plots":[{"id":"graph","name":"结构"}],"mindMaps":[{"id":"tree","nodes":[{"topic":"方法"}]}],
+        "plots":[{"id":"graph","kind":"diagram","name":"结构","canvasWidth":1350,"height":1920,
+            "nodes":[{"id":"a","groupId":"pair","graphic":{"kind":"network","stroke":"#335577","fill":"none"}},{"id":"b","groupId":"pair"},
+                {"id":"c","graphic":{"kind":"outline","stroke":"#000000","fill":"none","contours":[[[5,200],[4000,5000],[6000,3000]]]}}],
+            "edges":[{"id":"line","from":"","startPoint":[30,80],"waypoints":[[40,80],[40,50]],"ink":"#123456","to":"b","label":"结果"}]}],
+        "mindMaps":[{"id":"tree","nodes":[{"topic":"方法"}]}],
         "plans":[{"id":"plan","versions":[]}],"runs":[{"id":"r","log":"output","repository":"repo"}],
         "codeSnapshots":[{"id":"c","name":"test","files":[{"path":"../../x","text":"print('test')"}]}],
         "submissions":[{"id":"s","snapshot":{"blocks":[]}}],"messages":[{"answer":"对话","context":{"capacity":16384,"estimated":345,"history":2,"summarized":3},"receipts":[{"action":"vell_save_note","label":"保存笔记","key":"a".repeat(64),"status":"saved","time":1,"target":{"field":"noteId","id":"n"}}]}]},
@@ -74,6 +79,9 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
     assert!(fs::read_to_string(a.join("Papers/Library.json"))
         .unwrap()
         .contains("证据"));
+    assert!(fs::read_to_string(a.join("Papers/Library.json"))
+        .unwrap()
+        .contains("实验结果"));
     let markdown = file(&a.join("Drafts"), "md");
     let md = fs::read_to_string(&markdown).unwrap();
     assert!(md.contains("## 背景") && md.contains("论点") && !md.contains("历史内容"));

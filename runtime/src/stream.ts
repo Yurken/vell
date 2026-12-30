@@ -25,6 +25,9 @@ const anthropicFrame = z.object({
   delta: z.object({ type: field, text: field, partial_json: field, stop_reason: field }).optional(),
 })
 
+const MAX_FRAME = 8 * 1024 * 1024
+const MAX_RESPONSE = 48 * 1024 * 1024
+
 async function* events(response: Response) {
   if (!response.body) throw malformed()
   const json = response.headers.get('content-type')?.includes('application/json')
@@ -33,12 +36,16 @@ async function* events(response: Response) {
   let size = 0
   for await (const chunk of response.body) {
     size += chunk.byteLength
-    if (size > 2_000_000) throw new UserError('模型回复超出限制，请缩小范围。')
+    if (size > MAX_RESPONSE || (json && size > MAX_FRAME)) {
+      throw new UserError('模型回复超出限制，请缩小范围。')
+    }
     buffer += decoder.decode(chunk, { stream: true })
     if (json) continue
     const lines = buffer.split('\n')
     buffer = lines.pop()!
+    if (buffer.length > MAX_FRAME) throw new UserError('模型回复超出限制，请缩小范围。')
     for (const line of lines) {
+      if (line.length > MAX_FRAME) throw new UserError('模型回复超出限制，请缩小范围。')
       if (!line.startsWith('data:')) continue
       const data = line.slice(5).trim()
       if (data === '[DONE]') return
@@ -102,6 +109,7 @@ export async function* decode(response: Response, provider: Start['provider'], n
       const part = choice.delta ?? choice.message
       delta = part?.content ?? ''
       reasoning += part?.reasoning_content ?? ''
+      if (reasoning.length > 512000) throw new UserError('模型回复过长，请缩小范围。')
       for (const [i, call] of (part?.tool_calls ?? []).entries()) {
         const key = call.index ?? i
         const target = calls.get(key) ?? { id: '', name: '', args: '' }

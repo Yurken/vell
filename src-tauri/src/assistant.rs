@@ -5,10 +5,14 @@ use std::{sync::Mutex, time::Duration};
 use tauri::{ipc::Channel, State};
 use tokio::{sync::oneshot, time::timeout};
 
+#[path = "assistant/chat_images.rs"]
+mod chat_images;
 #[path = "assistant/codex.rs"]
 mod codex;
 #[path = "assistant/codex_process.rs"]
 mod codex_process;
+#[path = "assistant/coding.rs"]
+pub(crate) mod coding;
 #[path = "assistant/figure.rs"]
 mod figure;
 #[path = "assistant/folder.rs"]
@@ -73,19 +77,32 @@ pub async fn start_assistant(
     state: State<'_, AssistantState>,
     clients: State<'_, ClientState>,
     storage: State<'_, crate::storage::Storage>,
-    request: Value,
+    mut request: Value,
     on_event: Channel<Value>,
 ) -> Result<(), String> {
+    // Keep binary input out of the text budget, credentials and tool context.
+    let images = request.as_object_mut().and_then(|o| o.remove("images"));
     let mut task = native::prepare(request)?;
     let (_lease, mut receiver) =
         state.begin(task.data["taskId"].as_str().ok_or("缺少任务标识")?)?;
+    if let Some(images) = images {
+        tokio::select! {
+            biased;
+            _ = &mut receiver => return Err("任务已停止".into()),
+            result = chat_images::attach(&mut task, images) => result?,
+        }
+    }
     workspace::attach(&mut task, &state, &storage.db)?;
     attach_tools(&mut task, clients.inner())?;
     let send = |e| on_event.send(e).map_err(|_| "窗口已关闭".to_string());
     if task.data["provider"] == "codex" {
         return codex::chat(&task, send, &mut receiver).await;
     }
-    let seconds = if native::agent(&task.data) { 300 } else { 180 };
+    let seconds = if task.data["visualTools"] == true || native::agent(&task.data) {
+        600
+    } else {
+        180
+    };
     let execution = async {
         crate::credentials::attach_credential(&storage, &mut task.data).await?;
         native::execute(&task, send).await
@@ -136,7 +153,7 @@ pub async fn start_figure_guide(
     let execution = async {
         task.validate_image().await?;
         if task.data["provider"] == "codex" {
-            return codex::figure(&task.data, &task.uri).await;
+            return codex::figure(&task.data, task.uri).await;
         }
         crate::credentials::attach_credential(&storage, &mut task.data).await?;
         task.execute().await

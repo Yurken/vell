@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { strToU8, zipSync } from 'fflate'
-import { button, calls, project, question, reads, setup } from './assistantFixture'
+import { button, calls, pastePictures, project, question, reads, setup } from './assistantFixture'
 import { setupShortcut } from './shortcutHost'
 import { blankPaper } from './blankPaper'
 
@@ -28,6 +28,107 @@ async function drag(
   )
 }
 
+test('Vell 粘贴图片可预览和撤销，回车直接发给本轮模型', async ({ page: p }) => {
+  await setup(p, true)
+  const input = question(p)
+  await input.fill('图中有什么？')
+  expect(await pastePictures(input, 0)).toBe(false)
+  expect(await pastePictures(input, 2)).toBe(true)
+  await expect(input).toHaveValue('图中有什么？')
+  await expect(input).toBeFocused()
+  await expect(p.locator('.chat-images img')).toHaveCount(2)
+  const src = await p.getByAltText('粘贴图片 2').getAttribute('src')
+  expect(src).toMatch(/^data:image\/png;base64,/)
+  await button(p, '预览 粘贴图片 2').press('Enter')
+  await expect(p.getByRole('dialog').getByAltText('粘贴图片 2')).toHaveAttribute('src', src!)
+  await p.keyboard.press('Escape')
+  await button(p, '移除 粘贴图片 1').click()
+  await button(p, '本次资料').click()
+  await expect(materials(p).getByAltText('粘贴图片 2')).toHaveAttribute('src', src!)
+  await expect(materials(p)).toContainText('不附带历史对话')
+  await button(p, '确认范围').click()
+  expect(await calls(p)).toHaveLength(0)
+  await expect(p.locator('.chat-images img')).toHaveCount(1)
+  await input.press('Enter')
+  await expect(p.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
+  await expect(p.getByText('合成回复 1')).toBeVisible()
+  await expect(p.locator('.chat-images')).toHaveCount(0)
+  const [request] = await calls(p)
+  expect(request.images).toEqual([src])
+  expect(request.prompt).toBe('图中有什么？')
+  expect(request.workspace).toBeUndefined()
+  expect(request.mcpEnabled).toBeUndefined()
+  expect(JSON.stringify(await project(p))).not.toContain('data:image/')
+  await input.fill('接下来呢？')
+  await input.press('Enter')
+  await expect(p.getByText('合成回复 2')).toBeVisible()
+  const next = (await calls(p))[1]
+  expect(next.images).toBeUndefined()
+  expect(next.history).toEqual([])
+})
+
+test('Vell 可分批粘贴多张小图，锁定及新对话不会误带图片', async ({ page: p }) => {
+  await setup(p)
+  const input = question(p)
+  await p.emulateMedia({ colorScheme: 'dark' })
+  await p.setViewportSize({ width: 920, height: 630 })
+  await pastePictures(input, 4, 'image/jpeg')
+  await expect(p.locator('.chat-images img')).toHaveCount(4)
+  await pastePictures(input, 8)
+  await expect(p.locator('.chat-images img')).toHaveCount(12)
+  await expect(p.locator('.chat-image-size')).toContainText(/共 12 张图片.*16 MiB/)
+  await expect(button(p, '预览 粘贴图片 12')).toBeInViewport()
+  await button(p, '预览 粘贴图片 12').click()
+  await expect(p.getByRole('dialog').getByAltText('粘贴图片 12')).toBeVisible()
+  await p.keyboard.press('Escape')
+  expect(await p.locator('.composer').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+    1,
+  )
+  await button(p, '新对话').click()
+  await expect(p.locator('.chat-images')).toHaveCount(0)
+  await pastePictures(input, 1, 'image/webp')
+  await expect(input).toHaveAttribute('placeholder','请解读图片。')
+  await button(p, '本次资料').click()
+  await p.evaluate(() => window.dispatchEvent(new Event('vell-cover')))
+  await expect(p.getByRole('dialog')).toHaveCount(0)
+  await expect(p.locator('.chat-images')).toHaveCount(0)
+  await expect(button(p, '发送')).toBeDisabled()
+  await pastePictures(input, 8)
+  await button(p, '发送').click()
+  await expect(p.getByText('合成回复 1')).toBeVisible()
+  expect((await calls(p))[0].images).toHaveLength(8)
+})
+
+test('Vell 两张大图合计超限时保留原有草稿，随后可继续加图', async ({ page: p }) => {
+  await setup(p)
+  const input = question(p)
+  await input.fill('保留这段问题')
+  await pastePictures(input)
+  await expect(p.locator('.chat-images img')).toHaveCount(1)
+  await input.evaluate(async (el) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1800
+    const ctx = canvas.getContext('2d')!
+    const pixels = ctx.createImageData(canvas.width, canvas.height)
+    let seed = 3
+    for (let i = 0; i < pixels.data.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      pixels.data[i] = i % 4 === 3 ? 255 : seed >>> 24
+    }
+    ctx.putImageData(pixels, 0, 0)
+    const png = await new Promise<Blob>((done) => canvas.toBlob((v) => done(v!)))
+    if (png.size <= 8 * 1024 ** 2 || png.size > 16 * 1024 ** 2) throw Error('测试图大小不符合预期')
+    const data = new DataTransfer()
+    for (const name of ['a.png', 'b.png']) data.items.add(new File([png], name, { type: 'image/png' }))
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await expect(p.locator('.toast')).toContainText('合计超过 16 MiB')
+  await expect(input).toHaveValue('保留这段问题')
+  await expect(p.locator('.chat-images img')).toHaveCount(1)
+  await pastePictures(input, 5)
+  await expect(p.locator('.chat-images img')).toHaveCount(6)
+})
+
 test('拖入对话保留问题、去重、移除，发送前预览且不将附件写进项目', async ({ page: p }) => {
   await setup(p, true)
   await question(p).fill('对照条件')
@@ -44,13 +145,12 @@ test('拖入对话保留问题、去重、移除，发送前预览且不将附�
   await expect(p.locator('.toast')).toContainText('文件已在')
   await expect(button(p, '移除 记录.md')).toHaveCount(1)
   await button(p, '移除 测量.csv').click()
-  await button(p, '发送').click()
+  await button(p, '本次资料').click()
   await expect(p.getByRole('dialog')).toContainText('临时材料X1')
   expect(await calls(p)).toHaveLength(0)
-  await button(p, '取消发送').click()
+  await button(p, '取消').click()
   await expect(button(p, '移除 记录.md')).toBeVisible()
   await button(p, '发送').click()
-  await button(p, '确认发送').click()
   await expect(p.getByText('合成回复 1')).toBeVisible()
   const [request] = await calls(p)
   expect(request.prompt).toContain('临时材料X1')
@@ -65,8 +165,10 @@ test('本地 PDF 和文本可混拖，取消不改变范围，多页没有伪造
   await drag(p, { '保留.txt': '旧材料' })
   await expect(button(p, '移除 保留.txt')).toBeVisible()
   await drag(p, { '文献.PDF': paper, '补充.txt': '新材料' })
-  await expect(materials(p)).toBeVisible()
+  // 等待第一页加载完成，避免预览展开时取消按钮移出点击位置。
+  await expect(materials(p).getByRole('checkbox', { name: '文献.PDF · 第 1 页' })).toBeVisible()
   await button(p, '取消').click()
+  await expect(materials(p)).toHaveCount(0)
   await expect(button(p, '移除 补充.txt')).toHaveCount(0)
   await expect(button(p, '移除 保留.txt')).toBeVisible()
   await drag(p, { '文献.PDF': paper, '空白.pdf': blankPaper(), '补充.txt': '新材料' })
@@ -79,10 +181,12 @@ test('本地 PDF 和文本可混拖，取消不改变范围，多页没有伪造
   await p.getByLabel('资料页码').fill('6')
   await expect(p.getByRole('checkbox', { name: /文献.PDF · 第 6 页/ })).toBeChecked()
   await button(p, '确认范围').click()
-  await button(p, '移除 文献.PDF · 第 7 页').click()
+  const removePage = button(p, '移除 文献.PDF · 第 7 页')
+  await removePage.click()
+  await expect(removePage).toHaveCount(0)
+  await expect(button(p, '移除 文献.PDF · 第 6 页')).toBeVisible()
   await question(p).press('Enter')
-  await expect(p.getByRole('dialog')).toContainText('选中原句')
-  await button(p, '确认发送').click()
+  await expect(p.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
   await expect(p.getByText('合成回复 1')).toBeVisible()
   const [request] = await calls(p)
   expect(request.prompt).toContain('新材料')
@@ -110,11 +214,11 @@ test('拖入文稿和网页只取正文，异常文件整批拒绝且不会转�
     '摘录.html': '<article>公开资料<script>secret</script></article>',
   })
   await expect(button(p, '移除 草稿.docx')).toBeVisible()
-  await button(p, '发送').click()
+  await button(p, '本次资料').click()
   await expect(p.getByRole('dialog')).toContainText('研究条件')
   await expect(p.getByRole('dialog')).toContainText('公开资料')
   await expect(p.getByRole('dialog')).not.toContainText('secret')
-  await button(p, '取消发送').click()
+  await button(p, '取消').click()
   await drag(p, { '其他.md': 'other', 'bad.txt': Buffer.from([0, 1]) })
   await expect(p.locator('.toast')).toContainText('UTF-8')
   await expect(button(p, '移除 其他.md')).toHaveCount(0)
@@ -154,11 +258,11 @@ test('原生高分屏按对话区分流，PDF 只读预览，路径不在界面�
         new CustomEvent('test-desktop', { detail: { event, payload: { paths, position } } }),
       )
   }, paper.toString('base64'))
-  await expect(materials(p)).toBeVisible()
+  await expect(materials(p).getByRole('checkbox', { name: 'reading.pdf · 第 1 页' })).toBeVisible()
   await button(p, '勾选全文').click()
   await expect(materials(p)).toContainText('已选择 9 页')
   await button(p, '确认范围').click()
-  await button(p, '发送').click()
+  await button(p, '本次资料').click()
   await expect(p.getByRole('dialog')).toContainText('本地记录')
   await expect(p.getByRole('dialog')).not.toContainText('/private/testing')
   expect(await p.evaluate(() => sessionStorage.getItem('model'))).toBeNull()
@@ -212,7 +316,7 @@ test('异步拖入在锁定与新对话时撤销，解锁后可以继续添加�
   }
   await sendDrop('摘录.png')
   await expect(button(p, '移除 摘录.png · 识别文字')).toBeVisible()
-  await button(p, '发送').click()
+  await button(p, '本次资料').click()
   await expect(p.getByRole('dialog')).toContainText('本机识别文字')
   await expect(p.getByRole('dialog')).not.toContainText('过期资料')
   await expect(p.getByRole('dialog')).not.toContainText('data:image')

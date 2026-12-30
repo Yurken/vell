@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HelpDetails } from '../../shared/ui'
 
 const databases = [
   ['小妍主版', 'com.researchcopilot.desktop', 'research_copilot.db'],
@@ -9,10 +10,9 @@ const databases = [
 export function LegacyLocations() {
   const [windows, choose] = useState(() => /Win/.test(navigator.platform))
   return (
-    <details>
-      <summary>查看默认数据目录</summary>
+    <HelpDetails summary="查看默认数据目录">
       <div className="stack">
-        <div className="row">
+        <div className="row wrap">
           {['macOS', 'Windows'].map((name, i) => (
             <button key={name} className="ghost" aria-pressed={windows === !!i} onClick={() => choose(!!i)}>
               {name}
@@ -33,6 +33,6 @@ export function LegacyLocations() {
           </label>
         ))}
       </div>
-    </details>
+    </HelpDetails>
   )
 }

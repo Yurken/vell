@@ -53,7 +53,7 @@ export function FrozenMaterials({ entry }: { entry: Submission }) {
             {busy ? '正在导出…' : '导出投稿材料'}
           </button>
         ) : (
-          <p className="muted">附上送审 PDF 后可一起导出。</p>
+          <p className="hint">附上送审 PDF 后可一起导出。</p>
         )}
         {error && <div role="alert">{error}</div>}
       </div>

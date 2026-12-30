@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { button, setup, send, calls, project } from './assistantFixture'
 
-test('项目内多页单次授权，预览可取消，按需模式隔离历史且不推断未读取的出处', async ({ page }) => {
+test('项目内多页单次授权，按需开关仅本轮有效，按需模式隔离历史且不推断未读取的出处', async ({ page }) => {
   await setup(page)
   await page.getByText(/打开示例文献/).click()
   await expect(page.locator('.rd-page canvas').first()).toBeVisible()
@@ -18,16 +18,15 @@ test('项目内多页单次授权，预览可取消，按需模式隔离历史�
   await button(page, '勾选多页').click()
   await expect(page.getByText('已选择 2 页', { exact: true })).toBeVisible()
   await button(page, '确认范围').click()
-  await send(page, '核对研究设计')
   const scope = page.getByLabel('仅按需读取勾选的文献页与实验')
   await expect(scope).not.toBeChecked()
   await scope.check()
-  await button(page, '取消发送').click()
+  await scope.uncheck()
   expect(await calls(page)).toHaveLength(1)
-  await button(page, '发送').click()
-  await expect(scope).not.toBeChecked()
   await scope.check()
-  await button(page, '确认发送').click()
+  await send(page, '核对研究设计')
+  await expect(page.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
+  await expect(scope).toHaveCount(0)
   await expect(page.getByText('合成回复 2', { exact: true })).toBeVisible()
   const data = await project(page)
   const req = (await calls(page))[1] as {

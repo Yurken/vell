@@ -37,13 +37,19 @@ export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, 
           />
         </label>
       </div>
-      <div className="muted">
-        {corpus.length > 20000
-          ? '待排序的段落超过 2 万，请缩小检索范围。'
-          : corpus.length > limit
-            ? '混合检索每次最多 ' + limit + ' 段，请缩小范围。'
-            : `混合检索将问题和 ${corpus.length} 段资料${annotations ? `（含 ${annotations} 段标注）` : ''}交由本机服务 127.0.0.1 处理。`}
-      </div>
+      <p className="hint" id="hybrid-scope">
+        {corpus.length > limit ? (
+          <>
+            {corpus.length > 20000 ? '待排序的段落超过 2 万。' : '混合检索每次最多 ' + limit + ' 段。'}
+            <strong>请缩小检索范围。</strong>
+          </>
+        ) : (
+          <>
+            <strong>由本机服务 127.0.0.1 处理</strong>问题和 {corpus.length} 段资料
+            {!!annotations && `（含 ${annotations} 段标注）`}。
+          </>
+        )}
+      </p>
       <div className="row wrap">
         {clear ? (
           <>
@@ -83,6 +89,7 @@ export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, 
                 </button>
                 <button
                   className="btn primary"
+                  aria-describedby="hybrid-scope"
                   disabled={!ready || !hybrid.valid || corpus.length > limit}
                   onClick={() => void hybrid.search(q, corpus, true)}
                 >

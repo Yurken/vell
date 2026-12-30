@@ -70,7 +70,8 @@ test('两代协议发现工具、资源与提示，不泄露设置、其他项�
   })
   expect(list.result).toMatchObject({ resultType: 'complete' })
   const names = list.result.tools.map((t) => t.name)
-  expect(names).toHaveLength(29)
+  expect(names).toHaveLength(30)
+  expect(names).toContain('vell_list_line_translations')
   expect(names).toContain('vell_list_notes')
   expect(names).not.toContain('vell_save_note')
   expect(names).not.toContain('vell_switch_model')
@@ -107,7 +108,11 @@ test('授权的外部编辑和界面共用存档，能从笔记写入文稿并�
   expect(new Set(tools).size).toBe(tools.length)
   expect(tools).not.toContain('vell_create_project')
   expect(tools).toContain('vell_switch_model')
-  expect(tools).toHaveLength(85)
+  expect(tools).toContain('vell_draw_diagram')
+  expect(tools).toContain('vell_replay_diagram')
+  expect(tools).toContain('vell_stream_diagram')
+  expect(tools).toContain('vell_trace_diagram')
+  expect(tools).toHaveLength(92)
   for (const extra of [{ log: '未授权' }, { codeSnapshotId: 'private' }]) {
     const refused = await call('save_run', { projectId, name: '未经授权的实验数据', ...extra })
     expect(refused.result.isError).toBe(true)
@@ -174,7 +179,7 @@ test('完整授权支持新项目及可选的对话读取；只读取已完成�
   const { call, p, send } = await fixture({ write: true, projectId: undefined, privateRecords: true })
   const tools = (await send('tools/list')).result.tools
   expect(new Set(tools.map((t) => t.name))).toEqual(new Set(actions.map((t) => t.name)))
-  expect(tools).toHaveLength(91)
+  expect(tools).toHaveLength(113)
   const run = await call('save_run', { projectId: p.id, name: '对照', log: '实验日志' })
   expect(run.result.isError).not.toBe(true)
   expect(JSON.stringify(await call('list_messages', { projectId: p.id }))).toContain('未授权回答')
@@ -211,6 +216,12 @@ test('MCP 调用创建可编辑图形并按权限拒绝跨项目、只读和未�
   expect(currentProject(store.get().data!).plots?.[0]).toMatchObject({
     nodes: [{ label: '查询' }, { label: '输出' }],
   })
+  const raise = { projectId, plotId, transform: { action: 'front', nodes: [1] } }
+  expect((await call('edit_diagram', raise)).result.structuredContent).toMatchObject({ plotId })
+  expect(currentProject(store.get().data!).plots?.[0]).toMatchObject({
+    nodes: [{ label: '输出' }, { label: '查询' }],
+  })
+  expect((await call('edit_diagram', { ...raise, projectId: hidden.id })).result.isError).toBe(true)
   const readOnly = await fixture()
   expect((await readOnly.call('create_diagram', { ...diagram, projectId: readOnly.p.id })).error?.code).toBe(
     -32602,
@@ -284,4 +295,159 @@ test('恢复进度需要写入和对话授权，取消不恢复，确认仅准�
     stop()
     vi.unstubAllGlobals()
   }
+})
+
+test('MCP 在授权范围内按参考坐标建图，回传对象数量，错误整批回滚', async () => {
+  const { store, p, hidden, call, close } = await fixture({ write: true })
+  const args = {
+    projectId: p.id,
+    title: '分区图',
+    width: 2000,
+    height: 1100,
+    drawing:
+      'B 10 10 1900 1000 10 234567 ffffff\nT 600 500 40 111111 b 示意图\nDA 666666 4 300 300 600 300 600 400',
+  }
+  const readOnly = await fixture()
+  expect((await readOnly.call('draw_diagram', { ...args, projectId: readOnly.p.id })).error).toBeDefined()
+  expect((await call('draw_diagram', { ...args, projectId: hidden.id })).result.isError).toBe(true)
+  expect(
+    (await call('draw_diagram', { ...args, drawing: args.drawing + '\nI script 1 2 4 5 ffffff' })).result
+      .isError,
+  ).toBe(true)
+  expect(currentProject(store.get().data!).plots).toBeUndefined()
+  const output = (await call('draw_diagram', args)).result.structuredContent
+  expect(output).toMatchObject({ nodeCount: 2, edgeCount: 1 })
+  expect(
+    (
+      await call('edit_diagram', {
+        projectId: p.id,
+        plotId: output.plotId,
+        changes: [
+          { node: 2, label: '更新标题' },
+          { edge: 1, label: '融合' },
+        ],
+      })
+    ).result.isError,
+  ).not.toBe(true)
+  await store.init()
+  expect(currentProject(store.get().data!).plots).toMatchObject([
+    {
+      height: 550,
+      nodes: [{ graphic: { kind: 'panel' } }, { label: '更新标题' }],
+      edges: [{ label: '融合', waypoints: [[300, 150]] }],
+    },
+  ])
+  close()
+  expect((await call('draw_diagram', args)).error).toBeDefined()
+  expect(currentProject(store.get().data!).plots).toHaveLength(1)
+})
+
+test('MCP 可以读出上级分组、修改原生组件并保留连线，越权及无效引用不写入', async () => {
+  const { store, p, hidden, call, close } = await fixture({ write: true })
+  const args = {
+    projectId: p.id,
+    title: '层次',
+    width: 800,
+    height: 500,
+    drawing: [
+      'G encoder 10 10 390 360 6 112244 ffffff',
+      'N a 100 130 180 70 6 112244 ffeedd 22 001122 r Feature',
+      'T @out 580 165 22 223344 r Scores',
+      'E a.R out.L 223344 2',
+    ].join('\n'),
+  }
+  expect((await call('draw_diagram', { ...args, projectId: hidden.id })).result.isError).toBe(true)
+  expect(
+    (await call('draw_diagram', { ...args, drawing: args.drawing + '\nE a.R foreign.T 223344 2' })).result
+      .isError,
+  ).toBe(true)
+  const { plotId } = (await call('draw_diagram', args)).result.structuredContent
+  const target = { projectId: p.id, plotId }
+  const { vi } = await import('vitest')
+  const { subscribe, snapshot } = await import('../actions/approval')
+  expect((await call('list_visuals', target)).result.structuredContent).toEqual({ status: 'cancelled' })
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
+  const stop = subscribe(() => snapshot()?.respond(true))
+  try {
+    const read = async () => (await call('list_visuals', target)).result.structuredContent.items
+    expect(await read()).toMatchObject([
+      {
+        nodes: [{ section: 'encoder' }, { parent: 1, shape: 'box', label: 'Feature' }, { shape: 'text' }],
+        edges: [{ from: 2, to: 3, start: 'right', end: 'left' }],
+      },
+    ])
+    await call('edit_diagram', {
+      ...target,
+      changes: [{ node: 2, label: 'Vector' }],
+      transform: { action: 'move', nodes: [1], dx: 30, dy: 10 },
+    })
+    await store.init()
+    expect(await read()).toMatchObject([
+      {
+        nodes: [{ x: 40 }, { label: 'Vector', parent: 1, x: 130, y: 140 }, { label: 'Scores' }],
+        edges: [{ from: 2, to: 3 }],
+      },
+    ])
+  } finally {
+    stop()
+    vi.unstubAllGlobals()
+    close()
+  }
+})
+
+test('MCP 设置画布宽高独立于印刷尺寸，拒绝裁切、越权及取消后的改动', async () => {
+  const { store, p, hidden, call, close } = await fixture({ write: true })
+  const projectId = p.id
+  const created = await call('create_diagram', {
+    projectId,
+    title: '竖版',
+    nodes: ['甲', '乙'],
+    edges: [{ from: 1, to: 2 }],
+    canvasWidth: 1200,
+    height: 1600,
+  })
+  const { plotId } = created.result.structuredContent
+  expect(created.result.structuredContent).toMatchObject({ canvasWidth: 1200, height: 1600 })
+  const resize = { projectId, plotId, canvasWidth: 1660, height: 950, width: 85 }
+  expect((await call('edit_diagram', resize)).result.structuredContent).toMatchObject({
+    canvasWidth: 1660,
+    height: 950,
+    widthMm: 85,
+  })
+  expect((await call('edit_diagram', { ...resize, canvasWidth: 100 })).result.isError).toBe(true)
+  expect((await call('edit_diagram', { ...resize, projectId: hidden.id })).result.isError).toBe(true)
+  expect(
+    (await call('export_visual', { projectId, plotId, format: 'png_canvas' })).result.structuredContent
+      .status,
+  ).toBe('cancelled')
+  close()
+  expect((await call('edit_diagram', { ...resize, height: 1200 })).error).toBeDefined()
+  await store.init()
+  expect(currentProject(store.get().data!).plots?.[0]).toMatchObject({
+    canvasWidth: 1660,
+    height: 950,
+    width: 85,
+  })
+})
+
+test('多光标绘制和回放仅在授权项目本机确认后执行，缺少确认界面时返回取消', async () => {
+  const read = await fixture()
+  const args = {
+    projectId: read.p.id,
+    cursors: 2,
+    title: '两路',
+    nodes: ['输入', '输出'],
+    edges: [{ from: 1, to: 2 }],
+  }
+  expect((await read.call('create_diagram', args)).error?.code).toBe(-32602)
+  expect((await read.call('replay_diagram', { projectId: read.p.id, plotId: 'outside' })).error?.code).toBe(
+    -32602,
+  )
+  const { p, store, hidden, call } = await fixture({ write: true })
+  expect((await call('create_diagram', { ...args, projectId: hidden.id })).result.isError).toBe(true)
+  expect((await call('create_diagram', { ...args, projectId: p.id })).result.structuredContent).toEqual({
+    status: 'cancelled',
+  })
+  expect(currentProject(store.get().data!).plots ?? []).toHaveLength(0)
 })

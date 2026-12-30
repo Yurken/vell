@@ -4,6 +4,11 @@ import type { EditProject, Message, Project } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { orderedMindNodes } from '../mindmap/maps'
 import { DiagramSvg } from '../plots/DiagramSvg'
+import { DrawingControls } from '../plots/DrawingControls'
+import { drawingOptions, runDrawing } from '../plots/drawingSession'
+import type { DrawingJob, DrawingResult } from '../plots/drawingPlan'
+import { checkPlotLimit } from '../plots/model'
+import { saveDrawing } from '../mcp/domain/visuals'
 import type { Hit } from '../workspace/find'
 import { saveVisual, visualDraft, visualTarget } from './visualDraft'
 import type { VisualProposal } from './visualProposal'
@@ -25,22 +30,49 @@ export default function VisualAction({ proposal, message, project, edit, pick }:
   }>()
   const preview = opened?.draft
   const [error, report] = useState('')
+  const [options, setOptions] = useState(() => drawingOptions())
   const target = visualTarget(project, proposal)
   const diagram = proposal.kind === 'diagram'
   const label = diagram ? '示意图' : '思维导图'
   const action = (target ? '打开' : '预览') + label
 
-  function save() {
+  async function save() {
     if (!opened) return
     let hit: Hit | undefined
     try {
-      edit((p) => {
-        hit = saveVisual(p, message, opened.proposal, opened.draft)
-      })
+      const draft = opened.draft
+      if ('kind' in draft) {
+        show(undefined)
+        const job: DrawingJob = { target: draft }
+        const save = (result: DrawingResult) =>
+          edit((p) => {
+            if (job.before) saveDrawing(p, job, result)
+            else {
+              hit = saveVisual(p, message, opened.proposal, result.diagram)
+              if (hit?.plotId !== job.target.id) throw Error('草案已变更，请重新预览。')
+            }
+          })
+        const result = await runDrawing({
+          project,
+          edit,
+          job,
+          options,
+          handoff: { save, check: (target) => checkPlotLimit(project, target) },
+        })
+        if (!result) return
+        save(result)
+      } else
+        edit((p) => {
+          hit = saveVisual(p, message, opened.proposal, draft)
+        })
     } catch (e) {
+      show(opened)
       return report(e instanceof Error ? e.message : '未能新建' + label)
     }
-    if (!hit) return report('草案已变更，请重新预览。')
+    if (!hit) {
+      show(opened)
+      return report('草案已变更，请重新预览。')
+    }
     show(undefined)
     pick(hit)
   }
@@ -100,7 +132,8 @@ export default function VisualAction({ proposal, message, project, edit, pick }:
               {error}
             </p>
           )}
-          <div className="actions">
+          <div className="actions wrap">
+            {diagram && <DrawingControls value={options} change={setOptions} />}
             <button className="btn" data-focus onClick={() => show(undefined)}>
               取消
             </button>

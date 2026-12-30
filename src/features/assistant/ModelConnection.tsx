@@ -183,30 +183,33 @@ export function ModelConnection({ state }: { state: Profiles }) {
       {!cli && (
         <ModelKey key={JSON.stringify([settings.provider, settings.baseUrl, settings.model])} state={state} />
       )}
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={settings.offline}
-          onChange={(e) => change({ ...settings, offline: e.target.checked })}
-        />
-        仅连接本机模型
-      </label>
-      {cli ? (
-        <p className="muted">
-          {settings.offline
-            ? 'Codex CLI 使用远端模型，请先关闭上方限制。'
-            : 'Codex CLI 使用隔离会话，远端模型会收到问题、当前对话的近期问答和早期摘要、指定材料和按需查阅的内容。'}
-        </p>
-      ) : (
-        remote && (
-          <p className="muted">
-            {settings.offline
-              ? '当前仅允许本机连接。若要使用远端模型，请先关闭上方限制。'
-              : '所选服务会收到问题、当前对话的近期问答和早期摘要、指定材料和按需查阅的内容。新对话不会带入之前的问答。'}
+      <div className="field-group">
+        <label className="row">
+          <input
+            type="checkbox"
+            aria-describedby={cli || remote ? 'model-access-hint' : undefined}
+            checked={settings.offline}
+            onChange={(e) => change({ ...settings, offline: e.target.checked })}
+          />
+          仅连接本机模型
+        </label>
+        {(cli || remote) && (
+          <p className="hint" id="model-access-hint">
+            {settings.offline ? (
+              <>
+                <strong>{cli ? 'Codex CLI 需要远端模型。' : '当前地址指向远端服务。'}</strong>
+                如需连接，请先关闭「仅连接本机模型」。
+              </>
+            ) : (
+              <>
+                <strong>远端模型会收到</strong>问题、当前对话的近期问答和早期摘要、指定材料和按需查阅的内容。
+                {cli ? 'Codex CLI 使用隔离会话。' : '新对话不会带入之前的问答。'}
+              </>
+            )}
           </p>
-        )
-      )}
-      <label className="row">
+        )}
+      </div>
+      <label className="row pref-row">
         <input
           type="checkbox"
           checked={settings.tools !== false}
@@ -214,15 +217,20 @@ export function ModelConnection({ state }: { state: Profiles }) {
         />
         允许模型按需查阅项目和原文，使用 Vell 工具{isTauri() && '及已授权的 MCP 工具'}
       </label>
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={settings.allowSearch === true}
-          onChange={(e) => change({ ...settings, allowSearch: e.target.checked })}
-        />
-        允许手动联网检索文献
-      </label>
-      <p className="muted">仅在你主动检索时向 Crossref 发送检索词。此设置独立于本机模型限制。</p>
+      <div className="field-group">
+        <label className="row">
+          <input
+            type="checkbox"
+            aria-describedby="model-search-hint"
+            checked={settings.allowSearch === true}
+            onChange={(e) => change({ ...settings, allowSearch: e.target.checked })}
+          />
+          允许手动联网检索文献
+        </label>
+        <p className="hint" id="model-search-hint">
+          仅在主动检索时向 Crossref 发送检索词。<strong>本机模型限制不影响此选项。</strong>
+        </p>
+      </div>
     </>
   )
 }

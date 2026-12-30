@@ -11,9 +11,19 @@ import { TaskAliases } from './aliases'
 import { displayFields, listActions, parseAction, titleOf } from './catalog'
 import { type DesktopTool, desktopTools, executeDesktop, localAnalysis } from './desktop'
 import { bounded, collection, protectedCollections, readAction } from './reads'
+import { gitToolRequest } from '../git/tools'
+import { codexRequest } from '../codex/tool'
+import { requestDrawing, replaySummary, type PreparedDrawing } from './drawings'
+import { saveDrawing } from '../mcp/domain/visuals'
+import { drawingStream } from './streamDiagram'
 
 function fileFrom(decision: Decision) {
-  return typeof decision === 'boolean' || 'switchModel' in decision ? undefined : decision
+  return typeof decision === 'boolean' ||
+    'switchModel' in decision ||
+    'images' in decision ||
+    'drawing' in decision
+    ? undefined
+    : decision
 }
 
 function switchModel(decision: Decision, shared?: () => boolean) {
@@ -24,7 +34,10 @@ function switchModel(decision: Decision, shared?: () => boolean) {
 // Pass only resolved fields into the same validators used by the MCP service.
 // The action result must refer to the actual committed record, not a preview ID.
 async function validateTarget(p: Project, name: string, a: Args) {
-  if (object(a.source)) await checkSource(p, a.source as Source)
+  if (object(a.source)) {
+    const line = await checkSource(p, a.source as Source, name === 'vell_save_line_translation')
+    if (line) a.source = line
+  }
   if (name === 'vell_add_study')
     await pages(p, { paperId: a.paperId, page: Number(a.start) + Number(a.count) - 1 })
   if (name === 'vell_open' && a.view === 'pdf' && a.page) await pages(p, a)
@@ -49,6 +62,9 @@ export function actionSession(
   const ids = new TaskAliases(initial)
   let snapshot = initial
   const denied = new Set<string>()
+  let userDrawing = false
+  const createdDiagrams = new Set<string>()
+  const stream = drawingStream()
   function current() {
     signal.throwIfAborted()
     const { data, status } = store.get()
@@ -68,18 +84,22 @@ export function actionSession(
     const { spec, args } = parseAction(input)
     const name = spec.name
     const { data, project } = current()
+    const continuation = name === 'vell_stream_diagram' && Number(args.part) > 1
+    if (userDrawing && !continuation && (name.endsWith('_diagram') || name === 'vell_export_visual'))
+      throw Error('用户已接管或取消绘制，本轮已停止自动绘图和导出。')
     checkSearch(data, name, args)
     const writer = writeTools.find((t) => t.name === name)
     const desktop = desktopTools.find((t) => t.name === name)
     const upload = name === 'vell_import_pdf'
-    const write = !!writer || upload || name === 'vell_open'
+    const write = !!writer || upload || name === 'vell_open' || name === 'vell_trace_diagram'
     const privateRead = name === 'vell_read_temporary' || protectedCollections.has(collection(name, args))
     const title = titleOf(spec)
-    const fields = displayFields(args, ids)
+    const drawing = name.endsWith('_diagram')
+    let prepared: PreparedDrawing | undefined
     const guarded = write || privateRead || !!(desktop && !localAnalysis.has(name))
     const guard = () => {
       const latest = current()
-      if (guarded) ids.verify(args, latest.project)
+      if (guarded && !drawing) ids.verify(args, latest.project)
       if (
         name === 'vell_update_project' &&
         (latest.project.name !== snapshot.name || latest.project.question !== snapshot.question)
@@ -96,9 +116,48 @@ export function actionSession(
       checkSearch(latest.data, name, args)
       return latest
     }
-    if (denied.has(name)) throw Error('用户已取消该操作，本轮请勿再次请求。')
+    // Stopping and switching away both close the chat. A refusal of either
+    // must also block the other, while leaving unrelated actions available.
+    const denialKey =
+      name === 'vell_codex' ? name + '/' + (args.action === 'useVell' ? 'stop' : args.action) : name
+    if (denied.has(denialKey)) throw Error('用户已取消该操作，本轮请勿再次请求。')
     const resolved: Args = write || desktop ? ids.arguments(args) : {}
+    // Drawing jobs verify their current checkpoint at commit. A handoff
+    // deliberately changes that checkpoint while the same call is in flight.
+    if (drawing) ids.verify(args, project)
     if (name !== 'vell_create_project') resolved.projectId = initial.id
+    if (name === 'vell_stream_diagram') {
+      const result = await stream(resolved, {
+        store,
+        project,
+        signal,
+        ask,
+        guard,
+        origin: 'Vell 助手',
+        stopped: () => {
+          userDrawing = true
+        },
+      })
+      if (
+        result.status === 'cancelled' ||
+        (object(result.drawing) && result.drawing.outcome === 'taken_over')
+      )
+        userDrawing = true
+      if (result.status === 'saved') {
+        if (typeof result.plotId === 'string') createdDiagrams.add(result.plotId)
+        snapshot = current().project
+        ids.sync(snapshot)
+      }
+      return { label: title, result: ids.result(result) }
+    }
+    if (desktop?.git || name === 'vell_codex') {
+      const result = desktop?.git
+        ? await gitToolRequest(project, desktop, resolved, 'Vell 助手', guard, ask, signal)
+        : await codexRequest(store, project, resolved, 'Vell 助手', guard, ask, signal)
+      current()
+      if (result.status === 'cancelled') denied.add(denialKey)
+      return { label: title, result: bounded(result), privateRead: true }
+    }
     const track =
       write ||
       [
@@ -108,7 +167,15 @@ export function actionSession(
         'vell_generate_slides',
         'vell_create_backup',
       ].includes(name)
-    const key = track ? await operationKey(name, resolved) : ''
+    // A different cursor count or speed cannot turn a retry into a new write.
+    const key = track
+      ? await operationKey(
+          name,
+          drawing
+            ? Object.fromEntries(Object.entries(resolved).filter(([k]) => k !== 'speed' && k !== 'cursors'))
+            : resolved,
+        )
+      : ''
     const receipt = (p: Project, status: Receipt['status'], result?: unknown) => {
       if (!track) return
       const m = p.messages.find((m) => m.id === taskId && m.busy)
@@ -152,7 +219,8 @@ export function actionSession(
         }
       }
     }
-    if (writer) {
+    if (write) await validateTarget(project, name, resolved)
+    if (writer && !drawing) {
       // Parse and preflight without publishing a change or touching other projects.
       const copy = {
         ...data,
@@ -160,30 +228,54 @@ export function actionSession(
       }
       writer.apply(copy, resolved)
     }
-    if (write) await validateTarget(project, name, resolved)
     guard()
     let file: File | undefined
     if (guarded) {
-      const decision = await ask(
-        {
-          projectId: project.id,
-          project: project.name,
-          origin: 'Vell 助手',
+      if (drawing)
+        prepared = await requestDrawing({
+          store,
+          project,
+          name,
+          args: resolved,
           title,
-          fields,
-          description:
-            privateRead && !desktop ? '将所选范围内的记录发送给当前模型。仅允许本轮使用。' : spec.description,
-          accept: upload ? '.pdf' : desktop?.accept,
-          chooseModel: name === 'vell_switch_model',
-          destructive:
-            /trash|restore/.test(name) || (Array.isArray(args.changes) && args.changes.some((c) => c.remove)),
-          button:
-            desktop?.button ??
-            (privateRead ? '允许本次查阅' : upload ? '确认导入' : name === 'vell_open' ? '打开' : '确认执行'),
-        },
-        signal,
-      )
+          signal,
+          ask,
+          guard,
+          createdHere: createdDiagrams.has(String(resolved.plotId)),
+        })
+      const decision = drawing
+        ? !!prepared
+        : await ask(
+            {
+              projectId: project.id,
+              project: project.name,
+              origin: 'Vell 助手',
+              title,
+              fields: displayFields(args, ids),
+              description:
+                privateRead && !desktop
+                  ? '将所选范围内的记录发送给当前模型。仅允许本轮使用。'
+                  : spec.description,
+              accept: upload ? '.pdf' : desktop?.accept,
+              chooseModel: name === 'vell_switch_model',
+              destructive:
+                /trash|restore/.test(name) ||
+                (name === 'vell_set_line_translation' && args.action === 'delete') ||
+                (Array.isArray(args.changes) && args.changes.some((c) => c.remove)),
+              button:
+                desktop?.button ??
+                (privateRead
+                  ? '允许本次查阅'
+                  : upload
+                    ? '确认导入'
+                    : name === 'vell_open'
+                      ? '打开'
+                      : '确认执行'),
+            },
+            signal,
+          )
       if (!decision) {
+        if (drawing) userDrawing = true
         denied.add(name)
         await record('cancelled')
         return {
@@ -192,6 +284,7 @@ export function actionSession(
         }
       }
       guard()
+      if (prepared?.job.replay) return { label: title, result: replaySummary(prepared) }
       if (name === 'vell_switch_model') return { label: title, result: switchModel(decision) }
       file = fileFrom(decision)
       if (track) {
@@ -201,7 +294,7 @@ export function actionSession(
     }
     let output: unknown
     let sources: Source[] | undefined
-    if (desktop) {
+    if (desktop && !prepared) {
       output = ids.result(await executeDesktop(store, desktop, data, project, resolved, file, guard, signal))
       if (track) {
         const status = object(output) ? output.status : undefined
@@ -233,7 +326,7 @@ export function actionSession(
           open(w, p, resolved, taskId)
           output = { view: args.view }
         } else {
-          output = writer!.apply(w, resolved)
+          output = prepared ? saveDrawing(p, prepared.job, prepared.result) : writer!.apply(w, resolved)
           if (name === 'vell_add_study' && object(output)) {
             const study = p.papers
               .find((f) => f.id === resolved.paperId)
@@ -251,6 +344,8 @@ export function actionSession(
         throw Error('本地更改尚未保存，请在 Vell 核对，勿重复提交。')
       }
       snapshot = committed
+      if (prepared?.result.outcome === 'taken_over') userDrawing = true
+      if (prepared && !resolved.plotId) createdDiagrams.add(prepared.job.target.id)
       ids.sync(snapshot)
       const record = ids.result(output) as Args
       if (record.status !== undefined) record.recordStatus = record.status
@@ -313,6 +408,10 @@ export async function desktopRequest(
     return data
   }
   guard()
+  if (spec.name === 'vell_codex')
+    return codexRequest(store, p, args, '外部 MCP 客户端', guard, ask, new AbortController().signal)
+  if (spec.git)
+    return gitToolRequest(p, spec, args, '外部 MCP 客户端', guard, ask, new AbortController().signal)
   const decision = await ask(
     {
       projectId: p.id,

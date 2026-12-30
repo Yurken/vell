@@ -32,9 +32,13 @@ import type { ModelSwitch } from './useModelSwitch'
 import { panelLabels } from './panelTabs'
 import { mixedModels } from './shared'
 import { Composer } from './Composer'
+import { useRightAssistant } from '../codex/session'
+import { CodexNav } from '../codex/CodexNav'
+import type { RunInput } from '../experiments/shared'
 import { Exchange } from './Exchange'
 import './side.css'
 const ContextPanel = lazy(() => import('./ContextPanel'))
+const CodexPanel = lazy(() => import('../codex/CodexPanel'))
 const HistoryDialog = lazy(() => import('./HistoryDialog').then((m) => ({ default: m.HistoryDialog })))
 
 type Props = {
@@ -42,6 +46,8 @@ type Props = {
   skills: ToolAccess
   rightToggle: ReactNode
   detached: boolean
+  panelVisible: boolean
+  closePanel: () => void
   toggleWindow: () => void
   drop: ChatDrop
   workspace: Workspace
@@ -54,6 +60,7 @@ type Props = {
   onInsert: (item: Insert) => void
   settings: Workspace['settings']
   openRun: (id: string) => void
+  record: (r: RunInput) => void
   pick: (hit: Hit) => void
   resume: (place: Place) => void
 }
@@ -62,6 +69,8 @@ export function SidePanel({
   skills,
   rightToggle,
   detached,
+  panelVisible,
+  closePanel,
   toggleWindow,
   drop,
   project: p,
@@ -74,6 +83,7 @@ export function SidePanel({
   openSource,
   settings,
   openRun,
+  record,
   pick,
   resume,
 }: Props) {
@@ -86,6 +96,7 @@ export function SidePanel({
     evidence: p.evidenceFilter,
   }
   const [history, setHistory] = useState(false)
+  const codex = useRightAssistant().mode === 'codex'
   const session = a.archive ?? p.sessionId
   const messages = p.messages.filter((m) => (m.sessionId ?? 'legacy') === session)
   const mixed = mixedModels(messages)
@@ -93,33 +104,41 @@ export function SidePanel({
   const drag = detached ? {} : dragRegion
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [messages.length, a.running?.answer, a.running?.tools?.length, a.progress, a.mode, session])
+  }, [messages.length, a.running?.answer, a.running?.tools?.length, a.drawingPreview, a.progress, a.mode, session])
   return (
-    <aside id="right" aria-label="Vell 与资料" data-chat-drop={a.mode === 'assist' ? '' : undefined}>
-      <nav className="panel-tabs" aria-label="右栏功能" {...drag}>
-        {a.tabs.map((value) => (
-          <button key={value} aria-pressed={a.mode === value} onClick={() => a.setMode(value)}>
-            {panelLabels[value]}
-          </button>
-        ))}
-        <div className="fill" {...drag} />
-        <div className="row assistant-actions" {...drag}>
-          {a.mode === 'assist' && (
-            <>
-              <ToolbarIcon label="对话记录" disabled={!!a.running} onClick={() => setHistory(true)}>
-                <History />
-              </ToolbarIcon>
-              <ToolbarIcon label="新对话" disabled={!!a.running} onClick={a.newConversation}>
-                <SquarePen />
-              </ToolbarIcon>
-            </>
-          )}
-          <ToolbarIcon label={detached ? '收回右栏' : '独立窗口'} onClick={toggleWindow}>
-            {detached ? <PanelRightClose /> : <SquareArrowOutUpRight />}
-          </ToolbarIcon>
-          {rightToggle}
-        </div>
-      </nav>
+    <aside
+      id="right"
+      aria-label={codex ? 'Codex 与资料' : 'Vell 与资料'}
+      data-chat-drop={!codex && a.mode === 'assist' ? '' : undefined}
+    >
+      {codex && a.mode === 'assist' ? (
+        <CodexNav assistant={a} detached={detached} close={closePanel} toggleWindow={toggleWindow} />
+      ) : (
+        <nav className="panel-tabs" aria-label="右栏功能" {...drag}>
+          {a.tabs.map((value) => (
+            <button key={value} aria-pressed={a.mode === value} onClick={() => a.setMode(value)}>
+              {codex && value === 'assist' ? 'Codex' : panelLabels[value]}
+            </button>
+          ))}
+          <div className="fill" {...drag} />
+          <div className="row assistant-actions" {...drag}>
+            {!codex && a.mode === 'assist' && (
+              <>
+                <ToolbarIcon label="对话记录" disabled={!!a.running} onClick={() => setHistory(true)}>
+                  <History />
+                </ToolbarIcon>
+                <ToolbarIcon label="新对话" disabled={!!a.running} onClick={a.newConversation}>
+                  <SquarePen />
+                </ToolbarIcon>
+              </>
+            )}
+            <ToolbarIcon label={detached ? '收回右栏' : '独立窗口'} onClick={toggleWindow}>
+              {detached ? <PanelRightClose /> : <SquareArrowOutUpRight />}
+            </ToolbarIcon>
+            {rightToggle}
+          </div>
+        </nav>
+      )}
       {a.mode === 'notes' && (
         <div key={p.view} className="scroller side-list">
           {notes.length === 0 && <p className="muted">暂无摘录</p>}
@@ -171,7 +190,12 @@ export function SidePanel({
           />
         </Suspense>
       )}
-      {a.mode === 'assist' && (
+      {codex && (
+        <Suspense fallback={null}>
+          <CodexPanel project={p} assistant={a} record={record} pick={pick} panelVisible={panelVisible} />
+        </Suspense>
+      )}
+      {!codex && a.mode === 'assist' && (
         <>
           <div className="scroller fill side-list" ref={log}>
             {messages.map((m) => (

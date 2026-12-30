@@ -1,3 +1,6 @@
+// @refresh reset
+// Hooks in imported .ts modules can change order without a new Fast Refresh
+// signature. Recreate the reader on hot updates using the saved page and zoom.
 import { useEffect, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { Lock, RotateCw } from 'lucide-react'
@@ -6,6 +9,7 @@ import { useAnnotations } from './useAnnotations'
 import { ReaderSheets } from './ReaderSheets'
 import { StoredStudies, useStudySession } from './StudySession'
 import { useSelectionActions } from './SelectionActions'
+import { useLineTranslations } from './LineTranslationDialog'
 import { AnnotationDialogs } from './AnnotationDialogs'
 import { ReadingRemarks } from './ReadingRemarks'
 import { CaptionIndex } from './CaptionIndex'
@@ -116,7 +120,9 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
   const study = useStudySession(props, pdf, page)
   const find = usePdfFind(pdf, page, onPage, props)
   const outline = usePdfOutline(pdf, onPage)
-  const tools = useAnnotations(props, find.close)
+  const tools = useAnnotations(props, find.close, pane)
+  const translations = useLineTranslations(props, spread.maps, tools.locate)
+  const [showOriginal, peek] = useState(false)
   const selection = useTextSelection(paperId, spread.maps, spread.activate)
   const { mark, marks, focus } = useReaderHighlights(spread, props, find, tools.jump)
   useReaderKeyboard({
@@ -129,6 +135,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     rowHeight: spread.book.rowFor(page).height + spread.book.gap,
     pane,
     clearSelection: selection.clearSelection,
+    undoAnnotation: tools.canUndo ? tools.undo : undefined,
   })
   const [hint, setHint] = useState(false)
   useEffect(() => {
@@ -138,6 +145,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
   }, [hint])
 
   const { actions, quote, clip } = useSelectionActions({
+    translate: translations.translate,
     selection,
     reader: props,
     tools,
@@ -157,6 +165,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         clip={clip}
         quote={quote}
         study={study.open}
+        translations={translations.browse ? () => translations.browse?.() : undefined}
         onReferences={props.onReferences}
         count={pdf.numPages}
         onBack={props.split ? undefined : props.onBack}
@@ -165,10 +174,13 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         canAnnotate={!!props.onAnnotations}
       />
       <div ref={tools.stage} className="rd-stage">
-        <div className="rd-document">
+        <div className="rd-document" data-peek-original={showOriginal || undefined}>
           <ReaderSheets
             paperId={paperId}
             excerpts={props.excerpts}
+            lineTranslations={props.lineTranslations}
+            changeTranslations={props.changeTranslations}
+            browseTranslation={translations.browse}
             spread={spread}
             tools={tools}
             marks={marks}
@@ -183,6 +195,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
             layout={layout}
             spread={props.spread}
             onSpread={props.onSpread}
+            peek={props.lineTranslations?.some((entry) => !entry.hidden) ? peek : undefined}
           />
         </div>
         <ReadingRemarks
@@ -196,6 +209,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         />
       </div>
       {study.dialog}
+      {translations.dialog}
       {tools.mode === 'thumbs' && (
         <PageThumbnails pdf={pdf} page={page} onPage={onPage} close={tools.close} />
       )}

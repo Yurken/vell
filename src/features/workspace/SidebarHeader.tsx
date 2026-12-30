@@ -7,14 +7,14 @@ import { dragRegion } from './useWindowChrome'
 
 type ToggleProps = { toggle: () => void } & (
   | { side: 'left'; mode: SidebarMode }
-  | { side: 'right'; expanded: boolean; detached?: boolean }
+  | { side: 'right'; expanded: boolean; detached?: boolean; codex?: boolean }
 )
 
 export function SidebarToggle(props: ToggleProps) {
   const left = props.side === 'left'
   const expanded = left ? props.mode === 'full' : props.expanded
   const compact = left && props.mode === 'compact'
-  const show = left ? '项目导航' : props.detached ? '收回右栏' : '打开 Vell'
+  const show = left ? '项目导航' : props.detached ? '收回右栏' : props.codex ? '打开 Codex' : '打开 Vell'
   const hide = left ? '收起侧栏' : '收起右栏'
   return (
     <ToolbarIcon

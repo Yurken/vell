@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { expectNote } from './noteEditor'
-import { question, send, setup } from './assistantFixture'
+import { button, question, send, setup } from './assistantFixture'
 
 async function expectIconRow(group: Locator, labels: string[]) {
   const buttons = group.getByRole('button')
@@ -41,6 +41,40 @@ test('窄窗中回复与摘录均为等宽图标，悬停可辨认，键盘可�
   await expectIconRow(note, ['打开笔记', '用于文稿'])
   await note.getByRole('button', { name: '打开笔记' }).click()
   await expectNote(page, '合成回复 1')
+})
+
+test('上下文用量只在输入框显示，键盘可查看，开启新对话时清零', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 900, height: 620 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await setup(page)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const meter = page.locator('.composer-tools').getByRole('button', { name: '上下文用量' })
+  await expect(meter).toHaveAttribute('aria-description', /已用 0%/)
+  await send(page, '归纳实验结果')
+  await expect(page.locator('.exchange')).toContainText('合成回复 1')
+  await expect(page.locator('.exchange .task-stats')).toHaveCount(0)
+  await expect(meter.locator('circle')).toHaveCount(2)
+  await page.getByRole('combobox', { name: '切换模型' }).focus()
+  // macOS WebKit uses Option+Tab to include buttons in keyboard navigation.
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+  await expect(meter).toBeFocused()
+  // Layout changes under a stationary pointer and a streaming answer must leave focus intact.
+  await question(page).dispatchEvent('pointerover')
+  await page.locator('#right .side-list').dispatchEvent('scroll')
+  const hint = page.getByRole('tooltip')
+  await expect(hint).toContainText('<1%')
+  await expect(hint).toContainText('16,384 Token')
+  await expect(hint).toBeInViewport({ ratio: 1 })
+  const box = await hint.boundingBox()
+  expect(box!.y + box!.height).toBeLessThan((await page.locator('.composer').boundingBox())!.y)
+  await page.keyboard.press('Escape')
+  await expect(hint).toHaveCount(0)
+  await meter.press('Space')
+  await expect(hint).toContainText('16,384 Token')
+  await button(page, '新对话').click()
+  await expect(hint).toHaveCount(0)
+  await expect(meter).toHaveAttribute('aria-description', /已用 0%/)
+  await expect(meter.locator('circle')).toHaveCount(1)
 })
 
 test('失败回复只保留重试图标，点击后恢复问题', async ({ page }) => {

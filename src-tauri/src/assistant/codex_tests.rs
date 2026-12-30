@@ -45,7 +45,7 @@ async fn installed_codex() {
             "prompt":"请识别图片中左右两个矩形各是什么颜色，仅返回 JSON 对象。键名为 left 和 right，值为小写英文基础颜色词。"});
         let picture = super::super::figure::prepare(data).unwrap();
         picture.validate_image().await.unwrap();
-        let answer = figure(&picture.data, &picture.uri).await.unwrap();
+        let answer = figure(&picture.data, picture.uri).await.unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(&answer).unwrap(),
             json!({"left":"red","right":"blue"})
@@ -239,7 +239,11 @@ fn startup_exposes_only_tools_and_turn_input_omits_page_text() {
     assert!(!startup.contains("earlier-query"));
     assert!(!startup.contains(task.data["prompt"].as_str().unwrap()));
     assert!(!startup.contains("719235"));
-    let items = input(&task.data, None);
+    let items = input(
+        task.data["prompt"].as_str().unwrap(),
+        task.data.get("history"),
+        &[],
+    );
     assert_eq!(items.len(), 2);
     assert!(items[0]["text"].as_str().unwrap().contains("earlier-query"));
     assert_eq!(items[1]["text"], task.data["prompt"]);
@@ -248,16 +252,10 @@ fn startup_exposes_only_tools_and_turn_input_omits_page_text() {
     let vision = thread_params(Path::new("."), "vision-test", None);
     assert_eq!(vision["model"], "vision-test");
     assert_eq!(vision["dynamicTools"], json!([]));
-    assert_eq!(
-        input(
-            &json!({"prompt":"图例"}),
-            Some("data:image/jpeg;base64,abc")
-        ),
-        [
-            json!({"type":"text","text":"图例"}),
-            json!({"type":"image","url":"data:image/jpeg;base64,abc"})
-        ]
-    );
+    let file = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+    let items = input("图例", None, std::slice::from_ref(&file));
+    assert_eq!(items[0], json!({"type":"text","text":"图例"}));
+    assert_eq!(items[1], json!({"type":"localImage","path":file.to_str()}));
 }
 
 #[tokio::test]
@@ -290,7 +288,13 @@ async fn codex_uses_task_scoped_workspace_tools_and_anonymous_positions() {
         .unwrap()
         .contains("paper:2 第 7 页"));
     assert!(!params.to_string().contains(&token));
-    assert!(!json!(input(&task.data, None)).to_string().contains(&token));
+    assert!(!json!(input(
+        task.data["prompt"].as_str().unwrap(),
+        task.data.get("history"),
+        &[]
+    ))
+    .to_string()
+    .contains(&token));
 
     data.as_object_mut().unwrap().remove("workspace");
     data["locationCount"] = json!(1);
@@ -483,24 +487,32 @@ async fn rejects_foreign_ungranted_and_replayed_tool_calls() {
 
 #[tokio::test]
 async fn streams_only_current_final_text_without_repeating_completed_items() {
+    let mut task = request();
+    task.data["contextWindow"] = json!(32768);
     let item = json!({"type":"agentMessage","id":"a","text":"最终回复"});
     let mut end = completed();
     end["params"]["turn"]["items"] = json!([item]);
-    let result = replay(&request(), &[
+    let result = replay(&task, &[
         json!({"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"agentMessage","phase":"commentary","id":"c"}}}),
         json!({"method":"item/agentMessage/delta","params":{"threadId":"t","turnId":"u","itemId":"c","delta":"内部过程"}}),
         json!({"method":"item/agentMessage/delta","params":{"threadId":"other","turnId":"u","itemId":"a","delta":"其他会话"}}),
         json!({"method":"item/agentMessage/delta","params":{"threadId":"t","turnId":"u","itemId":"a","delta":"最终"}}),
         json!({"method":"item/completed","params":{"threadId":"t","turnId":"u","item":item}}),
-        json!({"method":"thread/tokenUsage/updated","params":{"threadId":"t","turnId":"u","tokenUsage":{"total":{"inputTokens":23,"outputTokens":5}}}}),
+        json!({"method":"thread/tokenUsage/updated","params":{"threadId":"t","turnId":"u","tokenUsage":{
+            "total":{"inputTokens":23,"outputTokens":5,"totalTokens":28},
+            "last":{"totalTokens":17},"modelContextWindow":8192
+        }}}),
         end
     ]).await;
     assert_eq!(result.answer.unwrap(), "最终回复");
-    assert_eq!(result.events.len(), 3);
+    assert_eq!(result.events.len(), 4);
     assert_eq!(result.events[0]["text"], "最终");
     assert_eq!(result.events[1]["text"], "回复");
+    assert_eq!(result.events[2]["type"], "context");
+    assert_eq!(result.events[2]["used"], 17);
+    assert_eq!(result.events[2]["capacity"], 8192);
     assert_eq!(
-        result.events[2]["usage"],
+        result.events[3]["usage"],
         json!({"calls":1,"input":23,"output":5})
     );
 }
@@ -578,4 +590,56 @@ async fn rpc_preserves_early_turn_notifications_and_rejects_truncation() {
         let mut rpc = Rpc::new(tokio::io::sink(), std::io::Cursor::new(bytes));
         assert!(rpc.next().await.is_err());
     }
+}
+
+#[tokio::test]
+#[ignore = "requires an explicit reference PNG, output file and local Codex login"]
+async fn installed_codex_reference_drawing() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let (Ok(source), Ok(destination)) = (
+        std::env::var("VELL_DRAW_REFERENCE"),
+        std::env::var("VELL_DRAW_RESULT"),
+    ) else {
+        return;
+    };
+    let mut data = request().data;
+    data.as_object_mut().unwrap().remove("page");
+    data["visualTools"] = json!(true);
+    data["prompt"] = json!("请把这张参考图完整重绘为可编辑科研图，保留所有标题、英文标注、公式、图例、细节、配色、箭头方向和相对位置。请用约 300 到 450 个图元，生成后仅简短回复。");
+    let mut task = native::prepare(data).unwrap();
+    let uri = format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(std::fs::read(source).unwrap())
+    );
+    super::super::chat_images::attach(&mut task, json!([uri]))
+        .await
+        .unwrap();
+    let (_sender, mut receiver) = tokio::sync::oneshot::channel();
+    let mut completed = false;
+    let mut drawn = false;
+    chat(
+        &task,
+        |event| {
+            match event["type"].as_str().unwrap() {
+                "done" => completed = true,
+                "error" => panic!("{}", event["message"]),
+                "tool" if event["name"] == "propose_drawing" => {
+                    let visual = &event["visual"];
+                    println!(
+                        "Vell model returned {} drawing commands",
+                        visual["drawing"].as_str().unwrap().lines().count()
+                    );
+                    std::fs::write(&destination, serde_json::to_vec_pretty(visual).unwrap())
+                        .unwrap();
+                    drawn = true;
+                }
+                _ => {}
+            }
+            Ok(())
+        },
+        &mut receiver,
+    )
+    .await
+    .unwrap();
+    assert!(completed && drawn);
 }

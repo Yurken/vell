@@ -52,7 +52,7 @@ export default function TextTool(props: TextProps) {
         />
         {t.stale && <span role="alert">原资料已变更，请重新选择。</span>}
         {translation && t.dirty && t.target && (
-          <span className="muted">仅翻译编辑后的文字，不关联原资料。</span>
+          <span className="hint">仅翻译编辑后的文字，不关联原资料。</span>
         )}
         {!translation && t.text && (
           <>

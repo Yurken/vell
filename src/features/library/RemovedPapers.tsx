@@ -46,8 +46,8 @@ export function ConfirmRemoval({
         <strong className="lib-title">{paper.title}</strong>
         <p className="lib-meta">{[paper.fileName, details(paper)].join(' · ')}</p>
       </div>
-      <p className="lib-retention">
-        仅从「{project.name}」移除。PDF、标注和已有引用都会保留，送审稿不变。可从文献库恢复。
+      <p className="hint">
+        <strong>仅从「{project.name}」移除。</strong>PDF、标注和已有引用都会保留，送审稿不变。可从文献库恢复。
       </p>
       {groups.length > 0 && (
         <div className="lib-removal-impact">

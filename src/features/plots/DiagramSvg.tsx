@@ -1,7 +1,14 @@
 import { memo, type Ref } from 'react'
-import { tones, type Diagram, type DiagramNode } from './diagram'
+import { clamp, canvasWidth, penVertices, tones, type Diagram, type DiagramNode } from './diagram'
 import { connector } from './geometry'
+import { ResearchSymbol } from './ResearchSymbol'
+import { textWidth } from './drawing'
 import { Sketch } from './Sketch'
+
+export const diagramFonts = {
+  serif: 'Times New Roman, Songti SC, SimSun, serif',
+  sans: 'Arial, Helvetica Neue, PingFang SC, Microsoft YaHei, sans-serif',
+}
 
 function extent(s: string) {
   return Array.from(s).reduce((w, c) => w + (/[\u0020-\u007e]/.test(c) ? 0.6 : 1.02), 0)
@@ -9,25 +16,75 @@ function extent(s: string) {
 
 // Text stays editable in the exported SVG. Preserve explicit newlines and fit
 // longer module names within the shape without depending on browser HTML layout.
-function Caption({ node }: { node: DiagramNode }) {
-  const { w, h, shape, label, size, bold, color } = node
+export function captionLayout({ w, h, shape, label, size, graphic, bold }: DiagramNode) {
+  if (graphic?.kind === 'type' || graphic?.ink) {
+    const vertical = graphic.style === 'v'
+    const lines = label.split('\n')
+    const width = (vertical ? h : w) * (shape === 'ellipse' ? 0.78 : shape === 'box' ? 0.94 : 1)
+    const lineHeight = 1.18
+    const font = Math.min(
+      size,
+      width / Math.max(...lines.map((s) => textWidth(s, 1, bold)), 0.1),
+      (vertical ? w : h) / lines.length / lineHeight,
+    )
+    return { group: false, lines, font, lineHeight, x: w / 2, y: h / 2, width }
+  }
   const group = shape === 'group'
   const width = Math.max(12, shape === 'diamond' ? w * 0.62 : group ? w - 36 : w - 12)
   const lines = label.split('\n')
-  const font = Math.min(size, width / Math.max(...lines.map(extent), 0.1), (h - 4) / lines.length / 1.18)
-  const top = group
-    ? Math.min(16, (h - lines.length * font * 1.18) / 2) + font * 0.88
-    : h / 2 - (lines.length - 1) * font * 0.6 + font * 0.34
+  const lineHeight = 1.18
+  const font = Math.min(
+    size,
+    width / Math.max(...lines.map(extent), 0.1),
+    Math.max(1, h - 4) / lines.length / lineHeight,
+  )
+  const x = group ? Math.min(18, w / 4) : w / 2
+  const y = group ? Math.min(16, (h - lines.length * font * lineHeight) / 2) : h / 2
+  return { group, lines, font, lineHeight, x, y, width }
+}
+
+// Times does not contain all Unicode subscripts on every platform. Use
+// ordinary digits on a lower baseline so mixed indices keep their spacing.
+function mathText(text: string, size: number) {
+  const subscripts = '₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₕₖₗₘₙₚₛₜᵢᵣ'
+  const letters = '0123456789+−=()aeoxhklmnpstir'
+  let offset = 0
+  return text.split(/([₀-₎ₐ-ₓₕ-ₜᵢᵣ]+)/u).map((part, i) => {
+    if (!part) return null
+    const lowered = i % 2 === 1
+    const y = lowered ? size * 0.26 : 0
+    const dy = y - offset
+    offset = y
+    if (!lowered && !dy) return part
+    return (
+      <tspan
+        key={i}
+        dy={dy}
+        fontSize={lowered ? size * 0.62 : size}
+        fontStyle={lowered ? 'normal' : undefined}
+      >
+        {lowered ? Array.from(part, (c) => letters[subscripts.indexOf(c)] ?? c).join('') : part}
+      </tspan>
+    )
+  })
+}
+
+function Caption({ node, editing }: { node: DiagramNode; editing?: boolean }) {
+  const { group, lines, font, lineHeight, x, y } = captionLayout(node)
+  const top = group ? y + font * 0.88 : y - (lines.length - 1) * font * 0.6 + font * 0.34
   return (
     <g
+      className={editing ? 'diagram-caption-editing' : undefined}
       fontSize={font}
-      fontWeight={bold ? 700 : 400}
-      fill={tones[color][2]}
+      fontWeight={node.bold ? 700 : 400}
+      fill={node.graphic?.ink ?? (node.graphic?.kind === 'type' ? node.graphic.stroke : tones[node.color][2])}
+      fontStyle={node.graphic?.style === 'i' ? 'italic' : undefined}
+      transform={node.graphic?.style === 'v' ? 'rotate(-90 ' + x + ' ' + y + ')' : undefined}
       textAnchor={group ? 'start' : 'middle'}
     >
       {lines.map((s, i) => (
-        <text key={i} x={group ? Math.min(18, w / 4) : w / 2} y={top + i * font * 1.18}>
-          {s}
+        <text key={i} x={x} y={top + i * font * lineHeight}>
+          {node.graphic ? mathText(s, font) : s}
         </text>
       ))}
     </g>
@@ -94,7 +151,7 @@ function Features({ node }: { node: DiagramNode }) {
   if (shape === 'pen')
     return (
       <polyline
-        points={node.points?.map(([x, y]) => x * w + ',' + y * h).join(' ')}
+        points={penVertices(node).join(' ')}
         stroke={stroke}
         fill="none"
         strokeWidth={3.4}
@@ -170,7 +227,13 @@ function Features({ node }: { node: DiagramNode }) {
   }
 }
 
-const Node = memo(function Node({ node, sketch }: { node: DiagramNode; sketch?: boolean }) {
+type NodeProps = {
+  node: DiagramNode
+  sketch?: boolean
+  editing?: boolean
+}
+
+const Node = memo(function Node({ node, sketch, editing }: NodeProps) {
   const { x, y, w, h, shape, color, dashed, label } = node
   const [fill, stroke] = tones[color]
   const a = w / 2,
@@ -186,80 +249,97 @@ const Node = memo(function Node({ node, sketch }: { node: DiagramNode; sketch?: 
           : ''
   return (
     <g transform={`translate(${x} ${y})`}>
-      {outline && (
-        <g strokeDasharray={dashed ? '8 6' : undefined}>
-          <path
-            d={outline}
-            stroke={sketch ? 'none' : stroke}
-            strokeWidth="2"
-            fill={fill}
-            fillOpacity={shape === 'group' ? 0.34 : 1}
-          />
-          {sketch && <Sketch d={outline} color={stroke} seed={node.id} />}
-        </g>
+      {node.graphic ? (
+        <ResearchSymbol node={node} graphic={node.graphic} />
+      ) : (
+        outline && (
+          <g strokeDasharray={dashed ? '8 6' : undefined}>
+            <path
+              d={outline}
+              stroke={sketch ? 'none' : stroke}
+              strokeWidth="2"
+              fill={fill}
+              fillOpacity={shape === 'group' ? 0.34 : 1}
+            />
+            {sketch && <Sketch d={outline} color={stroke} seed={node.id} />}
+          </g>
+        )
       )}
-      {!outline && shape !== 'text' && <Features node={node} />}
-      {label && <Caption node={node} />}
+      {!node.graphic && !outline && shape !== 'text' && <Features node={node} />}
+      {label && <Caption node={node} editing={editing} />}
     </g>
   )
 })
 
 export function routes(d: Diagram) {
+  const sheetWidth = canvasWidth(d)
   const nodes = new Map(d.nodes.map((n) => [n.id, n]))
-  return d.edges.map((edge) => ({
-    edge,
-    ...connector(nodes.get(edge.from)!, nodes.get(edge.to)!, edge, d.height),
-  }))
+  return d.edges.map((edge) => {
+    const line = connector(nodes.get(edge.from), nodes.get(edge.to), edge, d.height, sheetWidth)
+    // Share the label position between the SVG, its pointer target and the inline editor.
+    const font = 19
+    const width = Math.min(sheetWidth - 8, extent(edge.label) * font + 8)
+    const margin = width / 2 + 4
+    const x = clamp(line.x, sheetWidth - margin, margin)
+    const baseline = clamp(line.y < 30 ? line.y + font + 5 : line.y - 9, d.height - 6, font)
+    const caption = { x, y: baseline - font * 0.34, baseline, width, font }
+    return { edge, ...line, caption }
+  })
 }
+
+export type DiagramRoute = ReturnType<typeof routes>[number]
 
 export const DiagramSvg = memo(function DiagramSvg({
   diagram,
   svgRef,
+  editing,
 }: {
   diagram: Diagram
   svgRef?: Ref<SVGSVGElement>
+  editing?: string
 }) {
   const { nodes, sketch, height } = diagram
-  const font =
-    diagram.font === 'serif'
-      ? 'Times New Roman, Songti SC, SimSun, serif'
-      : 'Arial, Helvetica Neue, PingFang SC, Microsoft YaHei, sans-serif'
+  const sheetWidth = canvasWidth(diagram)
+  const draw = (n: DiagramNode) => <Node node={n} key={n.id} sketch={sketch} editing={editing === n.id} />
   return (
     <svg
       ref={svgRef}
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label={diagram.name}
-      viewBox={'0 0 1000 ' + height}
-      fontFamily={font}
+      viewBox={'0 0 ' + sheetWidth + ' ' + height}
+      fontFamily={diagramFonts[diagram.font]}
       fill="#182432"
     >
-      <rect width={1000} height={height} fill="#ffffff" />
-      {nodes
-        .filter((n) => n.shape === 'group')
-        .map((n) => (
-          <Node node={n} key={n.id} sketch={sketch} />
-        ))}
-      {routes(diagram).map(({ edge, path, head, tail, x, y }) => {
-        const color = tones[edge.color][2]
+      <rect width={sheetWidth} height={height} fill="#ffffff" />
+      {nodes.filter((n) => n.shape === 'group').map(draw)}
+      {routes(diagram).map(({ edge, path, head, tail, caption }) => {
+        const color = edge.ink ?? tones[edge.color][2]
         return (
           <g key={edge.id}>
-            <g strokeDasharray={edge.dashed ? '8 6' : undefined}>
+            <g strokeDasharray={edge.dashed ? (edge.weight ? '3 3' : '8 6') : undefined}>
               {sketch ? (
                 <Sketch d={path} seed={edge.id} color={color} />
               ) : (
-                <path d={path} fill="none" stroke={color} strokeWidth={2.4} strokeLinejoin="round" />
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={edge.weight ?? 2.4}
+                  strokeLinejoin="round"
+                />
               )}
             </g>
             {head && <path d={head} fill={color} />}
             {tail && <path d={tail} fill={color} />}
             {edge.label && (
               <text
-                x={x}
-                y={y - 9}
+                className={editing === edge.id ? 'diagram-caption-editing' : undefined}
+                x={caption.x}
+                y={caption.baseline}
                 textAnchor="middle"
                 fill={color}
-                fontSize="19"
+                fontSize={caption.font}
                 stroke="#ffffff"
                 strokeWidth="5"
                 paintOrder="stroke"
@@ -270,11 +350,7 @@ export const DiagramSvg = memo(function DiagramSvg({
           </g>
         )
       })}
-      {nodes
-        .filter((n) => n.shape !== 'group')
-        .map((n) => (
-          <Node node={n} key={n.id} sketch={sketch} />
-        ))}
+      {nodes.filter((n) => n.shape !== 'group').map(draw)}
     </svg>
   )
 })

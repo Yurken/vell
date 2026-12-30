@@ -77,7 +77,7 @@ function Preview({ flow, names }: { flow: Flow; names: Map<string, string> }) {
             : preview.reply.slice(preview.current.reply.length).trimStart()}
         </dd>
       </dl>
-      {duplicate && <span className="muted">回复中已有这条结果，仅更新关联。</span>}
+      {duplicate && <span className="hint">回复中已有这条结果，仅更新关联。</span>}
       {preview.changed && (
         <label className="row">
           <input type="checkbox" checked={approved} onChange={(event) => approve(event.target.checked)} />

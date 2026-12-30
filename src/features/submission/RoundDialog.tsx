@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { EditProject, Submission, Project } from '../../shared/model'
-import { Dialog, CancelEdit } from '../../shared/ui'
+import { Dialog, CancelEdit, WarningNote } from '../../shared/ui'
 import { VenuePicker } from './VenuePicker'
 import type { NextRound } from './revisions'
 
@@ -67,11 +67,14 @@ export function RoundDialog({
           复制 {pending} 条待回复意见及回复草稿
         </label>
       )}
-      <p className="muted">继续使用当前文稿。本轮送审稿、审稿回复和清单将转为只读。此操作仅保存本地记录。</p>
+      <WarningNote id="round-read-only" title="本轮送审稿、审稿回复和清单将转为只读。">
+        继续使用当前文稿，仅保存本地记录。
+      </WarningNote>
       <div className="actions">
         <CancelEdit />
         <button
           className="btn primary"
+          aria-describedby="round-read-only"
           disabled={!venue.trim() || (transfer && venue.trim() === entry.venue)}
           onClick={() => submit({ transfer, venue, venueUrl, deadline, carry })}
         >

@@ -83,7 +83,7 @@ export function CaptureDialog(props: QuickCaptureProps) {
             action={text.trim() ? '追加到摘录' : '填入摘录'}
             append={q.append}
           />
-          <span className="muted">
+          <span className="hint">
             {q.draft.ocr?.trim()
               ? '保存时将识别结果追加到摘录。'
               : '图片将作为单页 PDF 存入文献库，并关联到笔记。'}

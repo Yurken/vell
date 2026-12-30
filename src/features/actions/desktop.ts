@@ -12,8 +12,13 @@ import { acceptFiles } from '../assistant/chatFiles'
 import { publicAddress } from '../web/address'
 import { chunk } from '../assistant/projectTools'
 import { screened } from '../assistant/projectRecords'
+import { gitTools } from '../git/tools'
+import { codexTool } from '../codex/tool'
+import type { GitAction } from '../git/repository'
+import { drawingFields } from '../plots/drawingSession'
+import { streamTool } from './streamDiagram'
 
-export type DesktopTool = Tool & { title: string; button: string; accept?: string }
+export type DesktopTool = Tool & { title: string; button: string; accept?: string; git?: GitAction }
 function desktop(
   name: string,
   title: string,
@@ -44,7 +49,10 @@ const sections = {
     properties: { heading: { ...string, maxLength: 120 }, text: { ...string, maxLength: 3000 } },
   },
 }
-export const desktopTools = [
+export const desktopTools: DesktopTool[] = [
+  codexTool,
+  streamTool,
+  ...gitTools,
   desktop(
     'resume_task',
     '继续未完成的任务',
@@ -168,17 +176,41 @@ export const desktopTools = [
   desktop(
     'export_visual',
     '导出绘图或导图',
-    '提供 plotId 导出 SVG 或 300 DPI PNG，或提供 mindMapId 导出 Markdown 导图。文件保存位置由你选择。',
+    '提供 plotId 导出 SVG 或 300 DPI PNG，示意图也可用 png_canvas 按画布宽高导出 PNG。提供 mindMapId 导出 Markdown 导图。文件保存位置由你选择。',
     '导出',
-    { plotId: string, mindMapId: string, format: { type: 'string', enum: ['svg', 'png', 'markdown'] } },
+    {
+      plotId: string,
+      mindMapId: string,
+      format: { type: 'string', enum: ['svg', 'png', 'png_canvas', 'markdown'] },
+    },
     ['format'],
+  ),
+  desktop(
+    'trace_diagram',
+    '描摹轮廓',
+    '仅供用户明确要求本地描摹轮廓时使用，文字和连线都会转成不可改字、无连接关系的轮廓。禁止用于复刻架构图和重建可编辑组件。此时请通过对话附图用 propose_drawing 或按结构用 vell_draw_diagram。文件由用户选择，不接受路径。',
+    '开始重绘',
+    { title: { ...string, maxLength: 100 }, ...drawingFields },
+  ),
+  desktop(
+    'replay_diagram',
+    '回放绘制过程',
+    '使用虚拟光标分区回放已有示意图，不写入图形。cursors 为 0 智能、1 单光标、2–8 多光标，speed 为 1、2、4 倍速。',
+    '开始回放',
+    { plotId: string, cursors: drawingFields.cursors, speed: { type: 'integer', enum: [1, 2, 4] } },
+    ['plotId'],
   ),
   desktop(
     'list_visuals',
     '查看绘图与导图',
-    '浏览当前项目的可编辑图形及节点编号。只返回模块、文字、数据列与排版，不传图片或文件路径。',
+    '浏览当前项目的可编辑图形及节点编号。复杂画布可传 plotId 和 itemOffset 分页查看图元，按 nextItemOffset 续读。不传图片或文件路径。',
     '允许查看',
-    { ...page, kind: { type: 'string', enum: ['plot', 'mindmap'] } },
+    {
+      ...page,
+      plotId: string,
+      itemOffset: { type: 'integer', minimum: 0 },
+      kind: { type: 'string', enum: ['plot', 'mindmap'] },
+    },
   ),
 ]
 export const localAnalysis = new Set(['vell_list_visuals', 'vell_search_venues', 'vell_summarize_metrics'])
@@ -342,11 +374,16 @@ export async function executeDesktop(
     }
     case 'vell_list_visuals': {
       const { diagramInfo } = await import('../mcp/domain/visuals')
-      const plots = (p.plots ?? []).map((d) => ({
+      const selected = (p.plots ?? []).filter((d) => !a.plotId || d.id === a.plotId)
+      if (a.plotId && (!selected.length || a.kind === 'mindmap')) throw Error('找不到指定绘图。')
+      if (a.itemOffset !== undefined && !a.plotId) throw Error('查看后续图元请指定 plotId。')
+      const plots = selected.map((d) => ({
         plotId: d.id,
         name: d.name,
         kind: d.kind,
-        ...(d.kind === 'diagram' ? diagramInfo(d) : { x: d.x, ys: d.ys, title: d.title }),
+        ...(d.kind === 'diagram'
+          ? diagramInfo(d, Number(a.itemOffset ?? 0))
+          : { x: d.x, ys: d.ys, title: d.title }),
       }))
       const maps = (p.mindMaps ?? []).map((m) => {
         const ix = new Map(m.nodes.map((n, i) => [n.id, i + 1]))
@@ -361,7 +398,10 @@ export async function executeDesktop(
           })),
         }
       })
-      return subset([...(a.kind === 'mindmap' ? [] : plots), ...(a.kind === 'plot' ? [] : maps)], a)
+      return subset(
+        [...(a.kind === 'mindmap' ? [] : plots), ...(a.kind === 'plot' || a.plotId ? [] : maps)],
+        a,
+      )
     }
     case 'vell_create_backup': {
       const { manifest } = await import('../backup/shared')

@@ -1,0 +1,185 @@
+.drawing-live:focus-visible {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
+}
+.drawing-live .plot-bar,
+.drawing-status {
+  gap: 9px;
+  padding: 6px 16px;
+  min-height: 46px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.drawing-live .plot-bar {
+  border-bottom: 0;
+}
+.drawing-live .plot-bar > svg,
+.drawing-activity svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
+}
+.drawing-live .plot-bar > strong {
+  font-weight: 560;
+}
+.drawing-stage {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(18px, 3cqi, 32px);
+}
+.drawing-stage .diagram-sheet {
+  user-select: none;
+  pointer-events: none;
+}
+.drawing-status {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.drawing-status > .row:last-child {
+  gap: 4px;
+  margin-left: auto;
+}
+.drawing-status .btn {
+  margin-inline: 6px;
+}
+.drawing-handoff {
+  gap: 4px;
+  font-size: 13px;
+}
+.drawing-handoff .btn {
+  flex: none;
+}
+.drawing-handoff [role='status'] {
+  margin-right: 8px;
+}
+.drawing-activity {
+  gap: 10px;
+}
+.drawing-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--line);
+}
+.drawing-progress > div {
+  height: 100%;
+  background: var(--muted);
+  transform-origin: left;
+}
+.drawing-pointer {
+  position: absolute;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.drawing-pointer i {
+  position: absolute;
+  border: 1.5px solid;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.drawing-pointer > svg {
+  position: absolute;
+  inset: -1px auto auto -1px;
+  filter: drop-shadow(0 1px 1px #0d183429);
+}
+.drawing-pointer span {
+  position: absolute;
+  top: 15px;
+  left: 13px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 580;
+  color: white;
+  padding: 2px 6px;
+  border-radius: 3px 6px 6px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.drawing-pointer[data-left] span {
+  left: auto;
+  right: 6px;
+}
+.drawing-pointer[data-up] span {
+  top: auto;
+  bottom: 5px;
+}
+@container plots (max-width: 540px) {
+  .drawing-phase,
+  .drawing-live .plot-bar > .vr,
+  .drawing-live .plot-bar > svg {
+    display: none;
+  }
+  .drawing-live .plot-bar,
+  .drawing-status {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .drawing-activity {
+    gap: 5px;
+  }
+  .drawing-status .btn {
+    margin-inline: 0;
+  }
+  .drawing-status > .row:last-child {
+    gap: 0;
+  }
+  .drawing-pointer span {
+    font-size: 10px;
+    padding: 0 4px;
+  }
+}
+
+.plot-editor.drawing-live {
+  display: flex;
+  height: 100%;
+  min-height: 365px;
+}
+.drawing-pointer b {
+  font-weight: inherit;
+}
+.diagram-sheet[data-compact] .drawing-pointer b {
+  display: none;
+}
+.diagram-sheet[data-compact] .drawing-pointer span {
+  padding: 0;
+  min-width: 16px;
+  line-height: 16px;
+  font-size: 10px;
+  text-align: center;
+  border-radius: 50%;
+  top: 14px;
+  left: 11px;
+}
+.diagram-sheet[data-compact] .drawing-pointer[data-left] span {
+  left: auto;
+}
+.diagram-sheet[data-compact] .drawing-pointer[data-up] span {
+  top: auto;
+}
+.diagram-sheet[data-compact] .drawing-pointer > svg {
+  width: 16px;
+  height: 18px;
+}
+@container plots (max-width: 380px) {
+  .drawing-handoff [role='status'] {
+    display: none;
+  }
+  .drawing-handoff .btn {
+    padding-inline: 7px;
+  }
+  .drawing-activity svg {
+    display: none;
+  }
+  .drawing-status .icon {
+    width: 26px;
+  }
+  .drawing-status .btn {
+    padding-inline: 6px;
+  }
+}

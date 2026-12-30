@@ -17,6 +17,7 @@ const names = {
   topics: '文献主题',
   matrix: '文献对比和核对历史',
   annotations: 'PDF 批注',
+  line_translations: 'PDF 原位翻译、原文位置与显示状态',
   studies: '精读、翻译、复现与架构图解记录',
   notes: '笔记与版本',
   deleted_notes: '已删除笔记',
@@ -114,6 +115,8 @@ function rowsFor(p: Project, kind: Kind, access: Access): unknown[] {
       }))
     case 'annotations':
       return p.papers.flatMap((f) => f.annotations?.map((a) => ({ ...a, paperId: f.id })) ?? [])
+    case 'line_translations':
+      return p.papers.flatMap((f) => f.lineTranslations ?? [])
     case 'studies':
       return p.papers.flatMap((f) => f.studies ?? [])
     case 'evidence':

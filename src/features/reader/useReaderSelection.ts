@@ -41,7 +41,7 @@ export function useTextSelection(
         layers: sources.map((item) => current.current.get(item.page)!.layer),
         sources,
         source,
-        x: innerWidth < 460 ? innerWidth / 2 : clamp(r.left + r.width / 2, 230, innerWidth - 230),
+        x: innerWidth < 520 ? innerWidth / 2 : clamp(r.left + r.width / 2, 260, innerWidth - 260),
         y: r.top > 53 ? r.top - 47 : Math.min(r.bottom + 7, innerHeight - 47),
       })
     }

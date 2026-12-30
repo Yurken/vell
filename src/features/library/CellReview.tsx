@@ -61,7 +61,7 @@ export function CellReview({
               </label>
             </div>
           ) : validLocation(paper.id, source) ? (
-            <span className="muted">仅有页码，需补充原句或框选区域才能核对。</span>
+            <span className="hint">仅有页码，需补充原句或框选区域才能核对。</span>
           ) : (
             <span role="alert">出处不可用，请更换摘录或选择无。</span>
           )}

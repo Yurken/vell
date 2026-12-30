@@ -4,6 +4,7 @@ export const pages = [
   ['notes', '笔记'],
   ['mindmap', '思维导图'],
   ['experiments', '实验'],
+  ['git', 'Git 仓库'],
   ['plots', '绘图'],
   ['write', '写作'],
   ['submission', '投稿'],

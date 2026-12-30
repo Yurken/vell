@@ -118,14 +118,14 @@ export default function MetricReplyDialog({ project, selection, edit, openSource
         )}
       </div>
       {proposal.text && (!formula || (!samples && hasCounts)) && (
-        <span className="muted">明细过长，部分选项不可用。</span>
+        <span className="hint">明细过长，部分选项不可用。</span>
       )}
       {proposal.addition ? (
         <section className="sub-metric-addition scroller" aria-label="追加预览">
           {proposal.addition}
         </section>
       ) : (
-        <span role="status" className="muted">
+        <span role="status" className="hint">
           {proposal.text ? '回复中已有这段汇总。' : '请先核对指标名称、单位和计算记录。'}
         </span>
       )}

@@ -1,5 +1,6 @@
-// Only a small text graph crosses the model boundary. Coordinates, native IDs,
-// styles and links to existing project records are never supplied by the model.
+import { drawDiagram, type DrawingInput } from '../plots/drawing'
+
+// Model input consists of text and validated geometry. Only the editor creates IDs.
 export type DiagramInput = {
   title: string
   nodes: string[]
@@ -7,7 +8,7 @@ export type DiagramInput = {
 }
 export type MindMapInput = { title: string; nodes: { topic: string; parent: number }[] }
 export type VisualProposal = (
-  | { kind: 'diagram'; input: DiagramInput }
+  | { kind: 'diagram'; input: DiagramInput | DrawingInput }
   | { kind: 'mindmap'; input: MindMapInput }
 ) & { savedId?: string }
 
@@ -51,6 +52,16 @@ function diagram(value: unknown): value is DiagramInput {
   )
 }
 
+function drawing(value: unknown): value is DrawingInput {
+  if (!fields(value, ['title', 'width', 'height', 'drawing'])) return false
+  try {
+    drawDiagram(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function mindMap(value: unknown): value is MindMapInput {
   if (!fields(value, ['title', 'nodes']) || !label(value.title)) return false
   const { nodes } = value
@@ -63,6 +74,7 @@ function mindMap(value: unknown): value is MindMapInput {
 }
 
 export function visualProposal(name: string, input: unknown): VisualProposal | undefined {
+  if (name === 'propose_drawing' && drawing(input)) return { kind: 'diagram', input }
   if (name === 'propose_diagram' && diagram(input)) return { kind: 'diagram', input }
   if (name === 'propose_mindmap' && mindMap(input)) return { kind: 'mindmap', input }
 }
@@ -76,7 +88,8 @@ export function validVisuals(value: unknown): value is VisualProposal[] {
         fields(v, ['kind', 'input', 'savedId']) &&
         (v.savedId === undefined ||
           (typeof v.savedId === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(v.savedId))) &&
-        ((v.kind === 'diagram' && diagram(v.input)) || (v.kind === 'mindmap' && mindMap(v.input))),
+        ((v.kind === 'diagram' && (diagram(v.input) || drawing(v.input))) ||
+          (v.kind === 'mindmap' && mindMap(v.input))),
     ) &&
     new Set(value.map((v) => v.kind)).size === value.length
   )

@@ -87,7 +87,7 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
         </div>
         {!byPage ? (
           <div className="scroller capture-excerpts">
-            {!options.length && <div className="muted">暂无文字摘录，可按页选择原文。</div>}
+            {!options.length && <div className="hint">暂无文字摘录，可按页选择原文。</div>}
             {options.map((s) => (
               <label className="row" key={anchorKey(s)}>
                 <input
@@ -115,7 +115,7 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
             </Suspense>
           </div>
         )}
-        {!!missing && <span className="muted">{missing} 篇缺少全文，保留在对比表中。</span>}
+        {!!missing && <span className="hint">{missing} 篇缺少全文，保留在对比表中。</span>}
         {!!items.length && <MatrixSelections {...{ items, papers, locate, remove }} />}
         {capture.limit && <span role="alert">未加入该条。一次最多 24 条原文，共 52,000 字符。</span>}
       </div>

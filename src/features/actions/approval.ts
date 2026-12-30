@@ -1,4 +1,5 @@
 import type { ToolId } from '../tools/catalog'
+import type { ChatImage, ReservedImage } from '../assistant/useImagePaste'
 
 export type Review = {
   projectId: string
@@ -7,8 +8,12 @@ export type Review = {
   title: string
   description: string
   fields: [string, string][]
+  diagram?: import('../plots/diagram').Diagram
+  drawing?: import('../plots/drawingPlan').DrawingOptions
+  replay?: boolean
   accept?: string
   chooseModel?: boolean
+  reservedImages?: ReservedImage[]
   destructive?: boolean
   button: string
 }
@@ -16,6 +21,8 @@ export type Review = {
 export type Decision =
   | boolean
   | File
+  | { drawing: import('../plots/drawingPlan').DrawingOptions }
+  | { images: ChatImage[] }
   | { switchModel: (shared?: () => boolean) => { status: string; message: string } }
 export type Ask = (review: Review, signal: AbortSignal) => Promise<Decision>
 type Pending = Review & { respond: (answer: Decision) => void }

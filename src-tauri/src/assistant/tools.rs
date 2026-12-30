@@ -2,7 +2,7 @@
 //! No tool accepts a filename, opens a resource or mutates workspace state.
 use super::Call;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::{borrow::Cow, collections::HashSet};
 
 #[path = "scoped_tools.rs"]
 mod scoped;
@@ -12,7 +12,12 @@ mod tests;
 #[path = "visual_tools.rs"]
 pub(super) mod visual;
 
-pub type Proposals = HashSet<String>;
+#[derive(Default)]
+pub struct Proposals {
+    pub(super) completed: HashSet<String>,
+    // Only a validated prefix is retained. Never shared across turns.
+    drawing: Option<(usize, Value)>,
+}
 
 pub struct ToolResult {
     pub text: String,
@@ -45,7 +50,12 @@ pub fn allowed(request: &Value) -> Vec<&'static str> {
         names.push("inspect_selected_runs");
     }
     if visual::enabled(request) {
-        names.extend(["propose_diagram", "propose_draft", "propose_mindmap"]);
+        names.extend([
+            "propose_diagram",
+            "propose_draft",
+            "propose_drawing",
+            "propose_mindmap",
+        ]);
     } else {
         names.push("propose_draft");
     }
@@ -115,14 +125,17 @@ fn dispatch(
     request: &Value,
     call: &Call,
     proposed: &mut Proposals,
-) -> Result<ToolResult, &'static str> {
+) -> Result<ToolResult, Cow<'static, str>> {
     let name = call.name.as_str();
     let invalid = "工具参数无效。";
     if !allowed(request).contains(&name) {
-        return Err("未授权的工具。");
+        return Err("未授权的工具。".into());
     }
     let args: Value = serde_json::from_str(&call.args).map_err(|_| invalid)?;
-    if matches!(name, "propose_diagram" | "propose_mindmap") {
+    if matches!(
+        name,
+        "propose_diagram" | "propose_drawing" | "propose_mindmap"
+    ) {
         return visual::propose(name, &args, proposed);
     }
     let (_, keys) = spec(name).ok_or(invalid)?;
@@ -133,7 +146,8 @@ fn dispatch(
             "inspect_selected_runs" => "本工具不接受参数。",
             "read_selected_page" => "未获授权的文献或页码。",
             _ => invalid,
-        });
+        }
+        .into());
     }
     for &key in keys {
         let valid = match key {
@@ -141,7 +155,7 @@ fn dispatch(
             _ => args[key].is_string(),
         };
         if !valid {
-            return Err(invalid);
+            return Err(invalid.into());
         }
     }
     let event = json!({"type":"tool","name":name});
@@ -154,10 +168,10 @@ fn dispatch(
         "propose_draft" => {
             let text = trim(args["text"].as_str().ok_or(invalid)?);
             if text.is_empty() || text.encode_utf16().count() > 24_000 {
-                return Err("请仅提供非空正文，最长 24000 个字符。");
+                return Err("请仅提供非空正文，最长 24000 个字符。".into());
             }
-            if !proposed.insert(name.to_owned()) {
-                return Err("已提交一份草案，请等待用户确认。");
+            if !proposed.completed.insert(name.to_owned()) {
+                return Err("已提交一份草案，请等待用户确认。".into());
             }
             let mut result = success("草案已送交用户预览，尚未写入。", event);
             result.events.push(json!({"type":"proposal","proposalId":uuid::Uuid::new_v4().to_string(),"text":text}));
@@ -168,7 +182,7 @@ fn dispatch(
         "read_selected_pages" => scoped::batch(request, &args, event)?,
         "read_selected_page" => scoped::read(&request["corpus"]["pages"], &args, event)?,
         "propose_matrix_patch" => scoped::matrix(&request["matrix"], &args, event, proposed)?,
-        _ => return Err(invalid),
+        _ => return Err(invalid.into()),
     })
 }
 

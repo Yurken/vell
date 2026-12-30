@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HelpDetails, WarningNote } from '../../shared/ui'
 import { captureLimit, filesPerCapture, fileSize, projectLimit, type Listing } from './snapshotData'
 
 type Props = {
@@ -56,10 +57,10 @@ export function CaptureFiles({ listing, used, choose, read, cancel, busy }: Prop
           <div className="empty">{query ? '没有匹配的文件' : '此目录没有可保存的文本文件'}</div>
         )}
       </div>
-      <div className="quiet">
-        {listing.skipped} 项已排除，包括隐藏项、链接、依赖目录、疑似凭据及超过 128 KiB 的文件。
-        {listing.truncated && '达到扫描上限，请选择更小的子目录。'}
-      </div>
+      <HelpDetails summary={listing.skipped ? listing.skipped + ' 项已排除 · 查看筛选规则' : '文件筛选规则'}>
+        排除隐藏项、链接、依赖目录、疑似凭据及超过 128 KiB 的文件。
+      </HelpDetails>
+      {listing.truncated && <WarningNote title="达到扫描上限。">请选择更小的子目录。</WarningNote>}
       {error && (
         <div className="red" role="alert">
           {error}

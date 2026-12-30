@@ -5,10 +5,12 @@ import type { ReaderProps, Rect } from './shared'
 import type { AnnotationTools } from './useAnnotations'
 import type { useSpread } from './useSpread'
 import { useSheet } from './usePdfPage'
+import { InPlaceLayer } from './InPlaceLayer'
 import { AnnotationLayer } from './AnnotationLayer'
 import { DrawingSurface } from './DrawingSurface'
 
-type Props = Pick<ReaderProps, 'paperId' | 'excerpts'> & {
+type Props = Pick<ReaderProps, 'paperId' | 'excerpts' | 'lineTranslations' | 'changeTranslations'> & {
+  browseTranslation?: (first: string) => void
   spread: ReturnType<typeof useSpread>
   tools?: AnnotationTools
   marks: Map<number, Rect[] | undefined>
@@ -16,7 +18,18 @@ type Props = Pick<ReaderProps, 'paperId' | 'excerpts'> & {
   onFrame?: (source: Source) => void
 }
 
-function Sheet({ paperId, excerpts, spread, tools, marks, onFrame, n }: Props & { n: number }) {
+function Sheet({
+  paperId,
+  excerpts,
+  spread,
+  tools,
+  marks,
+  onFrame,
+  n,
+  lineTranslations,
+  changeTranslations,
+  browseTranslation,
+}: Props & { n: number }) {
   const { book, pdf, page, zoom, layout, measure, register, activate } = spread
   const { sheet, current, issue, retry } = useSheet({
     pdf,
@@ -53,6 +66,14 @@ function Sheet({ paperId, excerpts, spread, tools, marks, onFrame, n }: Props & 
       <div className="rd-surface">
         <div className="rd-content" style={{ transform: scale === 1 ? undefined : 'scale(' + scale + ')' }}>
           <div ref={sheet} className="rd-page" hidden={!current} />
+          {current && lineTranslations?.length && changeTranslations && browseTranslation ? (
+            <InPlaceLayer
+              page={current}
+              entries={lineTranslations}
+              change={changeTranslations}
+              browse={browseTranslation}
+            />
+          ) : null}
           {current && tools && (
             <AnnotationLayer
               map={current.map}

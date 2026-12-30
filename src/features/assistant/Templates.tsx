@@ -1,4 +1,5 @@
 import type { ToolAccess } from '../tools/Tools'
+import { suggestedAction } from '../tools/catalog'
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { EditProject, EditWorkspace, Project, PromptTemplate, Workspace } from '../../shared/model'
@@ -116,6 +117,7 @@ export function Templates({
       ) : (
         <TemplateList
           items={skillList(project, workspace)}
+          suggested={manage ? undefined : suggestedAction(project.assistantDraft ?? '')}
           blocked={actions.blocked}
           launch={(id) => {
             onClose()

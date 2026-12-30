@@ -1,5 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { resumable } from '../assistant/checkpoints'
+import { useLatest } from '../../shared/useLatest'
+import { ownPanel } from '../codex/session'
 import { figureModel } from '../reader/guide/request'
 import { useProjectSwitch } from './useProjectSwitch'
 import { useToolLauncher } from '../tools/useToolLauncher'
@@ -85,6 +87,11 @@ export function useWorkflow(
     if (suspendSplit) nav.suspendSplit()
     layout.showRight()
   }, [suspendSplit, nav, layout])
+  const openAssistant = useLatest(() => {
+    assistant.setMode('assist')
+    showRight()
+  })
+  useLayoutEffect(() => ownPanel(projectId, () => openAssistant.current()), [projectId, openAssistant])
   const prepare: Prepare = (input) => {
     if (input.onAccepted) {
       assistant.prepare({
@@ -176,6 +183,7 @@ export function useWorkflow(
     toolLauncher,
     ...writing,
     figureModel: figureModel(workspace.settings, apiKey, configure),
+    translationModel: { settings: workspace.settings, apiKey, configure, blocked: !!assistant.running },
     captureSeed,
     dropped,
     archive,

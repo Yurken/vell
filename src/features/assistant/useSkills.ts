@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Project, Workspace } from '../../shared/model'
 import type { Assistant } from './useAssistant'
 import { skillList, type Skill } from './skills'
@@ -8,6 +8,20 @@ type Held = { skillSession: number; id: string; scope: Skill['scope']; session: 
 export function useSkills(project: Project, workspace: Workspace, assistant: Assistant) {
   const [menu, setMenu] = useState<'choose' | 'repeat'>()
   const [held, setHeld] = useState<Held>()
+  const { questionInput } = assistant
+  const selection = useRef<Parameters<HTMLTextAreaElement['setSelectionRange']> | undefined>(undefined)
+  function choose() {
+    const input = questionInput.current
+    if (input) selection.current = [input.selectionStart, input.selectionEnd, input.selectionDirection]
+    setMenu('choose')
+  }
+  useLayoutEffect(() => {
+    // Chromium can restore focus without an editable caret when the dialog unmounts.
+    if (menu || !selection.current) return
+    const input = questionInput.current
+    if (input && input.ownerDocument.activeElement === input) input.setSelectionRange(...selection.current)
+    selection.current = undefined
+  }, [menu, questionInput])
   const last = project.messages.at(-1)
   const active =
     held?.session === project.sessionId && held.skillSession === assistant.skillSession
@@ -22,7 +36,9 @@ export function useSkills(project: Project, workspace: Workspace, assistant: Ass
   }
   function apply(text: string, item: Skill, again: boolean) {
     const { prompt } = assistant
-    assistant.setPrompt(prompt.trim() ? prompt.trimEnd() + '\n\n' + text : text)
+    const next = prompt.trim() ? prompt.trimEnd() + '\n\n' + text : text
+    selection.current = [next.length, next.length]
+    assistant.setPrompt(next)
     setHeld(
       again
         ? {
@@ -37,5 +53,5 @@ export function useSkills(project: Project, workspace: Workspace, assistant: Ass
     setMenu(undefined)
     assistant.focusInput()
   }
-  return { active, menu, setMenu, apply, promptAgain, release: () => setHeld(undefined) }
+  return { active, menu, setMenu, choose, apply, promptAgain, release: () => setHeld(undefined) }
 }

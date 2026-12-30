@@ -50,7 +50,7 @@ export function VenueEditor({ row, today, close, save, remove }: Props) {
           <input {...bind('name')} data-focus required placeholder="期刊或会议全称" />
         </label>
         {linked && venueKey(fields.name) !== row?.key && (
-          <span className="muted">改名仅更新目录，原文献与投稿记录仍归入旧名称。</span>
+          <span className="hint">改名仅更新目录，原文献与投稿记录仍归入旧名称。</span>
         )}
         <div className="row wrap">
           <label className="fill">

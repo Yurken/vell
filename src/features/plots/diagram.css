@@ -42,14 +42,36 @@ dialog:has(.plot-gallery) {
 .diagram-tools {
   flex: none;
   padding: 6px 12px;
+  gap: 4px;
+}
+.diagram-tools .row {
+  flex: none;
   gap: 2px;
 }
-.diagram-tools .icon.on {
+.diagram-tools .diagram-objects {
+  gap: 6px;
+}
+.diagram-tools .diagram-split {
+  gap: 0;
+}
+.diagram-split .icon {
+  border-radius: 5px 0 0 5px;
+}
+.diagram-split .plot-menu-trigger {
+  border-radius: 0 5px 5px 0;
+  padding-inline: 2px 6px;
+}
+.diagram-split:hover,
+.diagram-split:has([aria-expanded='true']) {
+  border-radius: 5px;
+  background: var(--soft);
+}
+.diagram-tools :is([aria-pressed='true'], .on) {
   background: var(--chosen);
   color: var(--ink);
 }
-.diagram-tools .ghost {
-  width: 52px;
+.diagram-aids {
+  margin-left: auto;
 }
 .diagram-viewport {
   container-type: size;
@@ -60,12 +82,44 @@ dialog:has(.plot-gallery) {
   background: var(--canvas);
   border-block: 1px solid var(--line);
   overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: none;
+}
+.diagram-viewport::-webkit-scrollbar {
+  display: none;
+}
+.diagram-plane {
+  flex: none;
+  display: flex;
+  position: relative;
 }
 .diagram-sheet {
+  container-type: inline-size;
   flex: none;
   margin: auto;
   position: relative;
   background: #fff;
+}
+.diagram-caption-editing {
+  visibility: hidden;
+}
+.diagram-caption-editor {
+  position: absolute;
+  margin: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  border-radius: 0;
+  appearance: none;
+  color-scheme: light;
+  caret-color: currentColor;
+}
+.diagram-edge-editor {
+  background: white;
+  border-bottom: 1px solid #a3acb6;
+}
+.diagram-edge-editor::placeholder {
+  color: #667280;
 }
 .diagram-sheet > svg {
   position: absolute;
@@ -79,6 +133,27 @@ dialog:has(.plot-gallery) {
   user-select: none;
   -webkit-user-select: none;
 }
+.diagram-overlay:focus:not(:focus-visible) {
+  outline: none;
+}
+.diagram-overlay:focus-visible {
+  outline: 1px solid var(--faint);
+  outline-offset: 1px;
+}
+.diagram-size-form {
+  display: grid;
+  gap: 16px;
+}
+.diagram-size-form .row {
+  gap: 16px;
+}
+.diagram-size-form input.field {
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.diagram-size-form p {
+  font-size: 13px;
+}
 .diagram-overlay[data-tool-mode='select'] {
   cursor: default;
 }
@@ -88,66 +163,81 @@ dialog:has(.plot-gallery) {
 .diagram-overlay[data-tool-mode='select'] [data-edge] {
   cursor: pointer;
 }
+.diagram-overlay[data-tool-mode='select'] [data-edge-caption] {
+  cursor: text;
+}
 .diagram-overlay[data-tool-mode='hand'] {
   cursor: grab;
 }
 .diagram-overlay[data-tool-mode='hand']:active {
   cursor: grabbing;
 }
-.diagram-overlay [data-resize] {
-  cursor: nwse-resize;
+.diagram-guide {
+  stroke: #c64176;
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
-.diagram-overlay [data-port] {
+.diagram-overlay [data-waypoint] {
+  cursor: move;
+}
+.diagram-overlay [data-port],
+.diagram-overlay [data-endpoint] {
   cursor: crosshair;
+}
+.diagram-overlay[data-tool-mode='text'] {
+  cursor: text;
+}
+.diagram-overlay[data-tool-mode='erase'] :is([data-node], [data-edge], [data-edge-caption]):hover {
+  stroke: #c45949;
 }
 .diagram-overlay .diagram-hit:focus-visible {
   outline: 2px solid #56738d;
 }
-.diagram-overlay:is([data-tool-mode='connect'], [data-tool-mode='select']) [data-node]:hover {
+.diagram-overlay:is([data-tool-mode='connect'], [data-tool-mode='select']) rect[data-node]:hover {
   fill: #356d9910;
 }
+.diagram-overlay[data-tool-mode='select'] :is(polyline, path)[data-node]:hover {
+  stroke: #356d9928;
+}
 .diagram-inspector {
-  padding: 7px 16px 11px;
+  padding: 0 16px;
   flex: none;
   max-height: 38%;
   overflow: auto;
   font-size: 13px;
 }
+.diagram-properties,
 .diagram-sheet-options {
-  gap: 12px;
-  margin-bottom: 4px;
+  gap: 6px;
+  padding-block: 4px;
+  min-height: 44px;
 }
-.diagram-sheet-options input {
-  min-width: 112px;
-  max-width: 100%;
-  font-weight: 550;
-  padding: 4px 2px;
-  border-bottom: 1px solid transparent;
-  text-overflow: ellipsis;
+.diagram-sheet-options > .row {
+  gap: 8px;
+  flex: none;
 }
-.diagram-sheet-options input:focus {
-  border-bottom-color: var(--muted);
+.diagram-sheet-options .diagram-zoom,
+.diagram-selection-actions {
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+}
+.diagram-zoom .zoom-value {
+  width: 48px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 .diagram-properties {
-  gap: 5px;
-  min-height: 46px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
-.diagram-properties > span {
-  margin-right: 5px;
+.diagram-inspector .muted {
+  min-width: 32px;
+  white-space: nowrap;
 }
 .diagram-properties label.row {
-  gap: 2px;
-}
-.diagram-properties .field {
-  flex: 1 1 155px;
-  min-width: 102px;
-  padding: 6px 8px;
-  min-height: 34px;
-  line-height: 20px;
-  max-width: 340px;
-  max-height: 120px;
+  gap: 4px;
 }
 .diagram-properties .diagram-colors {
   gap: 0;
@@ -166,15 +256,74 @@ dialog:has(.plot-gallery) {
   outline: 1px solid var(--ink);
   outline-offset: 2px;
 }
-@container plots (max-width: 600px) {
+@container plots (max-width: 680px) {
   .diagram-tools {
-    gap: 0;
-    padding-inline: 6px;
+    gap: 2px;
+    padding-inline: 8px;
+  }
+  .diagram-tools .diagram-objects {
+    gap: 2px;
   }
   .diagram-inspector {
     padding-inline: 10px;
   }
-  .diagram-sheet-options {
-    gap: 4px;
+  .diagram-sheet-options,
+  .diagram-sheet-options > .row {
+    gap: 2px;
+  }
+  .diagram-sheet-options > .muted {
+    display: none;
+  }
+}
+@container plots (max-width: 620px) {
+  .diagram-split .plot-menu-trigger span {
+    display: none;
+  }
+  .diagram-split .plot-menu-trigger {
+    width: 20px;
+    padding: 0;
+  }
+  .diagram-tools .vr {
+    margin-inline: 3px;
+  }
+  /* Reserve the second line when a connector's port controls would wrap. */
+  .diagram-properties {
+    min-height: 80px;
+    align-content: center;
+  }
+}
+@container plots (max-width: 530px) {
+  .diagram-tools .plot-menu-trigger span,
+  .diagram-sheet-options > .vr {
+    display: none;
+  }
+  .diagram-tools .icon,
+  .diagram-zoom .icon:not(.zoom-value) {
+    width: 27px;
+  }
+  .diagram-tools .row {
+    gap: 0;
+  }
+}
+@container plots (max-width: 440px) {
+  .diagram-tools {
+    padding-inline: 4px;
+    gap: 0;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .diagram-tools .icon {
+    width: 25px;
+  }
+  .diagram-tools .plot-menu-trigger {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .diagram-tools .diagram-split .plot-menu-trigger {
+    width: 17px;
+    padding: 0;
+  }
+  .diagram-tools .vr {
+    margin-inline: 2px;
   }
 }

@@ -59,7 +59,7 @@ export function DraftManager({ initial, project, edit, close }: Props) {
           {preview.blocks
             .slice(0, 60)
             .map(({ section, text }, i) => (section ? <h3 key={i}>{text}</h3> : <p key={i}>{text}</p>))}
-          {preview.blocks.length > 60 && <p className="muted">仅预览前 60 段</p>}
+          {preview.blocks.length > 60 && <p className="hint">仅预览前 60 段</p>}
         </div>
         <div className="actions">
           <button className="btn" onClick={cancel}>

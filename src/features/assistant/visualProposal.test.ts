@@ -148,3 +148,30 @@ it('只用当前授权重建已查文献位置，换序、移除、改会话时�
   p.sessionId = 'new'
   expect(historyFor(p, grant)).toEqual([])
 })
+
+it('参考图只生成绘图草案，确认后可保存、重开和备份，拒绝未授权或含外部链接的图元', () => {
+  const { w, p, m, tool } = example()
+  const input = {
+    title: '参考图',
+    width: 2000,
+    height: 1200,
+    drawing: 'O 200 180 64 64 445588 ddddff\nT 232 212 18 000000 i e₁\nA 445588 2 264 212 500 212',
+  }
+  tool('propose_drawing', input, false)
+  expect(m.visuals).toBeUndefined()
+  expect(
+    visualProposal('propose_drawing', { ...input, drawing: 'I document 10 20 50 80 url(bad)' }),
+  ).toBeUndefined()
+  tool('propose_drawing', input)
+  const item = m.visuals![0]
+  expect(p.plots).toBeUndefined()
+  expect(validVisuals([item])).toBe(true)
+  const draft = visualDraft(item)
+  expect(draft).toMatchObject({
+    nodes: [{ shape: 'ellipse' }, { shape: 'text', label: 'e₁', size: 9 }],
+    edges: [{ startPoint: [132, 106] }],
+  })
+  expect(saveVisual(p, m, item, draft)?.tab).toBe('plots')
+  expect(currentProject(parseWorkspace(JSON.stringify(w))).plots).toEqual(p.plots)
+  expect(decodeManifest(manifest(w)).projects[0].plots).toEqual(p.plots)
+})

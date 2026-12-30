@@ -68,8 +68,8 @@ export function TemporaryTranslation(props: Props) {
       <blockquote className="quote temp-readable">{source.quote}</blockquote>
       {showEndpoint && !text && !running && (
         <div className="stack temp-scope">
-          <span>{modelDestination(settings)}</span>
-          <span className="muted">仅发送选区和翻译要求，不附带文件、历史对话或项目资料。</span>
+          <strong>{modelDestination(settings)}</strong>
+          <span className="hint">仅发送选区和翻译要求，不附带文件、历史对话或项目资料。</span>
         </div>
       )}
       {reply?.answer && !error && (

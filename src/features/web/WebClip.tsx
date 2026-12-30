@@ -147,8 +147,9 @@ export function WebClip({ file: dropped, initial, onBack, save, accept, target }
       {confirm && (
         <div className="stack">
           <p className="quote">{address}</p>
-          <span className="muted">
-            直接访问以上公开页面，替换当前预览。仅支持 arXiv、DBLP、OpenReview 等指定站点。
+          <span className="hint hint-parts">
+            <strong>直接访问以上公开页面，替换当前预览。</strong>
+            <span>仅支持 arXiv、DBLP、OpenReview 等指定站点。</span>
           </span>
           <div className="actions">
             <button className="btn" onClick={() => ask(false)}>
@@ -188,7 +189,7 @@ export function WebClip({ file: dropped, initial, onBack, save, accept, target }
           )}
           {reading && <span role="status">正在提取正文…</span>}
           {url && url !== address && (
-            <span className="muted">
+            <span className="hint">
               {address ? '保存时使用清理后的地址 ' + address : '请检查 HTTPS 地址，移除凭据或非标准端口。'}
             </span>
           )}
@@ -207,6 +208,7 @@ export function WebClip({ file: dropped, initial, onBack, save, accept, target }
             className="field"
             ref={area}
             aria-label="网页正文"
+            aria-describedby={truncated || body.length > 40000 ? 'clip-length-hint' : undefined}
             rows={8}
             value={body}
             disabled={busy}
@@ -214,10 +216,14 @@ export function WebClip({ file: dropped, initial, onBack, save, accept, target }
             onChange={(e) => set(e.target.value)}
           />
           <div className="row wrap">
-            <span className="muted fill">
-              {truncated ? '正文过长，仅预览前 24 万字。' : ''}
-              {body.length > 40000 ? '请选择不超过 4 万字的内容。' : body.length + ' 字'}
-            </span>
+            {truncated || body.length > 40000 ? (
+              <span className="hint fill" id="clip-length-hint">
+                {truncated && '仅预览前 24 万字。'}
+                {body.length > 40000 ? <strong>请选择不超过 4 万字的内容。</strong> : body.length + ' 字'}
+              </span>
+            ) : (
+              <span className="muted fill">{body.length} 字</span>
+            )}
             <button className="ghost" disabled={busy || !body} onClick={selected}>
               只保留选区
             </button>

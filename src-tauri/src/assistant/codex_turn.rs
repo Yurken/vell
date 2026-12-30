@@ -96,7 +96,7 @@ impl Reply {
     }
 }
 
-fn turn_error(reason: &Value) -> String {
+pub(crate) fn turn_error(reason: &Value) -> String {
     if let Some(message) = super::rpc::routing_error(reason) {
         return message.into();
     }
@@ -201,6 +201,12 @@ pub(super) async fn receive(
                 emit,
             )?,
             "thread/tokenUsage/updated" => {
+                if task.is_some_and(|t| t.data["contextWindow"].is_u64()) {
+                    if let Some(mut context) = super::context_usage(&params["tokenUsage"]) {
+                        context["pruned"] = json!(0);
+                        emit(context)?;
+                    }
+                }
                 let total = &params["tokenUsage"]["total"];
                 if let (Some(input), Some(output)) = (
                     total["inputTokens"].as_u64(),

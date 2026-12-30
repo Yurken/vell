@@ -1,5 +1,5 @@
 import { uid, type Project, type Run } from '../../shared/model'
-import { edgeLimit, nodeLimit, type Diagram } from './diagram'
+import { canvasSizeError, canvasWidth, edgeLimit, nodeLimit, type Diagram } from './diagram'
 import {
   parsePlotTable,
   plotData,
@@ -156,7 +156,9 @@ export function figureBytes(plots: ResearchFigure[]) {
       bytes +
       (plot.kind === 'diagram'
         ? plot.nodes.reduce(
-            (sum, n) => sum + (n.src?.length ?? 0) + (n.points ? JSON.stringify(n.points).length : 0),
+            (sum, n) =>
+              sum + (n.src?.length ?? 0) + (n.points ? JSON.stringify(n.points).length : 0) +
+              (n.graphic?.contours ? JSON.stringify(n.graphic.contours).length : 0),
             0,
           )
         : new Blob([plot.text]).size),
@@ -166,7 +168,11 @@ export function figureBytes(plots: ResearchFigure[]) {
 
 export function checkPlotLimit(p: Project, plot: ResearchFigure) {
   if (plot.kind === 'diagram' && (plot.nodes.length > nodeLimit || plot.edges.length > edgeLimit))
-    throw Error('单张画布最多放置 160 个元素和 320 条连线。')
+    throw Error('单张画布最多放置 ' + nodeLimit + ' 个元素和 ' + edgeLimit + ' 条连线。')
+  if (plot.kind === 'diagram') {
+    const error = canvasSizeError(plot, canvasWidth(plot), plot.height)
+    if (error) throw Error(error)
+  }
   const others = (p.plots ?? []).filter((item) => item.id !== plot.id)
   if (others.length >= maxPlots) throw new Error('每个项目最多保存 100 张图。')
   if (figureBytes([plot, ...others]) > projectBytes)

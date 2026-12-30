@@ -133,7 +133,11 @@ export function SkillTransfer({ mode, project, workspace, onClose, onCopy }: Pro
           <option value="通用">通用 · 本机所有项目</option>
         </select>
       </label>
-      {exporting && <p>仅导出勾选的名称和模板正文。请检查正文是否含有私人资料。</p>}
+      {exporting && (
+        <p className="hint">
+          仅导出勾选的名称和模板正文。<strong>请检查正文是否含有私人资料。</strong>
+        </p>
+      )}
       {items.length > 0 ? (
         <div className="scroller results">
           <label className="row">

@@ -159,7 +159,11 @@ function MathPreview({ value }: { value: string }) {
   return (
     <>
       <span className="mm-content-math" ref={target} />
-      {!ok && <small role="status">公式未识别，暂按原文显示。</small>}
+      {!ok && (
+        <small role="status" className="hint">
+          <strong>公式未识别，</strong>暂按原文显示。
+        </small>
+      )}
     </>
   )
 }
@@ -397,7 +401,17 @@ function Voice({ audio, disabled, load, fail, remove }: VoiceProps) {
           </>
         )}
       </div>
-      <small>{state === 'record' ? '正在录音，最长 29 秒。' : '本地音频，限 30 秒、6 MiB。'}</small>
+      <small className="hint">
+        {state === 'record' ? (
+          <>
+            <strong>正在录音，</strong>最长 29 秒。
+          </>
+        ) : (
+          <>
+            本地音频，<strong>限 30 秒、6 MiB。</strong>
+          </>
+        )}
+      </small>
     </>
   )
 }
@@ -429,7 +443,9 @@ function Gallery({ picture, disabled, insert }: GalleryProps) {
       </div>
       {chosen && (
         <>
-          <small role="status">用「{chosen.name}」替换当前图片？可撤销。</small>
+          <small role="status" className="hint">
+            <strong>用「{chosen.name}」替换当前图片？</strong>可撤销。
+          </small>
           <div className="row">
             <button
               type="button"
@@ -663,7 +679,9 @@ export function NodeContent({ node, project, onChange, onJump }: Props) {
             </ToolbarIcon>
           )}
         </div>
-        <small>PNG 或 JPEG，自动缩小后保存。</small>
+        <small className="hint">
+          <strong>PNG 或 JPEG</strong>，自动缩小后保存。
+        </small>
       </Section>
       <Section title="附件" icon={Paperclip} status={attachment?.name}>
         {attachment && <pre className="scroller">{attachment.text}</pre>}
@@ -692,7 +710,9 @@ export function NodeContent({ node, project, onChange, onJump }: Props) {
             </>
           )}
         </div>
-        <small>TXT、MD、BIB 或 JSON，限 128 KiB。</small>
+        <small className="hint">
+          TXT、MD、BIB 或 JSON，<strong>限 128 KiB。</strong>
+        </small>
       </Section>
       <Section title="语音" icon={Mic} status={audio && voiceDuration(audio) + ' 秒'}>
         <Voice

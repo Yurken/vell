@@ -103,7 +103,7 @@ function TextFile({
             aria-label="文件预览"
             value={preview.text.slice(0, 3000)}
           />
-          {preview.text.length > 3000 && <span className="muted">仅预览前 3000 字</span>}
+          {preview.text.length > 3000 && <span className="hint">仅预览前 3000 字</span>}
           <div className="actions">
             {txt && (
               <button className="btn" onClick={() => choose('experiment')}>

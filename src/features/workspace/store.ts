@@ -8,7 +8,7 @@ import { reconcileProjects, recoverSession } from './projectRecovery'
 import { workspaceDelta } from './projectDelta'
 import type { Database } from './storage'
 import type { ConflictPlan } from './conflict'
-import { parseWorkspace } from './parse'
+import { parseStoredWorkspace } from './parse'
 
 type Status = 'loading' | 'ready' | 'saving' | 'error' | 'conflict'
 type Snapshot = { data: Workspace | null; status: Status; error?: string }
@@ -42,7 +42,7 @@ export class WorkspaceStore {
     try {
       const { data, revision, incremental } = await this.db.load()
       this.incremental = !!incremental
-      const saved = parseWorkspace(data, false)
+      const saved = parseStoredWorkspace(data)
       const workspace = recoverSession(saved)
       this.draftHistory.clear()
       this.version = revision
@@ -127,7 +127,7 @@ export class WorkspaceStore {
               // the global CAS baseline on a stale in-memory copy.
               const record = await this.db.load()
               if (record.revision !== revision || !record.data) throw Error('workspace_conflict')
-              const current = parseWorkspace(record.data, false)
+              const current = parseStoredWorkspace(record.data)
               const { data, keep } = reconcileProjects(writing, this.state.data, current)
               this.state = { data, status: 'saving' }
               this.lastSaved = current

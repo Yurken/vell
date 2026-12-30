@@ -37,7 +37,7 @@ export default function OriginalDialog({ projectId, rows, close, onRecovered }: 
           )
         })}
       </div>
-      <p className="muted">
+      <p className="hint">
         {ready
           ? '只关联 PDF，保留文稿书目。'
           : single

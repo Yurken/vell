@@ -103,3 +103,29 @@ it('异常深的嵌套仍能阅读，后续回复可继续正常渲染', async (
   await show('**下一条回复**')
   expect(host.querySelector('strong')?.textContent).toBe('下一条回复')
 })
+
+it('窄栏代码与标点一起排版，目录边界不改变原文、表格和代码块', async () => {
+  const path = 'src/features/codex/test-1.ts'
+  const win = 'C:\\lab\\report.json'
+  const text = [
+    '运行 `' + path + '`，查看 `' + win + '`。**完成**',
+    '',
+    '| 参数 |',
+    '| --- |',
+    '| `a\\|b` |',
+    '',
+    '```',
+    path,
+    '```',
+  ].join('\n')
+  await act(async () => root.render(<AnswerMarkdown text={text} keepInlineCode />))
+  expect(host.querySelector('p')?.textContent).toBe('运行 ' + path + '，查看 ' + win + '。完成')
+  expect(host.querySelector('.answer-inline-code')?.textContent).toBe(path + '，')
+  expect([...host.querySelectorAll('p code')].map((el) => el.textContent)).toEqual([path, win])
+  expect(host.querySelectorAll('p wbr')).toHaveLength(5)
+  expect(host.querySelector('td code')?.textContent).toBe('a|b')
+  expect(host.querySelector('pre code')?.textContent).toBe(path)
+  expect(host.querySelector('pre wbr')).toBeNull()
+  await show(text)
+  expect(host.querySelector('.answer-inline-code, wbr')).toBeNull()
+})

@@ -35,7 +35,9 @@ export function DraftPicker({
           </label>
         ))}
       </div>
-      <div>草稿不含原件。恢复前会核对本机的 PDF 和实验附件。</div>
+      <p className="hint">
+        <strong>草稿不含原件。</strong>恢复前会核对本机的 PDF 和实验附件。
+      </p>
       <div className="actions">
         <button className="btn" onClick={cancel}>
           {busy ? '停止核对' : '返回'}

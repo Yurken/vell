@@ -32,6 +32,8 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
   )
   const [page, setPage] = useState(a.include)
   const isolated = requestOnly(project, selected)
+  const onDemand = a.onDemand && page === a.include && selected.length === a.materials.length &&
+    selected.every((item, i) => item.id === a.materials[i].id)
   const count = selected.length + Number(page)
   const [reading, setReading] = useState(false)
   const disabled =
@@ -113,7 +115,8 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
             project={project}
             assistant={a}
             settings={settings}
-            history={!isolated}
+            history={!isolated && !onDemand}
+            onDemand={onDemand}
             page={page}
             items={selected}
             issues={issues}

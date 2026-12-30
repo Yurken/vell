@@ -1,6 +1,6 @@
 import type { Project, Workspace } from '../../shared/model'
 import { copies } from '../backup/shared'
-import { parseWorkspace } from './parse'
+import { parseStoredWorkspace } from './parse'
 import type { RecordState } from './storage'
 
 export type ConflictPlan = {
@@ -25,7 +25,7 @@ export function prepareConflict({
   record: RecordState
 }): ConflictPlan {
   if (!record.data) throw Error('未找到本机版本，请先导出草稿。')
-  const remote = parseWorkspace(record.data, false)
+  const remote = parseStoredWorkspace(record.data)
   if (busy(local) || busy(remote)) throw Error('仍有对话在生成。请在任务结束后重新核对。')
   const changed = local.projects.filter((p) => {
     const from = saved.projects.find((item) => item.id === p.id)

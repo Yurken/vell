@@ -14,6 +14,7 @@ const rowKey = (item: Row) =>
 
 type Props = ToolAccess & {
   items: Skill[]
+  suggested?: ActionSkill
   manage: boolean
   setManage: (value: boolean) => void
   select: (skill: Skill) => void
@@ -26,6 +27,7 @@ type Props = ToolAccess & {
 
 export function TemplateList({
   items,
+  suggested,
   launch,
   blocked,
   manage,
@@ -47,9 +49,10 @@ export function TemplateList({
       (template.name + '\n' + template.text).toLowerCase().includes(query.toLowerCase().trim()),
   )
   const actions = filter === '全部' || filter === '内置' ? matchingActions(query) : []
+  const first = !query && suggested && actions.includes(suggested) ? suggested : undefined
   const visible: Row[] = [
     ...templates.filter((item) => item.scope !== '内置'),
-    ...actions,
+    ...(first ? [first, ...actions.filter((row) => row !== first)] : actions),
     ...templates.filter((item) => item.scope === '内置'),
   ]
   const disabled = (row: Row) =>

@@ -2,8 +2,9 @@ import { isTauri } from '@tauri-apps/api/core'
 import { McpSettings } from '../mcp/McpSettings'
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
-import type { Workspace, EditWorkspace, Tab } from '../../shared/model'
+import { Dialog, HelpDetails } from '../../shared/ui'
+import { currentProject, type Workspace, type EditWorkspace, type Tab } from '../../shared/model'
+import { confirmPanel, useRightAssistant, type Mode } from '../codex/session'
 import { pages } from './navigation'
 import { Privacy } from './Privacy'
 import { Shortcuts } from './Shortcuts'
@@ -24,6 +25,8 @@ export function Preferences({ initialMcp, workspace, update, onClose, configure,
   const [tab, choose] = useState<(typeof tabs)[number]>(initialMcp ? 'MCP' : '通用')
   const [startup, setStartup] = useState(initialSidebar)
   const [startupError, setStartupError] = useState(false)
+  const right = useRightAssistant()
+  const [panelError, setPanelError] = useState('')
   function toggle(id: Tab) {
     update((w) => {
       const set = new Set(w.hiddenTabs)
@@ -62,11 +65,43 @@ export function Preferences({ initialMcp, workspace, update, onClose, configure,
                 <option value="system">跟随系统</option>
               </select>
             </label>
+            {isTauri() && (
+              <div className="field-group">
+                <label className="row pref-row">
+                  <span className="fill">右栏助手</span>
+                  <select
+                    className="field"
+                    aria-label="右栏助手"
+                    aria-describedby="panel-mode-hint"
+                    value={right.mode}
+                    onChange={(e) => {
+                      setPanelError('')
+                      void confirmPanel(currentProject(workspace), e.target.value as Mode)
+                        .catch((error: Error) => setPanelError(error.message))
+                    }}
+                  >
+                    <option value="vell">Vell</option>
+                    <option value="codex">Codex</option>
+                  </select>
+                </label>
+                <p className="hint" id="panel-mode-hint">
+                  {right.mode === 'codex'
+                    ? '使用本机 Codex CLI 账号。未登录时请先运行 codex login。'
+                    : 'Vell 使用已配置的模型和项目工具。切到 Codex 可编辑代码、运行实验和管理 Git。'}
+                </p>
+                {right.mode === 'codex' && (
+                  <HelpDetails summary="工作目录">
+                    优先使用项目已关联的目录。未关联时，自动创建 Code/Workspace。
+                  </HelpDetails>
+                )}
+                {panelError && <p role="alert" className="red">{panelError}</p>}
+              </div>
+            )}
             <QuickSelectionSettings
               enabled={!!workspace.desktopShortcut}
               selection={workspace.selectionShortcut}
             />
-            <div>
+            <div className="field-group">
               <label className="row pref-row">
                 <input
                   type="checkbox"
@@ -81,18 +116,28 @@ export function Preferences({ initialMcp, workspace, update, onClose, configure,
                 />
                 默认允许 Vell 助手读取项目文件
               </label>
-              <p className="muted" id="project-read-policy">
-                远端模型可按需获取当前项目和关联文件夹中的内容。关闭后，每次对话首次查阅时会询问。
+              <p className="hint" id="project-read-policy">
+                {workspace.autoAllowProjectReads === false ? (
+                  <>
+                    每次对话中，远端模型首次查阅项目或关联文件夹前，<strong>会先征求你的同意。</strong>
+                  </>
+                ) : (
+                  <>
+                    远端模型可按需读取当前项目和关联文件夹中的内容，<strong>无需确认。</strong>
+                  </>
+                )}
               </p>
             </div>
-            <button className="list-row" onClick={configure}>
-              <span className="fill">模型与用量</span>
-              <ChevronRight />
-            </button>
-            <button className="list-row" onClick={backup}>
-              <span className="fill">备份与恢复</span>
-              <ChevronRight />
-            </button>
+            <div className="pref-links">
+              <button className="list-row" onClick={configure}>
+                <span className="fill">模型与用量</span>
+                <ChevronRight />
+              </button>
+              <button className="list-row" onClick={backup}>
+                <span className="fill">备份与恢复</span>
+                <ChevronRight />
+              </button>
+            </div>
           </div>
         )}
         {tab === '侧栏' && (
@@ -134,7 +179,7 @@ export function Preferences({ initialMcp, workspace, update, onClose, configure,
                 ))}
             </div>
             <div className="row wrap">
-              <span className="muted fill">隐藏的页面仍可通过搜索打开。</span>
+              <span className="hint fill">隐藏的页面仍可通过搜索打开。</span>
               <button
                 className="ghost"
                 onClick={() =>

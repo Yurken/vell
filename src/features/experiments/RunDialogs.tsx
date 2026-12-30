@@ -33,7 +33,9 @@ export function RecordDialog({
       {plan && <OutcomeInput plan={plan} run={run} change={setRun} />}
       <form className="stack" onSubmit={submit}>
         {record.retry && !('id' in record) && (
-          <span className="muted">沿用上次条件。仅创建记录，不执行代码。</span>
+          <span className="hint">
+            沿用上次条件。<strong>仅创建记录，不执行代码。</strong>
+          </span>
         )}
         <label>
           实验名称

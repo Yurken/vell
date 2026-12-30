@@ -189,6 +189,89 @@ header,
   color: var(--faint);
   font-size: 12px;
 }
+/* Keep instructional text distinct from metadata, excerpts and live statuses. */
+.hint,
+.help-details > summary {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.hint strong {
+  color: var(--body);
+  font-weight: 550;
+}
+.hint-parts {
+  display: flex;
+  flex-wrap: wrap;
+}
+.field-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+.field-group > label.row,
+label.pref-row {
+  color: var(--ink);
+  font-weight: 550;
+}
+.field-group > label.row > input[type='checkbox'] {
+  flex: none;
+}
+.field-group > label.row:has(> input[type='checkbox']) ~ :is(.hint, .help-details) {
+  margin-inline-start: 24px;
+}
+.pref-row select.field {
+  width: auto;
+  max-width: 62%;
+  font-weight: 400;
+  text-align: right;
+  text-align-last: right;
+}
+.warning-note,
+.help-details > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.warning-note > svg.lucide,
+.help-details > summary > svg.lucide {
+  width: 14px;
+  height: 14px;
+  margin-top: 2.5px;
+}
+.warning-note > svg {
+  color: var(--red);
+}
+.help-details > summary {
+  width: fit-content;
+  max-width: 100%;
+  padding-block: 5px;
+  cursor: pointer;
+  list-style: none;
+}
+.help-details > summary::-webkit-details-marker {
+  display: none;
+}
+.help-details[open] > summary,
+.help-details > summary:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
+.help-details > summary:focus-visible {
+  outline: 1px solid var(--muted);
+  outline-offset: 1px;
+}
+.help-details[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.help-details > .hint {
+  margin-inline-start: 21px;
+  padding-block-end: 4px;
+}
 .blue {
   color: var(--accent);
 }

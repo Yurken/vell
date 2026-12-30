@@ -90,7 +90,10 @@ export function PackageCheck() {
         </p>
       )}
       {result?.report && <Report report={result.report} />}
-      <p className="muted">仅在本机比对包内清单，不导入项目。清单未签名，无法证明资料来源。</p>
+      <p className="hint hint-parts">
+        <strong>清单未签名，无法证明资料来源。</strong>
+        <span>仅在本机比对清单，不导入项目。</span>
+      </p>
     </>
   )
 }

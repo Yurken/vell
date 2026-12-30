@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { indexPage } from './shared'
+import { pdfLines } from './pdfLines'
 import type { GlyphRun, TextMap } from './shared'
 
 export type RenderedPage = {
   width: number
+  height: number
   page: number
   paired: boolean
   map: TextMap
@@ -108,8 +110,9 @@ export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps)
       target.style.width = w + 'px'
       target.style.height = h + 'px'
       target.replaceChildren(canvas, layer)
-      const map = { text: indexed.text, runs, layer }
-      setRendered({ page, map, problem, paired, width: w })
+      const lines = pdfLines(content?.items ?? [], indexed, viewport)
+      const map = { text: indexed.text, runs, layer, lines }
+      setRendered({ page, map, problem, paired, width: w, height: h })
       setIssue(null)
     }
 

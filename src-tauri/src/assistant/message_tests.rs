@@ -44,13 +44,13 @@ fn agent_requests_expose_positions_but_never_local_grants() {
         let mut req = task(provider);
         req.as_object_mut().unwrap().remove("page");
         req["workspace"] = json!({"folderToken":"local-only", "focus":{"paper":2,"page":7}});
-        let body = payload(&req, &[], &[]).to_string();
+        let body = payload(&req, &[], &[], false).to_string();
         assert!(body.contains("paper:2 第 7 页"));
         assert!(body.contains("list_project") && body.contains("list_files"));
         assert!(!body.contains("local-only"));
         req.as_object_mut().unwrap().remove("workspace");
         req["locationCount"] = json!(2);
-        let body = payload(&req, &[], &[]).to_string();
+        let body = payload(&req, &[], &[], false).to_string();
         assert!(body.contains("read_location"));
         assert!(!body.contains("list_project") && !body.contains("local-only"));
     }
@@ -60,13 +60,13 @@ fn agent_requests_expose_positions_but_never_local_grants() {
 fn model_handoff_uses_a_fixed_notice_only_with_context() {
     for provider in ["openai", "responses", "anthropic"] {
         let mut req = task(provider);
-        assert!(!system(&req).contains("本轮已切换模型"));
+        assert!(!system(&req, false).contains("本轮已切换模型"));
         req["modelChanged"] = json!(true);
-        let body = payload(&req, &[], &[]).to_string();
+        let body = payload(&req, &[], &[], false).to_string();
         assert_eq!(body.matches("本轮已切换模型").count(), 1);
         assert!(!body.contains("modelChanged") && !body.contains("local-only"));
         req["history"] = json!([]);
-        assert!(!system(&req).contains("本轮已切换模型"));
+        assert!(!system(&req, false).contains("本轮已切换模型"));
     }
 }
 
@@ -81,8 +81,8 @@ fn follow_up_keeps_visual_tool_schemas_and_history_on_all_routes() {
         req["history"][1]["content"] = json!("上轮：xERTE");
         req["prompt"] = json!("用绘画画此文档核心图");
         let definitions = tools::definitions(&tools::allowed(&req));
-        let body = payload(&req, &definitions, &[]);
-        let instructions = system(&req);
+        let body = payload(&req, &definitions, &[], false);
+        let instructions = system(&req, false);
         assert!(instructions.contains("此文档") && instructions.contains("本轮编号"));
         for name in ["propose_diagram", "propose_mindmap"] {
             assert!(instructions.contains(name));
@@ -111,7 +111,7 @@ fn follow_up_keeps_visual_tool_schemas_and_history_on_all_routes() {
         assert!(body.contains("上轮：xERTE") && body.contains("用绘画画此文档核心图"));
         assert!(!body.contains("local-only"));
         req["readOnly"] = json!(true);
-        assert!(!system(&req).contains("propose_diagram"));
+        assert!(!system(&req, false).contains("propose_diagram"));
     }
 }
 
@@ -120,7 +120,7 @@ fn text_only_excludes_definitions_and_private_fields_on_all_routes() {
     for provider in ["openai", "responses", "anthropic"] {
         let mut req = task(provider);
         req["tools"] = json!(false);
-        let body = payload(&req, &definitions(), &[]);
+        let body = payload(&req, &definitions(), &[], false);
         assert!(body.get("tools").is_none());
         assert!(!body.to_string().contains("read_page"));
         assert!(!body.to_string().contains("local-only"));
@@ -132,7 +132,7 @@ fn text_only_excludes_definitions_and_private_fields_on_all_routes() {
 fn chat_keeps_task_history_before_prompt_and_replays_reasoning_and_call_ids() {
     let req = task("openai");
     let previous = replay("openai", &turn(), &[result(false)]).unwrap();
-    let body = payload(&req, &definitions(), &previous);
+    let body = payload(&req, &definitions(), &previous, false);
     assert_eq!(body["messages"][0]["role"], "system");
     assert_eq!(
         body["messages"][1],
@@ -158,7 +158,7 @@ fn chat_keeps_task_history_before_prompt_and_replays_reasoning_and_call_ids() {
         false
     );
     assert!(!body.to_string().contains("local-only"));
-    assert!(!payload(&req, &definitions(), &[])
+    assert!(!payload(&req, &definitions(), &[], false)
         .to_string()
         .contains("private-trace"));
 }
@@ -173,7 +173,7 @@ fn anthropic_groups_result_blocks_and_keeps_failure_flags() {
         args: r#"{"text":"片段"}"#.into(),
     });
     let previous = replay("anthropic", &batch, &[result(false), result(true)]).unwrap();
-    let body = payload(&task("anthropic"), &definitions(), &previous);
+    let body = payload(&task("anthropic"), &definitions(), &previous, false);
     assert_eq!(body["max_tokens"], 4096);
     assert_eq!(
         body["messages"][2]["content"],
@@ -208,7 +208,7 @@ fn responses_replays_decoded_items_verbatim_with_separate_output_and_storage_off
         json!({"type":"function_call","id":"fc","call_id":"c1","name":"read_page","arguments":"{}"}),
     ];
     let previous = replay("responses", &batch, &[result(false)]).unwrap();
-    let body = payload(&task("responses"), &definitions(), &previous);
+    let body = payload(&task("responses"), &definitions(), &previous, false);
     assert_eq!(body["store"], false);
     assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
     assert_eq!(body["tools"][0]["strict"], false);
@@ -227,14 +227,18 @@ fn responses_replays_decoded_items_verbatim_with_separate_output_and_storage_off
 #[test]
 fn granted_corpus_and_matrix_have_distinct_instructions_and_no_eager_contents() {
     let mut req = json!({"model":"demo","provider":"openai","prompt":"问题","tools":true});
-    assert!(system(&req).ends_with("本次未附原文。"));
+    assert!(system(&req, false).ends_with("本次未附原文。"));
     req["corpus"] = json!({"pages":[{"text":"local-only"}],"runs":[]});
-    assert!(system(&req).contains("search_selected_papers"));
-    assert!(!payload(&req, &[], &[]).to_string().contains("local-only"));
+    assert!(system(&req, false).contains("search_selected_papers"));
+    assert!(!payload(&req, &[], &[], false)
+        .to_string()
+        .contains("local-only"));
     req["corpus"] = Value::Null;
     req["matrix"] = json!([{"code":"E1","text":"local-only"}]);
-    assert!(system(&req).contains("propose_matrix_patch"));
-    assert!(!payload(&req, &[], &[]).to_string().contains("local-only"));
+    assert!(system(&req, false).contains("propose_matrix_patch"));
+    assert!(!payload(&req, &[], &[], false)
+        .to_string()
+        .contains("local-only"));
 }
 
 #[test]
@@ -242,7 +246,7 @@ fn mcp_schema_survives_all_provider_adapters_without_extra_permissions() {
     let schema = json!({"type":"object","additionalProperties":{"type":"string"}});
     let external = vec![json!({"name":"mcp_1_custom","description":"test","parameters":schema})];
     for provider in ["openai", "responses", "anthropic"] {
-        let body = payload(&task(provider), &external, &[]);
+        let body = payload(&task(provider), &external, &[], false);
         let expected = match provider {
             "openai" => &body["tools"][0]["function"]["parameters"],
             "responses" => &body["tools"][0]["parameters"],

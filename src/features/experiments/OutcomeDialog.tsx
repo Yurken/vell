@@ -23,7 +23,7 @@ function Source({ input, text, problem, reading, paste, load }: Controls) {
         <button type="button" className="btn" disabled={reading} onClick={() => input.current?.click()}>
           {reading ? '读取中…' : '选择结果文件'}
         </button>
-        <span className="muted">CSV 或 TSV · 2 MiB 以内</span>
+        <span className="hint">CSV 或 TSV · 2 MiB 以内</span>
       </div>
       <textarea
         className="field"

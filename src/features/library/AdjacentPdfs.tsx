@@ -68,11 +68,17 @@ export function AdjacentPdfs(props: AdjacentProps) {
         )}
       </div>
       {!preview ? (
-        <div className="muted">按文件名匹配引用键或完整题名。确认后导入所选 PDF。</div>
+        <div className="hint">按文件名匹配引用键或完整题名。确认后导入所选 PDF。</div>
       ) : (
-        <div className="muted" role="status">
-          {preview.count} 份 PDF · 匹配 {matches.length} 条
-          {preview.conflicts > 0 && ' · ' + preview.conflicts + ' 条重名，请单独补充全文'}
+        <div className="field-group" role="status">
+          <span className="muted">
+            {preview.count} 份 PDF · 匹配 {matches.length} 条
+          </span>
+          {preview.conflicts > 0 && (
+            <span className="hint">
+              <strong>{preview.conflicts} 条重名。</strong>请单独补充全文。
+            </span>
+          )}
         </div>
       )}
       {!!matches.length && (

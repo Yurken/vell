@@ -21,3 +21,12 @@
 .action-fields + input[type='file'] {
   max-width: 100%;
 }
+
+dialog:has(.action-drawing) {
+  width: min(980px, 94vw);
+}
+.action-drawing svg {
+  display: block;
+  width: 100%;
+  max-height: 56vh;
+}

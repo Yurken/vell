@@ -21,6 +21,17 @@ export function contextWindow(route: Route) {
     : 32768
 }
 
+export function currentContext(project: Project, route: Route, ready: boolean) {
+  if (!ready) return
+  const last = project.messages.findLast((m) => m.sessionId === project.sessionId && !m.unsent && m.context)
+  const capacity = contextWindow(route)
+  if (!last) return route.provider === 'codex' ? undefined : { used: 0, capacity }
+  if (differentModel(last, route)) return
+  // Codex reports its actual window, which can differ from the local planning estimate.
+  if (route.provider !== 'codex' && last.context?.capacity !== capacity) return
+  return last.context
+}
+
 export function estimateTokens(text: string) {
   let units = 0
   for (const c of text) units += c.charCodeAt(0) < 128 ? 1 : c.length * 3
@@ -87,7 +98,11 @@ function state(project: Project, m: Message, permit: boolean, limit: number) {
         : ''
     const status = v.savedId ? '已保存，继续编辑前需授权查阅最新版本' + ref : '待确认'
     const detail = name + '草案（' + status + '）\n' + JSON.stringify(v.input)
-    const label = name + ' · ' + v.input.title + ' · ' + v.input.nodes.length + ' 个节点 · ' + status
+    const count =
+      'drawing' in v.input
+        ? v.input.drawing.split('\n').length + ' 条绘图指令'
+        : v.input.nodes.length + ' 个节点'
+    const label = name + ' · ' + v.input.title + ' · ' + count + ' · ' + status
     // Do not cut a serialized graph halfway through a node.
     lines.push(detail.length + lines.join('\n').length + 1 <= limit ? detail : label)
   }
@@ -160,10 +175,11 @@ export function conversationPlan(
   permitted?: ReadonlySet<string>,
   prompt = '',
   isolated = false,
+  imageTokens = 0,
 ) {
   const capacity = contextWindow(route)
   const messages = isolated || project.assistantDraftOnly ? [] : eligibleMessages(project, permitted)
-  const input = estimateTokens(prompt)
+  const input = estimateTokens(prompt) + imageTokens
   // Reserve space for instructions, definitions, tool output and the model answer.
   const available = Math.max(
     0,

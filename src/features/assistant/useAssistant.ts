@@ -10,11 +10,17 @@ import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import { runSelection } from './runEvidence'
 import { studyForRequest, studyPreview } from './studyScope'
 import { useTask } from './useTask'
+import { chatPrompt, type ChatImage } from './useImagePaste'
 import { locatePapers } from './paperLocations'
 import { useAgentWorkspace, type AssistantPreferences } from './useAgentWorkspace'
 import { panelTabs, type Mode } from './panelTabs'
 
-type Selection = { session: string; items: Material[]; preview?: ReturnType<typeof studyPreview> }
+type Selection = {
+  session: string
+  items: Material[]
+  query?: 'matrix' | 'corpus'
+  preview?: ReturnType<typeof studyPreview>
+}
 type Attachment = { source: Source; session: string }
 
 export function useAssistant(
@@ -39,6 +45,17 @@ export function useAssistant(
   const [resumeId, setResumeId] = useState<string>()
   const [attachment, setAttachment] = useState<Attachment>()
   const [selection, setSelection] = useState<Selection>()
+  useLayoutEffect(() => {
+    function clearImages() {
+      setSelection((current) => {
+        if (!current?.items.some((item) => item.image)) return current
+        const items = current.items.filter((item) => !item.image)
+        return items.length ? { ...current, items } : undefined
+      })
+    }
+    window.addEventListener('vell-cover', clearImages)
+    return () => window.removeEventListener('vell-cover', clearImages)
+  }, [])
   useSelectionRevocation(() => {
     setSelection((current) => {
       if (!current?.items.some((m) => m.captureOrigin === 'external')) return current
@@ -53,7 +70,13 @@ export function useAssistant(
   useEffect(() => {
     if (selectedMode !== mode) setMode(mode)
   }, [selectedMode, mode])
-  const { run, running, stop, ready, progress } = useTask(project, edit, settings, apiKey, notify)
+  const { run, running, stop, ready, progress, drawingPreview } = useTask(
+    project,
+    edit,
+    settings,
+    apiKey,
+    notify,
+  )
 
   const paper = paperAt(project)
   const scoped =
@@ -72,6 +95,8 @@ export function useAssistant(
 
   // Only the question survives a project change or restart. Permissions are per request.
   const materials = selection?.session === session ? activeMaterials(project, selection.items) : []
+  const images = materials.filter((item): item is Material & ChatImage => !!item.image)
+  const question = chatPrompt(prompt, images)
   const active = scoped?.source
   const include = !!active
   const isolated = requestOnly(project, materials)
@@ -84,7 +109,13 @@ export function useAssistant(
   const pageLabel = paper && active && '选区 · ' + paper.title + ' · 第 ' + paper.page + ' 页'
 
   function setMaterials(items: Material[]) {
-    setSelection(items.length ? { session, items, preview: selection?.preview } : undefined)
+    const unchanged =
+      materials.length === items.length && items.every((item, i) => item.id === materials[i].id)
+    setSelection(
+      items.length
+        ? { session, items, preview: selection?.preview, query: unchanged ? selection?.query : undefined }
+        : undefined,
+    )
   }
   function receive(input: Preparation) {
     setResumeId(input.resumeId)
@@ -139,8 +170,13 @@ export function useAssistant(
   }
 
   const canQuery = settings.tools !== false && eligibleScope(materials, matrix, include)
-  function send(onDemand = false) {
-    const question = prompt.trim()
+  const modeForSelection = matrix ? 'matrix' : 'corpus'
+  const onDemand = canQuery && selection?.query === modeForSelection
+  function setOnDemand(enabled: boolean) {
+    if (!canQuery || !selection) return
+    setSelection({ ...selection, query: enabled ? modeForSelection : undefined })
+  }
+  function send() {
     if (!question || running || archive || questions.transfer.pending) return
     if (!isTauri()) return notify('请在 Vell 桌面端连接模型')
     if (!ready) return config()
@@ -192,6 +228,7 @@ export function useAssistant(
       grant,
       matrix,
       prompt: fullPrompt,
+      images,
       access: agent.access,
       locations,
       source: active,
@@ -215,12 +252,17 @@ export function useAssistant(
     setArchive,
     send,
     canQuery,
+    onDemand,
+    setOnDemand,
     agent,
     progress,
+    drawingPreview,
     stop,
     ready,
     running,
     prompt,
+    question,
+    images,
     include,
     study,
     hasStudyPages,

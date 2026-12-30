@@ -97,8 +97,8 @@ function ProjectSearch({
     >
       <SearchOptions state={state} project={p} />
       {!!lost && (
-        <span className="muted" role="status">
-          {lost} 段资料已变更或移除，请重新选择
+        <span className="hint" role="status">
+          {lost} 段资料已变更或移除，<strong>请重新选择。</strong>
         </span>
       )}
       <div className="scroller results search-results" ref={list} id={state.listId}>

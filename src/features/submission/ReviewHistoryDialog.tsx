@@ -22,7 +22,7 @@ function Decisions({ round }: { round: HistoricalReviewRound }) {
   if (!round.number)
     return (
       <>
-        <span className="muted">轮次缺失或无效，意见与结论分开保留。</span>
+        <span className="hint">轮次缺失或无效，意见与结论分开保留。</span>
         {!!decisions.length && (
           <details>
             <summary>未关联的结论 · {decisions.length}</summary>
@@ -70,7 +70,7 @@ export default function ReviewHistoryDialog({ submission, edit, rounds, original
   return (
     <Dialog title="历史审稿" onClose={close}>
       <div className="stack sub-copy">
-        <div className="muted">旧库未区分模拟审稿与正式审稿，原记录只读。</div>
+        <div className="hint">旧库未区分模拟审稿与正式审稿，原记录只读。</div>
         <input
           className="field"
           type="search"

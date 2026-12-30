@@ -18,20 +18,23 @@ export function QuickSelectionSettings({ enabled, selection, disabled }: Props) 
         快速摘录系统快捷键
       </label>
       {enabled && (
-        <label className="row pref-row">
-          <input
-            type="checkbox"
-            checked={!!selection}
-            disabled={disabled || pending}
-            onChange={() => void change(true, !selection)}
-          />
-          按快捷键时带入其他应用的只读选区
-        </label>
-      )}
-      {enabled && selection && (
-        <span className="muted">
-          {mac ? '需在系统设置中允许 Vell 使用辅助功能。' : ''}无法读取时可手动粘贴。
-        </span>
+        <div className="field-group">
+          <label className="row pref-row">
+            <input
+              type="checkbox"
+              aria-describedby={selection ? 'quick-selection-help' : undefined}
+              checked={!!selection}
+              disabled={disabled || pending}
+              onChange={() => void change(true, !selection)}
+            />
+            按快捷键时带入其他应用的只读选区
+          </label>
+          {selection && (
+            <p className="hint" id="quick-selection-help">
+              {mac && '需在系统设置中允许 Vell 使用辅助功能。'}无法读取时可手动粘贴。
+            </p>
+          )}
+        </div>
       )}
       {error && <div role="alert">{error}</div>}
     </>

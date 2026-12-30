@@ -264,7 +264,10 @@ export function FileMaterials({
         </select>
       )}
       {!file && !paper ? (
-        <p className="muted">支持 PDF、DOCX、文本、表格、书目和图片。仅发送勾选的文件名和提取的文字。</p>
+        <p className="hint hint-parts">
+          <strong>仅发送勾选的文件名和提取的文字。</strong>
+          <span>支持 PDF、DOCX、文本、表格、书目和图片。</span>
+        </p>
       ) : error ? (
         <p className="red" role="alert">
           {error}

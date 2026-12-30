@@ -92,7 +92,7 @@ function NewMap({ onCreate, cancel }: { onCreate: (map: MindMap) => void; cancel
           </button>
         ))}
       </div>
-      <p className="muted">
+      <p className={reading ? 'muted' : 'hint'}>
         {reading ? readingTopics.join('、') : '可从文献选区或笔记添加节点，并保留出处。'}
       </p>
       <details className="mm-create-styles">
@@ -439,7 +439,7 @@ function Board({
                 addFloating={addFloating}
               />
             ) : !node ? (
-              <p className="mm-select-hint">请先在图中选择一个节点</p>
+              <p className="hint mm-select-hint">请先在图中选择一个节点</p>
             ) : panel === 'format' ? (
               <div className="scroller">
                 <NodeFormat key={node.id} node={node} onChange={(format) => setNode(node.id, { format })} />
@@ -549,7 +549,9 @@ function Board({
               <FileText />
               导出 Markdown 大纲
             </button>
-            <p className="muted">图片保留当前折叠状态。大纲包含所有节点。</p>
+            <p className="hint">
+              图片保留当前折叠状态。<strong>大纲包含所有节点。</strong>
+            </p>
           </div>
         </Dialog>
       )}

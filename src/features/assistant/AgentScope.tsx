@@ -1,12 +1,13 @@
 import { ChevronDown, Folder, FolderPlus, Link2Off, Paperclip } from 'lucide-react'
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { Dialog, HelpDetails, WarningNote } from '../../shared/ui'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import type { AgentWorkspace } from './useAgentWorkspace'
 
 export function AgentScope({ agent, running }: { agent: AgentWorkspace; running: boolean }) {
   const [open, show] = useState(false)
   const { folder, enabled, limited, busy, changeFolder } = agent
+  const remoteAccess = agent.remote && enabled && !limited
   const label = limited
     ? '仅本轮资料'
     : !enabled
@@ -40,42 +41,53 @@ export function AgentScope({ agent, running }: { agent: AgentWorkspace; running:
       </div>
       {open && (
         <Dialog title="工作范围" compact onClose={() => show(false)}>
-          <label className="row">
-            <input
-              type="checkbox"
-              data-focus
-              disabled={running || busy}
-              checked={enabled}
-              onChange={(e) => agent.disable(!e.target.checked)}
-            />
-            允许 Vell 查阅当前项目
-          </label>
-          <p className="muted">
-            Vell
-            可按需查阅文献、笔记、文稿、实验记录与代码等项目资料。修改项目、联网检索和导出前会请你确认。指定原文或添加本次资料后，查阅范围仅限所选内容。
-          </p>
-          <div className="row">
-            <span className="fill cut">{folder?.name ?? '未关联项目文件夹'}</span>
-            <button className="btn" disabled={running || busy} onClick={() => void changeFolder(false)}>
-              {folder ? '更换文件夹' : '关联项目文件夹'}
-            </button>
-            {folder && (
-              <ToolbarIcon
-                label="解除文件夹关联"
+          <div className="field-group">
+            <label className="row">
+              <input
+                type="checkbox"
+                data-focus
+                aria-describedby={remoteAccess ? 'project-scope remote-scope' : 'project-scope'}
                 disabled={running || busy}
-                onClick={() => void changeFolder(true)}
-              >
-                <Link2Off />
-              </ToolbarIcon>
-            )}
+                checked={enabled}
+                onChange={(e) => agent.disable(!e.target.checked)}
+              />
+              允许 Vell 查阅当前项目
+            </label>
+            <p className="hint" id="project-scope">
+              {limited && <strong>本轮仅查阅所选内容。</strong>}
+              修改项目、联网检索和导出前会请你确认。
+            </p>
+            <HelpDetails summary="可查阅哪些资料">
+              <p>包括文献、笔记、文稿、实验记录和代码。</p>
+              <p>指定原文或添加本次资料后，仅查阅所选内容。</p>
+            </HelpDetails>
           </div>
-          <p className="muted">
-            文件夹只在本机关联。Vell 可浏览目录、搜索和读取文件，不会改动文件。
-            {agent.remote &&
-              (agent.autoAllowProjectReads
-                ? '远端模型会直接收到按需查阅的内容。'
-                : '每个远端模型在本次对话中首次查阅项目或接收相关上下文前会请求确认。')}
-          </p>
+          <div className="field-group">
+            <div className="row">
+              <strong className="fill cut">{folder?.name ?? '未关联项目文件夹'}</strong>
+              <button className="btn" disabled={running || busy} onClick={() => void changeFolder(false)}>
+                {folder ? '更换文件夹' : '关联项目文件夹'}
+              </button>
+              {folder && (
+                <ToolbarIcon
+                  label="解除文件夹关联"
+                  disabled={running || busy}
+                  onClick={() => void changeFolder(true)}
+                >
+                  <Link2Off />
+                </ToolbarIcon>
+              )}
+            </div>
+            <p className="hint">仅在本机关联。Vell 可浏览目录、搜索和读取文件，不会改动文件。</p>
+          </div>
+          {remoteAccess &&
+            (agent.autoAllowProjectReads ? (
+              <WarningNote id="remote-scope" title="远端模型会直接收到按需查阅的内容。" />
+            ) : (
+              <p className="hint" id="remote-scope">
+                每个远端模型在本次对话中首次查阅项目或接收相关上下文前会请求确认。
+              </p>
+            ))}
         </Dialog>
       )}
     </>
@@ -100,13 +112,19 @@ export function WorkspacePermission({
       <p className="scope-label">
         本次对话中，模型可查阅「{project}」的文献、笔记、文稿、实验日志和代码等资料
         {agent.folder && <>，以及关联文件夹「{agent.folder.name}」中的文件</>}。
-        涉及项目的近期问答和早期摘要、目录、检索片段和按需读取的内容会发送给该模型。
       </p>
+      <WarningNote id="workspace-permission-hint" title="以下内容会发送给该模型。">
+        涉及项目的近期问答和早期摘要、目录、检索片段和按需读取的内容。
+      </WarningNote>
       <div className="actions">
         <button className="btn" data-focus onClick={decline}>
           拒绝
         </button>
-        <button className="btn primary" onClick={() => request.respond(true)}>
+        <button
+          className="btn primary"
+          aria-describedby="workspace-permission-hint"
+          onClick={() => request.respond(true)}
+        >
           本次对话允许
         </button>
       </div>

@@ -59,13 +59,13 @@ export function WorkspaceResults({
       }
     >
       {blocked && (
-        <p role="status" className="muted">
-          请先停止当前任务或等待导入完成，再切换项目。
+        <p role="status" className="hint">
+          <strong>请先停止当前任务或等待导入完成，</strong>再切换项目。
         </p>
       )}
       {invalid && !blocked && (
-        <span className="muted" role="status">
-          原结果已失效，请重新选择。
+        <span className="hint" role="status">
+          原结果已失效，<strong>请重新选择。</strong>
         </span>
       )}
       <div className="scroller results search-results" id={listId} ref={list} aria-busy={!page}>
@@ -98,7 +98,7 @@ export function WorkspaceResults({
         {!page?.items.length && <p className="muted">{page ? '未找到匹配的资料' : '正在检索…'}</p>}
       </div>
       {page?.limited && (
-        <p className="muted" role="status">
+        <p className="hint" role="status">
           {page.items.length === resultLimit
             ? '已显示前 ' + resultLimit + ' 项，请细化关键词。'
             : '资料较多，仅检索了部分内容。'}

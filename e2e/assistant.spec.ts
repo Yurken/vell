@@ -187,7 +187,7 @@ async function requests(page: Page) {
 
 test('问题草稿和自定义模板按项目恢复，变量填入后仍需用户发送', async ({ page }) => {
   await page.goto('/')
-  await action(page, '技能').click()
+  await question(page).press('/')
   await action(page, '管理技能').click()
   await action(page, '新建模板').click()
   await page.getByLabel('模板名称').fill('项目术语')
@@ -206,7 +206,7 @@ test('问题草稿和自定义模板按项目恢复，变量填入后仍需用�
   await page.getByLabel('项目名称').fill('空白项目')
   await page.getByRole('dialog').getByRole('button', { name: '新建项目' }).click()
   await expect(question(page)).toHaveValue('')
-  await action(page, '技能').click()
+  await question(page).press('/')
   await action(page, '管理技能').click()
   await expect(action(page, '项目术语')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -217,7 +217,7 @@ test('问题草稿和自定义模板按项目恢复，变量填入后仍需用�
   await expect(page.locator('.save-state')).toHaveText('已保存到本机')
   await page.reload()
   await expect(question(page)).toHaveValue(draft)
-  await action(page, '技能').click()
+  await question(page).press('Control+/')
   await action(page, '管理技能').click()
   await action(page, '解锁 项目术语').click()
   await action(page, '编辑 项目术语').click()

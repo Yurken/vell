@@ -4,6 +4,8 @@ import { validateSettings } from './profiles'
 import { CredentialError, credentialRequest } from './credentials'
 import type { ScopedRequest } from './corpus'
 import { applyEvent, type Event } from './taskEvents'
+import { drawDiagram } from '../plots/drawing'
+import type { Diagram } from '../plots/diagram'
 import { streamingReply } from '../workspace/edits'
 import { saveRunChoices } from './runEvidence'
 import { saveReplyTarget } from '../submission/replyOrigin'
@@ -15,6 +17,7 @@ import { useLatest } from '../../shared/useLatest'
 import { agentReads, type ReadEvent } from './agentReads'
 import type { PaperLocation } from './paperLocations'
 import type { ProjectAccess } from './useAgentWorkspace'
+import type { ChatImage } from './useImagePaste'
 import {
   currentDraft,
   uid,
@@ -34,6 +37,7 @@ type Submission = {
   submissionTarget?: import('../../shared/model').SubmissionTarget
   question: string
   prompt: string
+  images?: ChatImage[]
   access?: ProjectAccess
   locations?: PaperLocation[]
   source?: Source
@@ -57,6 +61,7 @@ export function useTask(
     undefined,
   )
   const [progress, setProgress] = useState('')
+  const [drawingPreview, preview] = useState<{ id: string; part?: number; diagram: Diagram }>()
   const ready = !!settings.baseUrl && !!settings.model && !validateSettings(settings, [apiKey])
   const running = project.messages.find((m) => m.busy)
   const stop = async () => {
@@ -88,6 +93,7 @@ export function useTask(
     grant,
     question,
     prompt,
+    images = [],
     access,
     locations = [],
     source,
@@ -178,6 +184,7 @@ export function useTask(
     })
     let received = false
     let inspected = !grant?.corpus
+    let drawingPart = 0
     channel.onmessage = (e) => {
       if (received || e.taskId !== id || e.projectId !== project.id || e.sessionId !== session) return
       if (e.type === 'workspace_call' || e.type === 'workspace_result') {
@@ -209,6 +216,25 @@ export function useTask(
         return
       }
       if (e.type === 'tool' && e.name === 'inspect_selected_runs') inspected = true
+      // Incomplete model plans belong to the active request only. Never
+      // serialize them into the conversation or offer a partial save.
+      if (e.type === 'tool' && e.name === 'propose_drawing' && visualTools) {
+        const part = e.drawingPart
+        if (part !== undefined && (part !== drawingPart + 1 || part >= 8)) return
+        if (!task.stopping && pending.current === task) {
+          try {
+            // The provider can take several more seconds to compose the final
+            // answer. Keep the full picture on screen until it is ready.
+            const diagram = drawDiagram(e.visual)
+            drawingPart = part ?? 0
+            preview({ id, part, diagram })
+          } catch {
+            // applyEvent reports an invalid final proposal to the user.
+            if (part === undefined) preview(undefined)
+          }
+        }
+        if (part !== undefined) return
+      }
       const last = ['done', 'error', 'cancelled'].includes(e.type)
       if (!task.stopping || e.type === 'usage')
         change((m) =>
@@ -243,7 +269,8 @@ export function useTask(
         })
       }
       if (task.stopping || task.controller.signal.aborted) return
-      const plan = conversationPlan(project, settings, scope?.history, prompt, isolated)
+      const imageTokens = images.reduce((sum, item) => sum + item.imageTokens, 0)
+      const plan = conversationPlan(project, settings, scope?.history, prompt, isolated, imageTokens)
       change((m) => {
         m.context = plan.stats
       })
@@ -273,6 +300,7 @@ export function useTask(
           matrix: grant?.matrix,
           ...credentials,
           prompt,
+          ...(images.length ? { images: images.map((item) => item.image) } : {}),
           projectId: project.id,
           sessionId: session,
           taskId: id,
@@ -299,6 +327,7 @@ export function useTask(
     } finally {
       task.controller.abort()
       setProgress('')
+      preview(undefined)
       if (read.remember(inherited) && !task.stopping) scope?.remember(id)
       finishTool(id)
       clearTimeout(timer)
@@ -308,6 +337,7 @@ export function useTask(
         m.busy = false
         if (replyTarget) m.replyTarget = replyTarget
         if (inspected && runChoices && !task.stopping && !m.error) m.runChoices = runChoices
+        if (drawingPart && !m.error) m.error = '绘图未完成，尚未收到最后一批组件。'
         if (task.stopping) m.error = '任务已停止'
         if (study && !m.error && !read.complete()) m.error = '模型未读完指定原文，无法保留为研读记录。'
         if (m.error && m.usage) m.usage.partial = true
@@ -316,5 +346,5 @@ export function useTask(
       if (pending.current === task) pending.current = undefined
     }
   }
-  return { run, running, stop, ready, progress }
+  return { run, running, stop, ready, progress, drawingPreview }
 }

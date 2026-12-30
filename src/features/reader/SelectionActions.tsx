@@ -11,13 +11,14 @@ import { readingMaterial } from './study'
 
 type Selection = ReturnType<typeof useTextSelection>
 type Props = {
+  translate?: (sources: Source[]) => void
   selection: Selection
   reader: ReaderProps
   tools: AnnotationTools
   fallback?: Source | null
   onMissing: () => void
 }
-export function useSelectionActions({ selection, reader, tools, fallback, onMissing }: Props) {
+export function useSelectionActions({ selection, reader, tools, fallback, onMissing, translate }: Props) {
   const { popup, clearSelection } = selection
   const [choice, setChoice] = useState<{ sources: Source[]; action: (s: Source) => void }>()
   const { onClip, onInsert, onMore, onAsk, prepare, title } = reader
@@ -86,6 +87,11 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
         <button type="button" onClick={clip}>
           {popup.sources.length > 1 ? '按页摘录' : '摘录'}
         </button>
+        {translate && (
+          <button type="button" onClick={() => apply((source) => translate([source]), translate)}>
+            原位翻译
+          </button>
+        )}
         {reader.onAnnotations && (
           <>
             <button

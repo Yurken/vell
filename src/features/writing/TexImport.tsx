@@ -10,7 +10,7 @@ export function TexImport(props: TexProps & { close: () => void }) {
         <FileButton select={read} label="TeX 文件" accept=".tex" disabled={busy}>
           {busy ? '正在核对…' : '选择 TeX 文件'}
         </FileButton>
-        <span className="muted">仅限本稿导出的正文与公式。</span>
+        <span className="hint">仅限本稿导出的正文与公式。</span>
       </div>
       {review &&
         (review.changes.length ? (

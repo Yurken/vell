@@ -6,10 +6,6 @@
 .backup-projects {
   flex: none;
 }
-.backup-privacy {
-  font-size: 13px;
-  line-height: 1.7;
-}
 .backup-items {
   max-height: min(28vh, 260px);
 }

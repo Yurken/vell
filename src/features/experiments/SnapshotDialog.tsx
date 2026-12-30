@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FolderOpen, FolderOutput } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { Dialog, WarningNote } from '../../shared/ui'
 import type { CodeFile, CodeSnapshot, EditProject, Project } from '../../shared/model'
 import { CaptureFiles } from './CaptureFiles'
 import { SnapshotFiles } from './SnapshotFiles'
@@ -102,7 +102,9 @@ export function SnapshotDialog({ project, directory, edit, onClose, record, open
                 setPreview({ ...preview, files: preview.files.filter((f) => f.path !== path) })
               }
             />
-            <div className="muted">所选文件会随项目一起备份。请核对内容，移除凭据和其他敏感信息。</div>
+            <WarningNote id="snapshot-risk" title="所选文件会随项目一起备份。">
+              保存前请移除凭据和其他敏感信息。
+            </WarningNote>
             <div className="actions">
               <span className="muted fill">
                 {preview.files.length} 项 · {fileSize(snapshotSize(preview))}
@@ -116,7 +118,12 @@ export function SnapshotDialog({ project, directory, edit, onClose, record, open
               >
                 取消
               </button>
-              <button className="btn primary" onClick={save} disabled={!preview.name.trim() || duplicate}>
+              <button
+                className="btn primary"
+                aria-describedby="snapshot-risk"
+                onClick={save}
+                disabled={!preview.name.trim() || duplicate}
+              >
                 保存快照
               </button>
             </div>

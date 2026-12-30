@@ -135,7 +135,7 @@ export function Comparison({
           对比写入文稿
         </button>
       </div>
-      {!recorded && <p className="muted">仅已记录且有结果的实验可写入正文。</p>}
+      {!recorded && <p className="hint">仅已记录且有结果的实验可写入正文。</p>}
     </section>
   )
 }

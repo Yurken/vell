@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import { useRightAssistant } from './features/codex/session'
 import { useMcpLifecycle } from './features/mcp/session'
 import { ToolApproval } from './features/mcp/ToolApproval'
 import { dragRegion, useWindowChrome } from './features/workspace/useWindowChrome'
@@ -22,11 +23,13 @@ import { usePanelWindow } from './features/workspace/usePanelWindow'
 import { Editor } from './features/writing/Editor'
 import { Library } from './features/library/Library'
 import { Experiments } from './features/experiments/Experiments'
+import { DirectoryStore } from './features/experiments/useExperimentDirectory'
 import { Submission } from './features/submission/Submission'
 
 const Notes = lazy(() => import('./features/notes/Notes').then(({ Notes }) => ({ default: Notes })))
 const MindMaps = lazy(() => import('./features/mindmap/MindMaps'))
 const Plots = lazy(() => import('./features/plots/Plots'))
+const GitWorkspace = lazy(() => import('./features/git/GitWorkspace'))
 
 export default function App() {
   useWindowChrome()
@@ -48,13 +51,15 @@ export default function App() {
   return (
     <LockBoundary policy={data.privacyLock} theme={data.theme} companion={panel.popup}>
       {error && <SaveAlert error={error} data={data} conflict={status === 'conflict'} />}
-      <WorkArea
-        key={data.active}
-        workspace={data}
-        panel={panel}
-        {...modelSession}
-        saveStatus={error ? '未保存' : status === 'ready' ? '已保存到本机' : '正在保存…'}
-      />
+      <DirectoryStore.Provider value={store}>
+        <WorkArea
+          key={data.active}
+          workspace={data}
+          panel={panel}
+          {...modelSession}
+          saveStatus={error ? '未保存' : status === 'ready' ? '已保存到本机' : '正在保存…'}
+        />
+      </DirectoryStore.Provider>
       <ToolApproval />
     </LockBoundary>
   )
@@ -102,6 +107,7 @@ function WorkArea({
   } = workflow
   const rail = layout.sidebar === 'compact'
   const rightOpen = layout.right && !split
+  const right = useRightAssistant()
   const dock = () => {
     if (split) nav.suspendSplit()
     panel.dock()
@@ -109,6 +115,7 @@ function WorkArea({
   const rightToggle = (
     <SidebarToggle
       side="right"
+      codex={right.mode === 'codex'}
       detached={!!panel.popup}
       expanded={rightOpen}
       toggle={() => {
@@ -124,6 +131,9 @@ function WorkArea({
   return (
     <div
       id="shell"
+      data-codex={
+        right.mode === 'codex' && assistant.mode === 'assist' ? (right.wide ? 'wide' : 'open') : undefined
+      }
       className={(layout.left ? '' : 'no-left ') + (layout.right ? '' : 'no-right ') + (split ? 'split' : '')}
     >
       {layout.sidebar !== 'hidden' && (
@@ -162,6 +172,7 @@ function WorkArea({
         {paper ? (
           <PaperView
             figureModel={workflow.figureModel}
+            translationModel={workflow.translationModel}
             pick={nav.pick}
             studyId={nav.study?.paperId === paper.id ? nav.study.id : undefined}
             studyPage={nav.study?.paperId === paper.id ? nav.study.page : undefined}
@@ -248,6 +259,11 @@ function WorkArea({
               />
             )}
             {view === 'experiments' && <Experiments {...common} onInsertRun={onInsertRun} />}
+            {view === 'git' && (
+              <Suspense fallback={<div className="empty">正在打开 Git 仓库…</div>}>
+                <GitWorkspace project={project} record={common.record} />
+              </Suspense>
+            )}
             {view === 'plots' && (
               <Suspense fallback={<div className="empty">正在打开绘图…</div>}>
                 <Plots {...common} />
@@ -266,13 +282,15 @@ function WorkArea({
       </main>
       <div className="scrim" onClick={layout.after} />
       {split && <SplitPane paper={split} workflow={workflow} />}
-      {(rightOpen || panel.popup) && (
+      {(rightOpen || panel.popup || right.port) && (
         <PanelHost popup={panel.popup}>
           <SidePanel
             models={workflow.models}
             skills={workflow.toolLauncher}
             resume={nav.resume}
             detached={!!panel.popup}
+            panelVisible={rightOpen || !!panel.popup}
+            closePanel={panel.popup ? dock : () => layout.setRight(false)}
             toggleWindow={panel.popup ? dock : () => void panel.detach(common.notify)}
             rightToggle={layout.narrow && !panel.popup && rightToggle}
             drop={workflow.drops.chat}

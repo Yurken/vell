@@ -116,8 +116,8 @@ export function SearchOptions({ state, project: p }: { state: State; project: Pr
   return (
     <>
       {state.invalid && (
-        <span className="muted" role="status">
-          原结果已失效，请重新选择。
+        <span className="hint" role="status">
+          原结果已失效，<strong>请重新选择。</strong>
         </span>
       )}
       {allowPdf && (
@@ -160,7 +160,7 @@ export function SearchOptions({ state, project: p }: { state: State; project: Pr
                 {scan.reused ? ' · 复用 ' + scan.reused + ' 篇索引' : ''}
                 {scan.blank ? ' · ' + scan.blank + ' 篇无文字层' : ''}
                 {scan.failed ? ' · 无法读取 ' + scan.failed + ' 篇' : ''}
-                {scan.limited ? ' · 范围过大，请指定原件' : ''}
+                {scan.limited && <strong> · 范围过大，请指定原件</strong>}
               </span>
               {(scan.running || scan.stopped) && (
                 <button className="ghost" onClick={scan.stopped ? scan.resume : scan.stop}>

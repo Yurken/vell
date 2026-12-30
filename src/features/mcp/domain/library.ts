@@ -7,6 +7,7 @@ import { removePaper, restorePaper } from '../../library/removal'
 import { currentCell, mustConfirm, prepareVersion, sameAnchor, saveCell } from '../../library/reviewHistory'
 import { saveTopic } from '../../library/topics'
 import { markKey } from '../../reader/annotations'
+import { changeTranslations, sameLine } from '../../reader/lineTranslations'
 import { maxStudyPages, tasks } from '../../reader/study'
 import {
   check,
@@ -193,6 +194,52 @@ export const libraryTools = [
       entry.color = a.color ?? entry.color ?? 'amber'
       if (!old) annotations.push(entry)
       return { paperId: paper.id, annotationId: entry.id }
+    },
+  ),
+  tool(
+    'save_line_translation',
+    '在 PDF 选区原位显示译文。先用 vell_read_pdf 核对原文，每次传同页连续选区 source 及完整译文 text，可跨行。重复原句需指定 start、end，替换已有译文需 confirm。重叠译文自动切回原文并保留记录。',
+    { source, language: text(80), text: text(4000), confirm: yesNo },
+    ['source', 'language', 'text'],
+    (p, a) => {
+      const { start, end } = a.source
+      check(start !== undefined && end !== undefined, '请先核对选区位置')
+      const paper = find(p.papers, a.source.paperId, '全文文献')
+      const anchor = { ...a.source, start, end }
+      const old = paper.lineTranslations?.find((item) => sameLine(item.source, anchor))
+      check(
+        !old || a.confirm || (old.text === a.text.trim() && old.language === a.language),
+        '请核对已有译文后设置 confirm',
+      )
+      const [saved] = changeTranslations(paper, {
+        action: 'save',
+        lines: [{ source: anchor, text: a.text, language: a.language }],
+      })
+      return {
+        translationId: saved.id,
+        paperId: paper.id,
+        page: anchor.page,
+        text: saved.text,
+        hidden: false,
+      }
+    },
+  ),
+  tool(
+    'set_line_translation',
+    '按 vell_list_line_translations 返回的编号原位切换 PDF 选区。show 显示译文，hide 显示原文，delete 删除译文。重叠选区只显示当前译文，删除需在 Vell 确认。',
+    { paperId: id, translationId: id, action: option('show', 'hide', 'delete') },
+    ['paperId', 'translationId', 'action'],
+    (p, { paperId, translationId, action }) => {
+      const paper = find(p.papers, paperId, '全文文献')
+      const [item] = changeTranslations(paper, { action, ids: [translationId] })
+      return {
+        translationId,
+        paperId,
+        page: item.source.page,
+        action,
+        deleted: action === 'delete',
+        hidden: item.hidden,
+      }
     },
   ),
   tool(

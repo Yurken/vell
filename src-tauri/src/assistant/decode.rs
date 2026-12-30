@@ -38,6 +38,7 @@ pub struct Decoder {
     stop: String,
     text: String,
     units: usize,
+    reasoning_units: usize,
     reasoning: String,
     // Insertion order is significant for fragmented parallel calls.
     calls: Vec<(u64, Call)>,
@@ -52,6 +53,7 @@ impl Decoder {
             stop: String::new(),
             text: String::new(),
             units: 0,
+            reasoning_units: 0,
             reasoning: String::new(),
             calls: Vec::new(),
             responses: responses::Output::default(),
@@ -114,6 +116,10 @@ impl Decoder {
         let content = field(&part["content"])?;
         let reasoning = field(&part["reasoning_content"])?;
         if selected {
+            self.reasoning_units += reasoning.encode_utf16().count();
+            if self.reasoning_units > 512_000 {
+                return Err("模型回复过长，请缩小范围。".into());
+            }
             text.push_str(content);
             self.reasoning.push_str(reasoning);
         }

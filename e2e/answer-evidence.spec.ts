@@ -43,7 +43,7 @@ async function prepare(p: Page, withPapers: boolean) {
   }
   await button(p, '确认范围').click()
   await send(p, '核对我的观察')
-  if (withPapers) await button(p, '确认发送').click()
+  await expect(p.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
   await expect(button(p, '预览插入')).toBeVisible()
   const current = await project(p)
   const request = (await calls(p))[0]

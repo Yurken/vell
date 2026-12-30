@@ -98,3 +98,39 @@ test('excess payload stops before dispatch', { timeout: 5000 }, async t => {
   assert.match(events.at(-1).message, /1 MiB/)
   assert.equal(requests.length, 0)
 })
+
+test('long reasoning SSE stream over 3 MB completes tool round and reports usage', { timeout: 10000 }, async t => {
+  const padding = 'p'.repeat(420)
+  const { requests, run } = await fixture(t, (res, i) => {
+    if (i === 1) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      let bytes = 0
+      for (let n = 0; n < 5500; n++) {
+        const line = 'data: ' + JSON.stringify({
+          id: 'chatcmpl-stream',
+          object: 'chat.completion.chunk',
+          obfuscation: padding,
+          choices: [{ index: 0, delta: { reasoning_content: '推演坐标' }, finish_reason: null }],
+        }) + '\n\n'
+        bytes += Buffer.byteLength(line)
+        res.write(line)
+      }
+      assert.ok(bytes > 3_000_000)
+      res.write('data: ' + JSON.stringify(call('propose_draft', { text: '架构说明' })) + '\n\n')
+      res.write('data: ' + JSON.stringify({ choices: [], usage: { prompt_tokens: 4066, completion_tokens: 5600 } }) + '\n\n')
+      res.end('data: [DONE]\n\n')
+      return
+    }
+    sse(
+      res,
+      chat({ content: '已完成复刻。' }, 'stop'),
+      { choices: [], usage: { prompt_tokens: 4200, completion_tokens: 12 } },
+    )
+  })
+  const events = await run({ page: null })
+  assert.equal(events.at(-1).type, 'done', JSON.stringify(events.at(-1)))
+  assert.equal(events.filter(e => e.type === 'proposal').length, 1)
+  const usage = events.findLast(e => e.type === 'usage')?.usage
+  assert.deepEqual(usage, { calls: 2, input: 8266, output: 5612 })
+  assert.equal(requests.length, 2)
+})

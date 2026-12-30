@@ -48,7 +48,20 @@ function AnswerLink({ url, children }: { url: string; children: ReactNode }) {
   )
 }
 
-function renderAnswer(source: string) {
+function pathBreaks(code: string) {
+  // Allow long paths to wrap between components without inserting characters
+  // into a selection. Bound the markup created for arbitrary model output.
+  const parts = code.split(/(?<=[\\/])(?=[^\\/])/, 65)
+  if (parts.length === 1 || parts.length === 65) return code
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ))
+}
+
+function renderAnswer(source: string, keepInlineCode: boolean) {
   const raw = (node: MarkdownNode) => source.slice(node.from, node.to)
 
   // Lezer leaves ordinary text between the syntax nodes. Emit it as React
@@ -62,7 +75,19 @@ function renderAnswer(source: string) {
       from = item.to
       if (item.name === 'QuoteMark' && source[from] === ' ') from++
       if (item.name.endsWith('Mark')) continue
-      parts.push(<Fragment key={item.from}>{span(item, depth + 1, inLink)}</Fragment>)
+      const content = span(item, depth + 1, inLink)
+      if (keepInlineCode && item.name === 'InlineCode') {
+        // An atomic inline box can otherwise put punctuation at the start of
+        // the next line. Keep it outside <code> so copying the token stays exact.
+        const end = Math.min(item.nextSibling?.from ?? to, to)
+        while (from < end && /[，。；：、！？）】》”’.,;:!?)]/.test(source[from])) from++
+        parts.push(
+          <span key={item.from} className="answer-inline-code">
+            {content}
+            {source.slice(item.to, from)}
+          </span>,
+        )
+      } else parts.push(<Fragment key={item.from}>{content}</Fragment>)
     }
     if (from < to) parts.push(source.slice(from, to))
     return parts
@@ -77,8 +102,9 @@ function renderAnswer(source: string) {
       case 'Strikethrough':
         return <del>{inline(node, depth, inLink)}</del>
       case 'InlineCode': {
-        const code = source.slice(node.firstChild!.to, node.lastChild!.from)
-        return <code>{node.parent?.name === 'TableCell' ? code.replaceAll('\\|', '|') : code}</code>
+        const rawCode = source.slice(node.firstChild!.to, node.lastChild!.from)
+        const code = node.parent?.name === 'TableCell' ? rawCode.replaceAll('\\|', '|') : rawCode
+        return <code>{keepInlineCode ? pathBreaks(code) : code}</code>
       }
       case 'Escape':
         return raw(node).slice(1)
@@ -188,12 +214,12 @@ function renderAnswer(source: string) {
   }
 }
 
-type Props = { text: string; ref?: Ref<HTMLDivElement> }
+type Props = { text: string; ref?: Ref<HTMLDivElement>; keepInlineCode?: boolean }
 
-export const AnswerMarkdown = memo(function AnswerMarkdown({ text, ref }: Props) {
+export const AnswerMarkdown = memo(function AnswerMarkdown({ text, ref, keepInlineCode = false }: Props) {
   return (
     <div className="answer-markdown" ref={ref}>
-      {renderAnswer(text.replace(/\r\n?/g, '\n'))}
+      {renderAnswer(text.replace(/\r\n?/g, '\n'), keepInlineCode)}
     </div>
   )
 })

@@ -69,12 +69,12 @@ export function ModelUsage({ workspace }: { workspace: Workspace }) {
               </div>
             ))}
           </div>
-          <p className="muted">按接口和模型汇总，仅统计保留对话中服务实际报告的 Token。</p>
+          <p className="hint">按接口和模型汇总，仅统计保留对话中服务实际报告的 Token。</p>
         </>
       ) : (
         <p className="muted">此范围暂无对话。</p>
       )}
-      {undated > 0 && <p className="muted">另有 {undated} 轮未记录日期，可在「全部时间」查看。</p>}
+      {undated > 0 && <p className="hint">另有 {undated} 轮未记录日期，可在「全部时间」查看。</p>}
     </>
   )
 }

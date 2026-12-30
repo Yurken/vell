@@ -1,4 +1,9 @@
 import { filterActions } from '../actions/discovery'
+import { askOnce } from '../actions/approval'
+import { requestDrawing, replaySummary } from '../actions/drawings'
+import { saveDrawing } from './domain/visuals'
+import { drawingStream } from '../actions/streamDiagram'
+import { titleOf } from '../actions/catalog'
 import { version } from '../../../package.json'
 import type { Source, Workspace } from '../../shared/model'
 import type { WorkspaceStore } from '../workspace/store'
@@ -41,7 +46,14 @@ function descriptor(t: Tool, write: boolean, access: Access) {
     inputSchema,
     annotations: {
       readOnlyHint: !write,
-      openWorldHint: ['vell_search_online', 'vell_read_web'].includes(t.name),
+      openWorldHint: [
+        'vell_search_online',
+        'vell_read_web',
+        'vell_git_clone',
+        'vell_git_fetch',
+        'vell_git_pull',
+        'vell_git_push',
+      ].includes(t.name),
       ...(write ? { destructiveHint: true } : {}),
     },
   }
@@ -54,7 +66,10 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
         ...writeTools.filter((t) => !access.projectId || t.name !== 'vell_create_project'),
         openView,
         importPdf,
-        ...desktopTools.filter((t) => access.privateRecords || t.name !== 'vell_resume_task'),
+        ...desktopTools.filter(
+          (t) =>
+            access.privateRecords || (!t.git && t.name !== 'vell_resume_task' && t.name !== 'vell_codex'),
+        ),
       ]
     : []
   const tools = [
@@ -62,6 +77,7 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
     ...edits.map((t) => descriptor(t, true, access)),
   ]
   const upload = new PdfUpload()
+  const stream = drawingStream()
   function current() {
     const data = store.get().data
     if (!data || !active()) throw Error('共享已停止')
@@ -101,6 +117,55 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
     } else {
       const p = project(data, access, args.projectId)
       const desktop = desktopTools.find((t) => t.name === name)
+      if (
+        name.endsWith('_diagram') &&
+        (name === 'vell_stream_diagram' ||
+          name === 'vell_trace_diagram' ||
+          name === 'vell_replay_diagram' ||
+          args.cursors !== undefined ||
+          args.speed !== undefined)
+      ) {
+        const spec = edits.find((t) => t.name === name)!
+        const guard = () => {
+          const latest = current()
+          const live = project(latest, access, p.id)
+          if (
+            !access.write ||
+            latest.active !== p.id ||
+            live.sessionId !== p.sessionId ||
+            live.messages.some((m) => m.busy) ||
+            ['conflict', 'error'].includes(store.get().status) ||
+            (typeof document !== 'undefined' && document.documentElement.dataset.vellLocked)
+          )
+            throw Error('请在 Vell 打开授权项目并结束当前任务。')
+        }
+        if (name === 'vell_stream_diagram')
+          return stream(args, {
+            store,
+            project: p,
+            ask: askOnce,
+            origin: '外部 MCP 客户端',
+            guard,
+            signal: new AbortController().signal,
+          })
+        const prepared = await requestDrawing({
+          store,
+          project: p,
+          name,
+          args,
+          title: titleOf(spec),
+          ask: askOnce,
+          signal: new AbortController().signal,
+          external: true,
+          guard,
+        })
+        if (!prepared) return { status: 'cancelled' }
+        if (prepared.job.replay) return replaySummary(prepared)
+        return commit((w) => ({
+          status: 'saved',
+          ...saveDrawing(project(w, access, p.id), prepared.job, prepared.result),
+        }))
+      }
       if (desktop) return desktopRequest(store, p, desktop, args, active)
       if (name === importPdf.name)
         return upload.add(p, args, (run) => commit((w) => run(project(w, access, p.id))))
@@ -112,7 +177,36 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
         const page = Number(args.start) + Number(args.count) - 1
         await pages(p, { paperId: args.paperId, page })
       }
-      if (object(args.source)) await checkSource(p, args.source as Source)
+      if (object(args.source)) {
+        const line = await checkSource(p, args.source as Source, name === 'vell_save_line_translation')
+        if (line) args = { ...args, source: line }
+      }
+      if (name === 'vell_set_line_translation' && args.action === 'delete') {
+        const item = p.papers
+          .find((paper) => paper.id === args.paperId)
+          ?.lineTranslations?.find((row) => row.id === args.translationId)
+        if (!item || data.active !== p.id) throw Error('请先在 Vell 打开译文所在的项目。')
+        const approved = await askOnce(
+          {
+            projectId: p.id,
+            project: p.name,
+            origin: '外部 MCP 客户端',
+            title: '删除原位译文',
+            description: '第 ' + item.source.page + ' 页',
+            fields: [
+              ['原文', item.source.quote],
+              ['译文', item.text],
+            ],
+            destructive: true,
+            button: '删除译文',
+          },
+          new AbortController().signal,
+        )
+        if (!approved) return { status: 'cancelled' }
+        const latest = current()
+        if (latest.active !== p.id || project(latest, access, p.id) !== p)
+          throw Error('项目内容已变化，请重新核对。')
+      }
     }
     const writer = writeTools.find((t) => t.name === name)
     if (!writer) throw Error('未知工具')

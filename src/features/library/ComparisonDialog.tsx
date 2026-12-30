@@ -115,7 +115,7 @@ export function ComparisonDialog({
           </button>
         </div>
       )}
-      {paper.screening?.status === 'excluded' && <span className="muted">该文献已排除，仅供查阅。</span>}
+      {paper.screening?.status === 'excluded' && <span className="hint">该文献已排除，仅供查阅。</span>}
       {state.history ? (
         <CellHistory
           project={project}
@@ -177,7 +177,7 @@ export function ComparisonDialog({
               </select>
             </label>
           )}
-          {!selected && !excerpts.length && <span className="muted">阅读时摘录原文，即可在此关联出处。</span>}
+          {!selected && !excerpts.length && <span className="hint">阅读时摘录原文，即可在此关联出处。</span>}
           <CellReview
             {...{ project, paper, field, base, form, next, needsReview, confirm, setConfirm, patch }}
             open={locate}

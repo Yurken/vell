@@ -152,7 +152,11 @@ export function MetricDialog({ project, edit, close, done }: Props) {
                     </select>
                   </label>
                 </div>
-                {!metric && <div className="muted">未找到数值观测。请在实验结果中按“指标 = 数值”记录。</div>}
+                {!metric && (
+                  <div className="hint">
+                    未找到数值观测。请在实验结果中按<strong>“指标 = 数值”</strong>记录。
+                  </div>
+                )}
                 <MetricTables
                   groups={groups}
                   unit={unit}

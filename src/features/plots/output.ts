@@ -1,7 +1,7 @@
 import { downloadText } from '../../shared/files'
 import { currentDraft, newBlock, type EditProject, type Project } from '../../shared/model'
 import { storeRenderedPng } from '../attachments/files'
-import { checkImageSize, pngWithDensity } from '../attachments/images'
+import { checkImageSize, pngSize, pngWithDensity } from '../attachments/images'
 import { insertBatch } from '../experiments/comparisonData'
 import { destination, type Destination } from '../experiments/InsertionFields'
 import { downloadPackage } from '../tools/packages'
@@ -10,7 +10,7 @@ import { validRaster } from './raster'
 import rules from './plotSvg.txt?raw'
 
 type Width = 85 | 180
-type Density = 300 | 600
+type PngSize = 300 | 600 | 'canvas'
 const namespace = 'http://www.w3.org/2000/svg'
 const [elements, ...attributes] = rules.trim().split(/\r?\n/)
 const tags = new Set(elements.split(/\s+/))
@@ -66,11 +66,12 @@ function plotXml(svg: SVGSVGElement, width: string, height: string) {
   return new XMLSerializer().serializeToString(copy)
 }
 
-export async function plotPng(svg: SVGSVGElement, width: Width, dpi: Density) {
-  const pixels = checkImageSize(
-    Math.round((width * dpi) / 25.4),
-    Math.round((plotHeight(svg, width) * dpi) / 25.4),
-  )
+export async function plotPng(svg: SVGSVGElement, width: Width, dpi: PngSize) {
+  const box = svg.viewBox.baseVal
+  const pixels =
+    dpi === 'canvas'
+      ? checkImageSize(box.width, box.height)
+      : checkImageSize(Math.round((width * dpi) / 25.4), Math.round((plotHeight(svg, width) * dpi) / 25.4))
   const xml = plotXml(svg, String(pixels.width), String(pixels.height))
   const canvas = document.createElement('canvas')
   const image = new Image()
@@ -90,7 +91,10 @@ export async function plotPng(svg: SVGSVGElement, width: Width, dpi: Density) {
     const blob = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((png) => (png ? resolve(png) : reject(Error('无法生成 PNG 图片。'))), 'image/png'),
     )
-    return pngWithDensity(new Uint8Array(await blob.arrayBuffer()), dpi)
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    if (dpi !== 'canvas') return pngWithDensity(bytes, dpi)
+    pngSize(bytes)
+    return bytes
   } finally {
     URL.revokeObjectURL(url)
     canvas.width = canvas.height = 0
@@ -102,7 +106,7 @@ export function plotSvg(svg: SVGSVGElement, width: Width) {
   return plotXml(svg, width + 'mm', height + 'mm')
 }
 
-export async function exportPlot(svg: SVGSVGElement, title: string, width: Width, format: 'svg' | Density) {
+export async function exportPlot(svg: SVGSVGElement, title: string, width: Width, format: 'svg' | PngSize) {
   const name = safeName(title)
   if (format === 'svg') {
     return downloadText(name + '.svg', plotSvg(svg, width), 'image/svg+xml')

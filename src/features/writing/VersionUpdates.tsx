@@ -68,7 +68,7 @@ export function VersionUpdates({ project, edit, close, done, open }: Props) {
           </div>
         ))}
       </div>
-      <p className="muted">选中的引用将跟随当前记录。保留更新前版本，正文不变。</p>
+      <p className="hint">选中的引用将跟随当前记录。保留更新前版本，正文不变。</p>
       {failed && (
         <div className="red" role="alert">
           文稿或记录已变化，请重新核对。

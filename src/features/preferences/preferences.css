@@ -23,15 +23,27 @@ html[data-vell-locked] dialog:not(.privacy-gate) {
 .preferences .pref-row {
   min-height: 42px;
 }
-.preferences .pref-row select {
-  width: auto;
-  max-width: 60%;
-  text-align: right;
-  text-align-last: right;
+.preferences .field-group .pref-row {
+  min-height: 32px;
+}
+.pref-links {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.pref-links .list-row {
+  padding-inline: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.pref-links svg {
+  margin-inline-end: 2px;
+  color: var(--muted);
 }
 .preferences .pref-group {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 .preferences .pref-tabs {
   display: grid;
@@ -44,10 +56,6 @@ html[data-vell-locked] dialog:not(.privacy-gate) {
 .preferences .pref-group + .pref-group {
   border-top: 1px solid var(--line);
   padding-top: 13px;
-}
-.preferences p {
-  margin: 0;
-  line-height: 1.65;
 }
 .preferences .pref-main {
   display: flex;

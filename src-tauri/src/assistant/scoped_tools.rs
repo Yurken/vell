@@ -129,8 +129,8 @@ pub(super) fn matrix(
                     .as_str()
                     .is_some_and(|source| source.contains(quote))
         })
-        || proposed.len() >= 24
-        || !proposed.insert(format!("{code}{column}"))
+        || proposed.completed.len() >= 24
+        || !proposed.completed.insert(format!("{code}{column}"))
     {
         return Err(PATCH_DENIED);
     }

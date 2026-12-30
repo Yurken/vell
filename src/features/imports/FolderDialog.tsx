@@ -124,16 +124,20 @@ export default function FolderDialog({ project, edit, go, close }: Props) {
       ) : (
         folder && (
           <>
-            {(folder.skipped > 0 || folder.truncated || !entries.length) && (
+            {(folder.skipped > 0 || !entries.length) && (
               <span className="muted">
                 {[
                   entries.length ? '' : '未找到 PDF',
                   folder.skipped ? '已略过 ' + folder.skipped + ' 项' : '',
-                  folder.truncated ? '仅显示部分文件，请分批选择子文件夹' : '',
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
+            )}
+            {folder.truncated && (
+              <p className="hint">
+                <strong>仅显示部分文件。</strong>请分批选择子文件夹。
+              </p>
             )}
             {!!entries.length && (
               <>

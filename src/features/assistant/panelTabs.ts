@@ -38,6 +38,7 @@ const tools: Record<Page, [Tool, Tool]> = {
   notes: ['notes', 'links'],
   mindmap: ['branches', 'tasks'],
   experiments: ['planned', 'results'],
+  git: ['planned', 'results'],
   plots: ['figures', 'metrics'],
   write: ['outline', 'sources'],
   submission: ['checklist', 'comments'],

@@ -27,7 +27,7 @@ export function PreparationChecks({ entry, draft, project, locked, trail, close 
   return (
     <>
       {locked && (
-        <p className="muted">
+        <p className="hint">
           {entry.snapshot ? '按本轮送审稿核对，仅供查阅。' : '本轮未留存送审稿，无法核对。'}
         </p>
       )}

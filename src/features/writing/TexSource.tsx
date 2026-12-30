@@ -57,7 +57,7 @@ function Examples({ draft, project, edit, done, close }: TexProps & { close: () 
           </div>
         ))}
       </div>
-      <span className="muted">示例单独成段。编号公式与三线表各占一段。</span>
+      <span className="hint">示例单独成段。编号公式与三线表各占一段。</span>
       {error && (
         <div role="alert" className="red">
           {error}

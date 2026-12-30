@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, Paperclip } from 'lucide-react'
+import { WarningNote } from '../../shared/ui'
 import type { Draft, EditProject, Project, Snapshot, Submission } from '../../shared/model'
 import { ProofPreview } from '../writing/ProofPreview'
 import { useCompile } from '../writing/useCompile'
@@ -162,14 +163,19 @@ function AttachPdf({ project, entry, copy, edit }: Omit<Props, 'locked'>) {
         <>
           <ProofPreview bytes={data} onReady={accept} />
           {mode === 'compiled' && compiler.proof?.warnings.map((w) => <div key={w}>{w}</div>)}
-          <div className="muted">
-            请核对{mode === 'file' ? '所选文件与本轮送审稿是否一致' : '排版结果'}。归档后本轮 PDF 不可替换。
-          </div>
+          <WarningNote id="proof-archive-risk" title="归档后本轮 PDF 不可替换。">
+            请核对{mode === 'file' ? '所选文件与本轮送审稿是否一致' : '排版结果'}。
+          </WarningNote>
           <div className="actions">
             <button className="btn" disabled={busy} onClick={reset}>
               取消
             </button>
-            <button className="btn primary" disabled={busy || !ready} onClick={() => void attach()}>
+            <button
+              className="btn primary"
+              aria-describedby="proof-archive-risk"
+              disabled={busy || !ready}
+              onClick={() => void attach()}
+            >
               确认归档
             </button>
           </div>

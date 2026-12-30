@@ -26,13 +26,22 @@ export function useToolbarHint(onlyClipped: boolean) {
     }, 480)
     const controller = new view.AbortController()
     const { signal } = controller
-    for (const name of ['resize', 'scroll', 'keydown', 'pointerdown'])
+    for (const name of ['resize', 'keydown', 'pointerdown'])
       view.addEventListener(name, clear, { capture: true, signal })
+    // The answer can auto-scroll while the composer stays in place.
+    view.addEventListener(
+      'scroll',
+      (e) => {
+        if (!(e.target instanceof view.Node) || e.target.contains(target)) clear()
+      },
+      { capture: true, signal },
+    )
     view.addEventListener('blur', clear, { signal })
     window.addEventListener('vell-cover', clear)
-    // A keyboard hint should not linger when the pointer moves to another tool.
+    // WebKit can fire pointerover under a stationary cursor after a dialog closes.
+    // Dismiss a keyboard hint when the pointer actually moves to another tool.
     view.addEventListener(
-      'pointerover',
+      'pointermove',
       (e) => {
         if (!target.contains(e.target as Node)) clear()
       },
@@ -46,6 +55,10 @@ export function useToolbarHint(onlyClipped: boolean) {
   }, [target, onlyClipped])
   return {
     anchor,
+    show(button: HTMLButtonElement) {
+      setTarget(button)
+      setAnchor(button)
+    },
     events: {
       onPointerEnter(event: PointerEvent<HTMLButtonElement>) {
         if (!event.buttons && event.pointerType !== 'touch') setTarget(event.currentTarget)

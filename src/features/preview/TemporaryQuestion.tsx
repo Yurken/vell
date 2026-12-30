@@ -77,8 +77,8 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
       </div>
       {showEndpoint && !running && !text && (
         <div className="stack temp-scope">
-          <span>{modelDestination(settings)}</span>
-          <span className="muted">仅发送以上内容。临时问答不写入项目。</span>
+          <strong>{modelDestination(settings)}</strong>
+          <span className="hint">仅发送以上内容。临时问答不写入项目。</span>
         </div>
       )}
       {reply?.answer && !error && (

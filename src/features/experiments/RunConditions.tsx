@@ -22,6 +22,7 @@ export function RunConditions({ run, change }: { run: RunInput; change: (r: RunI
       open={
         !!run.reported ||
         !!run.repository ||
+        !!run.revision ||
         !!run.group ||
         !!(run.outcome && (run.seed || run.sampleCount || run.unit))
       }

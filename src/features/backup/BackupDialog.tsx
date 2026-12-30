@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Database } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { Dialog, HelpDetails, WarningNote } from '../../shared/ui'
 import { useBackup } from './useBackup'
 import { DraftPicker } from './DraftPicker'
 import { WebDavPanel } from './WebDavPanel'
@@ -37,12 +37,19 @@ export function BackupDialog({ onClose, initial }: { onClose: () => void; initia
       ) : (
         <>
           <BackupProjects selection={selection} busy={!!b.busy} />
-          <div className="muted backup-privacy">
-            备份包含所选项目的文献、送审
-            PDF、实验附件、代码快照、项目记忆和对话。模型设置与密钥留在本机。备份文件未加密。
+          <div className="field-group">
+            <WarningNote id="backup-risk" title="备份文件未加密。">
+              备份包含项目记忆和对话，模型设置与密钥留在本机。
+            </WarningNote>
+            <HelpDetails summary="备份范围">还包括所选项目的文献、送审 PDF、实验附件和代码快照。</HelpDetails>
           </div>
           <div className="row wrap">
-            <button className="btn primary" disabled={!!b.busy || disabled} onClick={b.save}>
+            <button
+              className="btn primary"
+              aria-describedby="backup-risk"
+              disabled={!!b.busy || disabled}
+              onClick={b.save}
+            >
               <Archive />
               创建备份
             </button>
@@ -85,9 +92,14 @@ export function BackupDialog({ onClose, initial }: { onClose: () => void; initia
           {b.desktop && (
             <>
               <div className="sep" />
-              <strong>小妍试迁移</strong>
-              <div>关闭小妍后，选择 research_copilot.db 或 xiaoyan.db 副本。只读检查，确认后导入新项目。</div>
-              <LegacyLocations />
+              <div className="field-group">
+                <strong>小妍试迁移</strong>
+                <p className="hint">
+                  请先关闭小妍，选择 research_copilot.db 或 xiaoyan.db
+                  的副本。只读检查后，由你确认导入新项目。
+                </p>
+                <LegacyLocations />
+              </div>
               <label className="row">
                 <input
                   type="checkbox"

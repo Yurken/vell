@@ -142,7 +142,7 @@ export function RunAttachments({ project, openPaper, run, edit, insertImage }: P
             {review.replacement
               ? '将「' + review.original.name + '」更换为「' + review.replacement.name + '」。'
               : '从本次实验移除「' + review.original.name + '」。'}
-            已插入文稿或送审稿的插图不受影响。
+            <span className="hint">已插入文稿或送审稿的插图不受影响。</span>
           </p>
           <div className="actions">
             <button className="btn" data-focus onClick={() => a.confirm(undefined)}>

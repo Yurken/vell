@@ -192,6 +192,40 @@ impl ProjectFolders {
     pub(super) async fn load(&self) -> Result<Workspace, String> {
         self.locked(|s| s.load()).await
     }
+    // Code also holds Vell's indexed snapshots. Only its dedicated working
+    // tree may be passed to Git or Codex, never the project or Code itself.
+    pub(crate) async fn project_code(
+        &self,
+        id: &str,
+        create: bool,
+    ) -> Result<crate::experiment::LocalDirectory, String> {
+        let id = id.to_owned();
+        self.locked(move |s| {
+            if s.catalog
+                .workspace
+                .as_ref()
+                .is_none_or(|v| v["active"] != id)
+            {
+                return Err(STALE.into());
+            }
+            let entry = s.catalog.projects.get(&id).ok_or(STALE)?;
+            let project = s.fs.project(&entry.folder, false)?;
+            let code = directory(&project, "Code", create)?;
+            let workspace = directory(&code, "Workspace", create)?;
+            let path = s
+                .root
+                .join("Projects")
+                .join(&entry.folder)
+                .join("Code")
+                .join("Workspace");
+            let selected = crate::experiment::LocalDirectory::selected(&path)?;
+            if workspace.identity().map_err(|_| STORE)? != selected.identity {
+                return Err(STORE.into());
+            }
+            Ok(selected)
+        })
+        .await
+    }
     pub(super) async fn save(
         &self,
         revision: i64,

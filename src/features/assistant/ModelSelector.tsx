@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ModelProfile } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { Dialog, WarningNote } from '../../shared/ui'
 import { modelLabel, providers, type ModelEndpoint } from './profiles'
 import { localEndpoint } from './shared'
 import type { ModelSwitch } from './useModelSwitch'
@@ -62,10 +62,10 @@ export function ModelOptions({
 
 export function ConsentNotice({ target }: { target: ModelProfile }) {
   return (
-    <p>
-      切换到 {modelLabel(target)} 将关闭「仅连接本机模型」。下次提问时，问题和当前对话的近期上下文会发送至
+    <WarningNote title={`切换到 ${modelLabel(target)} 将关闭「仅连接本机模型」。`}>
+      下次提问时，问题和当前对话的近期上下文会发送至
       {target.provider === 'codex' ? ' Codex CLI' : ' ' + target.baseUrl}。
-    </p>
+    </WarningNote>
   )
 }
 

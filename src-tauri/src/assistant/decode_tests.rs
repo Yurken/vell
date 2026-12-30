@@ -100,6 +100,12 @@ fn utf16_limits_count_only_text_deltas() {
         .push(&json!({"choices":[{"delta":{"content":"x"}}]}))
         .is_err());
     let mut d = Decoder::new("openai");
+    d.push(&json!({"choices":[{"delta":{"reasoning_content":"思".repeat(512_000)}}]}))
+        .unwrap();
+    assert!(d
+        .push(&json!({"choices":[{"delta":{"reasoning_content":"x"}}]}))
+        .is_err());
+    let mut d = Decoder::new("openai");
     assert!(d
         .push(&json!({"choices":[{"index":-1,"delta":{"content":"x"}}]}))
         .is_err());

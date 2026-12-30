@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createProject, currentProject, emptyWorkspace } from '../../shared/model'
+import { createPaper, travel } from './shared'
+import { panelTabs } from '../assistant/panelTabs'
 import type { Database, RecordState } from './storage'
 import { WorkspaceStore } from './store'
 
@@ -42,6 +44,47 @@ describe('WorkspaceStore', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('启动时跳过失效的页面，保留研究计划、有效标签和阅读位置，不写回项目', async () => {
+    const w = emptyWorkspace()
+    const p = currentProject(w)
+    const paper = createPaper('a'.repeat(64), 'paper.pdf', 12)
+    const pdf = 'pdf:' + paper.id
+    const saved = {
+      ...p,
+      view: 'plan',
+      tabs: ['plan', 'notes', pdf, 'home', 'git', 'pdf:missing', 'home'],
+      recent: ['tools', 'write'],
+      pinned: ['plan', 'notes'],
+      history: {
+        back: [{ tab: 'notes', offset: 85, returnTo: 'plan' }, { tab: 'tools' }],
+        forward: [{ tab: 'pdf:missing' }, { tab: 'git' }],
+      },
+      papers: [paper],
+      planId: 'selected',
+      plans: [{ id: 'selected', kind: '任务', done: false, date: '', versions: [] }],
+    }
+    const other = { ...createProject('另一个项目'), view: pdf, tabs: ['tools'], papers: [paper] }
+    const data = JSON.stringify({ ...w, projects: [saved, other] })
+    const { open, save } = localDatabase({ revision: 1, data })
+    const store = await open()
+    const [active, second] = store.get().data!.projects
+    expect(active.view).toBe('home')
+    expect(panelTabs(active.view)).toEqual(['assist', 'recent', 'notes'])
+    expect(active.tabs).toEqual(['notes', pdf, 'home', 'git'])
+    expect(active.pinned).toEqual(['notes'])
+    expect(active.recent).toEqual(['write'])
+    expect(active.history?.forward).toEqual([{ tab: 'git' }])
+    expect(active.plans).toEqual(saved.plans)
+    expect(active.planId).toBe(saved.planId)
+    expect(second).toMatchObject({ view: pdf, tabs: [pdf] })
+    const copy = structuredClone(active)
+    expect(travel(copy, 'back')).toEqual({ tab: 'notes', offset: 85 })
+    expect(copy.scrolls.notes).toBe(85)
+    expect(store.dirty()).toBe(false)
+    await store.flush()
+    expect(save).not.toHaveBeenCalled()
   })
 
   it('isolates project changes without cloning other open projects', async () => {

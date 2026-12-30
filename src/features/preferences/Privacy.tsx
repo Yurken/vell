@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PrivacyLock } from '../../shared/model'
+import { WarningNote } from '../../shared/ui'
 import { workspaceStore as store } from '../workspace/useWorkspace'
 import { useLockAction } from './LockBoundary'
 import { clearIndex } from '../search/cache'
@@ -54,15 +55,23 @@ export function Privacy({ policy }: { policy?: PrivacyLock }) {
           )}
           <button
             className="btn"
+            aria-describedby="privacy-lock-help"
             disabled={saving || (!policy && reason !== '')}
             onClick={() => void update(policy ? undefined : { idleMinutes: 5, onBlur: false })}
           >
             {saving ? '正在验证…' : policy ? '关闭应用锁' : '启用应用锁'}
           </button>
         </div>
-        <p className="muted">
-          {reason || '启动和解锁时需要系统身份验证。应用锁仅遮挡界面，本机数据和备份未加密。'}
-        </p>
+        {reason ? (
+          <p id="privacy-lock-help" className="hint">
+            {reason}
+          </p>
+        ) : (
+          <div className="field-group" id="privacy-lock-help">
+            <p className="hint">启动和解锁时需要系统身份验证。</p>
+            <WarningNote title="本机数据和备份未加密。">应用锁仅遮挡界面。</WarningNote>
+          </div>
+        )}
         {policy && (
           <>
             <label className="row pref-row">
@@ -103,6 +112,7 @@ export function Privacy({ policy }: { policy?: PrivacyLock }) {
           {!warning ? (
             <button
               className="btn"
+              aria-describedby="clear-index-hint"
               onClick={() => {
                 ask(true)
                 note('')
@@ -117,6 +127,7 @@ export function Privacy({ policy }: { policy?: PrivacyLock }) {
               </button>
               <button
                 className="btn"
+                aria-describedby="clear-index-hint"
                 onClick={() => {
                   ask(false)
                   void clearIndex().then(
@@ -130,7 +141,9 @@ export function Privacy({ policy }: { policy?: PrivacyLock }) {
             </>
           )}
         </div>
-        <p className="muted">清除所有项目的全文与向量索引。保留原件、笔记和标注。</p>
+        <p className="hint" id="clear-index-hint">
+          清除<strong>所有项目</strong>的全文与向量索引。原件、笔记和标注会保留。
+        </p>
       </div>
       {message && <p role="status">{message}</p>}
     </div>

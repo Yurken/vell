@@ -14,6 +14,7 @@ mod discovery;
 mod drop_file;
 mod experiment;
 mod export;
+mod git;
 #[cfg(test)]
 mod ipc_tests;
 mod key_cipher;
@@ -42,6 +43,7 @@ pub fn run() {
         .manage(mcp_host::HostState::default())
         .manage(mcp_client::ClientState::default())
         .manage(assistant::AssistantState::default())
+        .manage(assistant::coding::CodingState::default())
         .manage(compile::CompileState::default())
         .manage(pdf::folder::FolderState::default())
         .manage(experiment::ExperimentState::default())
@@ -80,6 +82,7 @@ pub fn run() {
             experiment::forget_experiment_directory,
             experiment::open_experiment_directory,
             experiment::scan_experiment_directory,
+            git::git_repository,
             experiment::choose_code_directory,
             experiment::read_code_files,
             experiment::release_code_directory,
@@ -124,6 +127,8 @@ pub fn run() {
             assistant::workspace::assistant_workspace_pdf,
             assistant::start_assistant,
             assistant::codex_status,
+            assistant::coding::codex_chat,
+            assistant::coding::codex_control,
             assistant::start_figure_guide,
             assistant::stop_assistant
         ]))

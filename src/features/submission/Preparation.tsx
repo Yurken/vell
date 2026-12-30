@@ -57,7 +57,11 @@ export function Preparation({ entry, draft, project, edit, initial, trail, close
         readOnly={locked}
         onChange={(e) => change(e.target.value)}
       />
-      {entry.snapshot && !locked && <p className="muted">本轮送审稿已冻结。此处修改仅保留在工作草稿中。</p>}
+      {entry.snapshot && !locked && (
+        <p className="hint">
+          <strong>本轮送审稿已冻结。</strong>此处修改仅保留在工作草稿中。
+        </p>
+      )}
       <div className="actions">
         {draft && !locked && (
           <button

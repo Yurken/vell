@@ -38,7 +38,7 @@ export function MemoryEditor({ edit, memory, initial, onClose, onChange }: Edito
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      <p>保留在当前项目中。每次使用前需在「本次资料」里勾选。</p>
+      <p className="hint">保留在当前项目中。每次使用前需在「本次资料」里勾选。</p>
       <div className="actions">
         <button className="btn" onClick={onClose}>
           取消
@@ -129,7 +129,9 @@ export function MemoryList({ items, edit, selected, toggle, invalidate }: Props)
       {deleting && (
         <Dialog title="删除这条记忆？" onClose={close}>
           <p className="quote">{deleting.text}</p>
-          <p>删除后会从本次资料中一并移除。已保存的对话不会变更。</p>
+          <p className="hint">
+            <strong>删除后会从本次资料中一并移除。</strong>已保存的对话不会变更。
+          </p>
           <div className="actions">
             <button className="btn" data-focus onClick={close}>
               取消

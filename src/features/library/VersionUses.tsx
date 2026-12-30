@@ -89,7 +89,7 @@ export function VersionUses({ pair, project, edit, row, candidate, data, pick, c
             旧版第 {pending.approval.request.origin.page} 页 → 新版第{' '}
             {pending.approval.request.candidate.page} 页
           </span>
-          <span className="muted">
+          <span className="hint">
             {isMark ? '保留旧版标注，复制样式与备注。' : '保留原段落和已有引用，追加新版出处。'}
           </span>
           <div className="actions">

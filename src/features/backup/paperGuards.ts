@@ -1,5 +1,6 @@
 import { type Guard, rect, str, bool, number, page, object, list, shape, anchor } from './guards'
 import { validBib } from '../library/bibMetadata'
+import { validTranslations } from '../reader/lineTranslations'
 export const screening = shape({ status: str, reason: str })
 const cell = shape(
   { modified: number, checked: bool },
@@ -58,7 +59,7 @@ const record = shape(
   { language: str, model: str, figure },
 )
 export const paper: Guard = (x) => {
-  if (!paperFields(x) || !object(x)) return false
+  if (!paperFields(x) || !object(x) || !validTranslations(x)) return false
   if (x.studies === undefined) return true
   if (!Array.isArray(x.studies)) return false
   const ids = new Set<string>()

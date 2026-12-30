@@ -31,8 +31,9 @@ export function DeleteNote({ project, note, close, confirm }: Props & { note: No
           ))}
         </div>
       )}
-      <p className="muted">
-        {links.length || drafts.length ? '关联将标为已删除，文稿内容和出处保留。' : ''}可从“已删除笔记”恢复。
+      <p className="hint">
+        {(links.length > 0 || drafts.length > 0) && <strong>关联将标为已删除，文稿内容和出处保留。</strong>}
+        可从“已删除笔记”恢复。
       </p>
       <div className="actions">
         <button data-focus className="btn" onClick={close}>

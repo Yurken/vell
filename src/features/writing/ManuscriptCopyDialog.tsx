@@ -82,13 +82,16 @@ export function ManuscriptCopyDialog({ project, draft, back, done }: Props) {
           busy={busy}
         />
         {!!scope.missingPdfs && (
-          <p className="muted">{scope.missingPdfs} 份原件不在项目中，保留已有书目和页码。</p>
+          <p className="hint">
+            <strong>{scope.missingPdfs} 份原件不在项目中。</strong>保留已有书目和页码。
+          </p>
         )}
         <Options label="附上实验结果" rows={scope.runs} picker={runs} busy={busy} />
-        {!!scope.missingRuns && <p className="muted">{scope.missingRuns} 条关联实验没有可用结果。</p>}
+        {!!scope.missingRuns && <p className="hint">{scope.missingRuns} 条关联实验没有可用结果。</p>}
       </div>
-      <p className="muted backup-privacy">
-        不含便签、历史版本、对话和日志。在 Vell 中打开后，可新建项目或加入已有项目。
+      <p className="hint hint-parts">
+        <strong>不含便签、历史版本、对话和日志。</strong>
+        <span>在 Vell 中打开后，可新建项目或加入已有项目。</span>
       </p>
       {error && (
         <div role="alert" className="red">

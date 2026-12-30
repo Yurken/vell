@@ -12,8 +12,8 @@ export function TrackingConfirmation({ offer, close, confirm }: Props) {
       <strong className="sub-text">
         意见 {number} · {row.displayTitle ?? row.title}
       </strong>
-      <span className="muted">
-        {switching ? '将结束上一条意见的补充实验。' : ''}已有实验记录和回复保持不变。
+      <span className="hint">
+        {switching && <strong>将结束上一条意见的补充实验。</strong>}已有实验记录和回复保持不变。
       </span>
       <div className="actions">
         <button className="btn" onClick={close}>

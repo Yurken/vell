@@ -125,8 +125,8 @@ export function ReviewEvidenceDialog({
         />
       </div>
       {!!(changes.length && (replacements.length || comment.resolved)) && (
-        <span className="muted sub-fields">
-          {replacements.length ? '将替换已关联的' + replacements.join('和') + '。' : ''}
+        <span className="hint">
+          {!!replacements.length && <strong>将替换已关联的{replacements.join('和')}。</strong>}
           {comment.resolved ? '意见将重新标为待回复。' : ''}
         </span>
       )}

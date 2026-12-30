@@ -42,9 +42,9 @@ export function ResponseDialog({
         </label>
       </div>
       {options.paragraphs && (
-        <span className="muted">
-          {locked ? '段落取自本轮归档记录' : '段落取自当前文稿'}
-          {missing.length > 0 && '。意见 ' + missing.join('、') + ' 缺少关联段落，未附入。'}
+        <span className="hint">
+          {locked ? '段落取自本轮归档记录。' : '段落取自当前文稿。'}
+          {missing.length > 0 && <strong>意见 {missing.join('、')} 缺少关联段落，未附入。</strong>}
         </span>
       )}
       <textarea

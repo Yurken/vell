@@ -21,7 +21,7 @@ pub(super) fn routing_error(error: &Value) -> Option<&'static str> {
         .map(|_| "Codex 无法连接工作区服务，请检查网络或代理设置后重试。")
 }
 
-pub(super) struct Session {
+pub(crate) struct Session {
     pub rpc: Rpc,
     _child: Child,
     directory: tempfile::TempDir,
@@ -49,7 +49,7 @@ impl Session {
     }
 }
 
-pub(super) struct Rpc {
+pub(crate) struct Rpc {
     input: Box<dyn AsyncWrite + Send + Unpin>,
     output: BufReader<Box<dyn AsyncRead + Send + Unpin>>,
     sequence: u64,
@@ -120,6 +120,7 @@ impl Rpc {
             .await
     }
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        let isolated = params["isolatedDynamicTools"] == true;
         self.sequence += 1;
         self.write(json!({"method":method,"id":self.sequence,"params":params}))
             .await?;
@@ -141,7 +142,12 @@ impl Rpc {
                     return Err(message.into());
                 }
                 return Err(match method {
-                    "thread/start" => ISOLATION,
+                    "thread/start" if isolated => ISOLATION,
+                    "thread/start" | "thread/resume" => {
+                        "无法打开 Codex 对话，请检查登录、模型和目录权限。"
+                    }
+                    "thread/read" => "无法读取该 Codex 对话，请刷新会话列表。",
+                    "thread/archive" => "未能归档 Codex 对话，请确认对话已停止。",
                     "account/read" => "无法检测 Codex 登录，请在终端运行 codex login。",
                     "turn/start" => "无法启动 Codex 任务，请检查所选模型和输入内容。",
                     _ => INVALID,

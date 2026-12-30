@@ -207,6 +207,30 @@ pub(super) fn spawn(path: &Path, cwd: &Path) -> Result<Child, String> {
     command(path, cwd)?.spawn().map_err(|_| START_FAILED.into())
 }
 
+// Only the interactive panel runs development tools. Keep the isolated
+// research provider's PATH, cwd and permission policy unchanged.
+pub(super) fn coding_command(path: &Path, cwd: &Path) -> Result<Command, String> {
+    let mut cmd = command(path, cwd)?;
+    let mut dirs = Vec::new();
+    #[cfg(unix)]
+    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].map(PathBuf::from));
+    if let Some(value) = env::var_os("PATH") {
+        dirs.extend(
+            env::split_paths(&value)
+                .filter(|p| local(p) && p.canonicalize().is_ok_and(|dir| !dir.starts_with(cwd))),
+        );
+    }
+    if !dirs.is_empty() {
+        cmd.env("PATH", env::join_paths(dirs).map_err(|_| START_FAILED)?);
+    }
+    for key in ["SHELL", "SSH_AUTH_SOCK"] {
+        if let Some(value) = env::var_os(key).filter(|p| local(Path::new(p))) {
+            cmd.env(key, value);
+        }
+    }
+    Ok(cmd)
+}
+
 #[cfg(test)]
 #[path = "codex_process_tests.rs"]
 mod tests;

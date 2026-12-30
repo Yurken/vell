@@ -79,7 +79,7 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
         BibTeX 书目
       </button>
       {d.blocks.some((b) => b.image) && (
-        <p className="muted">Word 和 TeX 会按比例缩小超限插图的副本，保留原图。</p>
+        <p className="hint">Word 和 TeX 会按比例缩小超限插图的副本，保留原图。</p>
       )}
       {error && <div role="alert">{error}</div>}
       <button className="btn" disabled={busy} onClick={onClose}>

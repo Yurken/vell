@@ -58,7 +58,7 @@
 .mcp-tool input {
   flex: none;
 }
-.mcp-tool .quiet {
+.mcp-tool .hint {
   padding-inline-start: 24px;
   max-height: 84px;
   overflow: auto;

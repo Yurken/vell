@@ -1,5 +1,17 @@
 //! Development-only adapter for running the original DSH fixtures against the
 //! native engine. Reads one synthetic, offline task. Never linked into Vell.
+mod chat_images {
+    #[derive(Default)]
+    pub struct Images {
+        pub inline: Vec<String>,
+        pub tokens: usize,
+    }
+    impl Images {
+        pub fn is_empty(&self) -> bool {
+            self.inline.is_empty()
+        }
+    }
+}
 #[path = "../src/assistant/native.rs"]
 mod native;
 use serde_json::{json, Value};

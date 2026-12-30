@@ -2,6 +2,7 @@ import { readerPosition } from './edits'
 import { lazy, Suspense, useState } from 'react'
 import { SourceCellAction } from '../library/SourceCellAction'
 import { Reader, type ReaderProps } from '../reader/Reader'
+import { changeTranslations } from '../reader/lineTranslations'
 import { ReaderLinks } from '../reader/ReaderLinks'
 import { StoredStudies } from '../reader/StudySession'
 import { type EditProject, type Project, type Paper, type Prepare, type Source } from '../../shared/model'
@@ -27,6 +28,7 @@ export function PaperContent({
   consumedStudy,
   prepare,
   figureModel,
+  translationModel,
   split = false,
 }: {
   paper: Paper
@@ -44,6 +46,7 @@ export function PaperContent({
   consumedStudy?: () => void
   prepare?: Prepare
   figureModel?: ReaderProps['figureModel']
+  translationModel?: ReaderProps['translationModel']
   split?: boolean
 }) {
   const data = usePaperBytes(paper.id)
@@ -75,7 +78,16 @@ export function PaperContent({
   return (
     <>
       <Reader
+        key={project.id}
         figureModel={figureModel}
+        translationModel={translationModel}
+        lineTranslations={paper.lineTranslations}
+        changeTranslations={(change) =>
+          edit((p) => {
+            const target = p.papers.find((row) => row.id === paper.id)
+            if (target) changeTranslations(target, change)
+          })
+        }
         saveFigure={(record) =>
           edit((p) => {
             const target = p.papers.find((row) => row.id === paper.id)

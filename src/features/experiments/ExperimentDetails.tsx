@@ -118,7 +118,7 @@ export function ExperimentDetails({
         </div>
       )}
       {locked && (
-        <p className="muted">
+        <p className="hint">
           {pendingSupplementRun(project, run.id)
             ? '补充实验正在跟踪这条记录，副本不参与跟踪。'
             : '本次实验已有引用或后续版本，复制后可修改实验内容。'}

@@ -1,5 +1,5 @@
 import { type ReactNode, type Ref } from 'react'
-import { BookOpen } from 'lucide-react'
+import { BookOpen, ChevronRight, TriangleAlert } from 'lucide-react'
 import type { Source, Project, Reference } from './model'
 import { RecoverOriginal } from '../features/library/RecoverOriginal'
 
@@ -22,6 +22,39 @@ export function Wordmark() {
 
 export { IconButton } from './IconButton'
 export { Dialog, CancelEdit } from './Dialog'
+
+export function HelpDetails({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+  return (
+    <details className="help-details">
+      <summary>
+        <ChevronRight aria-hidden />
+        {summary}
+      </summary>
+      <div className="hint">{children}</div>
+    </details>
+  )
+}
+
+export function WarningNote({
+  title,
+  children,
+  id,
+}: {
+  title: ReactNode
+  children?: ReactNode
+  id?: string
+}) {
+  return (
+    <p className="warning-note" id={id}>
+      <TriangleAlert aria-hidden />
+      <span className="hint hint-parts">
+        <strong>{title}</strong>
+        {children}
+      </span>
+    </p>
+  )
+}
+
 export function Cite({
   project,
   title: suppliedTitle,

@@ -66,7 +66,7 @@ function TextPage({ add, bytes, ...input }: Props & { bytes: Uint8Array }) {
       )}
       {issue && <span role="alert">{issue}</span>}
       {source && source.quote.length > 12000 && (
-        <span className="muted">请在上方选取不超过 12,000 字符的原文。</span>
+        <span className="hint">请在上方选取不超过 12,000 字符的原文。</span>
       )}
     </div>
   )

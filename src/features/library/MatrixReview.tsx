@@ -92,12 +92,12 @@ export function MatrixReview({ project, edit, close, finish, initial, skipped }:
             </section>
           )
         })}
-        {!!skipped && <span className="muted">已跳过 {skipped} 行未匹配的内容。</span>}
+        {!!skipped && <span className="hint">已跳过 {skipped} 行未匹配的内容。</span>}
       </div>
       {duplicate && <div role="alert">同一篇文献的同一列只能选用一项。</div>}
       {stale && <div role="alert">对比表已变化，请重新核对。</div>}
       <div className="actions wrap">
-        <span className="muted fill">填入后需核对原文</span>
+        <span className="hint fill">填入后需核对原文</span>
         <button className="btn" onClick={close}>
           取消
         </button>
@@ -167,7 +167,7 @@ export default function MatrixAnswer({
   return (
     <>
       {!message.error && !parsed.rows.length && (
-        <p className="muted">未找到能匹配原句的对比项，可从对比表手动填写。</p>
+        <p className="hint">未找到能匹配原句的对比项，可从对比表手动填写。</p>
       )}
       <div className="row wrap">
         {!message.error && !!parsed.rows.length && (

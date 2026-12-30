@@ -27,7 +27,9 @@ export function ProfileHistory({ state, onSelect }: Props) {
             )}
           </p>
         )}
-        <p>保存设置后生效。当前连接、对话和用量记录会保留。</p>
+        <p className="hint">
+          <strong>保存设置后生效。</strong>当前连接、对话和用量记录会保留。
+        </p>
         <div className="actions">
           <button className="btn" onClick={() => setTarget(undefined)}>
             返回
@@ -90,7 +92,7 @@ export function ProfileHistory({ state, onSelect }: Props) {
       </div>
       {profiles.length > 0 && (
         <div className="row between wrap">
-          <span className="muted">配置历史不包含密钥。</span>
+          <span className="hint">配置历史不包含密钥。</span>
           {profiles.some((item) => !item.favorite) && (
             <button className="ghost red" onClick={() => setTarget('all')}>
               清除非常用配置

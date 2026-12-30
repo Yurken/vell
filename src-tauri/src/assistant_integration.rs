@@ -263,6 +263,84 @@ async fn reply(socket: &mut TcpStream, frames: &[(Value, Option<&str>)]) {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires a loopback socket"]
+async fn pasted_image_bypasses_only_the_text_budget_and_reaches_the_model() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = desktop(&dir).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut request = start(&listener).data;
+    request.as_object_mut().unwrap().remove("page");
+    request["tools"] = json!(false);
+    let mut pixels = vec![0; 600 * 600 * 3];
+    let mut seed = 1u32;
+    for byte in &mut pixels {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        *byte = (seed >> 24) as u8;
+    }
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 600, 600);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&pixels)
+        .unwrap();
+    let uri = format!("data:image/png;base64,{}", STANDARD.encode(bytes));
+    assert!(uri.len() > super::native::LIMIT);
+    let small = format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(crate::attachment::tests::sample())
+    );
+    request["images"] = json!([uri, small, small, small, small, small]);
+    let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let output = events.clone();
+    let chat = super::start_assistant(
+        app.state(),
+        app.state(),
+        app.state(),
+        request,
+        Channel::new(move |body| {
+            let event: Value = body.deserialize().unwrap();
+            assert!(!event.to_string().contains("data:image"));
+            output.lock().unwrap().push(event);
+            Ok(())
+        }),
+    );
+    let model = async {
+        let (mut socket, body) = read_request(&listener).await;
+        let parts = body["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(parts.len(), 7);
+        assert_eq!(parts[1]["image_url"]["url"], uri);
+        for part in &parts[2..] {
+            assert_eq!(part["image_url"]["url"], small);
+        }
+        let instructions = body["messages"][0]["content"].as_str().unwrap();
+        assert!(instructions.contains("用户附有图片"));
+        assert!(!instructions.contains("仅文本模式"));
+        reply(
+            &mut socket,
+            &[(json!({"content":"已收到图片"}), Some("stop"))],
+        )
+        .await;
+    };
+    timeout(Duration::from_secs(10), async {
+        let (result, ()) = tokio::join!(chat, model);
+        result.unwrap();
+    })
+    .await
+    .unwrap();
+    assert!(events
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|event| event["text"] == "已收到图片"));
+    app.state::<Storage>().db.close().await;
+}
+
 async fn three_steps(listener: &TcpListener) {
     let (mut socket, first) = read_request(listener).await;
     assert!(!first.to_string().contains("Sample size: 32"));

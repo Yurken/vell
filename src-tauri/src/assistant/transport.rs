@@ -11,7 +11,8 @@ const NO_KEY: &str =
     "模型服务返回 HTTP 401，本次请求未携带 API 密钥。请在模型设置中填写密钥并保存。";
 const KEY_REJECTED: &str =
     "模型服务返回 HTTP 401，服务未接受当前 API 密钥。请核对密钥与服务地址是否匹配。";
-const MAX_RESPONSE: usize = 2_000_000;
+const MAX_FRAME: usize = 8 * 1024 * 1024;
+const MAX_RESPONSE: usize = 48 * 1024 * 1024;
 
 pub struct ModelClient {
     http: Client,
@@ -58,7 +59,9 @@ pub fn client(request: &Value) -> Result<ModelClient, String> {
         .redirect(redirect::Policy::none())
         .retry(reqwest::retry::never())
         .default_headers(headers)
-        .timeout(Duration::from_secs(120))
+        .connect_timeout(Duration::from_secs(30))
+        .read_timeout(Duration::from_secs(120))
+        .timeout(Duration::from_secs(300))
         .build()
         .map(|http| ModelClient { http, unauthorized })
         .map_err(|_| FAILED.into())
@@ -77,10 +80,14 @@ pub async fn stream(
     client: &ModelClient,
     url: &Url,
     body: Value,
+    has_images: bool,
     mut on_frame: impl FnMut(Value) -> Result<(), String>,
 ) -> Result<(), String> {
     let tools = body.get("tools").is_some();
     let mut request = client.http.post(url.clone());
+    if tools {
+        request = request.timeout(Duration::from_secs(600));
+    }
     let single = body["stream"] == false;
     if single {
         request = request
@@ -137,6 +144,11 @@ pub async fn stream(
                 .any(|key| detail.contains(key))
             {
                 return Err(OVERFLOW.into());
+            }
+            if has_images {
+                return Err(
+                    "模型拒绝了含图片的请求，请确认模型支持图片，或移除图片后重试。".into(),
+                );
             }
         }
         if status.as_u16() == 429 {
@@ -200,11 +212,17 @@ impl Frames {
             return Err("模型回复超出限制，请缩小范围。".into());
         }
         if json {
+            if self.pending.len() + part.len() > MAX_FRAME {
+                return Err("模型回复超出限制，请缩小范围。".into());
+            }
             self.pending.extend_from_slice(part);
             return Ok(false);
         }
         // Keep partial UTF-8 bytes until a complete SSE line arrives.
         for fragment in part.split_inclusive(|b| *b == b'\n') {
+            if self.pending.len() + fragment.len() > MAX_FRAME {
+                return Err("模型回复超出限制，请缩小范围。".into());
+            }
             self.pending.extend_from_slice(fragment);
             if fragment.last() == Some(&b'\n') {
                 if line(&self.pending, send)? {
@@ -272,15 +290,54 @@ mod tests {
         }
     }
     #[test]
+    fn multi_megabyte_sse_stream_succeeds_while_excess_frame_or_stream_stops() {
+        let frame = format!("data: {{\"delta\":\"{}\"}}\n\n", "a".repeat(512));
+        let mut frames = Frames::default();
+        let mut count = 0;
+        for _ in 0..5000 {
+            assert!(!frames
+                .push(frame.as_bytes(), false, &mut |_| {
+                    count += 1;
+                    Ok(())
+                })
+                .unwrap());
+        }
+        assert!(frames.bytes > 2_000_000);
+        assert_eq!(count, 5000);
+        assert!(frames
+            .push(b"data: [DONE]\n\n", false, &mut |_| Ok(()))
+            .unwrap());
+    }
+    #[test]
     fn malformed_lines_and_excess_bytes_stop_without_emitting_content() {
         for part in [
             b"data: {secret}\n".as_slice(),
             b"data: \xff\n",
-            &vec![b'a'; MAX_RESPONSE + 1],
+            &vec![b'a'; MAX_FRAME + 1],
         ] {
             assert!(Frames::default()
                 .push(part, false, &mut |_| panic!())
                 .is_err());
         }
+        assert!(Frames::default()
+            .push(&vec![b'a'; MAX_FRAME + 1], true, &mut |_| panic!())
+            .is_err());
+        let mut stream = Frames::default();
+        let chunk = format!("data: \"{}\"\n", "x".repeat(65536));
+        let mut ok = 0;
+        while stream.bytes <= MAX_RESPONSE {
+            match stream.push(chunk.as_bytes(), false, &mut |_| {
+                ok += 1;
+                Ok(())
+            }) {
+                Ok(_) => {}
+                Err(msg) => {
+                    assert_eq!(msg, "模型回复超出限制，请缩小范围。");
+                    assert!(ok > 0);
+                    return;
+                }
+            }
+        }
+        panic!("expected stream limit error");
     }
 }

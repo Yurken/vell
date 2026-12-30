@@ -137,12 +137,18 @@ export function ImportDialog(props: ImportProps) {
           {!visible.length && <div className="empty">当前范围没有记录</div>}
         </div>
         <div className="row wrap">
-          <span className="muted fill">
-            {sets.errors.length > 0
-              ? '待修正 ' + sets.errors.length + ' 条，导入后可继续处理'
-              : sets.duplicates.length
-                ? '疑似重复 ' + sets.duplicates.length + ' 条，默认跳过'
-                : '仅新增记录'}
+          <span className="hint fill">
+            {sets.errors.length > 0 ? (
+              <>
+                <strong>待修正 {sets.errors.length} 条。</strong>导入后可继续处理。
+              </>
+            ) : sets.duplicates.length ? (
+              <>
+                疑似重复 {sets.duplicates.length} 条，<strong>默认跳过。</strong>
+              </>
+            ) : (
+              '仅新增记录'
+            )}
           </span>
           <button className="btn" onClick={onClose}>
             {applied ? '完成' : '取消'}

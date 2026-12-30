@@ -4,6 +4,9 @@ import type { AnnotationLink, Paper, Prepare, Source, StudyRecord } from '../../
 export type PdfAnnotation = NonNullable<Paper['annotations']>[number]
 
 export interface ReaderProps {
+  lineTranslations?: Paper['lineTranslations']
+  changeTranslations?: (change: import('./lineTranslations').TranslationChange) => void
+  translationModel?: import('./LineTranslationDialog').TranslationModel
   studies?: Paper['studies']
   studyId?: string
   studyPage?: number
@@ -50,7 +53,12 @@ export type Match = Span & { page: number }
 export type FindHit = Match & { continuation?: Match }
 export type Rect = { left: number; top: number; width: number; height: number }
 export type GlyphRun = Span & { node: Text }
-export type TextMap = { text: string; runs: GlyphRun[]; layer: HTMLDivElement }
+export type TextMap = {
+  text: string
+  runs: GlyphRun[]
+  layer: HTMLDivElement
+  lines?: import('./pdfLines').PdfLine[]
+}
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
 // PDF.js emits one span per text item, including unattached spans for empty strings.

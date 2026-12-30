@@ -21,21 +21,29 @@ export function WebDavPanel({ busy, upload, list, preview, cannotUpload }: Props
   }
   return (
     <div className="stack">
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={enabled}
-          disabled={busy}
-          onChange={(e) => {
-            setEnabled(e.target.checked)
-            update(blank)
-          }}
-        />
-        本次使用 WebDAV
-      </label>
+      <div className="field-group">
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={enabled}
+            aria-describedby={enabled ? 'webdav-help' : undefined}
+            disabled={busy}
+            onChange={(e) => {
+              setEnabled(e.target.checked)
+              update(blank)
+            }}
+          />
+          本次使用 WebDAV
+        </label>
+        {enabled && (
+          <p className="hint hint-parts" id="webdav-help">
+            <strong>仅手动连接，关闭后清除凭据。</strong>
+            <span>备份保存在 Vell-v1 目录，每份上限 128 MiB。</span>
+          </p>
+        )}
+      </div>
       {enabled && (
         <>
-          <div>只在手动操作时连接。备份存放在 Vell-v1 目录，每份上限 128 MiB。关闭后清除凭据。</div>
           <label>
             HTTPS 目录
             <input
@@ -74,6 +82,7 @@ export function WebDavPanel({ busy, upload, list, preview, cannotUpload }: Props
           <div className="row">
             <button
               className="btn"
+              aria-describedby="backup-risk"
               disabled={disabled || cannotUpload}
               onClick={() => {
                 setFiles([])

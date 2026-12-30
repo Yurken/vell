@@ -3,6 +3,7 @@ import { restorePaper } from '../library/removal'
 import { checkedId, importOne } from '../workspace/original'
 import { createPaper } from '../workspace/shared'
 import { database } from '../workspace/storage'
+import { pdfLines, translationSource } from '../reader/pdfLines'
 import { type Args, offset, positive, string, tool } from './access'
 
 export const readPages = tool(
@@ -30,7 +31,7 @@ export const importPdf = tool(
   ['projectId', 'base64'],
 )
 
-export async function pages(p: Project, args: Args) {
+export async function pages(p: Project, args: Args, withLines = false) {
   const paper = p.papers.find((f) => f.id === args.paperId)
   if (!paper) throw Error('文献不存在或没有原文')
   const bytes = await database.readPdf(paper.id)
@@ -45,9 +46,11 @@ export async function pages(p: Project, args: Args) {
     const pages = []
     for (let i = start; i <= Math.min(start + Number(args.count ?? 1) - 1, pdf.numPages); i++) {
       const page = await pdf.getPage(i)
-      const text = indexPage((await page.getTextContent()).items).text
+      const { items } = await page.getTextContent()
+      const indexed = indexPage(items)
+      const lines = withLines ? pdfLines(items, indexed, page.getViewport({ scale: 1 })) : undefined
       page.cleanup()
-      pages.push({ page: i, text })
+      pages.push({ page: i, text: indexed.text, ...(lines && { lines }) })
     }
     return { paperId: paper.id, total: pdf.numPages, pages }
   } finally {
@@ -55,7 +58,7 @@ export async function pages(p: Project, args: Args) {
   }
 }
 
-export async function checkSource(p: Project, source: Source) {
+export async function checkSource(p: Project, source: Source, inPlace = false) {
   if (
     !source.paperId ||
     !Number.isSafeInteger(source.page) ||
@@ -64,7 +67,7 @@ export async function checkSource(p: Project, source: Source) {
     !source.quote.trim()
   )
     throw Error('请提供原文标识、页码和引文')
-  const item = (await pages(p, { paperId: source.paperId, page: source.page })).pages[0]
+  const item = (await pages(p, { paperId: source.paperId, page: source.page }, inPlace)).pages[0]
   const plain = (s: string) => s.normalize('NFKC').replace(/\s+/g, '')
   if (!item?.text || !plain(item.text).includes(plain(source.quote)))
     throw Error('无法在该页核实引文，请先用 vell_read_pdf 核对原文')
@@ -72,10 +75,12 @@ export async function checkSource(p: Project, source: Source) {
     if (
       !Number.isSafeInteger(source.start) ||
       !Number.isSafeInteger(source.end) ||
-      item.text.slice(source.start, source.end) !== source.quote
+      (item.text.slice(source.start, source.end) !== source.quote &&
+        !(inPlace && item.text.slice(source.start, source.end).replace(/\s+/gu, ' ') === source.quote))
     )
       throw Error('原文位置和引文不一致')
   }
+  if (inPlace) return translationSource(source, item)
 }
 
 type Upload = {

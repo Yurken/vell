@@ -1,7 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../../shared/ui'
 import { ConsentNotice, ModelOptions } from '../assistant/ModelSelector'
+import { ChatImages } from '../assistant/ChatImages'
+import { useImagePaste, type ChatImage, type ReservedImage } from '../assistant/useImagePaste'
 import type { ModelSwitch } from '../assistant/useModelSwitch'
+import { DiagramSvg } from '../plots/DiagramSvg'
+import { DrawingControls } from '../plots/DrawingControls'
 import { snapshot, subscribe } from './approval'
 import './approval.css'
 
@@ -14,7 +18,68 @@ export function ActionApproval({ projectId, models }: { projectId: string; model
     [item, projectId],
   )
   if (!item || item.projectId !== projectId) return null
+  if (item.reservedImages) return <PasteApproval item={item} reserved={item.reservedImages} />
   return <ReviewDialog item={item} models={models} />
+}
+
+function PasteApproval({
+  item,
+  reserved,
+}: {
+  item: NonNullable<ReturnType<typeof snapshot>>
+  reserved: ReservedImage[]
+}) {
+  const [images, setImages] = useState<ChatImage[]>([])
+  const [error, report] = useState('')
+  const paste = useImagePaste(
+    [...reserved, ...images],
+    (items) => {
+      report('')
+      setImages((previous) => [...previous, ...items])
+    },
+    report,
+  )
+  const close = () => item.respond(false)
+  return (
+    <Dialog title={item.title} onClose={close}>
+      <div className="muted scope-label">
+        {item.origin} · {item.project}
+      </div>
+      <p>{item.description}</p>
+      <ChatImages
+        images={images}
+        reserved={reserved}
+        remove={(id) => setImages(images.filter((image) => image.id !== id))}
+      />
+      <textarea
+        className="field"
+        data-focus
+        aria-label="粘贴图片"
+        placeholder="在此粘贴图片"
+        value=""
+        onChange={() => report('这里只接收图片，请在对话框中输入文字。')}
+        onPaste={paste.onPaste}
+      />
+      {paste.reading && <span role="status">正在读取图片…</span>}
+      {error && (
+        <span role="alert" className="red">
+          {error}
+        </span>
+      )}
+      <div className="actions">
+        <button className="btn" onClick={close}>
+          取消
+        </button>
+        <button
+          className="btn primary"
+          disabled={paste.reading || !images.length}
+          onClick={() => item.respond({ images })}
+        >
+          {item.button}
+        </button>
+      </div>
+    </Dialog>
+  )
 }
 
 function ReviewDialog({
@@ -25,13 +90,16 @@ function ReviewDialog({
   models: ModelSwitch
 }) {
   const [file, choose] = useState<File>()
+  const [drawing, setDrawing] = useState(item.drawing)
   const [modelId, setModelId] = useState('')
   const target = item.chooseModel && models.options.find((p) => p !== models.current && p.id === modelId)
   const undo = item.chooseModel && !!models.next && modelId === 'cancel'
   const consent = target && models.requiresConsent(target)
   const close = () => item.respond(false)
   function confirm() {
-    if (undo) {
+    if (drawing) {
+      item.respond({ drawing })
+    } else if (undo) {
       item.respond({
         switchModel: () => {
           models.cancel()
@@ -70,6 +138,11 @@ function ReviewDialog({
           ) : (
             <p>没有其他已保存的模型，请先在模型设置中添加。</p>
           ))}
+        {item.diagram && (
+          <div className="action-drawing">
+            <DiagramSvg diagram={item.diagram} />
+          </div>
+        )}
         {item.fields.length > 0 && (
           <dl className="action-fields">
             {item.fields.map(([key, value], i) => (
@@ -89,7 +162,8 @@ function ReviewDialog({
           />
         )}
       </div>
-      <div className="actions">
+      <div className="actions wrap">
+        {drawing && <DrawingControls value={drawing} change={setDrawing} replay={item.replay} />}
         <button className="btn" data-focus onClick={close}>
           取消
         </button>

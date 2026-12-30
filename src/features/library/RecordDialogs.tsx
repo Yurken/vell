@@ -137,7 +137,7 @@ export function PairDialog(props: PairProps) {
           <span className="lib-title">
             {[selected.title, selected.doi, selected.name].filter(Boolean).join(' · ')}
           </span>
-          <span className="muted">仅补充缺失的书目信息，保留已编辑的字段和摘录。</span>
+          <span className="hint">仅补充缺失的书目信息，保留已编辑的字段和摘录。</span>
         </div>
       )}
       {error && (

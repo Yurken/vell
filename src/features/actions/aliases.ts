@@ -36,6 +36,7 @@ const kindFor: Record<string, string[]> = {
   mindMapId: ['mindmap'],
   studyId: ['study'],
   annotationId: ['annotation'],
+  translationId: ['translation'],
   snapshotId: ['frozen'],
   previousId: ['submission', 'run'],
 }
@@ -65,6 +66,7 @@ export class TaskAliases {
       submission: p.submissions,
       annotation: p.papers.flatMap((f) => f.annotations?.filter((a) => a.source.paperId === f.id) ?? []),
       study: p.papers.flatMap((f) => f.studies ?? []),
+      translation: p.papers.flatMap((f) => f.lineTranslations ?? []),
       topic: p.topics ?? [],
       memory: p.assistantMemories ?? [],
       template: p.promptTemplates ?? [],

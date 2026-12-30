@@ -4,6 +4,9 @@ import { matchesRunMaterial } from './runEvidence'
 
 export type Material = AssistantMaterial & {
   id: string
+  // Clipboard pictures live only in the current composer, never in a Project.
+  image?: string
+  imageTokens?: number
   memoryId?: string
   external?: boolean
   pdfPage?: number
@@ -15,7 +18,7 @@ export type Material = AssistantMaterial & {
 export function requestOnly(project: Project, materials: Material[]) {
   return (
     !!project.assistantDraftOnly ||
-    materials.some((item) => item.study || item.matrix || item.captureOrigin || item.oneTurn)
+    materials.some((item) => item.study || item.matrix || item.captureOrigin || item.oneTurn || item.image)
   )
 }
 

@@ -150,7 +150,7 @@ export function StudyDialog({
           ))
         )}
       </div>
-      <span className="muted">先发送文献位置。Vell 查阅时，模型才会收到对应原文。</span>
+      <span className="hint">先发送文献位置。Vell 查阅时，模型才会收到对应原文。</span>
       <div className="actions">
         <button className="btn" onClick={close}>
           取消

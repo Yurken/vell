@@ -4,10 +4,12 @@ import { visualProposal } from './visualProposal'
 
 export type Event = {
   used?: number
+  capacity?: number
   pruned?: number
   type: 'context' | 'started' | 'done' | 'tool' | 'cancelled' | 'delta' | 'proposal' | 'usage' | 'error'
   usage?: Message['usage']
   visual?: unknown
+  drawingPart?: number
   pages?: number[]
   row?: string
   name: string
@@ -36,14 +38,20 @@ export function applyEvent(
   // Each usage event replaces the previous cumulative total, including late stream frames.
   if (e.type === 'context' && m.context && typeof e.used === 'number') {
     m.context.used = e.used
+    if (e.capacity && e.capacity > 0) m.context.capacity = e.capacity
     m.context.pruned = e.pruned
   }
   if (e.type === 'usage' && e.usage) m.usage = e.usage
   if (e.type === 'delta') m.answer += e.text
   if (e.type === 'tool') {
-    if (e.name === 'propose_diagram' || e.name === 'propose_mindmap') {
+    if (e.drawingPart !== undefined) return
+    if (e.name === 'propose_diagram' || e.name === 'propose_drawing' || e.name === 'propose_mindmap') {
       if (!visualTools || m.matrix) return
       const proposal = visualProposal(e.name, e.visual)
+      if (!proposal && e.name === 'propose_drawing') {
+        m.error = '模型返回的绘图指令无效，未创建画布。请重新生成。'
+        return
+      }
       if (!proposal || m.visuals?.some((v) => v.kind === proposal.kind)) return
       ;(m.visuals ??= []).push(proposal)
       ;(m.tools ??= []).push(proposal.kind === 'diagram' ? '生成示意图草案' : '生成思维导图草案')

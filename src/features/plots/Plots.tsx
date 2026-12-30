@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
   FilePenLine,
+  FileInput,
+  ScanLine,
   MessageSquareText,
   LayoutTemplate,
   ChartNoAxesCombined,
@@ -14,6 +16,7 @@ import {
   TableProperties,
   Trash2,
   Undo2,
+  Play,
 } from 'lucide-react'
 import { uid, type EditProject, type Go, type Prepare, type Project } from '../../shared/model'
 import { CancelEdit, Dialog } from '../../shared/Dialog'
@@ -32,10 +35,25 @@ import {
 import { analyse, type Analysis } from './science'
 import { Figure, fitLabel } from './Figure'
 import { DataDialog, OutputDialog } from './PlotDialogs'
+import { PlotMenu } from './PlotMenu'
+import { maxLabel } from './options'
 import { Controls, KindPicker } from './Controls'
 import { Gallery } from './Gallery'
-import { DiagramBoard } from './DiagramBoard'
-import { emptyDiagram, shapes } from './diagram'
+import { DiagramBoard, type CaptionEdit } from './DiagramBoard'
+import { drawDiagram } from './drawing'
+import { traceAccept, traceFile } from './traceDiagram'
+import { saveDrawing } from '../mcp/domain/visuals'
+import type { DrawingJob, DrawingResult } from './drawingPlan'
+import { emptyDiagram } from './diagram'
+import { LiveDrawing } from './LiveDrawing'
+import {
+  currentDrawing,
+  drawingOptions,
+  drawingUndo,
+  runDrawing,
+  subscribeDrawing,
+  type DrawingSession,
+} from './drawingSession'
 import './plots.css'
 
 type Props = {
@@ -46,7 +64,14 @@ type Props = {
   prepare: Prepare
   pick: (hit: Hit) => void
 }
-type Actions = { create: (target: ResearchFigure) => void; start: (mode: 'templates' | 'import') => void }
+type Actions = {
+  hidden: boolean
+  manual?: DrawingSession
+  importDrawing: () => void
+  traceDrawing: () => void
+  create: (target: ResearchFigure) => void
+  start: (mode: 'templates' | 'import') => void
+}
 
 export default function Plots(props: Props) {
   return <ProjectPlots key={props.project.id} {...props} />
@@ -54,6 +79,29 @@ export default function Plots(props: Props) {
 
 function ProjectPlots(props: Props) {
   const { project, edit, notify } = props
+  const session = useSyncExternalStore(subscribeDrawing, currentDrawing)
+  const running = session?.projectId === project.id
+  const showingDrawing = running && !session.manual
+  const page = useRef<HTMLDivElement>(null)
+  const wasDrawing = useRef(false)
+  useLayoutEffect(() => {
+    // Keep the mounted editor's selection, scroll position and undo stack.
+    // Only restore keyboard control if the disappearing player had focus.
+    if (wasDrawing.current && !showingDrawing && document.activeElement === document.body)
+      page.current?.querySelector<SVGSVGElement>('.diagram-overlay')?.focus({ preventScroll: true })
+    wasDrawing.current = showingDrawing
+  }, [showingDrawing])
+  useEffect(() => {
+    const element = page.current
+    return () => {
+      queueMicrotask(() => {
+        const task = currentDrawing()
+        if (task?.manual && task.projectId === project.id && !element?.isConnected) task.finish()
+      })
+    }
+  }, [project.id])
+  const drawingFile = useRef<HTMLInputElement>(null)
+  const reference = useRef<HTMLInputElement>(null)
   const [mode, start] = useState<'templates' | 'import'>()
   // The first canvas stays local until edited. Opening the tab alone creates no project record.
   const [blank, setBlank] = useState(() => emptyDiagram())
@@ -72,8 +120,70 @@ function ProjectPlots(props: Props) {
   }
   const plot = selected ?? blank
   return (
-    <div className="plot-page">
-      <Editor key={plot.id} {...props} plot={plot} create={create} start={start} />
+    <div className="plot-page" ref={page}>
+      {showingDrawing && <LiveDrawing session={session} notify={notify} />}
+      <input
+        type="file"
+        ref={reference}
+        hidden
+        aria-label="选择重绘参考图"
+        accept={traceAccept}
+        onChange={async (e) => {
+          const input = e.currentTarget
+          const file = input.files?.[0]
+          input.value = ''
+          if (!file) return
+          try {
+            const target = await traceFile(file)
+            if (!input.isConnected || document.documentElement.dataset.vellLocked) return
+            checkPlotLimit(project, target)
+            const job: DrawingJob = { target }
+            const save = (outcome: DrawingResult) => edit((p) => {
+              saveDrawing(p, job, outcome)
+            })
+            const result = await runDrawing({
+              project, edit, job, options: drawingOptions(),
+              handoff: { save, check: (next) => checkPlotLimit(project, next) },
+            })
+            if (result) save(result)
+          } catch (error) {
+            notify(error instanceof Error ? error.message : '无法重绘，请选择清晰的浅底示意图。')
+          }
+        }}
+      />
+      <input
+        type="file"
+        ref={drawingFile}
+        hidden
+        aria-label="选择 Vell 绘图文件"
+        accept=".json"
+        onChange={async (e) => {
+          const file = e.currentTarget.files?.[0]
+          e.currentTarget.value = ''
+          if (!file) return
+          try {
+            if (file.size > 256 * 1024) throw Error('绘图文件不能超过 256 KB。')
+            create(drawDiagram(JSON.parse(await file.text())))
+          } catch (error) {
+            notify(
+              error instanceof Error && !(error instanceof SyntaxError)
+                ? error.message
+                : '请选择有效的 Vell 绘图 JSON 文件。',
+            )
+          }
+        }}
+      />
+      <Editor
+        hidden={showingDrawing}
+        manual={running && session.manual && plot.id === session.queue.job.target.id ? session : undefined}
+        importDrawing={() => drawingFile.current?.click()}
+        traceDrawing={() => reference.current?.click()}
+        key={plot.id}
+        {...props}
+        plot={plot}
+        create={create}
+        start={start}
+      />
       {mode === 'templates' && (
         <Dialog title="从模板新建" onClose={() => start(undefined)}>
           <Gallery create={create} />
@@ -160,6 +270,8 @@ function DataPreview({
 }
 
 function Editor({
+  hidden,
+  manual,
   project,
   edit,
   go,
@@ -169,6 +281,8 @@ function Editor({
   plot,
   start,
   create,
+  importDrawing,
+  traceDrawing,
 }: Props & Actions & { plot: ResearchFigure }) {
   const [dialog, show] = useState<'data' | 'delete' | 'insert' | 'export'>()
   const close = () => show(undefined)
@@ -176,13 +290,33 @@ function Editor({
   const svg = useRef<SVGSVGElement>(null)
   const [past, setPast] = useState<ResearchFigure[]>([])
   const [future, setFuture] = useState<ResearchFigure[]>([])
+  const external = drawingUndo(project.id, plot)
+  const [seen, setSeen] = useState<ResearchFigure>()
+  if (external && seen !== external) {
+    setSeen(external)
+    setPast([...past.slice(-29), external])
+    setFuture([])
+  }
+  const beforeTyping = useRef<{
+    original: CaptionEdit
+    past: ResearchFigure[]
+    future: ResearchFigure[]
+  } | null>(null)
   const saved = !!project.plots?.length
+  function handBack(resume: boolean) {
+    if (plot.kind !== 'diagram') return
+    try {
+      manual?.handBack(plot, resume)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : '无法继续绘制。')
+    }
+  }
   function update(next: ResearchFigure) {
-    const value = { ...next, updated: Date.now() }
+    const value = { ...next, updated: Math.max(plot.updated + 1, Date.now()) }
     if (saved) edit(writePlot(value))
     else create(value)
   }
-  function commit(next: ResearchFigure) {
+  function commit(next: ResearchFigure, original?: CaptionEdit) {
     if (next.kind === 'diagram') {
       try {
         checkPlotLimit(project, next)
@@ -191,8 +325,20 @@ function Editor({
         return
       }
     }
-    setPast([...past.slice(-29), plot])
-    setFuture([])
+    // Persist each keystroke, but keep a single undo step for the entire caption edit.
+    const history = beforeTyping.current
+    if (!original || history?.original !== original) {
+      beforeTyping.current = original ? { original, past, future } : null
+      setPast([...past.slice(-29), plot])
+      setFuture([])
+    } else if (
+      next.kind === 'diagram' &&
+      next[original.collection].find((item) => item.id === original.id)?.label === original.label
+    ) {
+      setPast(history.past)
+      setFuture(history.future)
+      beforeTyping.current = null
+    }
     update(next)
   }
   function undo() {
@@ -217,28 +363,17 @@ function Editor({
       return { error: e instanceof Error ? e.message : '请检查数据列。' }
     }
   }, [plot, table])
-  const ready = plot.kind === 'diagram' ? plot.nodes.length > 0 : !!result.data
-  function ask() {
-    if (plot.kind === 'diagram') {
-      const labels = new Map(
-        plot.nodes.map((node, i) => [node.id, String(i + 1) + '. ' + (node.label || shapes[node.shape])]),
-      )
-      const links = plot.edges.map((e) =>
-        [
-          labels.get(e.from),
-          e.arrow === 'end' ? '→' : e.arrow === 'both' ? '↔' : '—',
-          labels.get(e.to),
-          e.label,
-        ].join(' '),
-      )
-      prepare({
-        prompt:
-          '请检查图中模块与连线是否完整，给出论文图注建议。仅依据提供的文字和连线，不推断未附带的图像内容。',
-        materials: [{ label: '绘图 · ' + plot.name, text: [...labels.values(), ...links].join('\n') }],
-      })
-      return
+  const ready = plot.kind === 'diagram' ? plot.nodes.length + plot.edges.length > 0 : !!result.data
+  async function play() {
+    if (plot.kind !== 'diagram' || !ready) return
+    try {
+      await runDrawing({ project, edit, job: { target: plot, replay: true }, options: drawingOptions() })
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '回放失败。')
     }
-    if (!table) return
+  }
+  function ask() {
+    if (plot.kind === 'diagram' || !table) return
     const request = plotRequest(plot, table)
     if (request.materials[0].text.length > 120000) return notify('已选数据较多，请减少行数后再分析。')
     prepare(request)
@@ -250,75 +385,125 @@ function Editor({
     })
   }
   return (
-    <div className="plot-editor">
-      <div className="plot-bar row wrap">
-        <select
-          aria-label="切换绘图"
-          value={plot.id}
-          disabled={!saved}
-          onChange={(e) => {
-            const selected = project.plots?.find((p) => p.id === e.target.value)
-            if (selected) pick({ tab: 'plots', category: '绘图', title: selected.name, plotId: selected.id })
-          }}
-        >
-          {(saved ? project.plots! : [plot]).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <ToolbarIcon label="新建画布" onClick={() => create(emptyDiagram())}>
-          <Plus />
-        </ToolbarIcon>
-        <ToolbarIcon label="从模板新建" onClick={() => start('templates')}>
-          <LayoutTemplate />
-        </ToolbarIcon>
-        <ToolbarIcon label="导入绘图数据" onClick={() => start('import')}>
-          <ChartNoAxesCombined />
-        </ToolbarIcon>
-        <ToolbarIcon
-          label="复制当前图"
-          disabled={!saved}
-          onClick={() => create({ ...plot, id: uid(), updated: Date.now() })}
-        >
-          <Copy />
-        </ToolbarIcon>
-        <ToolbarIcon label="删除当前图" disabled={!saved} onClick={() => show('delete')}>
-          <Trash2 />
-        </ToolbarIcon>
-        <div className="vr" />
-        <ToolbarIcon label="撤销绘图更改" disabled={!past.length} onClick={undo}>
-          <Undo2 />
-        </ToolbarIcon>
-        <ToolbarIcon label="重做绘图更改" disabled={!future.length} onClick={redo}>
-          <Redo2 />
-        </ToolbarIcon>
-        <div className="row plot-outputs">
-          <ToolbarIcon
-            label={plot.kind === 'diagram' ? '请 Vell 分析此图' : '请 Vell 分析绘图数据'}
-            disabled={!ready}
-            onClick={ask}
-          >
-            <MessageSquareText />
+    <div className="plot-editor" hidden={hidden}>
+      {manual ? (
+        <div className="plot-bar row drawing-handoff" role="group" aria-label="已接管画布">
+          <span className="cut muted" role="status">
+            已接管画布
+          </span>
+          <ToolbarIcon label="撤销绘图更改" disabled={!past.length} onClick={undo}>
+            <Undo2 />
           </ToolbarIcon>
-          <ToolbarIcon label="插入文稿" disabled={!ready} onClick={() => show('insert')}>
-            <FilePenLine />
+          <ToolbarIcon label="重做绘图更改" disabled={!future.length} onClick={redo}>
+            <Redo2 />
           </ToolbarIcon>
-          <ToolbarIcon label="导出图片" disabled={!ready} onClick={() => show('export')}>
-            <Download />
-          </ToolbarIcon>
-          {plot.kind !== 'diagram' && (
-            <ToolbarIcon
-              label="绘图设置"
-              aria-pressed={settings}
-              className={settings ? 'on' : ''}
-              onClick={() => toggle(!settings)}
-            >
-              <PanelRight />
-            </ToolbarIcon>
-          )}
+          <div className="fill" />
+          <button className="btn" onClick={() => handBack(false)}>
+            结束绘制
+          </button>
+          <button className="btn primary" onClick={() => handBack(true)}>
+            让 AI 继续
+          </button>
         </div>
-      </div>
+      ) : (
+        <div className="plot-bar row" role="group" aria-label="绘图管理">
+          <PlotMenu
+            label="文件"
+            items={[
+              { label: '新建画布', icon: Plus, onSelect: () => create(emptyDiagram()) },
+              { label: '从模板新建', icon: LayoutTemplate, onSelect: () => start('templates') },
+              { label: '描摹轮廓', icon: ScanLine, onSelect: traceDrawing },
+              'separator',
+              { label: '导入 Vell 绘图', icon: FileInput, onSelect: importDrawing },
+              { label: '导入绘图数据', icon: ChartNoAxesCombined, onSelect: () => start('import') },
+              'separator',
+              {
+                label: '复制当前图',
+                icon: Copy,
+                disabled: !saved,
+                onSelect: () => create({ ...plot, id: uid(), updated: Date.now() }),
+              },
+              {
+                label: '删除当前图',
+                icon: Trash2,
+                danger: true,
+                disabled: !saved,
+                onSelect: () => show('delete'),
+              },
+            ]}
+          />
+          <div className="vr" />
+          <div className="plot-title row">
+            {plot.kind === 'diagram' && (
+              <input
+                aria-label="画布名称"
+                maxLength={maxLabel}
+                value={plot.name}
+                placeholder="未命名画布"
+                onChange={(e) => commit({ ...plot, name: e.target.value })}
+                onBlur={() => {
+                  if (!plot.name.trim()) commit({ ...plot, name: '未命名画布' })
+                }}
+                onKeyDown={(e) => {
+                  if (!e.nativeEvent.isComposing && e.key === 'Enter') e.currentTarget.blur()
+                }}
+              />
+            )}
+            <select
+              aria-label="切换绘图"
+              value={plot.id}
+              disabled={!saved}
+              onChange={(e) => {
+                const selected = project.plots?.find((p) => p.id === e.target.value)
+                if (selected)
+                  pick({ tab: 'plots', category: '绘图', title: selected.name, plotId: selected.id })
+              }}
+            >
+              {(saved ? project.plots! : [plot]).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="vr" />
+          <div className="row plot-history" role="group" aria-label="编辑历史">
+            <ToolbarIcon label="撤销绘图更改" disabled={!past.length} onClick={undo}>
+              <Undo2 />
+            </ToolbarIcon>
+            <ToolbarIcon label="重做绘图更改" disabled={!future.length} onClick={redo}>
+              <Redo2 />
+            </ToolbarIcon>
+          </div>
+          <div className="row plot-outputs" role="group" aria-label="分析与输出">
+            {plot.kind === 'diagram' ? (
+              <ToolbarIcon label="回放绘制过程" disabled={!ready} onClick={() => void play()}>
+                <Play />
+              </ToolbarIcon>
+            ) : (
+              <ToolbarIcon label="请 Vell 分析绘图数据" disabled={!ready} onClick={ask}>
+                <MessageSquareText />
+              </ToolbarIcon>
+            )}
+            <ToolbarIcon label="插入文稿" disabled={!ready} onClick={() => show('insert')}>
+              <FilePenLine />
+            </ToolbarIcon>
+            <ToolbarIcon label="导出图片" disabled={!ready} onClick={() => show('export')}>
+              <Download />
+            </ToolbarIcon>
+            {plot.kind !== 'diagram' && (
+              <ToolbarIcon
+                label="绘图设置"
+                aria-pressed={settings}
+                className={settings ? 'on' : ''}
+                onClick={() => toggle(!settings)}
+              >
+                <PanelRight />
+              </ToolbarIcon>
+            )}
+          </div>
+        </div>
+      )}
       {plot.kind === 'diagram' ? (
         <DiagramBoard diagram={plot} svgRef={svg} save={commit} notify={notify} undo={undo} redo={redo} />
       ) : (

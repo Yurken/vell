@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Project } from '../../shared/model'
+import { HelpDetails, WarningNote } from '../../shared/ui'
 import { originalLimit, packageScope, type PackageOptions } from './packageScope'
 
 type Props = { project: Project; busy: boolean; save: (options: PackageOptions) => void }
@@ -24,40 +25,46 @@ export function ProjectPackage({ project, busy, save }: Props) {
   ] as const
   return (
     <>
-      <div className="stack">
+      <div className="field-group">
         <strong className="cut" title={project.name}>
           {project.name}
         </strong>
         <span>{scope.summary}</span>
-        <p className="muted">
-          包含研究计划、书目与对比、全部笔记、实验结果、文稿及出处原句。实验附件只含已插入文稿的图片。
-        </p>
+        <HelpDetails summary="默认导出范围">
+          <p>包含研究计划、书目与对比、全部笔记、实验结果、文稿及出处原句。</p>
+          <p>实验附件只含已插入文稿的图片。</p>
+          <p>不含对话、模型设置、原始日志、代码仓库路径和代码快照。</p>
+        </HelpDetails>
       </div>
       <div className="stack">
         {choices.map(([key, label, count, amount]) => (
-          <label className="row wrap" key={key}>
-            <span className="row">
+          <div className="field-group" key={key}>
+            <label className="row wrap">
               <input
                 type="checkbox"
                 aria-label={label}
+                aria-describedby={key !== 'originals' && scope[key] ? 'export-' + key : undefined}
                 checked={scope[key]}
                 disabled={busy || !count}
                 onChange={(e) => setOptions({ ...options, [key]: e.target.checked })}
               />
               {label}
-            </span>
-            {!!count && <span className="muted">{amount}</span>}
-          </label>
+              {!!count && <span className="hint">{amount}</span>}
+            </label>
+            {key === 'reviews' && scope.reviews && (
+              <p className="hint" id="export-reviews">
+                附带标注原句、备注及历次筛选理由。
+              </p>
+            )}
+            {key === 'details' && scope.details && (
+              <p className="hint" id="export-details">
+                附带参数、环境、版本、分组、种子、样本数、论文报告值、研究者解释、中断前记录和失败原因。
+              </p>
+            )}
+          </div>
         ))}
       </div>
-      {(scope.reviews || scope.details) && (
-        <p>
-          {scope.reviews && '附带标注原句、备注及历次筛选理由。'}
-          {scope.details &&
-            '附带参数、环境、版本、分组、种子、样本数、论文报告值、研究者解释、中断前记录和失败原因。请核对其中的路径或凭据。'}
-        </p>
-      )}
-      <p className="muted">不含对话、模型设置、原始日志、代码仓库路径和代码快照。</p>
+      {scope.details && <WarningNote id="export-risk" title="导出前请检查实验记录中的路径和凭据。" />}
       {tooLarge && (
         <p role="alert" className="red">
           原件超过 160 MiB，请取消附带 PDF 或改用备份。
@@ -67,7 +74,12 @@ export function ProjectPackage({ project, busy, save }: Props) {
         <span className="fill muted" role="status">
           共 {scope.count} 个文件
         </span>
-        <button className="btn primary" disabled={busy || tooLarge} onClick={() => save(options)}>
+        <button
+          className="btn primary"
+          aria-describedby={scope.details ? 'export-risk' : undefined}
+          disabled={busy || tooLarge}
+          onClick={() => save(options)}
+        >
           导出 ZIP
         </button>
       </div>

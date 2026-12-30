@@ -316,12 +316,18 @@ export function SheetPanel({ map, project, onChange, save, remove, apply, addFlo
             <input
               className="field"
               aria-label="风格名称"
+              aria-invalid={taken || undefined}
+              aria-describedby={taken ? 'mm-style-name-error' : undefined}
               placeholder="风格名称"
               maxLength={40}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            {taken && <small>该名称已使用</small>}
+            {taken && (
+              <small className="red" id="mm-style-name-error" role="alert">
+                该名称已使用
+              </small>
+            )}
             <div className="actions">
               <button type="button" className="ghost" onClick={() => setNaming(false)}>
                 取消

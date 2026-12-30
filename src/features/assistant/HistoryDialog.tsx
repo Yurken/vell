@@ -36,10 +36,12 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
       {target ? (
         <>
           {target.title && <p className="quote">{target.title}</p>}
-          <p>
-            {target.id !== undefined ? '这段对话' : '当前项目的全部对话'}
-            、其中的建议和用量记录将被删除。已保存的文稿、出处、笔记、绘图、思维导图、研读和项目记忆不受影响。
-          </p>
+          <div className="field-group">
+            <p>
+              {target.id !== undefined ? '这段对话' : '当前项目的全部对话'}、其中的建议和用量记录将被删除。
+            </p>
+            <p className="hint">已保存的文稿、出处、笔记、绘图、思维导图、研读和项目记忆不受影响。</p>
+          </div>
           <div className="actions">
             <button className="btn" data-focus onClick={close}>
               取消
@@ -117,7 +119,7 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
             <div className="row between wrap">
               <div className="chat-usage">
                 项目用量（Token）<div>{usageLabel(totals)}</div>
-                {totals?.partial && <span className="muted">仅统计接口已报告的部分。</span>}
+                {totals?.partial && <span className="hint">仅统计接口已报告的部分。</span>}
               </div>
               <button className="ghost red" onClick={() => setTarget({})}>
                 清空项目对话

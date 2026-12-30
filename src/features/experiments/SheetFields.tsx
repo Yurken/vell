@@ -80,7 +80,11 @@ export function SheetRow({ row, sheet, roles, close, fix }: Props) {
     <Dialog title={'核对第 ' + (row.index + 1) + ' 条记录'} onClose={close}>
       <div className="stack exp-map-edit">
         {row.error && <span className="red">{row.error}</span>}
-        {!!extra.length && <span>多出的 {extra.length} 列仅保留在原始日志中。请核对字段位置。</span>}
+        {!!extra.length && (
+          <span className="hint">
+            <strong>多出的 {extra.length} 列仅保留在原始日志中。</strong>请核对字段位置。
+          </span>
+        )}
         <details>
           <summary>原始记录</summary>
           <pre className="exp-log">{sheet.original[row.index + 1]}</pre>

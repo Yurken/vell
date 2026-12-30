@@ -37,7 +37,7 @@ export function MetricInsert({ project, edit, groups, options, back, done }: Pro
         <InsertionFields project={project} target={target} setTarget={setTarget} />
       </div>
       {entries.length < groups.length && (
-        <div className="muted">{groups.length - entries.length} 组没有有效观测，未生成段落。</div>
+        <div className="hint">{groups.length - entries.length} 组没有有效观测，未生成段落。</div>
       )}
       {entries.map((entry, index) => (
         <label key={entry.report.group}>

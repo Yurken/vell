@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { currentProject, emptyWorkspace, type Message } from '../../shared/model'
-import { conversationPlan, contextWindow } from './conversation'
+import { conversationPlan, contextWindow, currentContext } from './conversation'
 import { decodeManifest, manifest } from '../backup/shared'
 import { agentReads } from './agentReads'
 import { applyEvent, type Event } from './taskEvents'
@@ -31,6 +31,29 @@ test('长对话随模型预算压缩，保留目标和最近问题，不含受�
   expect(conversationPlan(p, {}, undefined, '', true).request.history).toEqual([])
   expect(contextWindow({ offline: true })).toBe(16384)
   expect(contextWindow({ contextWindow: 64000 })).toBe(64000)
+})
+
+test('输入框只显示当前会话和模型的最近一次上下文，Codex 上报的容量优先', () => {
+  const p = currentProject(emptyWorkspace())
+  const route = { provider: 'codex' as const, model: 'default' }
+  expect(currentContext(p, route, true)).toBeUndefined()
+  const m: Message = {
+    ...route,
+    id: 'one',
+    sessionId: p.sessionId,
+    question: '归纳',
+    answer: '完成',
+    context: conversationPlan(p, route).stats,
+  }
+  p.messages = [m, { ...structuredClone(m), id: 'other', sessionId: 'other' }]
+  const event = { type: 'context', used: 24000, capacity: 128000 } as Event
+  applyEvent(m, event, { anchors: [], draftId: '', target: { id: '', text: '' } })
+  expect(currentContext(p, route, true)).toMatchObject({ used: 24000, capacity: 128000 })
+  expect(currentContext(p, route, false)).toBeUndefined()
+  expect(currentContext(p, { ...route, model: 'other' }, true)).toBeUndefined()
+  expect(currentContext(p, { model: 'default' }, true)).toBeUndefined()
+  p.sessionId = 'new'
+  expect(currentContext(p, { offline: true }, true)).toEqual({ used: 0, capacity: 16384 })
 })
 
 test('长导图按完整结构或标题传递，不发送手工编辑或半截 JSON', () => {

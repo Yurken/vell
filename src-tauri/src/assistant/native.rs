@@ -36,6 +36,7 @@ pub(super) struct Turn {
 }
 pub(super) struct Request {
     pub data: Value,
+    pub images: super::chat_images::Images,
     url: Url,
     pub external: Vec<External>,
 }
@@ -52,9 +53,14 @@ pub(super) struct Pending {
 }
 
 pub(super) fn prepare(mut data: Value) -> Result<Request, String> {
+    // Only chat_images::attach can set the verified reference dimensions.
+    if let Some(fields) = data.as_object_mut() {
+        fields.remove("imageSizes");
+    }
     let url = request::prepare(&mut data)?;
     Ok(Request {
         data,
+        images: Default::default(),
         url,
         external: Vec::new(),
     })
@@ -178,22 +184,29 @@ async fn run(
         let closing = step + 1 == rounds || seen.len() >= limit;
         let mut pressure = false;
         let (mut decoder, current, streamed) = loop {
-            let (body, used, pruned) =
-                budget::payload(data, &definitions, &history, closing, pressure)?;
+            let (body, used, pruned) = budget::payload(
+                data,
+                &task.images,
+                &definitions,
+                &history,
+                closing,
+                pressure,
+            )?;
             if data["contextWindow"].is_u64() {
                 emit(json!({"type":"context","used":used,"pruned":pruned}))?;
             }
             let mut decoder = decode::Decoder::new(provider);
             let mut current = usage::CallUsage::new(provider);
-            let streamed = transport::stream(&client, &task.url, body, |frame| {
-                current.observe(&frame);
-                let delta = decoder.push(&frame)?;
-                if !delta.is_empty() {
-                    emit(json!({"type":"delta","text":delta}))?;
-                }
-                Ok(())
-            })
-            .await;
+            let streamed =
+                transport::stream(&client, &task.url, body, !task.images.is_empty(), |frame| {
+                    current.observe(&frame);
+                    let delta = decoder.push(&frame)?;
+                    if !delta.is_empty() {
+                        emit(json!({"type":"delta","text":delta}))?;
+                    }
+                    Ok(())
+                })
+                .await;
             if !pressure
                 && streamed.as_ref().err().map(String::as_str) == Some(transport::OVERFLOW)
                 && used > data["contextWindow"].as_u64().unwrap_or(32768) as usize * 3 / 5
@@ -211,7 +224,7 @@ async fn run(
         // A completed preview can be the entire answer. An unconfirmed
         // tool call, truncated stream or ordinary empty answer still fails.
         decoder.has_output =
-            proposals.contains("propose_diagram") || proposals.contains("propose_mindmap");
+            proposals.completed.contains("propose_diagram") || proposals.completed.contains("propose_mindmap");
         // A forged tool anywhere in a response invalidates the whole batch.
         let turn =
             decoder.finish_with_limit(if closing { &[] } else { &allowed }, &mut seen, limit)?;

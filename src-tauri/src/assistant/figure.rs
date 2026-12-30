@@ -1,6 +1,6 @@
 //! One image, one prompt and one model response. There is no conversation
 //! state, tool registry, callback or attachment lookup in this path.
-use super::native::{decode::Decoder, request, transport};
+use super::native::{decode::Decoder, messages, request, transport};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use image::{codecs::jpeg::JpegDecoder, ImageDecoder};
 use reqwest::Url;
@@ -71,27 +71,23 @@ impl Figure {
     }
 
     fn payload(&self) -> Value {
-        let provider = &self.data["provider"];
-        let prompt = &self.data["prompt"];
+        let provider = self.data["provider"].as_str().unwrap_or_default();
         let mut body = json!({"model": self.data["model"], "stream": false});
+        let key = if provider == "responses" {
+            body["store"] = json!(false);
+            "input"
+        } else {
+            "messages"
+        };
         if provider == "anthropic" {
             body["max_tokens"] = json!(8192);
-            body["messages"] = json!([{"role":"user","content":[
-                {"type":"image","source":{"type":"base64","media_type":self.media,"data":self.encoded()}},
-                {"type":"text","text":prompt}
-            ]}]);
-        } else if provider == "responses" {
-            body["store"] = json!(false);
-            body["input"] = json!([{"role":"user","content":[
-                {"type":"input_text","text":prompt},
-                {"type":"input_image","image_url":self.uri}
-            ]}]);
-        } else {
-            body["messages"] = json!([{"role":"user","content":[
-                {"type":"text","text":prompt},
-                {"type":"image_url","image_url":{"url":self.uri}}
-            ]}]);
         }
+        body[key] = json!([{"role":"user"}]);
+        body[key][0]["content"] = messages::image_content(
+            provider,
+            &self.data["prompt"],
+            std::slice::from_ref(&self.uri),
+        );
         body
     }
 
@@ -99,7 +95,7 @@ impl Figure {
         let client = transport::client(&self.data)?;
         let provider = self.data["provider"].as_str().ok_or("未知的模型接口")?;
         let mut decoder = Decoder::new(provider);
-        transport::stream(&client, &self.url, self.payload(), |mut frame| {
+        transport::stream(&client, &self.url, self.payload(), true, |mut frame| {
             if provider == "openai" {
                 join_text_parts(&mut frame)?;
             }

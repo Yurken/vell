@@ -12,12 +12,14 @@ export function ToolApproval() {
           {request.server} · {request.tool}
         </strong>
         <pre className="mcp-json">{JSON.stringify(request.arguments, null, 2)}</pre>
-        <p className="muted">允许后会将以上参数发送给该服务，结果将返回当前模型。</p>
+        <p className="hint" id="tool-use-hint">
+          <strong>以上参数将发送给该服务。</strong>调用结果会返回当前模型。
+        </p>
         <div className="actions">
           <button className="btn" data-focus onClick={() => decide(false)}>
             拒绝
           </button>
-          <button className="btn primary" onClick={() => decide(true)}>
+          <button className="btn primary" aria-describedby="tool-use-hint" onClick={() => decide(true)}>
             允许一次
           </button>
         </div>

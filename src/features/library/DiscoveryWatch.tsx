@@ -69,7 +69,7 @@ export function DiscoveryWatch({ project, loading, open, allowOnline, onSettings
       <div className="row wrap lib-watch">
         {allowOnline ? (
           <>
-            <span className="muted fill">仅向 Crossref 发送检索词</span>
+            <span className="hint fill">仅向 Crossref 发送检索词</span>
             {failed.length > 0 && (
               <button
                 className="btn"

@@ -133,8 +133,17 @@ test('独立窗口保留对话拖放与提示，锁定时同步关闭', async ({
   await page.mouse.move(220, 300)
   await button(popup, '新对话').hover()
   await expect(popup.getByRole('tooltip')).toHaveText('新对话')
+  await button(popup, '上下文用量').click()
+  await expect(popup.getByRole('tooltip')).toHaveText('连接模型后显示上下文用量')
+  await expect(popup.getByRole('tooltip')).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await dropAttachment(popup)
+  await question(popup).press('/')
+  await expect(popup.getByRole('searchbox', { name: '搜索技能' })).toBeFocused()
+  await expect(page.getByRole('dialog', { name: '选择技能' })).toHaveCount(0)
+  await popup.keyboard.press('Escape')
+  await expect(question(popup)).toBeFocused()
+  await expect(button(popup, '移除 对照.md')).toBeVisible()
   await Promise.all([
     popup.waitForEvent('close'),
     page.evaluate(() => window.dispatchEvent(new Event('vell-cover'))),

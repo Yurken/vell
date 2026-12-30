@@ -93,17 +93,22 @@ export function SkillEditor({ editing, creating, common, personal, cancel, save 
           </select>
         </label>
       </div>
-      <label>
-        模板内容
-        <textarea
-          className="field"
-          rows={7}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="将所选段落翻译为{{目标语言}}，保留引用和公式。"
-        />
-      </label>
-      <p className="muted">{'用 {{变量名}} 标记待填内容。最多 32 个变量、64,000 字符。'}</p>
+      <div className="field-group">
+        <label>
+          模板内容
+          <textarea
+            className="field"
+            rows={7}
+            aria-describedby="template-hint"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="将所选段落翻译为{{目标语言}}，保留引用和公式。"
+          />
+        </label>
+        <p className="hint" id="template-hint">
+          用 <strong>{'{{变量名}}'}</strong> 标记待填内容。最多 32 个变量、64,000 字符。
+        </p>
+      </div>
       {same && (
         <p role="alert" className="red">
           此范围已有同名模板，请换一个名称。

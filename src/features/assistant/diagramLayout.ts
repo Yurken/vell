@@ -1,4 +1,4 @@
-import { emptyDiagram, newEdge, newNode, sheetWidth, type Diagram } from '../plots/diagram'
+import { canvasWidth, emptyDiagram, newEdge, newNode, type Diagram } from '../plots/diagram'
 import type { DiagramInput } from './visualProposal'
 
 // Work backwards from the outputs. A link to a node still on the traversal
@@ -66,7 +66,10 @@ function wrap(text: string, width: number) {
   return lines.join('\n')
 }
 
-export function layoutDiagram(input: DiagramInput): Diagram {
+export function layoutDiagram(
+  input: DiagramInput,
+  size: Partial<Pick<Diagram, 'canvasWidth' | 'height'>> = {},
+): Diagram {
   const levels = layers(input)
   let layout = arrange(levels)
   // Very wide fan-outs would make the modules unreadably small. Preserve
@@ -74,14 +77,17 @@ export function layoutDiagram(input: DiagramInput): Diagram {
   if (layout.rows > 5) layout = arrange(levels.flat().map((id) => [id]))
   const { slots, columns, rows } = layout
   const diagram = emptyDiagram(input.title)
-  const h = 84
-  const verticalPadding = 126
-  // Keep a 74 px gap between rows to leave space for labelled elbows.
-  diagram.height = Math.min(800, Math.max(300, verticalPadding + rows * h + (rows - 1) * 74))
-  const dx = Math.min(450, 990 / columns)
+  if (size.canvasWidth !== undefined) diagram.canvasWidth = size.canvasWidth
+  const sheetWidth = canvasWidth(diagram)
+  // Leave space for labelled elbows. Fit new modules to a custom sheet at
+  // creation time only. Resizing an existing drawing preserves its geometry.
+  diagram.height = size.height ?? Math.min(800, Math.max(300, 126 + rows * 84 + (rows - 1) * 74))
+  const h = Math.min(84, Math.max(20, Math.floor(diagram.height / (rows * 1.5))))
+  const verticalPadding = Math.min(126, Math.floor((diagram.height - rows * h) * 0.65))
+  const dx = Math.min(450, (sheetWidth - 10) / columns)
   // Leave room for a return path and its caption at either edge.
   const dy = (diagram.height - h - verticalPadding) / Math.max(1, rows - 1)
-  const w = Math.min(260, Math.round(dx * 0.64))
+  const w = Math.max(20, Math.min(260, Math.round(dx * 0.64)))
   const margin = (sheetWidth - (columns - 1) * dx - w) / 2
   diagram.nodes = input.nodes.map((label, i) => {
     const { column, row } = slots[i]

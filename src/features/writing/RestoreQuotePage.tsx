@@ -29,7 +29,7 @@ function TextSelection({ paper, target, done, bytes }: Props & { bytes: Uint8Arr
       ) : selected ? (
         <blockquote className="quote restore-quote-preview">{selected.quote}</blockquote>
       ) : (
-        <span className="muted">请在本页选取对应的原句。</span>
+        <span className="hint">请在本页选取对应的原句。</span>
       )}
       <div className="actions">
         <CancelEdit />

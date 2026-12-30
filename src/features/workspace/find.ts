@@ -8,6 +8,7 @@ const labels = {
   mindmap: '思维导图',
   write: '写作',
   experiments: '实验',
+  git: 'Git 仓库',
   plots: '绘图',
   submission: '投稿',
   matrix: '文献对比',

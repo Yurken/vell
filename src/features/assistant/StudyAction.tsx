@@ -23,7 +23,9 @@ export function StudyAction({ message, project, edit, pick, openSource }: Props)
         恢复已移除的文献
       </button>
     ) : (
-      <p className="muted">原文献不在项目中，无法保留研读。</p>
+      <p className="hint">
+        原文献不在项目中，<strong>无法保留研读。</strong>
+      </p>
     )
   }
   const saved = paper.studies?.some((item) => item.id === message.id)

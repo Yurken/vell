@@ -108,7 +108,12 @@ export function AnnotationControls({ tools }: { tools: AnnotationTools }) {
         <Images />
       </ToolbarIcon>
       <div className="fill" />
-      <ToolbarIcon label="撤销标注" disabled={!tools.canUndo} onClick={tools.undo}>
+      <ToolbarIcon
+        label="撤销标注"
+        aria-keyshortcuts="Control+Z Meta+Z"
+        disabled={!tools.canUndo}
+        onClick={tools.undo}
+      >
         <Undo2 />
       </ToolbarIcon>
       <ToolbarIcon

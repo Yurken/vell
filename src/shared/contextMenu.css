@@ -19,6 +19,9 @@
 .context-menu button.red {
   color: var(--red);
 }
+.context-menu button .menu-check {
+  margin-left: auto;
+}
 .context-menu [role='separator'] {
   height: 1px;
   background: var(--line);

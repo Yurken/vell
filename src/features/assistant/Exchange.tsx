@@ -2,7 +2,7 @@ import { resumable, receiptLabel } from './checkpoints'
 import { useAnswerActions } from './useAnswerActions'
 import { modelLabel } from './profiles'
 import { completeAnswer } from './answerPlan'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { PlanAction } from './PlanAction'
 import { UnsentQuestion } from './QuestionHandoff'
 import { MemoryEditor } from './Memory'
@@ -19,6 +19,7 @@ import type { Hit } from '../workspace/shared'
 import type { Assistant } from './useAssistant'
 
 const EvidencePicker = lazy(() => import('./EvidencePicker'))
+const PartialDiagram = lazy(() => import('../plots/DiagramSvg').then((m) => ({ default: m.DiagramSvg })))
 const VisualAction = lazy(() => import('./VisualAction'))
 const MaterialReview = lazy(() =>
   import('../submission/MaterialReview').then((m) => ({ default: m.MaterialReview })),
@@ -40,6 +41,23 @@ type Props = {
   onInsert: (item: Insert) => void
 }
 
+// Tick only the label. Redrawing a large SVG or reparsing the reply on each tick is expensive.
+function RequestTime({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const seconds = Math.floor((now - since) / 1000)
+  if (seconds < 1) return null
+  return (
+    <span className="cut muted chat-usage" role="timer">
+      本轮用时 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}
+      {seconds % 60} 秒
+    </span>
+  )
+}
+
 export function Exchange(props: Props) {
   if (props.message.unsent) return <UnsentQuestion message={props.message} assistant={props.assistant} />
   return <SentExchange {...props} />
@@ -57,6 +75,7 @@ function SentExchange({
   onInsert,
 }: Props) {
   const answer = useRef<HTMLDivElement>(null)
+  const drawing = m.busy && a.drawingPreview?.id === m.id ? a.drawingPreview : undefined
   const [saving, setSaving] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const { choose, choosing, close, note, insert } = useAnswerActions(m, onNote, onInsert)
@@ -78,6 +97,7 @@ function SentExchange({
             {modelLabel(m)}
           </span>
         )}
+        {m.busy && m.created != null && <RequestTime since={m.created} />}
         {!m.busy && (m.model || m.usage) && (
           <span
             className="cut muted chat-usage"
@@ -89,36 +109,12 @@ function SentExchange({
           </span>
         )}
       </div>
-      {(m.context || m.coverage) && (
+      {m.coverage && (
         <details className="task-stats">
           <summary>
-            {m.context &&
-              '上下文约 ' +
-                Math.round((100 * (m.context.used ?? m.context.estimated)) / m.context.capacity) +
-                '%'}
-            {m.coverage &&
-              (m.context ? ' · ' : '') +
-                '已读取 ' +
-                m.coverage.pages.length +
-                ' / ' +
-                m.coverage.total +
-                ' 处原文'}
+            已读取 {m.coverage.pages.length} / {m.coverage.total} 处原文
           </summary>
-          {m.context && (
-            <>
-              <p>
-                {m.context.used != null ? '最近一次请求' : '问题与历史'}约{' '}
-                {(m.context.used ?? m.context.estimated).toLocaleString()} /{' '}
-                {m.context.capacity.toLocaleString()} Token
-              </p>
-              <p>
-                近期问答 {m.context.history} 轮
-                {m.context.summarized > 0 && ' · 早期摘要 ' + m.context.summarized + ' 轮'}
-                {!!m.context.pruned && ' · 另精简 ' + m.context.pruned + ' 项'}
-              </p>
-            </>
-          )}
-          {m.coverage && <p>仅统计工具已读取的原文位置，检索片段不计入。</p>}
+          <p>仅统计工具已读取的原文位置，检索片段不计入。</p>
         </details>
       )}
       {m.tools?.length && (
@@ -149,7 +145,18 @@ function SentExchange({
           })}
         </details>
       )}
-      {m.busy && (a.progress || !m.answer) && (
+      {drawing && (
+        <div className="drawing-progress-preview">
+          <p className="muted" role="status">
+            {drawing.part ? '已收到第 ' + drawing.part + ' 批' : '已收到完整草图'} ·{' '}
+            {drawing.diagram.nodes.length} 个元素 · {drawing.diagram.edges.length} 条连线
+          </p>
+          <Suspense fallback={null}>
+            <PartialDiagram diagram={drawing.diagram} />
+          </Suspense>
+        </div>
+      )}
+      {m.busy && !drawing && (a.progress || !m.answer) && (
         <p role="status" className="muted">
           {a.progress
             ? '正在' + a.progress + '…'
