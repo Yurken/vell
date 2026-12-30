@@ -97,6 +97,10 @@ async function bridge(page: Page) {
               sessionStorage.setItem('ppt-size', String(data.length))
               return true
             }
+            if (command === 'stop_assistant') {
+              window.dispatchEvent(new Event('fixture-next-drawing'))
+              return
+            }
             if (command !== 'start_assistant') throw Error(command)
             const { request } = args
             calls.push(request)
@@ -342,16 +346,25 @@ async function bridge(page: Page) {
               await new Promise<void>((resolve) =>
                 window.addEventListener('fixture-next-drawing', () => resolve(), { once: true }),
               )
+              const heading = frame.drawing + '\nN heading 20 20 450 45 0 - 315590 24 ffffff b Encoder'
+              if (request.prompt.includes('逐步')) {
+                emit({
+                  type: 'tool',
+                  name: 'propose_drawing',
+                  drawingPart: 2,
+                  visual: { ...frame, drawing: heading },
+                })
+                await new Promise<void>((resolve) =>
+                  window.addEventListener('fixture-next-drawing', () => resolve(), { once: true }),
+                )
+              }
               emit({
                 type: 'tool',
                 name: 'propose_drawing',
                 visual: {
-                  title: '按图复刻',
-                  width: 800,
-                  height: 450,
+                  ...frame,
                   drawing: [
-                    'G encoder 20 20 450 350 10 111111 ffffff',
-                    'N heading 20 20 450 45 0 - 315590 24 ffffff b Encoder',
+                    heading,
                     'G block 40 90 400 200 8 001122 ffffff',
                     'N input 80 150 130 60 8 112244 ffefee 20 111111 r Input',
                     'P chart bars 290 150 80 60 115599 20 80 55',
@@ -945,6 +958,8 @@ test('参考图只生成可编辑的预览，取消不写入，确认后可双�
   await expect(page.locator('.chat-images img').first()).toBeVisible()
   await send(page, '按参考图重绘')
   await expect(page.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
+  await button(page, '关闭绘图预览').click()
+  await expect(page.locator('.drawing-live')).toHaveCount(0)
   const preview = page.getByRole('button', { name: /预览示意图/ })
   await expect(preview).toBeVisible()
   await preview.click()
@@ -968,6 +983,41 @@ test('参考图只生成可编辑的预览，取消不写入，确认后可双�
   expect((await project(page)).plots).toHaveLength(1)
 })
 
+test('附图绘制在主画布逐批更新，停止忽略迟到批次，确认直接编辑且不重复回放', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  await page.locator('#left').getByRole('button', { name: '绘图', exact: true }).click()
+  const board = page.getByLabel('绘图画布', { exact: true })
+  await expect(board).toBeVisible()
+  const live = page.locator('#middle').getByRole('region', { name: '实时绘图预览' })
+  const begin = async () => {
+    await pastePictures(question(page))
+    await expect(page.locator('.chat-images img').first()).toBeVisible()
+    await send(page, '原样复刻所附图片')
+    await expect(live).toContainText('第 1 批')
+    await expect(live).toContainText('1 个元素')
+    await expect(board).toBeHidden()
+  }
+  await begin()
+  await live.getByRole('button', { name: '取消绘制' }).click()
+  await expect(live).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-finish-drawing')))
+  await expect(page.locator('.exchange').last()).toContainText('任务已停止')
+  await expect(board).toBeVisible()
+  expect((await project(page)).plots ?? []).toHaveLength(0)
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1060, height: 720 })
+  await begin()
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-next-drawing')))
+  await expect(live.getByRole('img', { name: '按图复刻' })).toContainText('Input')
+  await expect(live).toContainText('2 条连线')
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-finish-drawing')))
+  await live.getByRole('button', { name: '新建画布并打开' }).press('Enter')
+  await expect(page.locator('.drawing-live')).toHaveCount(0)
+  await expect(button(page, '模块 · Input')).toBeVisible()
+  expect((await project(page)).plots).toHaveLength(1)
+})
+
 test('原图重绘保留组件、文字与嵌套分区，双击改字、拖动标题带走子组和连线，取消不写入', async ({ page }) => {
   await setup(page)
   await bridge(page)
@@ -978,21 +1028,42 @@ test('原图重绘保留组件、文字与嵌套分区，双击改字、拖动�
     .getByLabel('选择对话图片')
     .setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: bytes })
   await expect(page.locator('.chat-images img').first()).toBeVisible()
-  await send(page, '原样复刻所附图片')
+  await send(page, '原样复刻所附图片，逐步绘制')
   await expect(page.getByRole('dialog', { name: '发送预览' })).toHaveCount(0)
   await expect(page.locator('.drawing-progress-preview')).toContainText('已收到第 1 批')
-  await expect(page.locator('.drawing-progress-preview svg')).toBeVisible()
+  const live = page.locator('#middle').getByRole('region', { name: '实时绘图预览' })
+  await expect(live.getByRole('img', { name: '按图复刻' })).toBeVisible()
+  await expect(live).toContainText('等待下一批图元')
+  await expect(live).toContainText('第 1 批')
+  await expect(live).toContainText('1 个元素')
+  await expect(live.getByRole('button', { name: '新建画布并打开' })).toHaveCount(0)
   await expect(page.getByRole('timer')).toContainText('本轮用时')
   expect((await project(page)).plots ?? []).toHaveLength(0)
+  await live.getByRole('button', { name: '暂停绘制' }).click()
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-next-drawing')))
   const progress = page.locator('.drawing-progress-preview')
+  await expect(progress).toContainText('已收到第 2 批')
+  await expect(live).toContainText('第 2 批')
+  const scene = live.getByRole('img', { name: '按图复刻' })
+  await expect(scene).not.toContainText('Encoder')
+  await live.getByRole('button', { name: '绘制下一步' }).click()
+  await expect(scene).toContainText('Encoder')
+  await live.getByRole('button', { name: '继续绘制' }).click()
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-next-drawing')))
   await expect(progress).toContainText('已收到完整草图')
   await expect(progress).toContainText('2 条连线')
-  await expect(progress.locator('svg')).toBeVisible()
+  await expect(scene).toContainText('Output')
+  await expect(scene).toContainText('Encoder')
+  await expect(live).toContainText('2 条连线')
+  await expect(live.getByRole('button', { name: '新建画布并打开' })).toHaveCount(0)
+  expect((await project(page)).plots ?? []).toHaveLength(0)
   await expect(page.getByRole('button', { name: /预览示意图/ })).toHaveCount(0)
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-finish-drawing')))
   await expect(progress).toHaveCount(0)
   await expect(page.getByRole('timer')).toHaveCount(0)
+  await expect(live).toContainText('草图已完成')
+  await live.getByRole('button', { name: '关闭绘图预览' }).click()
+  await expect(live).toHaveCount(0)
   const preview = page.getByRole('button', { name: /预览示意图/ })
   await preview.click()
   const sheet = page.getByRole('dialog').getByRole('img', { name: '按图复刻' })

@@ -36,6 +36,39 @@ const png =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 const render = (diagram: Diagram) => renderToStaticMarkup(<DiagramSvg diagram={diagram} />)
 
+it('附图分批预览复用已绘图元，新增模块插在独立文字下方仍保持绑定和换行', () => {
+  const ids: string[] = []
+  const input = {
+    title: '分批示意图',
+    width: 800,
+    height: 600,
+    drawing: [
+      'G region 20 20 500 400 8 112233 ffffff',
+      'T @title 200 100 20 112233 b Graph\\nNeural\\nNetwork',
+    ].join('\n'),
+  }
+  const before = drawDiagram(input, new Map(), undefined, ids)
+  const title = before.nodes[1]
+  expect(title.label).toBe('Graph\nNeural\nNetwork')
+  expect(title.h).toBeGreaterThan(70)
+  expect(title.w).toBeLessThan(110)
+  const target = drawDiagram(
+    {
+      ...input,
+      drawing:
+        input.drawing +
+        '\nN block 160 200 80 45 5 112233 ffffff 18 112233 r Block\nE title.B block.T 123456 2',
+    },
+    new Map(),
+    undefined,
+    ids,
+  )
+  expect(target.nodes[2]).toEqual(title)
+  expect(target.edges[0]).toMatchObject({ from: title.id, to: target.nodes[1].id })
+  expect(new DrawingQueue({ target, before, pending: true }, 1).total).toBe(2)
+  expect(drawDiagram(input).nodes[1].id).not.toBe(title.id)
+})
+
 it('结构化重绘保留层级、标签、图表和端口，跨组移动、复制与备份不丢失连接', () => {
   const input = {
     title: '结构',

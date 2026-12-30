@@ -6,6 +6,7 @@ import type { ScopedRequest } from './corpus'
 import { applyEvent, type Event } from './taskEvents'
 import { drawDiagram } from '../plots/drawing'
 import type { Diagram } from '../plots/diagram'
+import { currentLocation, navigate, remember } from '../workspace/shared'
 import { streamingReply } from '../workspace/edits'
 import { saveRunChoices } from './runEvidence'
 import { saveReplyTarget } from '../submission/replyOrigin'
@@ -61,13 +62,18 @@ export function useTask(
     undefined,
   )
   const [progress, setProgress] = useState('')
-  const [drawingPreview, preview] = useState<{ id: string; part?: number; diagram: Diagram }>()
+  const [draft, preview] = useState<{ id: string; part?: number; diagram: Diagram; before?: Diagram }>()
+  const owner = draft && project.messages.find((m) => m.id === draft.id && m.sessionId === project.sessionId)
+  const proposal = owner?.visuals?.find((v) => v.kind === 'diagram')
+  const drawingPreview =
+    owner && !owner.error && (owner.busy || (proposal && !proposal.savedId)) ? draft : undefined
   const ready = !!settings.baseUrl && !!settings.model && !validateSettings(settings, [apiKey])
   const running = project.messages.find((m) => m.busy)
   const stop = async () => {
     const task = pending.current
     if (!task || task.stopping) return
     task.stopping = true
+    preview(undefined)
     task.controller.abort()
     finishTool(task.id)
     try {
@@ -121,6 +127,7 @@ export function useTask(
       !!access?.history.size &&
       eligibleMessages(project, access.history).some((m) => access.history.has(m.id))
     pending.current = task
+    preview(undefined)
     const reply = replyOrigin && saveReplyTarget(replyOrigin)
     const choices = saveRunChoices(selectedRuns)
     // A local link back to an experiment or a web capture is not an attribution
@@ -185,6 +192,8 @@ export function useTask(
     let received = false
     let inspected = !grant?.corpus
     let drawingPart = 0
+    const lineIds: string[] = []
+    let before: Diagram | undefined
     channel.onmessage = (e) => {
       if (received || e.taskId !== id || e.projectId !== project.id || e.sessionId !== session) return
       if (e.type === 'workspace_call' || e.type === 'workspace_result') {
@@ -225,9 +234,19 @@ export function useTask(
           try {
             // The provider can take several more seconds to compose the final
             // answer. Keep the full picture on screen until it is ready.
-            const diagram = drawDiagram(e.visual)
+            const diagram = drawDiagram(e.visual, new Map(), undefined, lineIds)
+            if (!before && images.length && project.view !== 'plots') {
+              // Show the first batch in the workspace, but don't pull someone back
+              // if they have moved to a different tab while the model was thinking.
+              edit((p) => {
+                if (p.view !== project.view || p.sessionId !== session) return
+                const from = currentLocation(p)
+                if (navigate(p, { tab: 'plots' })) remember(p, from)
+              })
+            }
             drawingPart = part ?? 0
-            preview({ id, part, diagram })
+            preview({ id, part, diagram, before })
+            before = diagram
           } catch {
             // applyEvent reports an invalid final proposal to the user.
             if (part === undefined) preview(undefined)
@@ -327,7 +346,9 @@ export function useTask(
     } finally {
       task.controller.abort()
       setProgress('')
-      preview(undefined)
+      // A finished draft stays on the canvas for review. Only the explicit
+      // save action can create a project plot.
+      if (!received || task.stopping || drawingPart) preview(undefined)
       if (read.remember(inherited) && !task.stopping) scope?.remember(id)
       finishTool(id)
       clearTimeout(timer)
@@ -346,5 +367,5 @@ export function useTask(
       if (pending.current === task) pending.current = undefined
     }
   }
-  return { run, running, stop, ready, progress, drawingPreview }
+  return { run, running, stop, ready, progress, drawingPreview, dismissDrawing: () => preview(undefined) }
 }

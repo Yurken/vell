@@ -43,7 +43,12 @@ const sides: Record<string, Port> = { L: 'left', R: 'right', T: 'top', B: 'botto
 
 // Only the editor issues IDs. Model names live for one drawing request, so
 // they can never refer to a node on another canvas or an unrelated request.
-export function drawDiagram(input: unknown, names: DrawingNames = new Map(), previous?: Diagram) {
+export function drawDiagram(
+  input: unknown,
+  names: DrawingNames = new Map(),
+  previous?: Diagram,
+  lineIds?: string[],
+) {
   if (!input || typeof input !== 'object') throw Error('请选择 Vell 绘图文件。')
   const { title, width, height, drawing } = input as Record<string, unknown>
   if (
@@ -99,6 +104,7 @@ export function drawDiagram(input: unknown, names: DrawingNames = new Map(), pre
     }
     const point = (i: number): Point => [length(args[i]), length(args[i + 1], height)]
     const named = ['N', 'G', 'P'].includes(op)
+    const shapeCommand = named || ['B', 'O', 'I'].includes(op)
     const ref = named
       ? args.shift()
       : ['T', 'O', 'I', 'B'].includes(op) && args[0]?.startsWith('@')
@@ -129,7 +135,7 @@ export function drawDiagram(input: unknown, names: DrawingNames = new Map(), pre
       const [cx, cy] = point(0)
       const size = length(args[2])
       const style = args[4] as Graphic['style']
-      const label = args.slice(5).join(' ')
+      const label = args.slice(5).join(' ').replaceAll('\\n', '\n')
       check(
         style &&
           ['r', 'i', 'b', 'v'].includes(style) &&
@@ -140,9 +146,11 @@ export function drawDiagram(input: unknown, names: DrawingNames = new Map(), pre
         '文字或字号无效',
       )
       const bold = style === 'b'
-      const advance = Math.max(2, textWidth(label, size, bold) + size * 0.42)
-      const w = Math.min(sheetWidth, style === 'v' ? size * 1.32 : advance)
-      const h = Math.min(d.height, style === 'v' ? advance : size * 1.32)
+      const lines = label.split('\n')
+      const advance = Math.max(2, ...lines.map((line) => textWidth(line, size, bold) + size * 0.42))
+      const across = size * 1.32 * lines.length
+      const w = Math.min(sheetWidth, style === 'v' ? across : advance)
+      const h = Math.min(d.height, style === 'v' ? advance : across)
       text.push({
         ...newNode('text', clamp(cx - w / 2, sheetWidth - w), clamp(cy - h / 2, d.height - h)),
         w,
@@ -152,7 +160,7 @@ export function drawDiagram(input: unknown, names: DrawingNames = new Map(), pre
         bold,
         graphic: { kind: 'type', style, stroke: color(args[3]), fill: 'none' },
       })
-    } else if (named || ['B', 'O', 'I'].includes(op)) {
+    } else if (shapeCommand) {
       const icon = op === 'I'
       const plot = op === 'P'
       const module = op === 'N'
@@ -238,7 +246,12 @@ export function drawDiagram(input: unknown, names: DrawingNames = new Map(), pre
       check(e.weight >= 0.1 && e.weight <= 20 && validConnection(e), '线宽或端点无效')
       d.edges.push(e)
     }
-    if (ref) names.set(ref, (op === 'T' ? text : d.nodes).at(-1)!.id)
+    // A proposal re-sends all validated lines with each batch. Keep the IDs of
+    // the original lines even when new shapes are inserted below the text layer.
+    const layer = op === 'T' ? text : shapeCommand ? d.nodes : d.edges
+    const item = layer.at(-1)!
+    if (lineIds) item.id = lineIds[index] ??= item.id
+    if (ref) names.set(ref, item.id)
     check(d.nodes.length + text.length <= nodeLimit && d.edges.length <= edgeLimit, '超出画布容量')
   }
   // Tight labels can be wider in another system font. Only constrain text

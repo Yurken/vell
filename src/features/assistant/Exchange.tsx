@@ -151,9 +151,11 @@ function SentExchange({
             {drawing.part ? '已收到第 ' + drawing.part + ' 批' : '已收到完整草图'} ·{' '}
             {drawing.diagram.nodes.length} 个元素 · {drawing.diagram.edges.length} 条连线
           </p>
-          <Suspense fallback={null}>
-            <PartialDiagram diagram={drawing.diagram} />
-          </Suspense>
+          {p.view !== 'plots' && (
+            <Suspense fallback={null}>
+              <PartialDiagram diagram={drawing.diagram} />
+            </Suspense>
+          )}
         </div>
       )}
       {m.busy && !drawing && (a.progress || !m.answer) && (
@@ -168,11 +170,17 @@ function SentExchange({
       {m.answer && <AnswerMarkdown ref={answer} text={m.answer} />}
       {!m.busy &&
         !m.error &&
-        m.visuals?.map((proposal) => (
-          <Suspense key={proposal.kind} fallback={<p>{proposal.input.title}</p>}>
-            <VisualAction proposal={proposal} message={m} project={p} edit={edit} pick={pick} />
-          </Suspense>
-        ))}
+        m.visuals?.map((proposal) =>
+          proposal.kind === 'diagram' && p.view === 'plots' && a.drawingPreview?.id === m.id ? (
+            <p key={proposal.kind} className="muted">
+              草图已显示在主画布上，确认后即可编辑。
+            </p>
+          ) : (
+            <Suspense key={proposal.kind} fallback={<p>{proposal.input.title}</p>}>
+              <VisualAction proposal={proposal} message={m} project={p} edit={edit} pick={pick} />
+            </Suspense>
+          ),
+        )}
       <AnswerSources
         project={p}
         message={m}

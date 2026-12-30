@@ -2,7 +2,7 @@
 G id x y w h 圆角半径 边框 填充 [dash] 定义可整体移动的分区。先大后小，内部组件自动归属最小包围分区。无边框的组合用透明 G。标题另用 N 或 T。
 N id x y w h 圆角半径 边框 填充 字号 字色 样式 文字内容 为自带可编辑居中文字的模块。半径换成 o 表示椭圆。样式用 r 常规、b 加粗、i 斜体。多行标签内部用字面 \n 换行。色条标题、运算符、带字节点也用 N。
 E 起点id.端口 终点id.端口 颜色 线宽 [折点x 折点y ...] 为绑定两端的箭头，端口用 L R T B 表示左、右、上、下，省略 .端口 则自动。可加 0 至 8 个中间折点，不含端点。
-T 中心x 中心y 字号 颜色 样式 文字内容 为独立文字、公式或图例，可用 Unicode 上下标，样式另支持 v 逆时针旋转90度。
+T 中心x 中心y 字号 颜色 样式 文字内容 为独立文字、公式或图例，多行用字面 \n 换行，可用 Unicode 上下标，样式另支持 v 逆时针旋转90度。
 I 图标名 x y w h 颜色。可用 document, clock, search, extract, cylinder, embedding, stack, vector, network, matrix, product, sum, bars, clusters, crown, attention, transformer, lora。vector 是分段波形向量，embedding 是立体条，stack 是多层立体条。图标标签另用 T。
 P id 图表类型 x y w h 颜色 高度1 高度2 ... 是单个图表组件。类型用 bars 或 line。2–64 个 0 到 100 的相对高度，按图形轮廓等距采样，不表示测量值。
 B x y w h 圆角半径 边框 填充 [dash] 为底层矩形。O x y w h 边框 填充 [dash] 为椭圆。T、I、O、B 后可插入 @id 供 E 连接。

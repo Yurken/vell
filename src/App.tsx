@@ -266,7 +266,7 @@ function WorkArea({
             )}
             {view === 'plots' && (
               <Suspense fallback={<div className="empty">正在打开绘图…</div>}>
-                <Plots {...common} />
+                <Plots {...common} assistant={assistant} />
               </Suspense>
             )}
             {view === 'submission' && (

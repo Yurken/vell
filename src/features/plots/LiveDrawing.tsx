@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FastForward, Pause, Play, StepForward, X, MousePointer2, Sparkles } from 'lucide-react'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { canvasWidth, clamp, tones, nodeLimit, edgeLimit, type Diagram } from './diagram'
@@ -110,14 +110,21 @@ function Pointer({ step, time, sheet }: { step: Motion; time: number; sheet: Dia
   )
 }
 
+type ProposalSession = Pick<DrawingSession, 'queue' | 'options' | 'finish'> & {
+  preview: { part?: number; ready: boolean; save: () => void }
+}
+
 export function LiveDrawing({
   session,
   notify,
 }: {
-  session: DrawingSession
+  session: DrawingSession | ProposalSession
   notify: (message: string) => void
 }) {
   const { queue, finish } = session
+  const preview = 'preview' in session ? session.preview : undefined
+  const stream = 'preview' in session ? undefined : session
+  const finishStream = stream?.finish
   const [options, setOptions] = useState(session.options)
   const [paused, pause] = useState(session.options.speed === 0 && !!queue.job.replay)
   const [frame, setFrame] = useState({
@@ -129,35 +136,49 @@ export function LiveDrawing({
   const clock = useRef(0)
   const root = useRef<HTMLDivElement>(null)
   const replay = !!queue.job.replay
+  const previousQueue = useRef(queue)
+  useLayoutEffect(() => {
+    if (previousQueue.current === queue) return
+    // The new batch keeps the user's cursor count and playback controls.
+    previousQueue.current = queue
+    queue.changeCount(options.cursors)
+    clock.current = 0
+    setFrame({ time: 0, sheet: queue.sheet, batch: queue.batch, done: queue.completed })
+  }, [queue, options.cursors])
   useEffect(() => {
+    if (!finishStream) return
     const parent = root.current!
     parent.focus({ preventScroll: true })
     return () => {
       queueMicrotask(() => {
-        if (!parent.isConnected && !currentDrawing()?.manual) finish()
+        if (!parent.isConnected && !currentDrawing()?.manual) finishStream()
       })
     }
-  }, [finish])
+  }, [finishStream])
   useEffect(() => {
     if (paused || !queue.batch.length) return
     if (!options.speed) {
       while (queue.batch.length) queue.advance()
-      if (!queue.job.pending) return finish(queue.result())
+      if (!queue.job.pending) return stream?.finish(queue.result())
       setFrame({ time: 0, sheet: queue.sheet, batch: queue.batch, done: queue.completed })
       return
     }
+    // Keep the on-canvas preview close to the provider, even for dense figures.
+    const duration = !stream
+      ? Math.min(queue.duration, (3500 * queue.cursors) / Math.max(queue.total, 1))
+      : queue.duration
     let tick = 0,
       previous = performance.now()
     function step(now: number) {
       // Avoid fast-forwarding past the drawing after a hidden window resumes.
       if (now - previous >= (queue.total > 150 ? 30 : 15)) {
-        clock.current += (Math.min(100, now - previous) * options.speed) / queue.duration
+        clock.current += (Math.min(100, now - previous) * options.speed) / duration
         previous = now
         while (clock.current >= 1 && queue.batch.length) {
           clock.current -= 1
           queue.advance()
         }
-        if (!queue.batch.length && !queue.job.pending) return finish(queue.result())
+        if (!queue.batch.length && !queue.job.pending) return stream?.finish(queue.result())
         if (!queue.batch.length) clock.current = 0
         setFrame({ time: clock.current, sheet: queue.sheet, batch: queue.batch, done: queue.completed })
         if (!queue.batch.length) return
@@ -166,7 +187,7 @@ export function LiveDrawing({
     }
     tick = requestAnimationFrame(step)
     return () => cancelAnimationFrame(tick)
-  }, [paused, options, queue, finish, session])
+  }, [paused, options, queue, stream])
   function advance() {
     if (!queue.batch.length) return
     queue.advance()
@@ -192,10 +213,15 @@ export function LiveDrawing({
   const batch = frame.batch.length ? frame.batch : queue.batch
   const waiting = !batch.length && queue.job.pending
   const stage = intermediate(sheet, batch, time)
-  const progress = (done + batch.length * time) / queue.total
+  const progress = (done + batch.length * time) / Math.max(queue.total, 1)
   const first = batch[0]
+  const idleLabel = preview?.ready
+    ? '草图已完成'
+    : preview && !preview.part
+      ? '正在整理结果'
+      : '等待下一批图元'
   const label = waiting
-    ? '等待下一批图元'
+    ? idleLabel
     : paused
       ? '已暂停'
       : first?.remove
@@ -215,7 +241,7 @@ export function LiveDrawing({
       ref={root}
       className="plot-editor drawing-live"
       role="region"
-      aria-label={replay ? '绘图回放' : 'Vell 正在绘图'}
+      aria-label={preview ? '实时绘图预览' : replay ? '绘图回放' : 'Vell 正在绘图'}
       tabIndex={0}
       onKeyDown={(e) => {
         if ((e.target as Element).closest('input,select') || e.nativeEvent.isComposing) return
@@ -228,7 +254,7 @@ export function LiveDrawing({
     >
       <div className="plot-bar row">
         <Sparkles aria-hidden />
-        <strong>Vell {replay ? '回放' : '绘图'}</strong>
+        <strong>Vell {preview ? '绘图预览' : replay ? '回放' : '绘图'}</strong>
         <span className="vr" />
         <span className="fill cut">{queue.job.target.name}</span>
         <DrawingControls value={options} change={change} replay={replay} />
@@ -269,22 +295,48 @@ export function LiveDrawing({
               <span className="drawing-phase">{label}</span>
             </>
           )}
-          <span className="muted">{queue.job.pending ? '已绘制 ' + done : done + ' / ' + queue.total}</span>
+          <span className="muted">
+            {preview
+              ? (preview.part ? '第 ' + preview.part + ' 批 · ' : '') +
+                sheet.nodes.length +
+                ' 个元素 · ' +
+                sheet.edges.length +
+                ' 条连线'
+              : queue.job.pending
+                ? '已绘制 ' + done
+                : done + ' / ' + queue.total}
+          </span>
         </div>
         <div className="row">
-          <ToolbarIcon
-            label={paused ? '继续绘制' : '暂停绘制'}
-            onClick={togglePause}
-          >
+          <ToolbarIcon label={paused ? '继续绘制' : '暂停绘制'} onClick={togglePause}>
             {paused ? <Play /> : <Pause />}
           </ToolbarIcon>
           <ToolbarIcon label="绘制下一步" disabled={!paused || waiting} onClick={advance}>
             <StepForward />
           </ToolbarIcon>
-          <ToolbarIcon label="立即完成" disabled={queue.job.pending} onClick={() => finish(queue.result())}>
-            <FastForward />
-          </ToolbarIcon>
-          {!replay && (
+          {preview ? (
+            <ToolbarIcon
+              label="显示整批"
+              disabled={waiting}
+              onClick={() => {
+                while (queue.batch.length) queue.advance()
+                clock.current = 0
+                setFrame({ time: 0, sheet: queue.sheet, batch: queue.batch, done: queue.completed })
+              }}
+            >
+              <FastForward />
+            </ToolbarIcon>
+          ) : (
+            <ToolbarIcon label="立即完成" disabled={queue.job.pending} onClick={() => finish(queue.result())}>
+              <FastForward />
+            </ToolbarIcon>
+          )}
+          {preview?.ready && (
+            <button className="btn primary" onClick={preview.save}>
+              新建画布并打开
+            </button>
+          )}
+          {!replay && 'takeOver' in session && (
             <button
               className="btn"
               disabled={!done || sheet.nodes.length > nodeLimit || sheet.edges.length > edgeLimit}
@@ -299,7 +351,10 @@ export function LiveDrawing({
               接管画布
             </button>
           )}
-          <ToolbarIcon label={replay ? '结束回放' : '取消绘制'} onClick={() => finish()}>
+          <ToolbarIcon
+            label={preview?.ready ? '关闭绘图预览' : replay ? '结束回放' : '取消绘制'}
+            onClick={() => finish()}
+          >
             <X />
           </ToolbarIcon>
         </div>

@@ -46,6 +46,8 @@ import { saveDrawing } from '../mcp/domain/visuals'
 import type { DrawingJob, DrawingResult } from './drawingPlan'
 import { emptyDiagram } from './diagram'
 import { LiveDrawing } from './LiveDrawing'
+import { ProposalDrawing } from './ProposalDrawing'
+import type { Assistant } from '../assistant/useAssistant'
 import {
   currentDrawing,
   drawingOptions,
@@ -57,6 +59,7 @@ import {
 import './plots.css'
 
 type Props = {
+  assistant: Pick<Assistant, 'drawingPreview' | 'dismissDrawing' | 'stop'>
   project: Project
   edit: EditProject
   go: Go
@@ -81,7 +84,8 @@ function ProjectPlots(props: Props) {
   const { project, edit, notify } = props
   const session = useSyncExternalStore(subscribeDrawing, currentDrawing)
   const running = session?.projectId === project.id
-  const showingDrawing = running && !session.manual
+  const preview = !session && props.assistant.drawingPreview
+  const showingDrawing = (running && !session.manual) || !!preview
   const page = useRef<HTMLDivElement>(null)
   const wasDrawing = useRef(false)
   useLayoutEffect(() => {
@@ -121,7 +125,19 @@ function ProjectPlots(props: Props) {
   const plot = selected ?? blank
   return (
     <div className="plot-page" ref={page}>
-      {showingDrawing && <LiveDrawing session={session} notify={notify} />}
+      {running && !session.manual && <LiveDrawing session={session} notify={notify} />}
+      {preview && (
+        <ProposalDrawing
+          key={preview.id}
+          preview={preview}
+          project={project}
+          edit={edit}
+          pick={props.pick}
+          notify={notify}
+          dismiss={props.assistant.dismissDrawing}
+          stop={props.assistant.stop}
+        />
+      )}
       <input
         type="file"
         ref={reference}
