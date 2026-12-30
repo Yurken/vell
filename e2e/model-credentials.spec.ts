@@ -168,7 +168,7 @@ for (const [theme, name] of [
   ['light', '亮色'],
   ['dark', '暗色'],
 ]) {
-  test(name + '窄窗口支持鼠标和键盘切换密钥明文，重开默认隐藏', async ({ page }) => {
+  test(name + '窄窗口支持鼠标和键盘切换密钥明文，重开默认隐藏', async ({ page, browserName }) => {
     await setup(page)
     await button(page, name).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -188,7 +188,9 @@ for (const [theme, name] of [
     await key(page).focus()
     await expect(key(page)).toHaveCSS('outline-style', 'none')
     await expect(key(page)).toHaveCSS('box-shadow', 'none')
-    await page.keyboard.press('Tab')
+    // macOS WebKit includes buttons when navigating with Option+Tab.
+    const includeButtons = process.platform === 'darwin' && browserName === 'webkit'
+    await page.keyboard.press(includeButtons ? 'Alt+Tab' : 'Tab')
     await expect(show).toBeFocused()
     await page.keyboard.press('Space')
     await expect(key(page)).toHaveAttribute('type', 'text')
