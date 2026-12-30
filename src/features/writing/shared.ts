@@ -18,6 +18,8 @@ export function currentContent(d: Draft, project: Inventory) {
   const used = new Set(d.blocks.flatMap((b) => [...(b.runId ? [b.runId] : []), ...(b.runIds ?? [])]))
   return {
     title: d.title,
+    ...(d.tex && { tex: { ...d.tex } }),
+    ...(d.texProject && { texProject: structuredClone(d.texProject) }),
     blocks: d.blocks,
     papers: references(project, d).map(
       ({ id, title, authors, year, doi, bibKey, bib, venue, url, accessed }) => ({
@@ -51,12 +53,21 @@ export function makeSnapshot(d: Draft, project: Inventory): Snapshot {
 export function snapshot(d: Draft, project?: Inventory) {
   const version = project
     ? makeSnapshot(d, project)
-    : { id: uid(), title: d.title, created: Date.now(), blocks: structuredClone(d.blocks) }
+    : {
+        id: uid(),
+        title: d.title,
+        created: Date.now(),
+        blocks: structuredClone(d.blocks),
+        tex: d.tex && { ...d.tex },
+        texProject: structuredClone(d.texProject),
+      }
   d.versions.unshift({ ...version, memo: d.memo })
 }
 export function restoreDraft(v: Snapshot) {
   const d = newDraft(v.title + ' · 恢复副本')
   d.blocks = structuredClone(v.blocks)
+  if (v.tex) d.tex = { ...v.tex }
+  if (v.texProject) d.texProject = structuredClone(v.texProject)
   d.memo = v.memo
   d.frozenPapers = structuredClone(v.papers)
   d.frozenRuns = structuredClone(v.runs)

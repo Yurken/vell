@@ -1,5 +1,4 @@
-//! Generate a closed template. The native parser accepts a limited math grammar,
-//! never arbitrary TeX, file names, bibliography keys or command-line options.
+//! Render structured paragraphs or validate an explicitly edited TeX document.
 use serde::Deserialize;
 use std::{collections::HashSet, fmt::Write};
 
@@ -7,6 +6,7 @@ use std::{collections::HashSet, fmt::Write};
 #[serde(deny_unknown_fields)]
 pub struct Manuscript {
     title: String,
+    latex: Option<String>,
     blocks: Vec<Block>,
     references: Vec<String>,
 }
@@ -62,8 +62,20 @@ pub fn render(draft: &Manuscript) -> Result<Source, String> {
     let mut size = draft.title.len()
         + draft.blocks.iter().map(|b| b.text.len()).sum::<usize>()
         + draft.references.iter().map(String::len).sum::<usize>();
-    if size > 1024 * 1024 || draft.blocks.len() > 3000 || draft.references.len() > 1000 {
+    if size > 1024 * 1024
+        || draft.latex.as_ref().is_some_and(|s| s.len() > 1024 * 1024)
+        || draft.blocks.len() > 3000
+        || draft.references.len() > 1000
+    {
         return Err("单次排版上限为 1 MiB 正文、3,000 段和 1,000 条参考文献。".into());
+    }
+    if let Some(text) = &draft.latex {
+        let figures = draft
+            .blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| b.figure.as_deref().map(|raw| (i + 1, raw)));
+        return super::source::render(text, figures);
     }
     if draft
         .blocks
@@ -182,6 +194,9 @@ pub fn diagnose(log: &str, source: &Source) -> String {
             .ok()
     });
     if let Some(line) = line {
+        if source.paragraphs.is_empty() {
+            return format!("排版在源码第 {line} 行附近中断，请检查命令、括号和环境。");
+        }
         if let Some((_, n)) = source.paragraphs.iter().rev().find(|(at, _)| *at <= line) {
             return format!("排版在第 {n} 段附近中断，请检查该段内容与引用。");
         }

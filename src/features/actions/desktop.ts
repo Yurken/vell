@@ -162,7 +162,7 @@ export const desktopTools: DesktopTool[] = [
   desktop(
     'compile_draft',
     '编译并预览 LaTeX',
-    '使用本机 XeLaTeX 编译指定文稿（默认当前文稿），在 Vell 中打开 PDF 预览。仅返回编译状态和警告。',
+    '使用本机 XeLaTeX 编译指定文稿（默认当前文稿），打开文稿并在右侧预览 PDF。仅返回编译状态和警告。',
     '编译并预览',
     { draftId: string },
   ),
@@ -417,7 +417,9 @@ export async function executeDesktop(
       const { compileProof } = await import('../writing/useCompile')
       guard()
       const proof = await compileProof(p, draft, guard)
-      return openPanel({ projectId: p.id, id: 'draft-preview', draftId: draft.id, proof })
+      // Opening another draft navigates the workspace. Commit that UI change only
+      // after the caller has validated the original project snapshot one last time.
+      return () => openPanel({ projectId: p.id, id: 'draft-preview', draftId: draft.id, proof })
     }
     case 'vell_export_visual': {
       const { exportVisual } = await import('./exportVisual')

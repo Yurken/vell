@@ -9,7 +9,7 @@ const screenSize = () => (narrow() ? 'narrow' : small() ? 'small' : 'wide')
 
 const nextMode: Record<SidebarMode, SidebarMode> = { full: 'compact', compact: 'hidden', hidden: 'full' }
 
-export function useLayout(theme: Theme, split: boolean, popup?: Window) {
+export function useLayout(theme: Theme, split: boolean, popup?: Window, closePreview?: () => void) {
   const [size, setSize] = useState(screenSize)
   const [preferred, setPreferred] = useState(initialSidebar)
   const [drawer, setDrawer] = useState(false)
@@ -102,13 +102,14 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window) {
           void workspaceStore.flush()
         }
       } else if (e.key === 'Escape') {
-        if (focus) toggleFocus()
+        if (closePreview && !overlay && !drawer) closePreview()
+        else if (focus) toggleFocus()
         else after()
       }
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
-  }, [after, focus, toggleFocus])
+  }, [after, focus, toggleFocus, overlay, drawer, closePreview])
   return {
     sidebar,
     left: sidebar === 'full',

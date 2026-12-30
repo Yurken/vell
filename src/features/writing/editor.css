@@ -11,17 +11,6 @@
   z-index: 1;
   flex-wrap: wrap;
 }
-.writebar .compile-draft {
-  background: var(--cta);
-  color: var(--on);
-}
-.writebar .compile-draft:hover {
-  opacity: 0.87;
-}
-.writebar .compile-draft svg {
-  width: 14px;
-  height: 14px;
-}
 .manuscript {
   width: min(100%, 900px);
   padding: 28px clamp(38px, 5vw, 70px) 56px;
@@ -38,8 +27,33 @@
 .tex-field {
   color: var(--muted);
 }
-.tex-generated {
+.manuscript .tex-generated {
+  display: block;
+  height: auto;
+  padding: 0;
+  text-align: left;
+  cursor: text;
+  min-width: 0;
+  max-width: 100%;
+  border: none;
+  background: transparent;
   user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.manuscript textarea.tex-source {
+  display: block;
+  width: 100%;
+  font: var(--tex-font);
+  color: var(--ink);
+  padding: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  overflow: hidden;
+  resize: none;
+  tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

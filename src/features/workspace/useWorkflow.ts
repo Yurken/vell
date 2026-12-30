@@ -15,13 +15,21 @@ import { useFileIntake } from '../imports/useFileIntake'
 import { usePapers } from './usePapers'
 import { workspaceStore as store } from './useWorkspace'
 import { useWritingHandoff } from './useWritingHandoff'
+import { useCompile } from '../writing/useCompile'
 import { useDiscoveryTrail } from './useDiscoveryTrail'
 import { useResearch } from '../research/useResearch'
 import { useAssistant } from '../assistant/useAssistant'
 import { useModelSwitch } from '../assistant/useModelSwitch'
 import type { ApplySettings } from './useModelSession'
 import report from '../../../docs/vell-research-plan.pdf?url'
-import { currentProject, type Prepare, paperAt, type EditProject, type Workspace } from '../../shared/model'
+import {
+  currentDraft,
+  currentProject,
+  type Prepare,
+  paperAt,
+  type EditProject,
+  type Workspace,
+} from '../../shared/model'
 export function useWorkflow(
   workspace: Workspace,
   apiKey: string,
@@ -41,7 +49,13 @@ export function useWorkflow(
   const splitPaper = project.papers.find((f) => f.id === project.split?.paperId)
   const split =
     project.view === 'write' && project.split && splitPaper ? { ...splitPaper, ...project.split } : undefined
-  const layout = useLayout(workspace.theme, !!split, popup)
+  const compiler = useCompile(project, currentDraft(project))
+  const { close: closePreview } = compiler
+  const comparing = project.view === 'write' && compiler.draftId === project.draftId
+  useLayoutEffect(() => {
+    if (compiler.draftId && !comparing) closePreview()
+  }, [compiler.draftId, comparing, closePreview])
+  const layout = useLayout(workspace.theme, !!split || comparing, popup, comparing ? closePreview : undefined)
   const { overlay, setOverlay } = layout
   const captureSeed = useCapture(
     !!workspace.desktopShortcut,
@@ -50,7 +64,12 @@ export function useWorkflow(
     setOverlay,
     notify,
   )
-  const nav = useNavigation(project, edit, layout.after)
+  const { after } = layout
+  const afterNavigation = useCallback(() => {
+    closePreview()
+    after()
+  }, [after, closePreview])
+  const nav = useNavigation(project, edit, afterNavigation)
   const { go, openSource } = nav
   const checks = useCheckTrail(project, nav.pick)
   const files = usePapers(project, edit, go, notify)
@@ -90,9 +109,10 @@ export function useWorkflow(
   )
   const suspendSplit = !!split && !popup
   const showRight = useCallback(() => {
+    if (!popup) closePreview()
     if (suspendSplit) nav.suspendSplit()
     layout.showRight()
-  }, [suspendSplit, nav, layout])
+  }, [suspendSplit, nav, layout, popup, closePreview])
   const openAssistant = useLatest(() => {
     assistant.setMode('assist')
     showRight()
@@ -124,8 +144,16 @@ export function useWorkflow(
   useLayoutEffect(() => {
     if (!panel) return
     if (panel.id === 'draft-preview') {
-      if (panel.projectId !== projectId || !project.drafts.some((d) => d.id === panel.draftId))
-        queuePanel(undefined)
+      queuePanel(undefined)
+      if (
+        panel.projectId !== projectId ||
+        document.documentElement.dataset.vellLocked ||
+        !project.drafts.some((d) => d.id === panel.draftId)
+      )
+        return
+      if (project.view !== 'write' || project.draftId !== panel.draftId)
+        nav.resume({ tab: 'write', draftId: panel.draftId })
+      compiler.show(panel.draftId, panel.proof)
       return
     }
     if (toolLauncher.blocked) return
@@ -145,11 +173,19 @@ export function useWorkflow(
     }
     setActionArchive(panel.file)
     toolLauncher.launch(panel.id)
-  }, [panel, toolLauncher, projectId, project, assistant, notify, showRight, setOverlay, overlay])
-  const previewDraft =
-    panel?.id === 'draft-preview' && panel.projectId === projectId
-      ? project.drafts.find((d) => d.id === panel.draftId)
-      : undefined
+  }, [
+    panel,
+    toolLauncher,
+    projectId,
+    project,
+    assistant,
+    notify,
+    showRight,
+    setOverlay,
+    overlay,
+    compiler,
+    nav,
+  ])
   const writing = useWritingHandoff({ project, edit, nav, layout, assistant, notify })
   const scroll = useRef<HTMLDivElement>(null)
   const view = project.view
@@ -196,10 +232,8 @@ export function useWorkflow(
     actionArchive,
     nestedSettings,
     closeSettings: nestedSettings ? () => showSettings(false) : close,
-    compilePreview:
-      previewDraft && panel?.id === 'draft-preview'
-        ? { draft: previewDraft, initial: panel.proof, onClose: () => queuePanel(undefined) }
-        : undefined,
+    compiler,
+    comparing,
     common,
     toolLauncher,
     ...writing,

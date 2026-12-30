@@ -216,6 +216,81 @@ fn renderer_cannot_provide_commands_paths_or_template_syntax() {
     data["file"] = json!("test.tex");
     assert!(render(data).is_err());
 }
+
+const EDITED: &str = r"\documentclass[UTF8,12pt,fontset=fandol]{ctexart}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor,amsmath,graphicx}
+\title{\bfseries 自由排版}
+\author{Vell}\date{}
+\setlength{\parindent}{2em}
+\begin{document}
+\maketitle
+\section*{实验}
+\textcolor{blue}{\Large 标题} \textbf{测量} \(x^2\) 和 25\%。
+\begin{enumerate}\item \emph{斜体} \item \underline{下划线}\end{enumerate}
+\end{document}";
+
+fn authored(raw: &str) -> Value {
+    json!({"latex":raw,"title":"自由排版","blocks":[{"text":"正文"}],"references":[]})
+}
+
+#[test]
+fn source_keeps_formatting_and_only_resolves_in_memory_figures() {
+    let source = render(authored(EDITED)).unwrap();
+    assert_eq!(source.text, EDITED);
+    assert!(tex::diagnose("l.9 secret", &source).contains("第 9 行"));
+    let figure = EDITED.replace("正文", "图片").replace(
+        "测量",
+        r"\includegraphics[width=0.5\linewidth]{figures/1-1.png}",
+    );
+    assert!(render(authored(&figure)).is_err());
+    let mut input = authored(&figure);
+    input["blocks"][0]["figure"] = json!(sample_png(32));
+    let converted = render(input).unwrap();
+    assert_eq!(
+        converted.text,
+        figure.replace("figures/1-1.png", "figure-1.png")
+    );
+    assert_eq!(converted.figures.len(), 1);
+}
+
+#[test]
+fn source_preview_rejects_external_commands_environments_and_paths() {
+    for item in [
+        r"\input{file}",
+        r"\write18{test}",
+        r"\%\openin",
+        r"\includegraphics{../file.png}",
+        r"\usepackage{../local}",
+        r"\begin{filecontents}",
+        r"\special{test}",
+        r"\csname test\endcsname",
+        r"\catcode",
+        r"\directlua{}",
+        r"^^5c",
+        r"\usepackage[\input{x}]{geometry}",
+    ] {
+        assert!(
+            render(authored(&EDITED.replace("测量", item))).is_err(),
+            "{item}"
+        );
+    }
+    assert!(render(authored(
+        &EDITED.replace("测量", "% 注释中保留 \\input{file}\n测量")
+    ))
+    .is_ok());
+    assert!(render(authored(r"\documentclass{article}")).is_err());
+}
+
+#[tokio::test]
+#[ignore = "requires a system installation of TeX Live"]
+async fn installed_xelatex_compiles_author_formatting() {
+    let (proof, pdf) = build(render(authored(EDITED)).unwrap(), installation().unwrap())
+        .await
+        .unwrap();
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert_eq!(checked_digest(&pdf).unwrap(), proof.token);
+}
 #[test]
 fn rejects_bad_references_and_bounded_size_and_reports_safe_diagnostics() {
     let mut data = example();

@@ -1,8 +1,14 @@
+import type { SourceView } from './sourceDocument'
+
 type Span = { offset: number; length: number }
+
+// A source textarea contains many passages. Expose their current ranges to
+// existing search, citation and outline navigation without duplicating DOM text.
+export const sourceEditors = new WeakMap<HTMLTextAreaElement, SourceView>()
 
 // A textarea has no text nodes for Range. Only measure an oversized paragraph,
 // and keep the measuring node out of both layout and the accessibility tree.
-function linePosition(field: HTMLTextAreaElement, offset: number) {
+export function linePosition(field: HTMLTextAreaElement, offset: number) {
   const style = getComputedStyle(field)
   const mirror = document.createElement('div')
   mirror.setAttribute('aria-hidden', 'true')
@@ -46,19 +52,25 @@ export function focusPassage(id: string | undefined, span?: Span, baseline?: str
   if (!id) return
   requestAnimationFrame(() => {
     if (document.querySelector('dialog[open]')) return
-    const field = document.getElementById(id)?.querySelector('textarea')
+    const field =
+      document.getElementById(id)?.querySelector('textarea') ??
+      document.querySelector<HTMLTextAreaElement>('.manuscript .tex-source')
     if (!field || !field.closest('.manuscript')) return
-    if (baseline !== undefined && baseline !== field.value) return
+    const view = sourceEditors.get(field)
+    const target = view?.spans.find((s) => s.id === id)
+    if (view && !target) return
+    if (baseline !== undefined && baseline !== (target?.text ?? field.value)) return
+    const range = target ? { offset: target.start + (span?.offset ?? 0), length: span?.length ?? 0 } : span
     const match =
-      span && span.offset >= 0 && span.length >= 0 && span.offset + span.length <= field.value.length
+      range && range.offset >= 0 && range.length >= 0 && range.offset + range.length <= field.value.length
     field.focus({ preventScroll: true })
-    if (match) field.setSelectionRange(span.offset, span.offset + span.length)
+    if (match) field.setSelectionRange(range.offset, range.offset + range.length)
     const pane = field.closest<HTMLElement>('.scroller')
     if (!pane || field.clientHeight < pane.clientHeight * 0.7) {
       field.scrollIntoView({ block: 'center' })
       return
     }
-    const offset = match ? span.offset : field.selectionStart
+    const offset = match ? range.offset : field.selectionStart
     const middle = offset ? linePosition(field, offset) : 0
     const bar = pane.querySelector<HTMLElement>('.writebar')?.offsetHeight ?? 0
     const top = field.getBoundingClientRect().top - pane.getBoundingClientRect().top

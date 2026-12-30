@@ -1,8 +1,8 @@
 import type { ImportPreview } from './importText'
 import { texTokens } from './texTokens'
+import { splitSource } from './sourceDocument'
 
-// Treat a foreign file as data. Never load its preamble or resolve paths or
-// project references from commands or comments.
+// Preserve complete source as text. No paths or project references are resolved on import.
 export function texManuscript(raw: string): ImportPreview {
   if (raw.includes('\0') || raw.includes('\ufffd')) throw Error('请使用 UTF-8 编码的 TeX 文件。')
   const source = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
@@ -12,10 +12,18 @@ export function texManuscript(raw: string): ImportPreview {
   const ends = tokens.filter((t) => t.type === 'end')
   let pos = starts[0]?.end ?? 0
   const end = ends[0]?.start ?? source.length
-  if (starts.length !== ends.length || starts.length > 1 || end < pos)
-    throw Error('请核对文档的开始和结束标记。')
+  const incomplete = starts.length !== ends.length || starts.length > 1 || end < pos
   const title = tokens.find((t) => t.type === 'documentTitle')?.value.trim()
   const data: ImportPreview = { title, blocks: [], warnings: [] }
+  if (/\\documentclass\b/.test(source.slice(0, pos || source.length))) {
+    const parts = splitSource(source)
+    if (incomplete || !starts.length) data.warnings.push('文档结构不完整，已保留源码，可在编辑区补全。')
+    if (parts.blocks.length > 3000) throw Error('段落超过 3000 个，请拆分后再导入。')
+    if (/\\(?:input|include|includegraphics|bibliography|write|openin|openout)\b/.test(source))
+      data.warnings.push('原稿包含外部命令或资源。保留源码，本机排版不会读取外部文件。')
+    return { ...parts, warnings: data.warnings }
+  }
+  if (incomplete) throw Error('请核对文档的开始和结束标记。')
   if (starts.length) data.warnings.push('仅导入标题和正文。编译使用 Vell 的导言区，整行注释不导入。')
   if (/\\(?:cite|includegraphics|input|include|bibliography|bibitem)\b/.test(source.slice(pos, end)))
     data.warnings.push('外部文件、插图和引文命令保留为文字。请在文稿中重新关联来源。')

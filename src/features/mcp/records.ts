@@ -9,6 +9,8 @@ import { links } from '../research/shared'
 import { find } from '../workspace/find'
 import { references } from '../writing/shared'
 import { asTex } from '../writing/texWriter'
+import { mainFile, readTexFile, texFileList } from '../writing/texFiles'
+import { referenceIndexForTex } from '../writing/texReferences'
 import { type Access, type Args, tool, string, pageFields, offset, page, project, projects } from './access'
 
 const names = {
@@ -197,11 +199,16 @@ export function readTools(access: Access) {
       { ...scoped, collection, id: string, index: offset, offset },
       ['projectId', 'collection'],
     ),
-    tool('export_draft', '导出 LaTeX 源稿、参考文献、校验结果或幻灯片提纲。默认当前文稿的 TeX 源码。', {
-      ...draftArgs,
-      format: { type: 'string', enum: ['tex', 'references', 'check', 'slides'] },
-      offset,
-    }),
+    tool(
+      'export_draft',
+      '查看 LaTeX 文稿。files 列出主文件和所有附属文件，tex 配合 fileName 读取指定 .tex 或 .bib 等源码，默认主文件。bibliography 查看全部参考文献、引用键和出处，references 仅返回关联文献。',
+      {
+        ...draftArgs,
+        format: { type: 'string', enum: ['tex', 'files', 'bibliography', 'references', 'check', 'slides'] },
+        fileName: string,
+        offset,
+      },
+    ),
     tool(
       'clean_markdown',
       '使用 Vell 的 Markdown 整理工具，不修改文稿。',
@@ -272,7 +279,13 @@ export async function read(data: Workspace, access: Access, name: string, args: 
   if (name === 'vell_export_draft') {
     const draft = p.drafts.find((d) => d.id === (args.draftId ?? p.draftId))
     if (!draft) throw Error('文稿不存在')
+    if (args.fileName !== undefined && args.format !== undefined && args.format !== 'tex')
+      throw Error('fileName 仅适用于读取源码。')
     switch (args.format) {
+      case 'files':
+        return segment(texFileList(draft), args)
+      case 'bibliography':
+        return segment(referenceIndexForTex(p, draft, true), args)
       case 'references':
         return segment(references(p, draft), args)
       case 'check':
@@ -280,6 +293,8 @@ export async function read(data: Workspace, access: Access, name: string, args: 
       case 'slides':
         return segment((await import('../tools/outline')).outline(p, draft), args)
       default:
+        if (args.fileName !== undefined && args.fileName !== mainFile(draft))
+          return segment(readTexFile(draft, String(args.fileName)), args)
         return segment(asTex(p, draft, undefined, true), args)
     }
   }

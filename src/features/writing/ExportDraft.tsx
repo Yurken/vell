@@ -49,7 +49,13 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
       }}
     >
       <button className="list-row" disabled={busy} onClick={() => void save('tex')}>
-        {saving === 'tex' ? '正在导出 TeX…' : illustrated ? 'LaTeX（含插图，ZIP）' : 'LaTeX（含参考文献）'}
+        {saving === 'tex'
+          ? '正在导出 TeX…'
+          : d.texProject?.files.length
+            ? 'LaTeX 项目（ZIP）'
+            : illustrated
+              ? 'LaTeX（含插图，ZIP）'
+              : 'LaTeX（含参考文献）'}
       </button>
       <button className="list-row" disabled={busy} onClick={() => setCopy(true)}>
         可编辑文稿（.vell）

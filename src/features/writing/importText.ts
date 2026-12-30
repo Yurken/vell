@@ -1,9 +1,12 @@
-import { newDraft, newBlock, type Project } from '../../shared/model'
+import { newDraft, newBlock, type Project, type TexDocument, type TexProject } from '../../shared/model'
 import { texManuscript } from './importTex'
+import { renameSource, type SourceBlock } from './sourceDocument'
 
 export interface ImportPreview {
   title?: string
-  blocks: { text: string; section?: boolean }[]
+  blocks: SourceBlock[]
+  tex?: TexDocument
+  texProject?: TexProject
   warnings: string[]
 }
 
@@ -56,7 +59,12 @@ export function readText(bytes: Uint8Array, format: 'tex' | 'text') {
 
 export function importedDraft(data: ImportPreview, title: string) {
   const draft = newDraft(title.trim())
-  draft.blocks = data.blocks.map((b) => newBlock(b.text, !!b.section))
+  if (data.texProject) draft.texProject = structuredClone(data.texProject)
+  draft.blocks = data.blocks.map((b) => ({ ...newBlock(b.text, !!b.section), ...b }))
+  if (data.tex) {
+    draft.tex = { ...data.tex }
+    if (data.title && data.title !== draft.title) renameSource(draft, draft.title)
+  }
   draft.cursor = { blockId: draft.blocks[0].id, offset: 0 }
   return draft
 }

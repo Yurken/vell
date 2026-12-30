@@ -2,6 +2,7 @@ import type { Project, Draft } from '../../shared/model'
 import { draftFigures } from '../writing/figures'
 import { figurePath } from '../writing/shared'
 import { asBib, asTex } from '../writing/texWriter'
+import { checkTexProject } from '../writing/texFiles'
 import { download } from '../../shared/files'
 import { downloadPackage } from './packages'
 import { noteMarkdown } from '../notes/shared'
@@ -27,17 +28,29 @@ async function addDraft(
   texOnly = false,
 ) {
   const prefix = folder + stem(i, d.title)
+  const files = d.texProject
+  const root = files && folder ? prefix + '/' : folder
+  if (files) checkTexProject(files)
   const paths = new Map<number, string>()
   for (const [index, figure] of await draftFigures(d, texOnly ? 'tex' : 'original')) {
     const path = figurePath(index, i)
     paths.set(index, path)
     put(
-      folder + path,
+      root + path,
       Uint8Array.from(atob(figure.data.split(',')[1]), (ch) => ch.charCodeAt(0)),
     )
   }
-  put(prefix + '.tex', asTex(project, d, paths))
-  if (!texOnly) put(prefix + '.bib', asBib(project, d))
+  put(files ? root + files.main : prefix + '.tex', asTex(project, d, paths))
+  for (const file of files?.files ?? []) put(root + file.name, file.text)
+  if (!texOnly) {
+    let bib = prefix + '.bib'
+    if (files && !folder) {
+      const names = new Set(files.files.map((f) => f.name.toLowerCase().split('/')[0]))
+      bib = 'vell.bib'
+      for (let n = 2; names.has(bib); n++) bib = 'vell-' + n + '.bib'
+    }
+    put(bib, asBib(project, d))
+  }
   return paths
 }
 export async function exportDraft(project: Project, d: Draft, texOnly = false) {
@@ -47,8 +60,8 @@ export async function exportDraft(project: Project, d: Draft, texOnly = false) {
 }
 
 export async function exportTexSource(project: Project, draft: Draft) {
-  if (!draft.blocks.some((block) => block.figure || block.image)) {
-    download(draft.title + '.tex', asTex(project, draft), 'application/x-tex')
+  if (!draft.texProject?.files.length && !draft.blocks.some((block) => block.figure || block.image)) {
+    download(draft.texProject?.main ?? draft.title + '.tex', asTex(project, draft), 'application/x-tex')
     return
   }
   const bytes = await exportDraft(project, draft, true)

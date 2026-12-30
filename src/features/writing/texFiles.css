@@ -1,0 +1,223 @@
+.tex-workspace {
+  display: flex;
+  align-items: flex-start;
+}
+.tex-content {
+  flex: 1;
+  min-width: 0;
+}
+.tex-files {
+  position: sticky;
+  top: var(--bar);
+  width: clamp(204px, 25%, 260px);
+  height: calc(100dvh - var(--bar) * 2);
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--side);
+  font-size: 13px;
+  color: var(--body);
+}
+.tex-files + .tex-content .manuscript {
+  padding-inline: 38px;
+}
+.tex-files + .tex-content .manuscript:has(.tex-source) {
+  padding-inline: 22px;
+}
+.tex-file-group,
+.tex-refs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px 7px 8px;
+}
+.tex-file-group {
+  max-height: 48%;
+}
+.tex-refs {
+  border-top: 1px solid var(--line);
+  flex: 1;
+}
+.tex-files p {
+  margin: 5px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.tex-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.tex-group-head {
+  height: 32px;
+  padding-inline: 8px 0;
+  gap: 3px;
+  flex: none;
+}
+.tex-group-head strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.tex-group-head .muted {
+  font-size: 12px;
+  padding-left: 3px;
+}
+.tex-files .icon {
+  height: 26px;
+  width: 26px;
+}
+.tex-inline {
+  margin: 1px 5px 6px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--edge);
+}
+.tex-inline:focus-within {
+  border-color: var(--faint);
+}
+.tex-inline input {
+  width: 100%;
+  height: 29px;
+  font-size: 13px;
+}
+.tex-file {
+  padding-inline: 8px;
+  text-align: left;
+  height: 32px;
+  width: 100%;
+  color: var(--body);
+}
+.tex-file[aria-current='true'],
+.writebar .icon[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--chosen);
+}
+.tex-files svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.tex-file small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.tex-current {
+  display: block;
+  font-size: 12px;
+  padding: 5px;
+  color: var(--muted);
+  max-width: 24%;
+}
+.tex-ref {
+  position: relative;
+  margin-block: 2px;
+}
+.tex-ref-entry {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.5;
+}
+.tex-ref-entry span {
+  display: block;
+}
+.tex-ref-entry .tex-ref-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.tex-ref-entry .muted {
+  font-size: 12px;
+}
+.tex-ref-key {
+  padding-right: 38px;
+  font:
+    12px/1.6 'SF Mono',
+    Consolas,
+    monospace;
+  color: var(--muted);
+}
+.tex-ref-entry .red {
+  color: var(--red);
+}
+.tex-ref-use {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  color: var(--muted);
+  padding: 4px;
+  gap: 2px;
+  font-size: 12px;
+}
+.tex-ref-use:hover {
+  background: var(--chosen);
+}
+.tex-ref-use svg {
+  width: 13px;
+  height: 13px;
+}
+@container (max-width:609px) {
+  .tex-workspace {
+    display: block;
+  }
+  .tex-files {
+    position: static;
+    width: 100%;
+    height: min(34dvh, 220px);
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .tex-file-group {
+    max-height: none;
+    width: 48%;
+  }
+  .tex-refs {
+    border-top: none;
+    border-left: 1px solid var(--line);
+    min-width: 0;
+  }
+  .tex-current {
+    max-width: 16%;
+  }
+  .tex-content .manuscript:has(.tex-source) {
+    padding-inline: 16px;
+  }
+  .writing .writebar {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+}
+@container (max-width:465px) {
+  .tex-current {
+    display: none;
+  }
+  .writebar .icon {
+    width: 25px;
+  }
+  .tex-file small {
+    display: none;
+  }
+}
+@container (max-width:370px) {
+  .tex-files {
+    height: min(42dvh, 260px);
+    flex-direction: column;
+  }
+  .tex-file-group {
+    width: 100%;
+    max-height: 50%;
+  }
+  .tex-refs {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .writing .writebar {
+    gap: 0;
+  }
+}

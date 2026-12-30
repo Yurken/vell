@@ -2,7 +2,7 @@
 //! commands are admitted. Even their operands must be complete balanced groups.
 use std::{collections::HashMap, sync::LazyLock};
 
-static MACROS: LazyLock<HashMap<&'static str, usize>> = LazyLock::new(|| {
+pub(super) static MACROS: LazyLock<HashMap<&'static str, usize>> = LazyLock::new(|| {
     let mut commands = HashMap::new();
     for row in include_str!("../../src/features/writing/texMacros.txt").lines() {
         let mut fields = row.split_ascii_whitespace();

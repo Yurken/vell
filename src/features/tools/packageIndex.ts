@@ -169,7 +169,10 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
     const prefix = 'Drafts/' + stem(i, d.title)
     const frozen = new Map(d.frozenRuns?.map((r) => [r.id, r]))
     lines.push(
-      '### ' + (i + 1) + '. ' + link(label(d.title), prefix + '.tex'),
+      '### ' +
+        (i + 1) +
+        '. ' +
+        link(label(d.title), d.texProject ? prefix + '/' + d.texProject.main : prefix + '.tex'),
       join([link('书目', prefix + '.bib'), link('逐段出处', prefix + '-出处.json')]),
     )
     const blocks: string[] = []
@@ -194,7 +197,7 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
         else list.push('对照表 · 文献 ' + paper.n + ' · ' + fields[b.matrixCell.field])
       }
       const image = images[i]?.get(j)
-      if (image) list.push(link('插图', 'Drafts/' + image))
+      if (image) list.push(link('插图', (d.texProject ? prefix + '/' : 'Drafts/') + image))
       if (list.length) blocks.push('- 第 ' + (j + 1) + ' 段 · ' + join(list))
       else if (!b.section && /\d/u.test(b.text)) warn(where, '含数字，未关联出处')
     }

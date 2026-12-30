@@ -27,7 +27,7 @@ function split(block: Block, i: number, offset: number): Change | string {
   const blocks = middle
     ? [
         { ...block, text: text.slice(0, offset) },
-        { ...structuredClone(block), id: next.id, text: text.slice(offset), section: false },
+        { ...structuredClone(block), id: next.id, text: text.slice(offset), section: false, tex: undefined },
       ]
     : offset === 0 && text
       ? [next, block]
@@ -160,7 +160,7 @@ function plan(
         block.runIds?.length)
     )
       return '含引用或关联资料的段落不能改为标题。'
-    return { from: i, end: i + 1, blocks: [{ ...block, section: !block.section }], cursor }
+    return { from: i, end: i + 1, blocks: [{ ...block, section: !block.section, tex: undefined }], cursor }
   }
   if (kind === 'up' || kind === 'down') {
     const first = kind === 'up' ? i - 1 : i

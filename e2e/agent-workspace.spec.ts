@@ -25,6 +25,8 @@ type Result = {
     mindMapId?: string
     plotId?: string
     nextPart?: number
+    files?: { name: string }[]
+    entries?: { title: string }[]
     drawing?: { outcome: string }
     status?: string
     latestVersion?: string
@@ -391,7 +393,11 @@ async function bridge(page: Page) {
               const outside = await tool('run_action', { name, args: { projectId: 'outside' } })
               if (outside.ok) throw Error('接受了未授权的项目')
               const source = await tool('run_action', { name: 'vell_export_draft', args: { format: 'tex' } })
-              if (!source.result.text?.includes('测量 $x^2$。') || source.result.text.includes('% vell:'))
+              const files = await tool('run_action', { name: 'vell_export_draft', args: { format: 'files' } })
+              const bib = await tool('run_action', { name: 'vell_export_draft', args: { format: 'bibliography' } })
+              if (!files.result.files?.some((f) => f.name === 'refs.bib') || bib.result.entries?.[0]?.title !== 'Example')
+                throw Error('未收到书目和文件列表')
+              if (!source.result.text?.includes('测量 $x^2$。') || !source.result.text.includes('12pt') || source.result.text.includes('% vell:'))
                 throw Error('未收到隔离的 LaTeX 源稿')
               const result = await tool('run_action', { name, args: {} })
               text = result.result.status === 'compiled' ? '文稿已编译' : '已取消编译'
@@ -865,6 +871,17 @@ test('助手发现 LaTeX 导出和编译，拒绝越权，取消不编译，确�
   await setup(page, true)
   await page.locator('#left').getByText('写作', { exact: true }).click()
   await page.getByLabel('段落正文').fill('测量 $x^2$。')
+  await button(page, '编辑 LaTeX 源码').click()
+  const source = page.getByLabel('LaTeX 源码', { exact: true })
+  await source.fill((await source.inputValue()).replace('UTF8,', 'UTF8,12pt,'))
+  const toggle = button(page, '文件和参考文献')
+  await toggle.click()
+  await page.getByLabel('添加 LaTeX 文件', { exact: true }).setInputFiles({
+    name: 'refs.bib', mimeType: 'text/plain', buffer: Buffer.from('@article{a,title={Example}}'),
+  })
+  await expect(page.getByLabel('refs.bib 源码', { exact: true })).toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await button(page, 'main.tex').click()
   await bridge(page)
   const count = await texHost(page)
   const dialog = page.getByRole('dialog', { name: '编译并预览 LaTeX' })
@@ -876,7 +893,11 @@ test('助手发现 LaTeX 导出和编译，拒绝越权，取消不编译，确�
   expect(await count()).toBe(0)
   await send(page, '编译当前 LaTeX 文稿')
   await dialog.getByRole('button', { name: '编译并预览' }).click()
-  await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
+  const preview = page.getByRole('region', { name: 'LaTeX 编译预览' })
+  await expect(preview.getByLabel('排版稿第 1 页')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(source).toBeEditable()
+  await button(page, '关闭预览').click()
   await expect(exchange).toContainText('文稿已编译')
   expect(await count()).toBe(1)
   expect(JSON.stringify((await trace(page)).results.at(-1))).not.toContain('test-local-proof')

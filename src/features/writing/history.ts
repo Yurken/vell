@@ -5,7 +5,15 @@ import { canRestoreRuns, cleanRestoredFallback, reconcileRuns, runChecks, type R
 export type Direction = 'undo' | 'redo'
 type Page = Pick<
   Draft,
-  'title' | 'blocks' | 'cursor' | 'lastRewrite' | 'lastInsert' | 'frozenPapers' | 'frozenRuns'
+  | 'title'
+  | 'tex'
+  | 'texProject'
+  | 'blocks'
+  | 'cursor'
+  | 'lastRewrite'
+  | 'lastInsert'
+  | 'frozenPapers'
+  | 'frozenRuns'
 >
 type Flags = {
   messageId: string
@@ -29,11 +37,20 @@ export function markTyping(d: Draft, field: string, start: number, end: number) 
   typing.set(d, { field, start, end })
 }
 function state(
-  { title, blocks, cursor, lastInsert, lastRewrite, frozenPapers, frozenRuns }: Draft,
+  { title, tex, texProject, blocks, cursor, lastInsert, lastRewrite, frozenPapers, frozenRuns }: Draft,
   includePins: boolean,
 ): Page {
   // Store snapshots are immutable. Do not retain versions, attachments, other drafts or the project.
-  return { title, blocks, cursor, lastInsert, lastRewrite, ...(includePins && { frozenPapers, frozenRuns }) }
+  return {
+    title,
+    tex,
+    texProject,
+    blocks,
+    cursor,
+    lastInsert,
+    lastRewrite,
+    ...(includePins && { frozenPapers, frozenRuns }),
+  }
 }
 function pinsChanged(a: Page, b: Page) {
   return (
@@ -162,6 +179,9 @@ export class DraftHistory {
     if (
       ('frozenPapers' in from.page && pinsChanged(d, from.page)) ||
       d.title !== from.page.title ||
+      d.tex?.head !== from.page.tex?.head ||
+      d.tex?.tail !== from.page.tex?.tail ||
+      JSON.stringify(d.texProject) !== JSON.stringify(from.page.texProject) ||
       JSON.stringify(d.blocks) !== JSON.stringify(from.page.blocks)
     ) {
       this.forget(id)

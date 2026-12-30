@@ -7,6 +7,33 @@ import { pack, unpack, token } from './archive'
 import { copies, decodeManifest, manifest } from './shared'
 import { convertLegacy, type Legacy } from './legacy'
 import { conversations, historyFor } from '../assistant/shared'
+import { texManuscript } from '../writing/importTex'
+import { addManuscript } from '../writing/importText'
+import { asTex } from '../writing/texWriter'
+import { snapshot, restoreDraft } from '../writing/shared'
+
+it('自定义 LaTeX 导言区、章节格式和版本能从工作区和项目备份中恢复', () => {
+  const w = emptyWorkspace()
+  const p = currentProject(w)
+  const raw =
+    '% 保留\n\\documentclass[12pt]{article}\n\\title{\\textbf{Vell}}\n\\begin{document}\n\\section*{Notes}\n\\emph{Text}\n\\end{document}\n'
+  addManuscript(p, texManuscript(raw), 'Vell')
+  const d = p.drafts.at(-1)!
+  d.texProject={main:'paper.tex',files:[{name:'method.tex',text:'内容'},{name:'refs.bib',text:'@book{a,title={Book}}'}]}
+  snapshot(d, p)
+  d.tex!.head = d.tex!.head.replace('12pt', '11pt')
+  d.texProject.files[0].text='新版'
+  for (const project of [
+    currentProject(parseWorkspace(JSON.stringify(w))),
+    copies(w, decodeManifest(manifest(w))).projects[0],
+  ]) {
+    const draft = project.drafts.at(-1)!
+    expect(asTex(project, draft)).toBe(raw.replace('12pt', '11pt'))
+    expect(asTex(project, restoreDraft(draft.versions[0]))).toBe(raw)
+    expect(draft.texProject).toEqual(d.texProject)
+    expect(restoreDraft(draft.versions[0]).texProject?.files[0].text).toBe('内容')
+  }
+})
 
 it('项目概览里的研究计划、版本和定位可从工作区和备份恢复', () => {
   const w = emptyWorkspace()

@@ -1,4 +1,7 @@
 import { texManuscript } from '../../writing/importTex'
+import { reviseSource } from '../../writing/texChanges'
+import { renameSource } from '../../writing/sourceDocument'
+import { updateTexFile } from '../../writing/texFiles'
 import { importedDraft } from '../../writing/importText'
 import { newDraft } from '../../../shared/model'
 import { hasResult } from '../../experiments/comparisonData'
@@ -10,27 +13,58 @@ import { check, find, id, optionalText, source, text, tool, verifySource, yesNo 
 
 export const writingTools = [
   tool(
+    'save_draft_file',
+    '为 LaTeX 文稿新增或编辑 .tex、.bib 等附属文件。用 vell_export_draft 的 files、tex 和 fileName 读取文件。修改或移除须提供完整原文 expectedText。主文件请用 vell_save_draft。',
+    {
+      draftId: id,
+      fileName: text(255),
+      text: text(100000, true),
+      expectedText: text(100000, true),
+      remove: yesNo,
+    },
+    ['draftId', 'fileName'],
+    (p, a) => {
+      const d = find(p.drafts, a.draftId, '文稿')
+      check(
+        a.remove ? a.text === undefined && a.expectedText !== undefined : a.text !== undefined,
+        '请提供文件内容，移除时仅提供原文和 remove。',
+      )
+      const next = { ...d }
+      updateTexFile(next, a.fileName, a.text?.replace(/\r\n?/g, '\n'), a.expectedText)
+      if (a.expectedText !== undefined) {
+        snapshot(d, p)
+        d.versions[0].label = '修改 ' + a.fileName + ' 前'
+      }
+      d.texProject = next.texProject
+      return { draftId: d.id, fileName: a.fileName, removed: !!a.remove }
+    },
+  ),
+  tool(
     'save_draft',
-    '新建 LaTeX 文稿，可用 tex 导入标题、章节和正文。传 draftId 仅修改已有文稿的标题或备忘，不能覆盖正文。',
+    '新建或编辑 LaTeX 文稿。tex 可含文档类、导言区和完整排版。改已有源码需提供 draftId 和从 vell_export_draft 读取的完整 expectedTex，保留关联图片和引用，自动保存修改前版本。也可仅修改标题或备忘。',
     {
       draftId: id,
       title: text(1000),
       tex: text(100000),
+      expectedTex: text(100000, true),
       memo: optionalText,
     },
     [],
     (p, a) => {
-      check(!a.draftId || !a.tex, '导入 TeX 只能新建文稿')
-      const preview = a.tex ? texManuscript(a.tex) : undefined
+      check(!a.draftId || !a.tex || a.expectedTex !== undefined, '未提供 expectedTex 的 TeX 导入只能新建文稿')
+      check(a.expectedTex === undefined || (a.draftId && a.tex), '修改源码需要 draftId 和 tex')
+      const preview = a.tex && !a.draftId ? texManuscript(a.tex) : undefined
       const d = a.draftId
         ? find(p.drafts, a.draftId, '文稿')
         : preview
           ? importedDraft(preview, preview.title || '未命名文稿')
           : newDraft()
-      if (a.title) d.title = a.title.trim()
+      if (a.draftId && a.tex && a.expectedTex !== undefined)
+        reviseSource(p, d, a.expectedTex, a.tex.replace(/\r\n?/g, '\n'), true)
+      if (a.title) renameSource(d, a.title.trim())
       if (a.memo !== undefined) d.memo = a.memo
       if (!a.draftId) p.drafts.unshift(d)
-      return { draftId: d.id, ...(preview && { blocks: d.blocks.length, warnings: preview.warnings }) }
+      return { draftId: d.id, ...(a.tex && { blocks: d.blocks.length, warnings: preview?.warnings ?? [] }) }
     },
   ),
   tool(

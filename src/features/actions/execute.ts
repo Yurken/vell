@@ -321,7 +321,9 @@ export function actionSession(
     let output: unknown
     let sources: Source[] | undefined
     if (desktop && !prepared) {
-      output = ids.result(await executeDesktop(store, desktop, data, project, resolved, file, guard, signal))
+      const result = await executeDesktop(store, desktop, data, project, resolved, file, guard, signal)
+      if (typeof result === 'function') guard()
+      output = ids.result(typeof result === 'function' ? result() : result)
       if (track) {
         const status = object(output) ? output.status : undefined
         await record(
@@ -461,5 +463,5 @@ export async function desktopRequest(
   if (switching) return switchModel(decision, active)
   const result = await executeDesktop(store, spec, data, p, args, fileFrom(decision), guard)
   guard()
-  return result
+  return typeof result === 'function' ? result() : result
 }

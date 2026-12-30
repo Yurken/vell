@@ -1,6 +1,7 @@
 import { Dialog } from '../../shared/ui'
 import { FileButton } from '../../shared/FileButton'
 import { useTexChanges, type TexProps } from './useTexChanges'
+import { customTex } from './texWriter'
 
 export function TexImport(props: TexProps & { close: () => void }) {
   const { review, selected, toggle, read, save, error, busy } = useTexChanges(props)
@@ -10,7 +11,9 @@ export function TexImport(props: TexProps & { close: () => void }) {
         <FileButton select={read} label="TeX 文件" accept=".tex" disabled={busy}>
           {busy ? '正在核对…' : '选择 TeX 文件'}
         </FileButton>
-        <span className="hint">仅限本稿导出的正文与公式。</span>
+        <span className="hint">
+          {customTex(props.draft) ? '整份源码对照，应用前会保存当前版本。' : '仅限本稿导出的正文与公式。'}
+        </span>
       </div>
       {review &&
         (review.changes.length ? (
@@ -20,11 +23,11 @@ export function TexImport(props: TexProps & { close: () => void }) {
                 <span className="row">
                   <input
                     type="checkbox"
-                    aria-label={'第 ' + (change.index + 1) + ' 段'}
+                    aria-label={review.full ? '整份 LaTeX 源码' : '第 ' + (change.index + 1) + ' 段'}
                     checked={selected.has(change.id)}
                     onChange={() => toggle(change.id)}
                   />
-                  第 {change.index + 1} 段
+                  {review.full ? '整份 LaTeX 源码' : '第 ' + (change.index + 1) + ' 段'}
                 </span>
                 <span className="muted">原文 {change.prior || '空白段落'}</span>
                 <span>修改 {change.next}</span>

@@ -14,13 +14,15 @@ export const malformed = 'SHA256SUMS 清单缺失必要条目或格式不符。'
 const reserved = /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/iu
 const invalid = /[\\:*?"<>|\p{Cc}\u202a-\u202e\u2066-\u2069\ufeff]/u
 const encoder = new TextEncoder()
+const draftSource =
+  /^Drafts\/[1-9]\d*-[^/]+\/(?:(?:[^/]+\/){0,2}[^/]+\.(?:tex|bib|sty|cls|bst|bbl)|figures\/[1-9]\d*-[1-9]\d*\.png)$/iu
 
 // Never resolve a pathname. Refuse aliases before comparing archive entries
 // with the manifest, including canonical Unicode and case collisions.
 export function pathKey(path: string) {
   const parts = path.split('/')
   if (
-    parts.length > 3 ||
+    (parts.length > 3 && !draftSource.test(path)) ||
     invalid.test(path) ||
     parts.some(
       (part) =>
@@ -55,6 +57,7 @@ export async function sha256(bytes: Uint8Array) {
 function known(path: string) {
   return (
     required.includes(path) ||
+    draftSource.test(path) ||
     path === '文献归类.json' ||
     /^(?:Papers\/[1-9]\d*-[^/]+\.pdf|Notes\/[1-9]\d*-[^/]+\.md|Drafts\/[1-9]\d*-[^/]+\.(?:tex|md|bib)|Drafts\/[1-9]\d*-[^/]+-出处\.json|Drafts\/figures\/[1-9]\d*-[1-9]\d*\.png)$/u.test(
       path,

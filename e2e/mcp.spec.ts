@@ -185,7 +185,7 @@ test('MCP 导入和导出 LaTeX，编译需确认且仅在本机显示一次 PDF
   await page.keyboard.press('Escape')
   const tools = await call(page, 'find_actions', { module: '写作', query: 'LaTeX' })
   expect(JSON.stringify(tools)).toContain('vell_compile_draft')
-  const tex = '\\title{实验}\n\\begin{document}\\section{结果}测量 $x^2$。\\end{document}'
+  const tex = '\\documentclass[11pt]{ctexart}\n\\title{实验}\n\\begin{document}\\section{结果}测量 $x^2$。\\end{document}'
   const saved = await call(page, 'save_draft', { projectId, tex })
   const draftId = saved.structuredContent?.draftId
   expect(draftId).toBeTruthy()
@@ -194,7 +194,19 @@ test('MCP 导入和导出 LaTeX，编译需确认且仅在本机显示一次 PDF
   expect(source).toContain('\\section{结果}')
   expect(source).toContain('测量 $x^2$。')
   expect(source).not.toContain('% vell:')
+  expect(source).toBe(tex)
   expect((await call(page, 'save_draft', { ...args, tex })).isError).toBe(true)
+  const revised = tex.replace('11pt','12pt').replace('测量','\\textbf{测量}')
+  const revise = { ...args, tex: revised, expectedTex: tex }
+  expect((await call(page, 'save_draft', { ...revise, projectId: 'outside' })).isError).toBe(true)
+  expect((await call(page, 'save_draft', revise)).structuredContent?.draftId).toBe(draftId)
+  expect((await call(page, 'save_draft', revise)).isError).toBe(true)
+  expect((await call(page, 'export_draft', args)).structuredContent?.record).toBe(revised)
+  const extra = { ...args, fileName: 'sources.bib', text: '@book{k,title={Sample reference}}' }
+  expect((await call(page, 'save_draft_file', extra)).structuredContent?.fileName).toBe('sources.bib')
+  expect((await call(page, 'export_draft', { ...args, format:'files' })).structuredContent?.record).toHaveLength(2)
+  expect((await call(page, 'export_draft', { ...args, fileName:extra.fileName })).structuredContent?.record).toBe(extra.text)
+  expect((await call(page, 'export_draft', { ...args, format:'bibliography' })).structuredContent?.record).toMatchObject({entries:[{key:'k',title:'Sample reference'}]})
   expect((await call(page, 'compile_draft', { ...args, projectId: 'outside' })).isError).toBe(true)
   const approval = page.getByRole('dialog', { name: '编译并预览 LaTeX' })
   const cancel = call(page, 'compile_draft', args)
@@ -207,7 +219,11 @@ test('MCP 导入和导出 LaTeX，编译需确认且仅在本机显示一次 PDF
   const result = await compile
   expect(result.structuredContent).toMatchObject({ status: 'compiled', warnings: ['测试排版提示'] })
   expect(JSON.stringify(result)).not.toMatch(/test-local-proof|测量|bytes/)
-  await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
+  const preview = page.getByRole('region', { name: 'LaTeX 编译预览' })
+  await expect(preview.getByLabel('排版稿第 1 页')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByLabel('LaTeX 源码',{exact:true})).toHaveValue(revised)
+  await expect(button(page,'查看书目 k')).toBeVisible()
   expect(await count()).toBe(1)
   await page.keyboard.press('Escape')
   await expect(page.getByLabel('排版稿第 1 页')).toHaveCount(0)

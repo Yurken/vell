@@ -11,6 +11,8 @@ import { checklist } from '../submission/revisions'
 import { noteTitle } from '../notes/markdown'
 import { references } from '../writing/shared'
 import { asTex } from '../writing/texWriter'
+import { mainFile, readTexFile, texFileList } from '../writing/texFiles'
+import { referenceIndexForTex } from '../writing/texReferences'
 import { TaskAliases, safe } from './aliases'
 
 // Expose research fields only. MCP's full records include file names, binary
@@ -201,6 +203,12 @@ export async function readAction(
   if (name === 'vell_export_draft') {
     const d = p.drafts.find((d) => d.id === (args.draftId ? ids.resolve(args.draftId, ['draft']) : p.draftId))
     if (!d) throw Error('文稿不存在。')
+    if (args.fileName !== undefined && args.format !== undefined && args.format !== 'tex')
+      throw Error('fileName 仅适用于读取源码。')
+    if (args.format === 'files') return bounded({ files: texFileList(d) }, offset)
+    if (args.format === 'bibliography') return bounded(referenceIndexForTex(p, d, true), offset)
+    if (args.fileName !== undefined && args.fileName !== mainFile(d))
+      return chunk(safe(readTexFile(d, String(args.fileName))), offset)
     if (args.format === 'check')
       return bounded(
         (await import('../tools/shared')).diagnose(p, d).map((h) => ({

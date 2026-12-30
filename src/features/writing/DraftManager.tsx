@@ -1,6 +1,9 @@
 import { useInitialFile } from '../imports/useInitialFile'
 import { useRef, useState } from 'react'
-import { Plus, FileUp } from 'lucide-react'
+import { Plus, FileUp, FolderOpen } from 'lucide-react'
+import { ToolbarIcon } from '../../shared/ToolbarButton'
+import { importTexProject, readTexFiles, texExtensions } from './texFiles'
+import type { TexFile } from '../../shared/model'
 import { Dialog } from '../../shared/ui'
 import { newDraft, type EditProject, type Project } from '../../shared/model'
 import { readText, addManuscript, type ImportPreview } from './importText'
@@ -12,19 +15,30 @@ export function DraftManager({ initial, project, edit, close }: Props) {
   const [error, fail] = useState('')
   const [title, name] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  async function load(file: File) {
+  const folder = useRef<HTMLInputElement>(null)
+  const [sources, setSources] = useState<TexFile[]>([])
+  function selectMain(files: TexFile[], main?: string) {
+    const data = importTexProject(files, main)
+    name((data.title || data.texProject!.main.replace(/\.tex$/i, '')).slice(0, 250))
+    setSources(files)
+    show(data)
+    fail('')
+  }
+  async function load(file: File, files?: File[]) {
     wait(true)
     fail('')
     try {
+      if ((files && (files.length > 1 || file.webkitRelativePath)) || /\.tex$/i.test(file.name)) {
+        selectMain(await readTexFiles(files ?? [file]))
+        return
+      }
+      setSources([])
       const word = /\.docx$/i.test(file.name)
-      const tex = /\.tex$/i.test(file.name)
-      if (!word && !tex && !/\.txt$/i.test(file.name))
+      if (!word && !/\.txt$/i.test(file.name))
         throw Error('请选择 TeX、DOCX 或 TXT 文件。Markdown 文件请在笔记中导入。')
       if (file.size > (word ? 32 : 2) * 1024 ** 2) throw Error('Word 文稿最多 32 MiB，文本文件最多 2 MiB。')
       const bytes = new Uint8Array(await file.arrayBuffer())
-      const data = word
-        ? (await import('../word/read')).readWord(bytes)
-        : readText(bytes, tex ? 'tex' : 'text')
+      const data = word ? (await import('../word/read')).readWord(bytes) : readText(bytes, 'text')
       if (!data.blocks.length) throw Error('未找到可导入的正文。')
       if (data.blocks.length > 3000) throw Error('段落超过 3000 个，请拆分后再导入。')
       name((data.title || file.name.replace(/\.[^.]+$/, '')).slice(0, 250))
@@ -49,8 +63,32 @@ export function DraftManager({ initial, project, edit, close }: Props) {
           <input className="field" value={title} onChange={(e) => name(e.target.value)} maxLength={250} />
         </label>
         <div className="muted">
-          共 {preview.blocks.length} 段 · {preview.blocks.filter((x) => x.section).length} 个章节
+          {preview.texProject && <>{sources.length} 个文件 · </>}共 {preview.blocks.length} 段 ·{' '}
+          {preview.blocks.filter((x) => x.section).length} 个章节
         </div>
+        {sources.length > 1 && (
+          <label>
+            主文件
+            <select
+              aria-label="主文件"
+              value={preview.texProject?.main}
+              onChange={(e) => {
+                try {
+                  selectMain(sources, e.currentTarget.value)
+                } catch (err) {
+                  fail(err instanceof Error ? err.message : '无法读取主文件。')
+                }
+              }}
+            >
+              {sources
+                .filter((f) => /^[^/]+\.tex$/i.test(f.name))
+                .map((f) => (
+                  <option key={f.name}>{f.name}</option>
+                ))}
+            </select>
+          </label>
+        )}
+        {error && <p role="alert">{error}</p>}
         {preview.warnings.map((text, i) => (
           <p key={i} className="muted">
             {text}
@@ -122,15 +160,34 @@ export function DraftManager({ initial, project, edit, close }: Props) {
         hidden
         type="file"
         aria-label="选择要导入的文稿"
-        accept=".tex,.docx,.txt"
+        multiple
+        accept={texExtensions + ',.docx,.txt'}
         onChange={(e) => {
-          const file = e.target.files?.[0]
+          const files = Array.from(e.target.files ?? [])
           e.target.value = ''
-          if (file) void load(file)
+          if (files.length) void load(files[0], files)
+        }}
+      />
+      <input
+        type="file"
+        hidden
+        aria-label="选择 LaTeX 文件夹"
+        multiple
+        ref={(el) => {
+          folder.current = el
+          el?.setAttribute('webkitdirectory', '')
+        }}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ''
+          if (files.length) void load(files[0], files)
         }}
       />
       {error && <p role="alert">{error}</p>}
       <div className="actions">
+        <ToolbarIcon label="导入 LaTeX 文件夹" disabled={busy} onClick={() => folder.current?.click()}>
+          <FolderOpen />
+        </ToolbarIcon>
         <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
           <FileUp />
           {busy ? '正在读取…' : '导入文稿'}

@@ -3,6 +3,8 @@
 mod images;
 #[path = "compile_math.rs"]
 mod math;
+#[path = "compile_source.rs"]
+mod source;
 #[path = "compile_syntax.rs"]
 mod syntax;
 #[path = "compile_tex.rs"]
@@ -238,7 +240,6 @@ pub async fn compile_draft<R: tauri::Runtime>(
     draft: tex::Manuscript,
 ) -> Result<Proof, String> {
     let mut last = state.0.try_lock().map_err(|_| BUSY)?;
-    *last = None;
     let source = tauri::async_runtime::spawn_blocking(move || tex::render(&draft))
         .await
         .map_err(|_| "文稿处理失败。")??;

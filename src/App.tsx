@@ -28,6 +28,7 @@ import { DirectoryStore } from './features/experiments/useExperimentDirectory'
 import { Submission } from './features/submission/Submission'
 
 const Notes = lazy(() => import('./features/notes/Notes').then(({ Notes }) => ({ default: Notes })))
+const CompilePane = lazy(() => import('./features/writing/CompilePane'))
 const MindMaps = lazy(() => import('./features/mindmap/MindMaps'))
 const Plots = lazy(() => import('./features/plots/Plots'))
 const GitWorkspace = lazy(() => import('./features/git/GitWorkspace'))
@@ -96,6 +97,8 @@ function WorkArea({
     configure,
     assistant,
     split,
+    compiler,
+    comparing,
     showRight,
     prepare,
     research,
@@ -108,9 +111,11 @@ function WorkArea({
     example,
   } = workflow
   const rail = layout.sidebar === 'compact'
-  const rightOpen = layout.right && !split
+  const divided = !!split || comparing
+  const rightOpen = layout.right && !divided
   const right = useRightAssistant()
   const dock = () => {
+    if (comparing) compiler.close()
     if (split) nav.suspendSplit()
     panel.dock()
   }
@@ -136,7 +141,9 @@ function WorkArea({
       data-codex={
         right.mode === 'codex' && assistant.mode === 'assist' ? (right.wide ? 'wide' : 'open') : undefined
       }
-      className={(layout.left ? '' : 'no-left ') + (layout.right ? '' : 'no-right ') + (split ? 'split' : '')}
+      className={
+        (layout.left ? '' : 'no-left ') + (layout.right ? '' : 'no-right ') + (divided ? 'split' : '')
+      }
     >
       {layout.sidebar !== 'hidden' && (
         <Sidebar
@@ -168,7 +175,10 @@ function WorkArea({
           openSearch={() => setOverlay('search')}
           focus={layout.focus}
           toggleFocus={layout.toggleFocus}
-          onSplit={nav.toggleSplit}
+          onSplit={() => {
+            if (comparing) compiler.close()
+            nav.toggleSplit()
+          }}
           rightToggle={layout.narrow && rightOpen ? null : rightToggle}
         />
         {paper ? (
@@ -258,6 +268,8 @@ function WorkArea({
               <Editor
                 key={nav.writeKey}
                 history={store.draftHistory}
+                compile={compiler.preview}
+                compileBusy={!!compiler.busy}
                 {...common}
                 showSources={() => {
                   assistant.setMode('sources')
@@ -288,7 +300,13 @@ function WorkArea({
         )}
       </main>
       <div className="scrim" onClick={layout.after} />
-      {split && <SplitPane paper={split} workflow={workflow} />}
+      {comparing ? (
+        <Suspense fallback={null}>
+          <CompilePane compiler={compiler} project={project} edit={edit} sidebar={layout.sidebar} />
+        </Suspense>
+      ) : (
+        split && <SplitPane paper={split} workflow={workflow} />
+      )}
       {(rightOpen || panel.popup || right.port) && (
         <PanelHost popup={panel.popup}>
           <SidePanel

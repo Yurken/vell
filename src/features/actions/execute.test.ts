@@ -550,6 +550,33 @@ test('多光标操作限定项目，拒绝无效选项和过期预览，同一�
   expect(live().plots![0].name).toBe('用户刚刚修改')
 })
 
+test('助手查看 LaTeX 文件、章节和引用，取消写入后保留原书目', async () => {
+  let allow = true
+  const { start } = await fixture(async () => allow)
+  const { run } = start()
+  expect(JSON.stringify(listActions({ query: 'LaTeX' }))).toContain('vell_save_draft_file')
+  const draftId = 'draft:1'
+  const fileName = 'refs.bib'
+  const text = '@article{alpha,title={Evidence},year=2025}'
+  await expect(run('save_draft_file', { projectId: 'outside', draftId, fileName, text })).rejects.toThrow()
+  await expect(run('export_draft', { draftId: 'draft:90', format: 'files' })).rejects.toThrow()
+  expect((await run('save_draft_file', { draftId, fileName, text })).result.status).toBe('saved')
+  await run('save_draft_file', { draftId, fileName: 'methods.tex', text: '\\cite{alpha}' })
+  expect((await run('export_draft', { draftId, format: 'files' })).result.files).toEqual([
+    { name: 'main.tex', main: true },
+    { name: fileName, main: false },
+    { name: 'methods.tex', main: false },
+  ])
+  expect((await run('export_draft', { draftId, format: 'bibliography' })).result.entries).toMatchObject([
+    { key: 'alpha', title: 'Evidence', uses: [{ file: 'methods.tex' }] },
+  ])
+  allow = false
+  expect(
+    (await run('save_draft_file', { draftId, fileName, text: 'changed', expectedText: text })).result.status,
+  ).toBe('cancelled')
+  expect((await run('export_draft', { draftId, fileName })).result.text).toBe(text)
+})
+
 test('助手在同一轮导入、编译与读取 LaTeX，取消和无效文稿不会改动原稿', async () => {
   const tex = '\\title{实测}\n\\begin{document}\n\\section{结果}测量 $x^2$。\n\\end{document}'
   const cancel = await fixture(async () => false)
@@ -569,4 +596,28 @@ test('助手在同一轮导入、编译与读取 LaTeX，取消和无效文稿�
   expect(output.text).toContain('测量 $x^2$。')
   expect(output.text).not.toContain(live().drafts[0].id)
   expect(live().drafts).toHaveLength(2)
+})
+
+test('助手用导出的 LaTeX 修改样式，拒绝跨项目、过期和已取消的替换', async () => {
+  let approve = true
+  const { start, live } = await fixture(async () => approve)
+  const { run } = start()
+  const tex = '\\documentclass{article}\n\\begin{document}\nText\n\\end{document}'
+  const draftId = (await run('save_draft', { tex })).result.draftId
+  const expectedTex = (await run('export_draft', { draftId })).result.text
+  expect(expectedTex).toBe(tex)
+  const args = {
+    draftId,
+    expectedTex,
+    tex: tex.replace('{article}', '[12pt]{article}').replace('Text', '\\textbf{Text}'),
+  }
+  await expect(run('save_draft', { ...args, projectId: 'outside' })).rejects.toThrow()
+  expect((await run('save_draft', args)).result.status).toBe('saved')
+  expect((await run('export_draft', { draftId })).result.text).toBe(args.tex)
+  expect(live().drafts[0].versions).toHaveLength(1)
+  await expect(run('save_draft', { ...args, tex: tex + '% stale' })).rejects.toThrow(/已变化/)
+  approve = false
+  expect((await run('save_draft', { draftId, tex, expectedTex: args.tex })).result.status).toBe('cancelled')
+  expect((await run('export_draft', { draftId })).result.text).toBe(args.tex)
+  expect(live().drafts[0].versions).toHaveLength(1)
 })

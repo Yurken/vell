@@ -19,7 +19,7 @@ function unescapeBib(value: string) {
 
 // Read one balanced BibTeX entry at a time. A field may contain nested braces,
 // embedded commas, escaped quotes or a # concatenation.
-export function bibtex(input: string) {
+export function bibtex(input: string, entry?: (at: number, key: string) => void) {
   const results: Citation[] = []
   const macros = new Map<string, string>()
   const header = /@([a-z]+)\s*([({])/gi
@@ -65,11 +65,13 @@ export function bibtex(input: string) {
     }
     i++
     let bibKey: string | undefined
+    let rawKey = ''
     if (kind !== 'string') {
       const start = i
       while (i < input.length && ![',', close, '@'].includes(input[i])) i++
       if (input[i] !== ',') invalid()
-      bibKey = validBibKey(input.slice(start, i).trim())
+      rawKey = input.slice(start, i).trim()
+      bibKey = validBibKey(rawKey)
       i++
     }
     const fields = new Map<string, string>()
@@ -112,6 +114,7 @@ export function bibtex(input: string) {
     }
     const get = (key: string) => fields.get(key) ?? ''
     const doi = cleanDoi(get('doi'))
+    entry?.(match.index, rawKey)
     results.push({
       bibKey,
       bib: bibMetadata(kind, fields),

@@ -4,9 +4,26 @@ import { canUndoChange, undoChange } from './passage'
 import { undo } from './shared'
 import type { Direction, DraftHistory } from './history'
 import { restructure, type StructureAction } from './structure'
+import { writeDraft, writeSource, writeTexFile } from '../workspace/edits'
+import { sourceView } from './texWriter'
+
+function inlineStyle(input: HTMLTextAreaElement, command: string) {
+  const { value, selectionStart: start, selectionEnd: end } = input
+  const prefix = '\\' + command + '{'
+  const selected = value.slice(start, end)
+  const remove =
+    start >= prefix.length && value.slice(start - prefix.length, start) === prefix && value[end] === '}'
+  const left = remove ? start - prefix.length : start + prefix.length
+  const text = remove
+    ? value.slice(0, left) + selected + value.slice(end + 1)
+    : value.slice(0, start) + prefix + selected + '}' + value.slice(end)
+  return { text, left, right: left + selected.length }
+}
 
 function focus(cursor?: Draft['cursor'], title = false) {
   if (document.querySelector('dialog[open]')) return
+  const source = document.querySelector<HTMLTextAreaElement>('.manuscript .tex-source')
+  if (source) return source.focus({ preventScroll: true })
   const field = title
     ? document.querySelector<HTMLInputElement>('.manuscript .tex-field input')
     : cursor
@@ -30,8 +47,15 @@ export function useDraftEditing(
   reset: () => void,
 ) {
   const d = currentDraft(project)
+  const styled = useRef<
+    { input: HTMLTextAreaElement; left: number; right: number; text: string } | undefined
+  >(undefined)
   const pending = useRef<{ cursor?: Draft['cursor']; title?: boolean } | undefined>(undefined)
   useLayoutEffect(() => {
+    const selection = styled.current
+    styled.current = undefined
+    if (selection && selection.input.value === selection.text)
+      selection.input.setSelectionRange(selection.left, selection.right)
     const target = pending.current
     pending.current = undefined
     if (target) focus(target.cursor, target.title)
@@ -79,7 +103,34 @@ export function useDraftEditing(
       return
     }
     if (!(e.target instanceof HTMLTextAreaElement)) return
+    const input = e.target
+    const source = input.classList.contains('tex-source')
     const block = e.target.closest('.paragraph')
+    const command = ({ KeyB: 'textbf', KeyI: 'textit', KeyU: 'underline' } as Record<string, string>)[e.code]
+    if (mod && !e.altKey && !e.shiftKey && command && (source || block?.id)) {
+      e.preventDefault()
+      const result = inlineStyle(input, command)
+      styled.current = { input, ...result }
+      if (input.dataset.file)
+        edit(
+          writeTexFile(
+            d.id,
+            input.dataset.file,
+            input.value,
+            result.text,
+            input.selectionStart,
+            result.left,
+            notify,
+          ),
+        )
+      else if (source)
+        edit(
+          writeSource(d.id, sourceView(project, d), result.text, input.selectionStart, result.left, notify),
+        )
+      else if (block) edit(writeDraft(d.id, { blockId: block.id, text: result.text, offset: result.left }))
+      return
+    }
+    if (source) return
     if (!block?.id) return
     const { selectionStart: start, selectionEnd: end } = e.target
     if (

@@ -22,6 +22,7 @@ test('导入 LaTeX、提取摘要用于投稿、导出 Word 后可再次预览�
   await expect(p.getByLabel('段落正文')).toHaveValue('原来的手稿')
   await input(p).setInputFiles(source)
   await click(p, '导入为新文稿')
+  await click(p, '按段落编辑')
   await expect(p.getByLabel('文稿标题')).toHaveValue('研究记录')
   await expect(p.getByLabel('章节标题')).toHaveCount(2)
   await click(p, '导出文稿')

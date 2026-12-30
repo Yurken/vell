@@ -195,6 +195,7 @@ export function citedPages(b: Pick<Block, 'source' | 'extraSources'>): Source[] 
 }
 export type Attachment = { id: string; size: number; name: string; kind: 'png' | 'pdf' }
 export interface Block {
+  tex?: { before: string; after: string }
   // Bibliography only. An imported citation key does not identify a PDF page or quotation.
   referenceIds?: string[]
   annotation?: AnnotationLink
@@ -215,7 +216,13 @@ export interface Block {
   metricSummary?: import('../features/experiments/metricMath').MetricRecord
   section?: boolean
 }
+export type TexDocument = { head: string; tail: string }
+export type TexFile = { name: string; text: string }
+// The main source lives in the existing editable draft. Only companions need their own text.
+export type TexProject = { main: string; files: TexFile[] }
 export type Snapshot = {
+  tex?: TexDocument
+  texProject?: TexProject
   label?: string
   id: string
   title: string
@@ -226,6 +233,8 @@ export type Snapshot = {
   runs?: Pick<Run, 'id' | 'name' | 'result' | 'source'>[]
 }
 export interface Draft {
+  tex?: TexDocument
+  texProject?: TexProject
   modified?: number
   id: string
   title: string

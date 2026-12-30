@@ -4,6 +4,22 @@ import { citationKeys, citeKey } from '../library/keys'
 import { formatBib } from '../library/bibMetadata'
 import { equationLabels, escapeTex, texId, texParagraph, texRevision } from './texSyntax'
 import { references, figureLink } from './shared'
+import type { SourceView } from './sourceDocument'
+
+type Library = Pick<Project, 'papers' | 'removedPapers'>
+
+export function customTex(d: Draft) {
+  const markup =
+    /\\(?:text(?:bf|it|sc|sl|sf|tt|color|normal|rm|up)|emph|underline|bfseries|itshape|rmfamily|sffamily|ttfamily|large|Large|LARGE|small|tiny|huge|Huge|fontsize|zihao|heiti|songti|kaiti|color|centering|noindent|vspace|hspace|section|subsection|subsubsection|newpage|linespread|setlength|begin\{(?:itemize|enumerate|abstract|align\*?|figure|table|flushleft|flushright|quote)\})/
+  // Attaching a bibliography alone must not change how ordinary prose is escaped.
+  const projectCommand =
+    /\\(?:input|include|bibliography|addbibresource|bibitem|cite[tp]?|parencite|textcite|autocite|nocite)\b/
+  return (
+    !!d.tex ||
+    markup.test(d.title) ||
+    d.blocks.some((b) => markup.test(b.text) || (!!d.texProject?.files.length && projectCommand.test(b.text)))
+  )
+}
 
 export function asBib(p: Project, draft: Draft) {
   const refs = references(p, draft)
@@ -13,7 +29,7 @@ export function asBib(p: Project, draft: Draft) {
 
 // The editor shows generated lines around the editable title, sections and paragraphs.
 // Tool exports use local citation numbers and omit all revision and storage identifiers.
-export function texLayout(p: Project, draft: Draft, figures?: Map<number, string>, portable = false) {
+export function texLayout(p: Library, draft: Draft, figures?: Map<number, string>, portable = false) {
   const refs = references(p, draft)
   const keys = portable ? new Map(refs.map((ref, i) => [ref.id, 'ref' + (i + 1)])) : citationKeys(refs)
   const blocks = draft.blocks.map((b, i) => {
@@ -58,7 +74,32 @@ export function texLayout(p: Project, draft: Draft, figures?: Map<number, string
   }
 }
 
+export function sourceView(
+  p: Library,
+  draft: Draft,
+  figures?: Map<number, string>,
+  portable = false,
+): SourceView {
+  const layout = texLayout(p, draft, figures, portable)
+  const head = draft.tex?.head ?? [layout.preamble, '\\title{' + draft.title + '}', layout.opening].join('\n')
+  const tail = draft.tex?.tail ?? '\n\n' + layout.end
+  let text = head
+  const spans = draft.blocks.map((b, i) => {
+    const { graphics, citations } = layout.blocks[i]
+    const before = b.tex?.before ?? '\n\n' + (b.section ? '\\section{' : '')
+    text += before + graphics
+    const start = text.length
+    text += b.text
+    const end = text.length
+    text += (b.tex?.after ?? (b.section ? '}' : '')) + citations
+    return { id: b.id, start, end, text: b.text, graphics, citations }
+  })
+  const bibliography = layout.bibliography.length ? '\n\n' + layout.bibliography.join('\n') : ''
+  return { text: text + bibliography + tail, spans, head, tail, bibliography }
+}
+
 export function asTex(p: Project, draft: Draft, figures?: Map<number, string>, portable = false) {
+  if (customTex(draft)) return sourceView(p, draft, figures, portable).text
   const layout = texLayout(p, draft, figures, portable)
   const labels = equationLabels(draft.blocks)
   const lines = draft.blocks.map((b, i) => {

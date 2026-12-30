@@ -102,6 +102,12 @@ export function manuscriptCopy(
   copy.tabs.push('write')
   const out = currentDraft(copy)
   out.title = draft.title
+  if (draft.tex) out.tex = { head: draft.tex.head, tail: draft.tex.tail }
+  if (draft.texProject)
+    out.texProject = {
+      main: draft.texProject.main,
+      files: draft.texProject.files.map(({ name, text }) => ({ name, text })),
+    }
   const webIds = new Set(draft.blocks.flatMap((b) => (b.web ? [b.web.id] : [])))
   const bibliography = new Map(
     refs.map((ref) => [ref.id, citation(ref, webIds.has(ref.id) ? 'web:' + uid() : ref.id)]),
@@ -132,6 +138,7 @@ export function manuscriptCopy(
   if (linked.size) out.frozenRuns = copy.runs.map(({ id, name, result }) => ({ id, name, result }))
   out.blocks = draft.blocks.map((b, i) => {
     const item = newBlock(b.text, !!b.section)
+    if (b.tex) item.tex = { before: b.tex.before, after: b.tex.after }
     if (b.source) item.source = location(b.source)
     if (b.extraSources?.length) item.extraSources = b.extraSources.map(location)
     if (b.referenceIds?.length) {

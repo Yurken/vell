@@ -116,7 +116,8 @@ test('授权的外部编辑和界面共用存档，能从笔记写入文稿并�
   expect(tools).toContain('vell_trace_diagram')
   expect(tools).toContain('vell_compile_draft')
   expect(tools).toContain('vell_check_update')
-  expect(tools).toHaveLength(96)
+  expect(tools).toContain('vell_save_draft_file')
+  expect(tools).toHaveLength(97)
   expect(tools).toContain('vell_stream_mindmap')
   expect(tools).not.toContain('vell_replay_mindmap')
   for (const extra of [{ log: '未授权' }, { codeSnapshotId: 'private' }]) {
@@ -185,7 +186,7 @@ test('完整授权支持新项目及可选的对话读取；只读取已完成�
   const { call, p, send } = await fixture({ write: true, projectId: undefined, privateRecords: true })
   const tools = (await send('tools/list')).result.tools
   expect(new Set(tools.map((t) => t.name))).toEqual(new Set(actions.map((t) => t.name)))
-  expect(tools).toHaveLength(117)
+  expect(tools).toHaveLength(118)
   const run = await call('save_run', { projectId: p.id, name: '对照', log: '实验日志' })
   expect(run.result.isError).not.toBe(true)
   expect(JSON.stringify(await call('list_messages', { projectId: p.id }))).toContain('未授权回答')
@@ -194,6 +195,36 @@ test('完整授权支持新项目及可选的对话读取；只读取已完成�
     '新的课题',
   )
 })
+test('MCP 多文件文稿按共享范围查看与保存，断开共享后拒绝访问', async () => {
+  const { p, call, hidden, close, store } = await fixture({ write: true })
+  const args = { projectId: p.id, draftId: p.draftId }
+  const file = { ...args, fileName: 'refs.bib', text: '@article{alpha,title={A title},year=2024}' }
+  const denied = await fixture()
+  expect(
+    (await denied.call('save_draft_file', { ...file, projectId: denied.p.id, draftId: denied.p.draftId }))
+      .error?.code,
+  ).toBe(-32602)
+  expect((await call('save_draft_file', { ...file, projectId: hidden.id })).result.isError).toBe(true)
+  expect((await call('save_draft_file', file)).result.structuredContent.fileName).toBe('refs.bib')
+  expect(
+    (await call('save_draft_file', { ...args, fileName: 'part.tex', text: '\\cite{alpha}' })).result.isError,
+  ).not.toBe(true)
+  await store.init()
+  expect(
+    (await call('export_draft', { ...args, format: 'files' })).result.structuredContent.record,
+  ).toHaveLength(3)
+  expect(
+    (await call('export_draft', { ...args, format: 'bibliography' })).result.structuredContent.record,
+  ).toMatchObject({ entries: [{ title: 'A title', uses: [{ file: 'part.tex' }] }] })
+  expect((await call('save_draft_file', { ...file, expectedText: 'stale' })).result.isError).toBe(true)
+  expect(
+    (await call('export_draft', { ...args, fileName: file.fileName })).result.structuredContent.record,
+  ).toBe(file.text)
+  expect((await call('export_draft', { ...args, fileName: '../hidden.tex' })).result.isError).toBe(true)
+  close()
+  expect((await call('export_draft', args)).error).toBeDefined()
+})
+
 test('保存冲突须报告错误，不重试或继续写入', async () => {
   const { call, p, store } = await fixture({ write: true }, false)
   const args = { projectId: p.id, text: '工作区草稿' }

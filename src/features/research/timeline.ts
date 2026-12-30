@@ -31,6 +31,9 @@ export function updateDraftTimes(previous: Project, next: Project, changed?: (ol
     if (
       !was ||
       was.title !== d.title ||
+      was.tex?.head !== d.tex?.head ||
+      was.tex?.tail !== d.tex?.tail ||
+      (was.texProject !== d.texProject && JSON.stringify(was.texProject) !== JSON.stringify(d.texProject)) ||
       (was.frozenPapers !== d.frozenPapers &&
         JSON.stringify(was.frozenPapers) !== JSON.stringify(d.frozenPapers)) ||
       (was.frozenRuns !== d.frozenRuns && JSON.stringify(was.frozenRuns) !== JSON.stringify(d.frozenRuns)) ||
@@ -41,6 +44,8 @@ export function updateDraftTimes(previous: Project, next: Project, changed?: (ol
         return (
           n.id !== b.id ||
           n.text !== b.text ||
+          n.tex?.before !== b.tex?.before ||
+          n.tex?.after !== b.tex?.after ||
           n.section !== b.section ||
           n.figure !== b.figure ||
           n.embedded !== b.embedded ||

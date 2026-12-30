@@ -9,11 +9,12 @@ type LoadResult = {
   message?: string
 }
 
-export function usePdfDocument(data: Uint8Array) {
+export function usePdfDocument(data?: Uint8Array) {
   const [loaded, setLoaded] = useState<(LoadResult & { bytes: Uint8Array }) | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    if (!data) return
     let active = true
     const task = openPdfDocument(data)
     task.onPassword = (accept: (password: string) => void, reason: number) => {

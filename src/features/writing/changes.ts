@@ -71,7 +71,17 @@ function compareEntries<T extends { id: string }>(
 export function changes(copy: Snapshot, project: Project, draft: Draft) {
   const now = currentContent(draft, project)
   const out: Change[] = []
+  const previousFiles = new Map(copy.texProject?.files.map((f) => [f.name, f.text]))
+  const files = new Map(now.texProject?.files.map((f) => [f.name, f.text]))
+  for (const name of new Set([...previousFiles.keys(), ...files.keys()])) {
+    if (previousFiles.get(name) !== files.get(name))
+      out.push({ label: name, before: previousFiles.get(name), after: files.get(name) })
+  }
   if (copy.title !== now.title) out.push({ label: '标题', before: copy.title, after: now.title })
+  if (copy.tex?.head !== now.tex?.head)
+    out.push({ label: 'LaTeX 导言区', before: copy.tex?.head, after: now.tex?.head })
+  if (copy.tex?.tail !== now.tex?.tail)
+    out.push({ label: 'LaTeX 文末', before: copy.tex?.tail, after: now.tex?.tail })
   const before = new Map(copy.blocks.map((b, i) => [b.id, { b, i }]))
   const after = new Map(now.blocks.map((b, i) => [b.id, { b, i }]))
   const oldOrder = copy.blocks.filter((b) => after.has(b.id)).map((b) => b.id)
@@ -98,8 +108,16 @@ export function changes(copy: Snapshot, project: Project, draft: Draft) {
         after: sourceText(b, papers, runs),
         blockId,
       })
-    if (!!was.section !== !!b.section || !!was.figure !== !!b.figure) {
-      const format = (x: Block) => (x.section ? '标题' : '正文') + (x.figure ? ' · 附图' : '')
+    if (
+      !!was.section !== !!b.section ||
+      !!was.figure !== !!b.figure ||
+      was.tex?.before !== b.tex?.before ||
+      was.tex?.after !== b.tex?.after
+    ) {
+      const format = (x: Block) =>
+        (x.section ? '标题' : '正文') +
+        (x.figure ? ' · 附图' : '') +
+        (x.tex ? ' ' + x.tex.before + '…' + x.tex.after : '')
       out.push({ label: '格式 · ' + label, before: format(was), after: format(b), blockId })
     }
   }

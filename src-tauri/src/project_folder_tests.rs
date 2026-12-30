@@ -49,7 +49,12 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
     let data = json!({"schema":1,"active":"a","theme":"dark","projects":[
         {"id":"a","name":"HORIZON 中文","notes":[note("第一条")],"papers":[{"id":hash,"size":pdf.len(),"title":"../../xERTE","studies":[{"text":"证据"}],"page":4,
             "lineTranslations":[{"id":"line","source":{"paperId":hash,"page":4,"start":7,"end":14,"quote":"results"},"language":"中文","text":"实验结果","hidden":true}]}],
-        "drafts":[{"id":"d","title":"初稿","blocks":[{"text":"背景","section":true},{"text":"论点"}],"versions":[{"id":"old","blocks":[{"text":"历史内容","image":{"id":png,"name":"1.png","kind":"png","size":image.len()}}]}]}],
+        "drafts":[{"id":"d","title":"初稿",
+            "texProject":{"main":"paper.tex","files":[{"name":"sections/method.tex","text":"方法"},{"name":"refs.bib","text":"@book{x,title={X}}"}]},
+            "tex":{"head":"\\documentclass[12pt]{ctexart}\n\\begin{document}","tail":"\n\\end{document}\n"},
+            "blocks":[{"text":"背景","section":true,"tex":{"before":"\n\\section*{","after":"}"}},{"text":"论点"}],
+            "versions":[{"id":"old","tex":{"head":"% 旧版\n\\begin{document}","tail":"\\end{document}"},
+            "blocks":[{"text":"历史内容","image":{"id":png,"name":"1.png","kind":"png","size":image.len()}}]}]}],
         "plots":[{"id":"graph","kind":"diagram","name":"结构","canvasWidth":1350,"height":1920,
             "nodes":[{"id":"a","groupId":"pair","graphic":{"kind":"network","stroke":"#335577","fill":"none"}},{"id":"b","groupId":"pair"},
                 {"id":"c","graphic":{"kind":"outline","stroke":"#000000","fill":"none","contours":[[[5,200],[4000,5000],[6000,3000]]]}}],

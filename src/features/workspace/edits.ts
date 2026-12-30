@@ -7,6 +7,8 @@ import { noteTitle } from '../notes/markdown'
 import { anchorAll, type NoteIndex } from '../notes/links'
 import { navigate, remember, travel, type Location } from './shared'
 import { markTyping } from '../writing/history'
+import { updateTexFile } from '../writing/texFiles'
+import { editSource, renameSource, type SourceView } from '../writing/sourceDocument'
 
 type Change = Parameters<EditProject>[0]
 // Only the operations in this file can request a shallow project. They replace
@@ -153,11 +155,11 @@ export const writeNote = (
 type DraftEdit =
   | { title: string }
   | { blockId: string; offset: number; text?: string; end?: number; backward?: boolean }
-function protectReview(p: Project, d: Draft, blockId: string) {
+function protectReview(p: Project, d: Draft, blockId?: string) {
   // refreshReviews can reopen a resolved comment in this same transaction.
   if (
     !p.submissions.some(
-      (s) => s.draftId === d.id && s.comments.some((c) => c.resolved && c.blockId === blockId),
+      (s) => s.draftId === d.id && s.comments.some((c) => c.resolved && (!blockId || c.blockId === blockId)),
     )
   )
     return
@@ -165,9 +167,55 @@ function protectReview(p: Project, d: Draft, blockId: string) {
   p.submissions = p.submissions.map((s) =>
     s.draftId !== d.id
       ? s
-      : { ...s, comments: s.comments.map((c) => (c.blockId === blockId ? { ...c } : c)) },
+      : { ...s, comments: s.comments.map((c) => (!blockId || c.blockId === blockId ? { ...c } : c)) },
   )
 }
+export const writeTexFile = (
+  id: string,
+  name: string,
+  expected: string,
+  text: string,
+  start: number,
+  end: number,
+  notify: (message: string) => void,
+) =>
+  local((p) => {
+    if (p.draftId !== id || text === expected) return
+    const at = p.drafts.findIndex((d) => d.id === id)
+    if (at < 0) return
+    const d = { ...p.drafts[at] }
+    try {
+      updateTexFile(d, name, text, expected)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : '文件未修改')
+      return
+    }
+    markTyping(d, 'file/' + name, start, end)
+    p.drafts = p.drafts.slice()
+    p.drafts[at] = d
+  })
+export const writeSource = (
+  id: string,
+  view: SourceView,
+  text: string,
+  start: number,
+  end: number,
+  notify?: (message: string) => void,
+) =>
+  local((p) => {
+    if (id !== p.draftId || text === view.text) return
+    const at = p.drafts.findIndex((d) => d.id === id)
+    if (at < 0) return
+    const d = { ...p.drafts[at] }
+    markTyping(d, 'source', start, end)
+    if (!editSource(d, view, text)) {
+      notify?.('请保留关联图片和引用，或切换到段落编辑调整来源。')
+      return
+    }
+    protectReview(p, d)
+    p.drafts = p.drafts.slice()
+    p.drafts[at] = d
+  })
 export const writeDraft = (id: string, input: DraftEdit) =>
   local((p) => {
     if (p.draftId !== id) return
@@ -176,7 +224,7 @@ export const writeDraft = (id: string, input: DraftEdit) =>
     const d = { ...p.drafts[at] }
     if ('title' in input) {
       markTyping(d, 'title', 0, 0)
-      d.title = input.title
+      renameSource(d, input.title)
     } else {
       const { blockId, offset } = input
       const i = d.blocks.findIndex((b) => b.id === blockId)

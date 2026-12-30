@@ -1,12 +1,18 @@
 import { focusPassage } from './focusPassage'
 import { DraftSources } from './DraftSources'
 import { Manuscript } from './Manuscript'
+import { SourceEditor } from './SourceEditor'
+import { TexFilePanel, useTexFiles } from './TexFilePanel'
+import { mainFile } from './texFiles'
+import { FolderOpen } from 'lucide-react'
+import { writeSource } from '../workspace/edits'
+import { sourceView } from './texWriter'
 import type { DraftHistory } from './history'
 import { useDraftEditing } from './useDraftEditing'
 import { lazy, Suspense, useState } from 'react'
 import { PassageControls } from './PassageControls'
 import { validSelection, type PassageRange } from './passage'
-import { BookOpen, ChevronDown, Download, History, Play, ListTree, Undo2, Redo2 } from 'lucide-react'
+import { BookOpen, ChevronDown, CodeXml, Download, History, Play, ListTree, Undo2, Redo2 } from 'lucide-react'
 import {
   currentDraft,
   newBlock,
@@ -23,7 +29,6 @@ import type { Hit } from '../workspace/shared'
 import { snapshot } from './shared'
 import './editor.css'
 
-const CompileDialog = lazy(() => import('./CompileDialog').then((m) => ({ default: m.CompileDialog })))
 const WritingActions = lazy(() => import('./WritingActions').then((m) => ({ default: m.WritingActions })))
 const DraftManager = lazy(() => import('./DraftManager').then((m) => ({ default: m.DraftManager })))
 const ExportDraft = lazy(() => import('./ExportDraft').then((m) => ({ default: m.ExportDraft })))
@@ -36,6 +41,8 @@ type Props = {
   prepare: Prepare
   pick: (hit: Hit) => void
   showSources: () => void
+  compile: () => void
+  compileBusy: boolean
   openRun: (id: string) => void
 }
 export function Editor({
@@ -45,16 +52,25 @@ export function Editor({
   openSource,
   notify,
   showSources,
+  compile,
+  compileBusy,
   openRun,
   prepare,
   pick,
 }: Props) {
   const d = currentDraft(project)
+  const [mode, setMode] = useState<{ id: string; source: boolean; position?: number }>()
+  const source = mode?.id === d.id ? mode.source : !!d.tex
+  function openSourceEditor(position?: number) {
+    setRange(undefined)
+    setMode({ id: d.id, source: true, position })
+  }
   const [range, setRange] = useState<PassageRange>()
+  const nav = useTexFiles(d, openSourceEditor, () => setRange(undefined))
   const activeBlock = d.blocks.find((block) => block.id === d.cursor?.blockId)
   const selection = activeBlock && validSelection(range, activeBlock)
   const [dialog, setDialog] = useState<
-    'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'compile' | 'delete' | 'sources'
+    'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'delete' | 'sources'
   >()
   const [target, setTarget] = useState<string>()
   const editing = useDraftEditing(project, edit, history, notify, () => setRange(undefined))
@@ -69,15 +85,50 @@ export function Editor({
     requestAnimationFrame(() => document.getElementById(block.id)?.scrollIntoView({ block: 'center' }))
   }
   return (
-    <section className="writing" onKeyDown={editing.keyDown}>
+    <section
+      ref={nav.holder}
+      className="writing"
+      onKeyDown={(e) => {
+        if (!(e.target as HTMLElement).closest('.tex-files')) editing.keyDown(e)
+      }}
+      onPaste={(event) => {
+        if (
+          nav.file ||
+          source ||
+          !(event.target instanceof HTMLTextAreaElement) ||
+          !event.target.closest('.manuscript')
+        )
+          return
+        const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
+        if (
+          !/\\documentclass\b/.test(text) ||
+          d.blocks.length !== 1 ||
+          d.blocks[0].text ||
+          d.blocks[0].image ||
+          d.blocks[0].figure
+        )
+          return
+        event.preventDefault()
+        edit(writeSource(d.id, sourceView(project, d), text, 0, text.length))
+        openSourceEditor(0)
+      }}
+    >
       <div className="row writebar">
+        <ToolbarIcon label="文件和参考文献" aria-expanded={nav.shown} onClick={nav.toggle}>
+          <FolderOpen />
+        </ToolbarIcon>
         <button className="ghost" onClick={() => setDialog('drafts')}>
           文稿
           <ChevronDown />
         </button>
-        <ToolbarIcon label="编译并预览" className="compile-draft" onClick={() => setDialog('compile')}>
-          <Play fill="currentColor" />
+        <ToolbarIcon label="编译并预览" disabled={compileBusy} onClick={compile}>
+          <Play />
         </ToolbarIcon>
+        {d.texProject && (
+          <button className="tex-current cut" onClick={nav.toggle} aria-label={'当前文件 ' + nav.name}>
+            {nav.name}
+          </button>
+        )}
         <div className="fill" />
         {selection && (
           <button className="ghost" onClick={() => setDialog('passage')}>
@@ -94,6 +145,21 @@ export function Editor({
         <ToolbarIcon label="重做编辑" disabled={!editing.redo} onClick={() => editing.travel('redo')}>
           <Redo2 />
         </ToolbarIcon>
+        {!nav.file && (
+          <ToolbarIcon
+            label={source ? '按段落编辑' : '编辑 LaTeX 源码'}
+            aria-pressed={source}
+            onClick={() => {
+              if (source) setMode({ id: d.id, source: false })
+              else {
+                const span = sourceView(project, d).spans.find((s) => s.id === d.cursor?.blockId)
+                openSourceEditor(span ? span.start + (d.cursor?.offset ?? 0) : 0)
+              }
+            }}
+          >
+            <CodeXml />
+          </ToolbarIcon>
+        )}
         <ToolbarIcon label="写作工具" onClick={() => setDialog('actions')}>
           <ListTree />
         </ToolbarIcon>
@@ -107,14 +173,32 @@ export function Editor({
           <BookOpen />
         </ToolbarIcon>
       </div>
-      <Manuscript
-        key={d.id}
-        {...{ project, editing, edit, openSource, openRun, pick, setRange, add }}
-        remove={(id) => {
-          setTarget(id)
-          setDialog('delete')
-        }}
-      />
+      <div className="tex-workspace">
+        {nav.shown && <TexFilePanel key={d.id} nav={nav} project={project} edit={edit} notify={notify} />}
+        <div className="tex-content">
+          {nav.file || source ? (
+            <SourceEditor
+              key={d.id + '/' + nav.name}
+              file={nav.file}
+              project={project}
+              edit={edit}
+              notify={notify}
+              position={!nav.file && mode?.id === d.id ? mode.position : undefined}
+              setRange={setRange}
+            />
+          ) : (
+            <Manuscript
+              key={d.id}
+              openSourceEditor={openSourceEditor}
+              {...{ project, editing, edit, openSource, openRun, pick, setRange, add }}
+              remove={(id) => {
+                setTarget(id)
+                setDialog('delete')
+              }}
+            />
+          )}
+        </div>
+      </div>
       <Suspense fallback={null}>
         {dialog === 'sources' && (
           <Dialog title="文稿来源" onClose={() => setDialog(undefined)}>
@@ -206,12 +290,11 @@ export function Editor({
             show={(draft, id, span) => {
               setDialog(undefined)
               setRange(undefined)
+              if (nav.file) nav.go(mainFile(d))
+              if (nav.file || source) setMode({ id: d.id, source: false })
               focusPassage(id, span, span && draft.blocks.find((b) => b.id === id)?.text)
             }}
           />
-        )}
-        {dialog === 'compile' && (
-          <CompileDialog project={project} draft={d} onClose={() => setDialog(undefined)} />
         )}
         {dialog === 'export' && (
           <ExportDraft project={project} draft={d} onClose={() => setDialog(undefined)} />

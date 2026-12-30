@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import { createProject, currentDraft, newBlock } from '../../shared/model'
 import { undoChange } from './passage'
-import { asTex } from './texWriter'
+import { asTex, sourceView } from './texWriter'
+import { editSource, renameSource } from './sourceDocument'
+import { makeSnapshot, restoreDraft } from './shared'
 import { acceptTex, reviewTex } from './texChanges'
 import { safeMath } from './texMath'
 import { equationLabels, texParagraph } from './texSyntax'
@@ -136,7 +138,6 @@ it('rejects foreign commands, structural edits, stale exports and concurrent anc
 it('编辑原生 LaTeX 公式和三线表，导出、编译及外部修订共享文稿结构', async () => {
   const p = createProject('测试')
   const src = [
-    '\\documentclass{article}',
     '\\title{研究记录}',
     '\\begin{document}',
     '\\maketitle',
@@ -157,6 +158,10 @@ it('编辑原生 LaTeX 公式和三线表，导出、编译及外部修订共享
     '\\end{center}',
     '\\end{document}',
   ].join('\n')
+  const complete = '\\documentclass{article}\n' + src
+  const full = importedDraft(texManuscript(complete), '研究记录')
+  expect(asTex(p, full)).toBe(complete)
+  expect((await compileManuscript(p, full)).latex).toBe(complete)
   const data = texManuscript(src)
   expect(data.title).toBe('研究记录')
   const draft = importedDraft(data, data.title!)
@@ -179,6 +184,73 @@ it('编辑原生 LaTeX 公式和三线表，导出、编译及外部修订共享
   const changes = reviewTex(p, draft, tex.replace('x=\\frac', 'y=\\frac')).changes
   expect(changes[0].next).toBe(draft.blocks[2].text.replace('x=', 'y='))
   expect(() => reviewTex(p, draft, tex.replace('\\label{eq:a}', '\\label{eq:other}'))).toThrow()
+})
+
+it('编辑完整导言区、标题、正文、未写完的命令和注释，导出、编译和恢复保持一致', async () => {
+  const p = createProject('实验')
+  const d = currentDraft(p)
+  const source =
+    '% 标题\n\\documentclass[12pt]{article}\n\\usepackage[margin=2cm]{geometry}\n\\title{自定义}\n\\begin{document}\n\\section*{测试}\n正文 \\(a+b\\)\n\n\\textbf{粗体}\n\\end{document}\n% 末尾\n'
+  for (const value of [source, source.replace('12pt', '11pt'), source.replace('粗体}', '粗体'), source]) {
+    expect(editSource(d, sourceView(p, d), value)).toBe(true)
+    expect(asTex(p, d)).toBe(value)
+    expect((await compileManuscript(p, d)).latex).toBe(value)
+  }
+  expect(d.title).toBe('自定义')
+  expect(d.blocks[0]).toMatchObject({ text: '测试', section: true })
+  const snapshot = makeSnapshot(d, p)
+  renameSource(d, '新标题')
+  expect(asTex(p, d)).toBe(source.replace('自定义', '新标题'))
+  expect(asTex(p, restoreDraft(snapshot))).toBe(source)
+})
+
+it('清空模板后逐字输入，能重新识别文档标题、章节和正文并保留原稿', () => {
+  const p = createProject('实验')
+  const d = currentDraft(p)
+  let typed = ''
+  editSource(d, sourceView(p, d), typed)
+  for (const c of '\\documentclass{article}\n\\title{Manual}\n\\begin{document}\n\\section{A}\nOne\n\nTwo\n\\end{document}') {
+    typed += c
+    expect(editSource(d, sourceView(p, d), typed)).toBe(true)
+    expect(asTex(p, d)).toBe(typed)
+  }
+  expect(d.title).toBe('Manual')
+  expect(d.blocks.map((b) => b.text)).toEqual(['A', 'One', 'Two'])
+  expect(d.blocks[0].section).toBe(true)
+  const heading = typed.replace('\nOne\n\nTwo', '')
+  editSource(d, sourceView(p, d), heading)
+  editSource(d, sourceView(p, d), heading.replace('\n\\end', '\nNew paragraph\n\\end'))
+  expect(d.blocks.map((b) => b.text)).toEqual(['A', 'New paragraph'])
+})
+
+it('修改格式保留证据、段落 ID 和书目，禁止误删关联引用', () => {
+  const { p, d } = scenario()
+  const id = d.blocks[0].id
+  const raw = sourceView(p, d).text
+  const changed = raw.replace('UTF8,', 'UTF8,12pt,').replace('原文', '\\textbf{原文}')
+  expect(editSource(d, sourceView(p, d), changed)).toBe(true)
+  expect(d.blocks[0].id).toBe(id)
+  expect(d.blocks[0].source?.page).toBe(4)
+  expect(asTex(p, d)).toBe(changed)
+  expect(editSource(d, sourceView(p, d), changed.replace('\\cite[p.~4]{Li2022}', ''))).toBe(false)
+  expect(asTex(p, d)).toBe(changed)
+})
+
+it('自定义稿件以完整源码核对外部改动，保留标题样式并拒绝过期修改', () => {
+  const p = createProject('实验')
+  const d = currentDraft(p)
+  const raw =
+    '\\documentclass[11pt]{ctexart}\n\\title{\\bfseries 实验}\n\\begin{document}\n文字\n\\end{document}\n'
+  editSource(d, sourceView(p, d), raw)
+  expect(d.title).toBe('实验')
+  const updated = raw.replace('11pt', '12pt')
+  const review = reviewTex(p, d, updated)
+  expect(review.full).toBe(true)
+  expect(acceptTex(p, review, new Set())).toBeUndefined()
+  expect(acceptTex(p, review, new Set([d.id]))).toBeTruthy()
+  expect(acceptTex(p, review, new Set([d.id]))).toBeUndefined()
+  expect(asTex(p, d)).toBe(updated)
+  expect(asTex(p, restoreDraft(d.versions[0]))).toBe(raw)
 })
 
 it('TeX 导入忽略外部导言区，不执行外部命令，也不按标记关联项目数据', () => {

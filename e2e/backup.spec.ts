@@ -132,12 +132,15 @@ test('浏览器保留排版源稿导出，桌面预览只传结构化段落', as
   await navigate(page, '写作')
   await page.getByLabel('段落正文').fill('合成测试 42%')
   await button(page, '编译并预览').click()
-  await expect(page.getByRole('dialog')).toContainText('桌面版 Vell 和 TeX Live')
+  const preview = page.getByRole('region', { name: 'LaTeX 编译预览' })
+  await expect(preview).toContainText('桌面版 Vell 和 TeX Live')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(button(page, '生成 PDF')).toHaveCount(0)
   const download = page.waitForEvent('download')
   await button(page, '导出 TeX 源稿').click()
   expect(await readFile(await (await download).path(), 'utf8')).toContain('42\\%')
   await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
   await page.evaluate((bytes) => {
     Object.assign(window, {
       isTauri: true,
@@ -161,7 +164,7 @@ test('浏览器保留排版源稿导出，桌面预览只传结构化段落', as
   await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
   await expect(page.getByText('合成诊断')).toBeVisible()
   await expect(page.locator('body')).toHaveAttribute('data-compiles', '1')
-  await button(page, '重新编译').press('Enter')
+  await button(page, '编译并预览').press('Enter')
   await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
   await expect(page.locator('body')).toHaveAttribute('data-compiles', '2')
   await button(page, '另存 PDF').click()

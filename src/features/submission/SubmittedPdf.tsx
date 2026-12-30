@@ -64,6 +64,8 @@ function AttachPdf({ project, entry, copy, edit }: Omit<Props, 'locked'>) {
   const draft: Draft = {
     id: copy.id,
     title: copy.title,
+    tex: copy.tex,
+    texProject: copy.texProject,
     blocks: copy.blocks,
     versions: [],
     frozenPapers: copy.papers,

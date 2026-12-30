@@ -26,6 +26,7 @@ import { validSnapshots } from '../experiments/snapshotData'
 import { validMetricBlock, validMetricSummary } from '../experiments/metricValidation'
 import { taskFields } from './taskFields'
 import { validImageBlock } from '../writing/figureRules'
+import { validTexProject } from '../writing/texFiles'
 
 const viewport = shape({ paperId: str, page, scroll: number, zoom: number }, { spread: bool, focus: anchor })
 const review = shape({ submissionId: str }, { commentId: str, query: str, filter: str })
@@ -190,6 +191,7 @@ const block: Guard = (x) =>
   shape(
     { text: str, id: str },
     {
+      tex: shape({ before: str, after: str }),
       image: validAttachment,
       embedded: (v) => v === true,
       referenceIds: (v) =>
@@ -222,7 +224,11 @@ const papers = list(
   ),
 )
 const runs = list(shape({ id: str, name: str, result: str }, { source: anchor }))
-const snapshot = shape({ created: number, blocks }, { papers, runs, memo: str, label: str })
+const tex = shape({ head: str, tail: str })
+const snapshot = shape(
+  { created: number, blocks },
+  { papers, runs, memo: str, label: str, tex, texProject: validTexProject },
+)
 const lastInsert = shape(
   { id: str, text: str, after: str },
   { replaced: block, batch: list(shape({ id: str, text: str })) },
@@ -230,6 +236,8 @@ const lastInsert = shape(
 const draft = shape(
   { blocks, versions: list(snapshot) },
   {
+    tex,
+    texProject: validTexProject,
     modified: number,
     memo: str,
     frozenPapers: papers,
