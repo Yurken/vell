@@ -73,7 +73,7 @@ export const desktopTools: DesktopTool[] = [
   desktop(
     'check_update',
     '检查 Vell 更新',
-    '访问 GitHub Releases 检查 Vell 正式版，返回当前版本、最新版本和发布页。open 为 true 时，有新版会打开「设置 → 关于」，由用户决定是否下载和安装。不会自动重启。',
+    '检查 GitHub 正式版，返回当前版本、最新版本、发布页、是否支持增量更新和预计下载字节数。open 为 true 时，有新版会打开「设置 → 关于」，由用户决定是否下载和安装。不会自动重启。',
     '检查更新',
     { open: bool },
   ),
@@ -317,9 +317,15 @@ export async function executeDesktop(
   guard()
   switch (spec.name) {
     case 'vell_check_update': {
-      const { status, currentVersion, latestVersion, releaseUrl, canInstall } = await checkAppUpdate()
+      const { status, currentVersion, latestVersion, releaseUrl, canInstall, fullBytes, deltaBytes } =
+        await checkAppUpdate()
       guard()
-      const info = { currentVersion, latestVersion, releaseUrl, canInstall }
+      const info = {
+        currentVersion, latestVersion, releaseUrl, canInstall,
+        incremental: canInstall && !!deltaBytes,
+        downloadBytes: canInstall ? (deltaBytes ?? fullBytes) : null,
+        fullBytes: canInstall ? fullBytes : null,
+      }
       if (status !== 'available' || !a.open) return { ...info, status }
       openPanel({ projectId: p.id, id: 'app-update' })
       return { ...info, status: 'interactive', message: '已请求打开更新页面，等待用户选择下载或安装。' }

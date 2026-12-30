@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { isEarlier } from './prepare-deltas.mjs'
 
 const cli = createRequire(import.meta.url).resolve('@tauri-apps/cli/tauri.js')
 const base = 'https://github.com/Yurken/vell/releases/download'
@@ -34,13 +35,31 @@ export function signUpdates(dir, tag, publicKey, env) {
     })
     const signature = readFileSync(file + '.sig', 'utf8').trim()
     if (!expected.equals(keyId(signature, 74))) throw Error('The updater key does not match the build.')
-    return { url: base + '/' + tag + '/' + name, signature }
+    return { url: base + '/' + tag + '/' + name, signature, size: statSync(file).size }
+  }
+  function platform(target, suffix) {
+    const full = sign(suffix)
+    const deltas = []
+    const prefix = `Vell-${tag}-${target}-from-v`
+    for (const name of readdirSync(dir).sort()) {
+      if (!name.startsWith(prefix) || !name.endsWith('.delta')) continue
+      const data = readFileSync(join(dir, name))
+      const end = data.indexOf(10)
+      if (end <= 0 || end > 1024) throw Error('Invalid patch metadata.')
+      const { format, platform, from, to, baseSha256 } = JSON.parse(data.subarray(0, end))
+      if (format !== 1 || platform !== target || to !== version || !isEarlier('v' + from, tag) ||
+          !/^[a-f0-9]{64}$/.test(baseSha256) ||
+          name !== prefix + from + '-' + baseSha256.slice(0, 12) + '.delta' || data.length * 10 > full.size * 9)
+        throw Error('Unexpected update patch.')
+      deltas.push({ from, baseSha256, ...sign(name.slice(('Vell-' + tag + '-').length)) })
+    }
+    return { ...full, deltas }
   }
   const manifest = {
     version,
     platforms: {
-      'darwin-aarch64': sign('macOS-arm64.app.tar.gz'),
-      'windows-x86_64': sign('Windows-x64-compact-setup.exe'),
+      'darwin-aarch64': platform('darwin-aarch64', 'macOS-arm64.app.tar.gz'),
+      'windows-x86_64': platform('windows-x86_64', 'Windows-x64-compact-setup.exe'),
     },
   }
   writeFileSync(join(dir, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n')

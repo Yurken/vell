@@ -25,6 +25,7 @@ const notices = [
   'node_modules/roughjs/LICENSE',
   // The export plugin declares MIT in package.json but ships no license file.
   'scripts/licenses/mind-elixir-export-mindmap.txt',
+  'scripts/licenses/zstd.txt',
   'node_modules/@tauri-apps/api/LICENSE_MIT',
   'node_modules/@tauri-apps/plugin-dialog/LICENSE.spdx',
   'node_modules/pdfjs-dist/LICENSE',

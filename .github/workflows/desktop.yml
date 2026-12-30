@@ -192,6 +192,28 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+      # Keep the normal compact installer above. Rebundle the same executable
+      # without solid compression so that the installed bytes can be reused.
+      - name: Prepare the Windows delta target
+        id: delta
+        if: matrix.label == 'Windows-x64-compact' && github.event_name == 'push' && env.VELL_UPDATER_PUBLIC_KEY != ''
+        continue-on-error: true
+        shell: bash
+        run: |
+          pnpm tauri bundle --no-sign --no-binary-patching --target ${{ matrix.target }} --bundles nsis --config updater.json --config src-tauri/windows-delta.json
+          cd "$OUTPUT_DIR"
+          cp bundle/nsis/*-setup.exe Vell-update.exe
+          7z.exe x -y -odelta-check Vell-update.exe
+          cmp unpacked/vell.exe delta-check/vell.exe
+          node -e 'const fs = require("node:fs"); if (!fs.readFileSync("Vell-update.exe").includes(fs.readFileSync("unpacked/vell.exe"))) process.exit(1)'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.delta.outcome == 'success'
+        with:
+          name: Vell-Windows-delta-unsigned
+          path: ${{ env.OUTPUT_DIR }}/Vell-update.exe
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     name: Publish Vell ${{ github.ref_name }}
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
@@ -229,6 +251,15 @@ jobs:
           fi
           for file in release/*.exe release/*.zip; do test -s "$file"; done
 
+      - name: Build and round-trip smaller updates from the previous stable release
+        if: env.VELL_UPDATER_PUBLIC_KEY != ''
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          command -v zstd && command -v 7z && command -v unzip
+          node scripts/prepare-deltas.mjs
+
       # Only this tag-only step receives the updater private key.
       - name: Sign updates and generate latest.json
         env:
@@ -255,7 +286,7 @@ jobs:
           shopt -s nullglob
           gh release create "$GITHUB_REF_NAME" --verify-tag --target "$GITHUB_SHA" \
             --title "Vell $GITHUB_REF_NAME" --generate-notes --notes-file - \
-            *.exe *.zip *.app.tar.gz *.sig *.json SHA256SUMS.txt <<'NOTES'
+            *.exe *.zip *.app.tar.gz *.delta *.sig *.json SHA256SUMS.txt <<'NOTES'
           - **Windows x64**　离线版（offline）内含 WebView2。精简版（compact）在缺少 WebView2 时需要联网安装。
           - **macOS**　适用于 Apple 芯片，解压后将 Vell.app 拖到“应用程序”。
 

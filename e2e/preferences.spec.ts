@@ -6,7 +6,7 @@ const pref = (page: Page) => page.locator('#left').getByText('设置', { exact: 
 test('应用更新需主动开启启动检查，允许取消下载，签名通过且保存完成后才能安装', async ({ page }) => {
   await page.addInitScript(() => {
     window.addEventListener('test-workspace-start', () => {
-      type Args = { progress: { onmessage: (value: number) => void }; version: string }
+      type Args = { progress: { onmessage: (value: { percent: number; delta: boolean }) => void }; version: string }
       type Bridge = { invoke: (name: string, args: Args) => Promise<unknown> }
       const native = (window as unknown as { __TAURI_INTERNALS__: Bridge }).__TAURI_INTERNALS__
       const invoke = native.invoke.bind(native)
@@ -24,14 +24,17 @@ test('应用更新需主动开启启动检查，允许取消下载，签名通�
             latestVersion: '1.1.0',
             notes: '- **阅读**　保留位置',
             canInstall: true,
+            deltaBytes: 1048576,
+            fullBytes: 8388608,
           }
         }
         if (name === 'download_app_update') {
           downloads++
-          args.progress.onmessage(35)
-          if (downloads === 1)
+          args.progress.onmessage({ percent: 35, delta: true })
+          if (downloads === 2) args.progress.onmessage({ percent: 12, delta: false })
+          if (downloads <= 2)
             return new Promise<boolean>((resolve) => { cancel = () => resolve(false) })
-          if (downloads === 2) throw '更新签名或版本校验失败，已停止安装。'
+          if (downloads === 3) throw '更新签名或版本校验失败，已停止安装。'
           return args.version === '1.1.0'
         }
         if (name === 'cancel_app_update') return cancel?.()
@@ -56,8 +59,13 @@ test('应用更新需主动开启启动检查，允许取消下载，签名通�
   await page.reload()
   await action(page, '查看 Vell 1.1.0 更新')
   await expect(page.getByLabel('更新说明')).toContainText('保留位置')
+  await expect(page.getByText('增量更新 1.0 MiB · 节省 7.0 MiB')).toBeVisible()
   await action(page, '下载更新')
   await expect(page.getByRole('progressbar')).toHaveAttribute('value', '35')
+  await action(page, '取消下载')
+  await action(page, '下载更新')
+  await expect(page.getByRole('progressbar')).toHaveAttribute('value', '12')
+  await expect(page.getByText('已切换到完整包 · 8.0 MiB')).toBeVisible()
   await action(page, '取消下载')
   await action(page, '下载更新')
   await expect(page.getByRole('alert')).toContainText('校验失败')

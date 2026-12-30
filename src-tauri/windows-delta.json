@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "windows": {
+      "nsis": { "compression": "none" },
+      "webviewInstallMode": { "type": "skip", "silent": null }
+    }
+  }
+}

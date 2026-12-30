@@ -8,6 +8,8 @@ use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::oneshot;
 
+mod delta;
+
 const API: &str = "https://api.github.com/repos/Yurken/vell/releases/latest";
 const RELEASES: &str = "https://github.com/Yurken/vell/releases";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -51,6 +53,8 @@ pub struct UpdateInfo {
     download_url: Option<String>,
     notes: String,
     can_install: bool,
+    full_bytes: Option<u64>,
+    delta_bytes: Option<u64>,
 }
 
 fn stable(version: &str) -> Result<Version, &'static str> {
@@ -87,11 +91,12 @@ fn release_info(
         Ordering::Less => Status::Ahead,
     };
     let available = status == Status::Available;
-    let uploaded = |name: &str| {
+    let uploaded_size = |name: &str| {
         release
             .assets
             .iter()
-            .any(|asset| asset.name == name && asset.state == "uploaded" && asset.size > 0)
+            .find(|asset| asset.name == name && asset.state == "uploaded" && asset.size > 0)
+            .map(|asset| asset.size)
     };
     let installers: &[&str] = match target {
         ("macos", "aarch64") => &["macOS-arm64.zip"],
@@ -103,9 +108,15 @@ fn release_info(
     };
     let download_url = installers.iter().find_map(|suffix| {
         let name = format!("Vell-{tag}-{suffix}");
-        (available && uploaded(&name)).then(|| format!("{RELEASES}/download/{tag}/{name}"))
+        (available && uploaded_size(&name).is_some())
+            .then(|| format!("{RELEASES}/download/{tag}/{name}"))
     });
+    let full_bytes = package(version, target)
+        .filter(|_| available && signed_build && uploaded_size("latest.json").is_some())
+        .and_then(|name| uploaded_size(&name));
     Ok(UpdateInfo {
+        full_bytes,
+        delta_bytes: None,
         current_version: current.into(),
         latest_version: version.into(),
         status,
@@ -117,10 +128,7 @@ fn release_info(
             .chars()
             .take(4000)
             .collect(),
-        can_install: available
-            && signed_build
-            && uploaded("latest.json")
-            && package(version, target).is_some_and(|name| uploaded(&name)),
+        can_install: full_bytes.is_some(),
     })
 }
 
@@ -209,20 +217,28 @@ pub async fn check_app_update(app: AppHandle) -> Result<UpdateInfo, &'static str
     let signed = installed_build(&app);
     let missing_assets = release.assets.is_empty();
     let mut info = release_info(release, CURRENT, TARGET, signed)?;
-    // The redirect carries no asset list. Check the official manifest before
-    // offering a download, and check it again on the user's click.
-    if missing_assets
+    // The manifest identifies the delta for this exact installed executable.
+    if (missing_assets || info.can_install)
         && signed
         && info.status == Status::Available
         && package(&info.latest_version, TARGET).is_some()
     {
-        info.can_install = checked_update(&app, &info.latest_version).await.is_ok();
+        if let Ok(update) = checked_update(&app, &info.latest_version).await {
+            info.can_install = true;
+            let (full, delta) = delta::plan(&update).await;
+            if info.full_bytes.is_none() || info.full_bytes == full {
+                info.delta_bytes = delta.map(|plan| plan.size);
+            }
+            info.full_bytes = info.full_bytes.or(full);
+        } else {
+            info.can_install = false;
+        }
     }
     Ok(info)
 }
 
-// A cancelled download cannot publish bytes. Only the verified, in-memory
-// result of Update::download can cross the separate install confirmation.
+// A cancelled download cannot publish bytes. Only a verified full download
+// or a verified reconstruction can cross the install confirmation.
 #[derive(Default)]
 enum Phase {
     #[default]
@@ -271,23 +287,28 @@ async fn checked_update(app: &AppHandle, version: &str) -> Result<Update, &'stat
     Ok(update)
 }
 
-async fn download(
-    app: &AppHandle,
-    version: &str,
-    progress: Channel<u8>,
-) -> Result<(Update, Vec<u8>), &'static str> {
-    let mut update = checked_update(app, version).await?;
-    update.timeout = Some(Duration::from_secs(300));
+#[derive(Serialize)]
+pub struct Progress {
+    percent: u8,
+    delta: bool,
+}
+
+async fn fetch(
+    update: &Update,
+    progress: &Channel<Progress>,
+    delta: bool,
+) -> Result<Vec<u8>, &'static str> {
+    let _ = progress.send(Progress { percent: 0, delta });
     let mut received = 0u64;
     let mut last = 0;
-    let bytes = update
+    update
         .download(
             |len, total| {
                 received += len as u64;
                 if let Some(total) = total.filter(|n| *n > 0) {
                     let percent = (received * 100 / total).min(99) as u8;
                     if percent > last {
-                        let _ = progress.send(percent);
+                        let _ = progress.send(Progress { percent, delta });
                         last = percent;
                     }
                 }
@@ -300,7 +321,25 @@ async fn download(
                 "下载中断，请检查网络后重试。"
             }
             _ => "更新签名或版本校验失败，已停止安装。",
-        })?;
+        })
+}
+
+async fn download(
+    app: &AppHandle,
+    version: &str,
+    progress: Channel<Progress>,
+) -> Result<(Update, Vec<u8>), &'static str> {
+    let mut update = checked_update(app, version).await?;
+    update.timeout = Some(Duration::from_secs(300));
+    if let (_, Some(plan)) = delta::plan(&update).await {
+        if let Ok(patch) = fetch(&plan.patch, &progress, true).await {
+            if let Some(bytes) = plan.rebuild(patch).await {
+                return Ok((update, bytes));
+            }
+        }
+    }
+    // Keep the original URL and signature for an independent full verification.
+    let bytes = fetch(&update, &progress, false).await?;
     Ok((update, bytes))
 }
 
@@ -309,7 +348,7 @@ pub async fn download_app_update(
     app: AppHandle,
     state: State<'_, UpdateState>,
     version: String,
-    progress: Channel<u8>,
+    progress: Channel<Progress>,
 ) -> Result<bool, &'static str> {
     if !crate::desktop::unlocked(&app) {
         return Err(LOCKED);
@@ -326,6 +365,7 @@ pub async fn download_app_update(
         *phase = Phase::Downloading(Some(cancel));
     }
     let result = tokio::select! {
+        biased;
         _ = cancelled => None,
         result = download(&app, &version, progress) => Some(result),
     };

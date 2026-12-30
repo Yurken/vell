@@ -1,7 +1,7 @@
 import type { Args, Tool } from '../mcp/access'
 
 const groups: [string, RegExp][] = [
-  ['软件更新 应用更新 检查更新 升级 设置 关于 版本 Release', /check_update$/],
+  ['软件更新 应用更新 检查更新 增量更新 差分补丁 更新包 下载大小 升级 设置 关于 版本 Release', /check_update$/],
   [
     '文献 论文 阅读 文献库 library pdf',
     /paper|pdf|study|annotation|topic|candidate|reference|matrix|line_translation/,

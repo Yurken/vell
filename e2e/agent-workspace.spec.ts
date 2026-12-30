@@ -68,6 +68,7 @@ async function bridge(page: Page) {
             if (command === 'check_app_update') {
               sessionStorage.setItem('checked-update', '1')
               return { status: 'available', currentVersion: '1.0.0', latestVersion: '1.1.0', canInstall: true,
+                deltaBytes: 1048576, fullBytes: 8388608,
                 notes: '只在本机显示的发布说明', releaseUrl: 'https://github.com/Yurken/vell/releases/tag/v1.1.0' }
             }
             if (command === 'bind_assistant_folder') {
@@ -176,10 +177,10 @@ async function bridge(page: Page) {
               text = result.result.status === 'scheduled' ? '已安排切换' : '已取消切换'
             }
             if (request.actionTools && request.prompt === '检查软件更新') {
-              const catalog = await tool('list_actions', { query: '检查更新' })
+              const catalog = await tool('list_actions', { query: '增量更新' })
               const name = catalog.result.actions?.find(([id]) => id === 'vell_check_update')?.[0]
               if (!name) throw Error('未发现更新操作')
-              for (const args of [{ projectId: 'other' }, { install: true }, { url: 'https://other.invalid' }])
+              for (const args of [{ projectId: 'other' }, { install: true }, { url: 'https://other.invalid' }, { delta: true }])
                 if ((await tool('run_action', { name, args })).ok) throw Error('未拒绝越权更新')
               const reply = await tool('run_action', { name, args: { open: true } })
               text = reply.result.status === 'interactive' ? '可更新至 ' + reply.result.latestVersion : '已取消检查'
@@ -1014,7 +1015,9 @@ test('内置助手发现应用更新，拒绝越权、支持取消，确认后�
   await page.keyboard.press('Escape')
   await expect(page.locator('.exchange').last()).toContainText('可更新至 1.1.0')
   const { results } = await trace(page)
-  expect(results.at(-1)?.result).toMatchObject({ status: 'interactive', latestVersion: '1.1.0' })
+  expect(results.at(-1)?.result).toMatchObject({
+    status: 'interactive', latestVersion: '1.1.0', incremental: true, downloadBytes: 1048576, fullBytes: 8388608,
+  })
   expect(results.at(-1)?.result).not.toHaveProperty('notes')
 })
 

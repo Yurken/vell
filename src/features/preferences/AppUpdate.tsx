@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { version } from '../../../package.json'
 import { AnswerMarkdown } from '../assistant/AnswerMarkdown'
+import { bytes } from '../imports/folder'
 import { workspaceStore } from '../workspace/useWorkspace'
 import {
   cancelUpdate,
@@ -13,7 +14,8 @@ import {
 } from './appUpdates'
 
 export function AppUpdate({ open, busy }: { open: (url: string) => void; busy: boolean }) {
-  const { phase, release, percent, error } = useAppUpdates()
+  const { phase, release, transfer, error } = useAppUpdates()
+  const percent = transfer?.percent
   const [startup, setStartup] = useState(startupUpdates)
   const [preferenceError, failed] = useState(false)
   const available = release?.status === 'available'
@@ -66,6 +68,15 @@ export function AppUpdate({ open, busy }: { open: (url: string) => void; busy: b
               </button>
             )}
           </div>
+          {available && release.canInstall && !!release.fullBytes && !ready && !installing && (
+            <span className="hint" aria-live="polite">
+              {release.deltaBytes
+                ? transfer?.delta === false
+                  ? '已切换到完整包 · ' + bytes(release.fullBytes)
+                  : '增量更新 ' + bytes(release.deltaBytes) + ' · 节省 ' + bytes(release.fullBytes - release.deltaBytes)
+                : '完整更新 ' + bytes(release.fullBytes)}
+            </span>
+          )}
           {downloading && (
             <div className="row">
               <progress className="fill" aria-label="下载更新" value={percent} max={100} />

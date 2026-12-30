@@ -31,6 +31,8 @@ fn compares_stable_versions_numerically_and_never_downgrades() {
     let info = release_info(fixture(), "0.42.9", MAC, true).unwrap();
     assert_eq!(info.status, Status::Available);
     assert!(info.can_install);
+    assert_eq!(info.full_bytes, Some(1));
+    assert!(info.delta_bytes.is_none());
     assert_eq!(info.release_url, format!("{RELEASES}/tag/v0.42.10"));
     assert_eq!(info.notes, "版本说明");
     assert!(info
@@ -101,6 +103,7 @@ fn matches_only_uploaded_assets_for_this_platform_and_build() {
     release.assets[0].size = 0;
     let info = release_info(release, "0.1.0", MAC, true).unwrap();
     assert!(!info.can_install && info.download_url.is_some());
+    assert!(info.full_bytes.is_none());
     assert!(
         !release_info(fixture(), "0.1.0", MAC, false)
             .unwrap()

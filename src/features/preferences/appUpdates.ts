@@ -10,12 +10,15 @@ export type UpdateInfo = {
   downloadUrl: string | null
   notes: string
   canInstall: boolean
+  fullBytes: number | null
+  deltaBytes: number | null
 }
 
+type Transfer = { percent: number; delta: boolean }
 type State = {
   phase: 'idle' | 'checking' | 'downloading' | 'cancelling' | 'ready' | 'installing'
   release?: UpdateInfo
-  percent?: number
+  transfer?: Transfer
   error?: string
 }
 
@@ -86,8 +89,8 @@ export async function downloadUpdate() {
   if (state.phase !== 'idle' || !release?.canInstall || release.status !== 'available') return
   publish({ phase: 'downloading', release })
   try {
-    const progress = new Channel<number>((percent) => {
-      if (state.phase === 'downloading' && state.release === release) publish({ ...state, percent })
+    const progress = new Channel<Transfer>((transfer) => {
+      if (state.phase === 'downloading' && state.release === release) publish({ ...state, transfer })
     })
     const ready = await invoke<boolean>('download_app_update', { version: release.latestVersion, progress })
     publish({ phase: ready ? 'ready' : 'idle', release })

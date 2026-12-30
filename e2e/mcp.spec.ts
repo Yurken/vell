@@ -36,8 +36,10 @@ async function setup(page: Page) {
           return
         }
         if (cmd === 'check_app_update') {
+          const first = !sessionStorage.getItem('checked-update')
           sessionStorage.setItem('checked-update', '1')
-          return { status: 'available', currentVersion: '1.0.0', latestVersion: '1.1.0', canInstall: false,
+          return { status: 'available', currentVersion: '1.0.0', latestVersion: '1.1.0', canInstall: first,
+            deltaBytes: first ? 1048576 : null, fullBytes: first ? 8388608 : null,
             notes: '版本说明', releaseUrl: 'https://github.com/Yurken/vell/releases/tag/v1.1.0',
             downloadUrl: 'https://github.com/Yurken/vell/releases/download/v1.1.0/Vell-v1.1.0-macOS-arm64.zip' }
         }
@@ -150,9 +152,9 @@ test('MCP 检查应用更新需共享当前项目并本机确认，拒绝自定�
   await button(page, '开启共享').click()
   await expect(button(page, '停止共享')).toBeVisible()
   await page.keyboard.press('Escape')
-  expect(JSON.stringify(await call(page, 'find_actions', { query: '检查更新' }))).toContain('vell_check_update')
+  expect(JSON.stringify(await call(page, 'find_actions', { query: '增量更新' }))).toContain('vell_check_update')
   const check = (args = {}) => call(page, 'check_update', { projectId, ...args })
-  for (const args of [{ projectId: 'other' }, { install: true }, { url: 'https://other.invalid' }])
+  for (const args of [{ projectId: 'other' }, { install: true }, { url: 'https://other.invalid' }, { delta: true }])
     expect((await check(args)).isError).toBe(true)
   const review = page.getByRole('dialog', { name: '检查 Vell 更新' })
   const cancelled = check()
@@ -162,10 +164,12 @@ test('MCP 检查应用更新需共享当前项目并本机确认，拒绝自定�
   expect(await page.evaluate(() => sessionStorage.getItem('checked-update'))).toBeNull()
   const approved = check()
   await review.getByRole('button', { name: '检查更新' }).click()
-  expect((await approved).structuredContent).toMatchObject({ status: 'available', latestVersion: '1.1.0' })
+  expect((await approved).structuredContent).toMatchObject({
+    status: 'available', latestVersion: '1.1.0', incremental: true, downloadBytes: 1048576, fullBytes: 8388608,
+  })
   const interactive = check({ open: true })
   await review.getByRole('button', { name: '检查更新' }).click()
-  expect((await interactive).structuredContent?.status).toBe('interactive')
+  expect((await interactive).structuredContent).toMatchObject({ status: 'interactive', incremental: false, downloadBytes: null })
   await expect(button(page, '下载安装包')).toBeVisible()
   await expect(button(page, '安装并重启')).toHaveCount(0)
 })
