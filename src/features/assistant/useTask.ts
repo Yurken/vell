@@ -10,9 +10,12 @@ import { currentLocation, navigate, remember } from '../workspace/shared'
 import { streamingReply } from '../workspace/edits'
 import { saveRunChoices } from './runEvidence'
 import { saveReplyTarget } from '../submission/replyOrigin'
+import { memoryContext, memoryRevision } from './memories'
+import { memoryModule, moduleOnly } from './memoryScope'
 import { eligibleMessages, conversationPlan, contextWindow } from './conversation'
-import { materialIssue, sourceScope, webScope } from './shared'
+import { materialAnchors, materialIssue, sourceScope, webScope } from './shared'
 import { keepStudy } from './studyScope'
+import { availableForComparison } from '../library/matrixRequest'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 import { useLatest } from '../../shared/useLatest'
@@ -34,7 +37,16 @@ import {
 
 type Submission = {
   resume?: Message
-  grant?: ScopedRequest
+  // Keep the user's full selection local even when the transport uses only
+  // PDF locators or the native experiment inspector instead of M slots.
+  selection?: {
+    items: Material[]
+    materials: Material[]
+    locations: PaperLocation[]
+    order?: number[]
+    grant?: ScopedRequest
+    authorize: 'temporary' | ((signal: AbortSignal, count: number) => Promise<boolean>)
+  }
   replyOrigin?: import('../../shared/model').AssistantMaterial['replyOrigin']
   webSources: Message['web'][]
   submissionTarget?: import('../../shared/model').SubmissionTarget
@@ -42,13 +54,9 @@ type Submission = {
   prompt: string
   images?: ChatImage[]
   access?: ProjectAccess
-  locations?: PaperLocation[]
-  materials?: Material[]
   standalone?: boolean
   requireReads?: boolean
-  authorizeSelection?: (signal: AbortSignal) => Promise<boolean>
   source?: Source
-  materialLabels: string[]
   selectedRuns: Parameters<typeof saveRunChoices>[0]
   anchors: (Source | undefined)[]
   passage?: PassageEdit
@@ -129,18 +137,14 @@ export function useTask(
 
   async function run({
     resume,
-    grant,
+    selection,
     question,
     prompt,
     images = [],
     access,
-    locations = [],
-    materials = [],
     standalone,
     requireReads,
-    authorizeSelection,
     source,
-    materialLabels,
     anchors: selectedSources,
     selectedRuns,
     webSources,
@@ -155,6 +159,19 @@ export function useTask(
     matrix,
   }: Submission) {
     if (!ready || pending.current || running || settings.tools === false) return
+    const { items = [], materials = [], locations = [], order: materialOrder, grant } = selection ?? {}
+    const materialLabels = selection?.authorize === 'temporary' ? [] : items.map((item) => item.label)
+    const selectedCount = items.filter((item) => !item.image).length
+    function selectionIssue() {
+      const current = live.current
+      if (current.id !== project.id || current.sessionId !== project.sessionId)
+        return '项目或会话已切换，请重新选择资料。'
+      if (locations.some(({ source }) => source && !current.papers.some((paper) => paper.id === source.paperId)))
+        return '项目文献已移除，请重新选择资料。'
+      if (matrix && items.some((item) => !item.source || !availableForComparison(current, item.source.paperId)))
+        return '文献已移除或退出对比，请重新选择资料。'
+      return materialIssue(current, items)
+    }
     const id = readerTaskId ?? uid()
     const session = project.sessionId
     let authorizedFile = false
@@ -167,6 +184,8 @@ export function useTask(
       live.current.sessionId === session &&
       live.current.papers.some((paper) => paper.id === study?.paperId)
     const totalItems = locations.length + materials.length
+    const total = study?.count || grant?.corpus?.pages.length || totalItems
+    const order = !study && !grant?.corpus && materialOrder?.length === totalItems ? materialOrder : undefined
     const visualTools = !matrix && !readerTaskId && !requireReads
     const actionTools = !!access && !isolated && !matrix && !grant && !totalItems
     const d = currentDraft(project)
@@ -177,7 +196,7 @@ export function useTask(
       eligibleMessages(project, access.history).some((m) => access.history.has(m.id))
     pending.current = task
     preview(undefined)
-    if (materials.some((item) => item.captureOrigin === 'external')) {
+    if (items.some((item) => item.captureOrigin === 'external')) {
       const revoke = () => void stop()
       window.addEventListener('vell-revoke-selection', revoke, { once: true, signal: task.controller.signal })
     }
@@ -189,6 +208,10 @@ export function useTask(
       selectedRuns.length || (locations.length && selectedSources.length && !matrix)
         ? [...selectedSources, undefined]
         : selectedSources
+    // A selection grants access, not attribution. Text is sent only when the
+    // corresponding read has succeeded. Images are part of the initial request.
+    const deferSource = materials.some((item) => !item.memoryId) || (matrix && locations.length > 0)
+    const webAttribution = webScope(webSources, !!locations.length || anchors.some(Boolean) || !!selectedRuns.length)
     edit((p) => {
       if (!readerTaskId && !standalone) {
         delete p.assistantDraft
@@ -205,16 +228,12 @@ export function useTask(
         matrix: matrix || undefined,
         passage,
         study,
-        coverage:
-          study || grant?.corpus?.pages.length || totalItems
-            ? { total: study?.count || grant?.corpus?.pages.length || totalItems, pages: [] }
-            : undefined,
+        coverage: total ? { total, pages: [], order } : undefined,
         materialLabels: materialLabels.length ? materialLabels : undefined,
         excludeFromHistory: !!resume || isolated || inherited || materialLabels.length > 0 || undefined,
         answer: '',
         busy: true,
-        ...webScope(webSources, !!locations.length || anchors.some(Boolean) || !!selectedRuns.length),
-        ...sourceScope(anchors),
+        ...(deferSource ? {} : { ...webAttribution, ...sourceScope(anchors) }),
       })
     })
     const change = (fn: (message: Message) => void) => {
@@ -224,6 +243,7 @@ export function useTask(
     const read = agentReads({
       actionTools,
       project,
+      currentProject: () => live.current,
       access,
       study,
       canReadFile,
@@ -232,12 +252,7 @@ export function useTask(
         pending.current === task &&
         !task.controller.signal.aborted &&
         !document.documentElement.dataset.vellLocked &&
-        live.current.id === project.id &&
-        live.current.sessionId === session &&
-        !materialIssue(live.current, materials) &&
-        locations.every(
-          (loc) => !loc.source || live.current.papers.some((p) => p.id === loc.source?.paperId),
-        ),
+        !selectionIssue(),
       locations,
       anchors,
       matrix,
@@ -338,8 +353,13 @@ export function useTask(
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     let scope = access
+    let usedMemory = false
+    let scopedMemory = false
     try {
-      if (authorizeSelection && !(await authorizeSelection(task.controller.signal))) {
+      if (
+        selection && selection.authorize !== 'temporary' && selectedCount &&
+        !(await selection.authorize(task.controller.signal, selectedCount))
+      ) {
         change((m) => {
           m.error = '未授权查阅本次资料，任务已取消。'
         })
@@ -355,8 +375,18 @@ export function useTask(
         }
       }
       const credentials = await credentialRequest(settings, apiKey)
+      const recall =
+        actionTools &&
+        !standalone &&
+        !requireReads &&
+        !file &&
+        !readerTaskId &&
+        !images.length &&
+        !project.assistantDraftOnly
+          ? memoryContext(project, question, prompt, contextWindow(settings))
+          : undefined
       // Project-derived answers can be sent before the first tool call on a follow-up.
-      if ((inherited || resume) && !(await read.authorize())) {
+      if ((inherited || resume || recall?.selected.length) && !(await read.authorize())) {
         if (resume) {
           change((m) => {
             m.error = '未授权恢复任务，未执行操作。'
@@ -369,16 +399,61 @@ export function useTask(
         })
       }
       if (resume) {
+        // Progress receipts omit private reads. Permission to resume a task
+        // does not authorize its original question for later turns.
+        read.isolate()
         prompt += '\n\n' + resumeContext(project, resume)
         change((m) => {
           m.receipts = structuredClone(resume.receipts)
         })
       }
       if (task.stopping || task.controller.signal.aborted) return
+      const stale = selectionIssue()
+      if (stale) {
+        change((m) => {
+          m.error = stale
+        })
+        return
+      }
+      if (scope && inherited && !scope.historyCurrent(live.current)) {
+        change((m) => {
+          m.error = '历史问答引用的项目资料已变化，请重新提交问题。'
+        })
+        return
+      }
+      if (scope && (inherited || recall) && memoryRevision(project) !== memoryRevision(live.current)) {
+        change((m) => {
+          m.error = '项目记忆已更改，请重新提交问题。'
+        })
+        return
+      }
+      scopedMemory = !!recall?.selected.some(moduleOnly)
+      if (
+        scope &&
+        (inherited || recall?.selected.length || recall?.conflicts || scope.scopedHistory) &&
+        memoryModule(project.view) !== memoryModule(live.current.view)
+      ) {
+        change((m) => {
+          m.error = '当前模块已切换，请重新提交问题。'
+        })
+        return
+      }
+      if (scope && recall) {
+        prompt += recall.suffix
+        usedMemory = !!recall.selected.length
+      }
       const imageTokens = images.reduce((sum, item) => sum + item.imageTokens, 0)
       const plan = conversationPlan(project, settings, scope?.history, prompt, isolated, imageTokens)
       change((m) => {
         m.context = plan.stats
+        if (scope && recall) {
+          if (usedMemory) {
+            m.memoryRefs = recall.selected.map(({ id, updated }) => ({ id, updated }))
+            m.excludeFromHistory = true
+          }
+          if (recall.skipped) m.skippedMemories = recall.skipped
+          if (recall.conflicts) m.conflictingMemories = recall.conflicts
+        }
       })
       await invoke('start_assistant', {
         request: {
@@ -434,7 +509,8 @@ export function useTask(
       // A finished draft stays on the canvas for review. Only the explicit
       // save action can create a project plot.
       if (!received || cancelled || task.stopping || drawingPart) preview(undefined)
-      if (read.remember(inherited) && !cancelled && !task.stopping) scope?.remember(id)
+      if (read.remember(inherited || usedMemory) && !cancelled && !task.stopping)
+        scope?.remember(id, scopedMemory, read.historyRecords())
       finishTool(id)
       clearTimeout(timer)
       const [replyTarget, runChoices] = await Promise.all([reply, choices])
@@ -442,7 +518,6 @@ export function useTask(
         interruptReceipts(m)
         m.busy = false
         if (replyTarget) m.replyTarget = replyTarget
-        if (inspected && runChoices && !task.stopping && !m.error) m.runChoices = runChoices
         if (drawingPart && !m.error) m.error = '绘图未完成，尚未收到最后一批组件。'
         if (cancelled || task.stopping) m.error = '任务已停止'
         if (study && !m.error && (!received || !read.complete()))
@@ -455,6 +530,22 @@ export function useTask(
         if (readerTaskId && !m.answer.trim() && !m.error) m.error = '没有收到研读结果'
         if (m.error && m.usage) m.usage.partial = true
         if (!m.answer && !m.proposal && !m.visuals?.length && !m.error) m.error = '没有收到模型回复'
+        if (m.error) return
+        const completed = read.readMaterials()
+        const allRead = !deferSource || read.evidenceComplete()
+        if (inspected && runChoices) {
+          const allowed = allRead ? runChoices : runChoices.filter((r) => completed.some((x) => x.runId === r.id))
+          if (allowed.length) m.runChoices = allowed
+        }
+        if (deferSource && (allRead || (!matrix && completed.length))) {
+          // read_location has already attached the pages actually read.
+          // If some items were skipped, only offer completed ones as choices.
+          const pages = m.source ? [m.source] : (m.materialSources ?? [])
+          const selected = allRead ? anchors : [undefined, ...materialAnchors(project, completed)]
+          const web = allRead ? webAttribution : webScope(completed.map((item) => item.web), true)
+          Object.assign(m, web, sourceScope([...selected, ...pages]))
+          if (m.proposal) m.proposal.source = m.source
+        }
       }
       if (readerTaskId && pending.current === task) {
         // Publish the completed message and its paper record in one edit.

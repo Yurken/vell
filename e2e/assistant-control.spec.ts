@@ -326,3 +326,115 @@ test('网页与 PDF 混合问答只发送明示的笔记正文，写作前从两
   expect(saved.drafts[0].blocks[0].web?.title).toBe('原网页标题')
   expect(saved.drafts[0].blocks[0].source).toBeUndefined()
 })
+
+test('搜索片段附到普通问题后按实际查阅范围关联出处，未读不向建议或答复附加引用', async ({ page }) => {
+  await setup(page)
+  await anchoredNote(page)
+  await vell(page)
+  await page.evaluate(() => {
+    const read = window.paperReads.run
+    let turn = 0
+    window.paperReads.run = (request, emit) => read({ ...request, materialCount: turn++ }, emit)
+  })
+  for (const turn of [1, 2]) {
+    await page.keyboard.press('Control+k')
+    const search = page.getByRole('dialog', { name: '搜索项目' })
+    await search.getByRole('searchbox').fill('仅发送这段修改后的笔记')
+    if (turn === 1) {
+      await button(page, '查看片段').click()
+      await button(page, '加入本次资料').click()
+    }
+    await button(page, '添加到任务').click()
+    await send(page, '核对这条检索结果')
+    await expect(page.getByText('合成回复 ' + turn, { exact: true })).toBeVisible()
+    const saved = (await project(page)).messages.at(-1)!
+    expect(saved.coverage?.pages).toEqual(turn === 1 ? [] : [0])
+    expect(saved.materialSources).toBeUndefined()
+    expect(saved.proposal?.text).toBe('合成建议')
+    if (turn === 1) {
+      expect(saved.source).toBeUndefined()
+      expect(saved.proposal?.source).toBeUndefined()
+      await expect(side(page).locator('.cite')).toHaveCount(0)
+    } else {
+      expect(saved.source?.page).toBe(7)
+      expect(saved.proposal?.source).toEqual(saved.source)
+    }
+  }
+})
+
+test('笔记与记忆同选，读完笔记才自动附加原文出处，仅查阅记忆不能标注为论文证据', async ({ page }) => {
+  await setup(page)
+  await anchoredNote(page)
+  await vell(page)
+  await send(page, '记住（相关时使用）：摘要控制在三句话以内')
+  await expect(question(page)).toHaveValue('')
+  for (const turn of [1, 2]) {
+    await question(page).fill('提炼摘要')
+    await memories(page)
+    await button(page, '本轮匹配 · 1').click()
+    await page.getByRole('checkbox', { name: '项目记忆 · 1' }).check()
+    await button(page, '项目资料').click()
+    await page
+      .getByRole('checkbox', { name: /笔记 · / })
+      .first()
+      .check()
+    await button(page, '确认范围').click()
+    if (turn === 2)
+      await page.evaluate(() => {
+        const read = window.paperReads.run
+        window.paperReads.run = (request, emit) => read({ ...request, materialCount: 1 }, emit)
+      })
+    await button(page, '执行任务').click()
+    await expect(page.getByText('合成回复 ' + turn, { exact: true })).toBeVisible()
+    const result = await reads(page)
+    expect(result).toHaveLength(turn === 1 ? 2 : 1)
+    expect(result[0]).toMatchObject({ id: 'M1', kind: 'memory', text: '摘要控制在三句话以内' })
+    const saved = (await project(page)).messages.at(-1)!
+    if (turn === 1) {
+      expect(saved.source?.page).toBe(7)
+      await expect(side(page).locator('.cite')).toContainText('第 7 页')
+    } else {
+      expect(saved.source).toBeUndefined()
+      expect(saved.materialSources).toBeUndefined()
+      expect(saved.coverage?.pages).toEqual([0])
+    }
+    expect(JSON.stringify((await calls(page)).at(-1))).not.toMatch(/三句话以内|合成回复 1/)
+  }
+})
+
+test('阅读时单页 PDF 配合匹配记忆，原文和偏好分别读取，只保留该页出处', async ({ page }) => {
+  await setup(page)
+  await page.getByText(/打开示例文献/).click()
+  await expect(page.locator('.rd-text span').first()).toBeVisible()
+  await send(page, '记住（PDF 阅读，相关时使用）：总结时列出研究限制')
+  await expect(question(page)).toHaveValue('')
+  await question(page).fill('总结这页')
+  await memories(page)
+  await button(page, '本轮匹配 · 1').click()
+  await page.getByRole('checkbox', { name: '项目记忆 · 1' }).check()
+  await button(page, '文件').click()
+  await page.getByLabel('从项目选择 PDF').selectOption({ index: 1 })
+  await page.getByLabel('资料页码').fill('7')
+  await page.getByRole('checkbox', { name: /第 7 页/ }).check()
+  await button(page, '确认范围').click()
+  await button(page, '执行任务').click()
+  await expect(page.getByText('合成回复 1', { exact: true })).toBeVisible()
+  const request = (await calls(page))[0]
+  expect(request).toMatchObject({ locationCount: 1, materialCount: 1 })
+  expect(request).not.toHaveProperty('workspace')
+  expect(request.prompt).toContain('M1 为本轮手动勾选的项目记忆')
+  expect(request.prompt).not.toMatch(/研究限制|按需询问时间范围/)
+  const result = await reads(page)
+  expect(result.find((r) => r.id === 'L1')?.text).toContain('按需询问时间范围')
+  expect(result.find((r) => r.id === 'M1')).toMatchObject({ kind: 'memory', text: '总结时列出研究限制' })
+  await expect(side(page).locator('.cite')).toContainText('第 7 页')
+  const message = (await project(page)).messages.at(-1)!
+  expect(message.source?.page).toBe(7)
+  expect(message.coverage).toMatchObject({ total: 2, pages: [0, 1] })
+  expect(message.memoryRefs).toBeUndefined()
+  const { id, updated } = (await project(page)).assistantMemories![0]
+  expect(message.materialMemoryRefs).toEqual([{ index: message.materialLabels!.indexOf('项目记忆 · 1'), id, updated }])
+  const stats = side(page).locator('.exchange .task-stats').last()
+  await stats.locator('summary').first().click()
+  await expect(stats.locator('.memory-content')).toHaveText('总结时列出研究限制')
+})

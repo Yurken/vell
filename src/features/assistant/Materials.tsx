@@ -6,6 +6,7 @@ import { activeMaterials, materialConflicts, projectMaterials, toggleMaterial, t
 import type { Assistant } from './useAssistant'
 import { requestOnly } from './materialScope'
 import { MemoryList } from './Memory'
+import { matchingMemories } from './memories'
 import { appendAttachments, type ChatFiles } from './chatFiles'
 import { FileMaterials } from './FileMaterials'
 import { modelDestination } from './profiles'
@@ -28,6 +29,10 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
   const selected = useMemo(() => activeMaterials(project, pending), [project, pending])
   const issues = useMemo(() => materialConflicts(project, selected, items), [project, selected, items])
   const [tab, setTab] = useState(incoming ? '文件' : a.materials.length ? '范围预览' : '项目资料')
+  const matches = useMemo(
+    () => (tab === '项目记忆' ? matchingMemories(project, a.prompt) : []),
+    [tab, project, a.prompt],
+  )
   const isolated = requestOnly(project, selected)
   const onDemand =
     a.onDemand &&
@@ -78,15 +83,15 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
         issues={issues}
         toggle={toggle}
       />
-      {tab === '项目记忆' && (
-        <MemoryList
-          items={project.assistantMemories ?? []}
-          edit={edit}
-          selected={selected}
-          toggle={toggle}
-          invalidate={invalidate}
-        />
-      )}
+      <MemoryList
+        shown={tab === '项目记忆'}
+        matches={matches}
+        project={project}
+        edit={edit}
+        selected={selected}
+        toggle={toggle}
+        invalidate={invalidate}
+      />
       {tab === '文件' && (
         <FileMaterials
           pdfs={incoming?.pdfs}

@@ -1,13 +1,19 @@
+import { citationReview } from './citationReview'
+import { isMemoryWrite, memoryRetry, memoryReview, memoryRevision } from '../assistant/memories'
+import { memoryModule, scopeName } from '../assistant/memoryScope'
 import { operationKey, type Receipt } from '../assistant/checkpoints'
 import type { Project, Source, Workspace } from '../../shared/model'
 import { object, type Args } from '../mcp/access'
-import { open } from '../mcp/navigation'
+import { open, targetNoteSource, targetTexFile } from '../mcp/navigation'
 import { writeTools } from '../mcp/domain'
 import { checkSource, checkStudyRange, pages } from '../mcp/papers'
-import { projectTool } from '../assistant/projectTools'
+import { needsHybridAccess, projectTool } from '../assistant/projectTools'
+import type { CaptureHistory } from '../assistant/historySources'
 import type { WorkspaceStore } from '../workspace/store'
 import { type Ask, type Decision, askOnce } from './approval'
 import { TaskAliases } from './aliases'
+import { memoryReads } from './memoryReads'
+import { requestTurnMemories } from './turnMemories'
 import { displayFields, listActions, parseAction, titleOf } from './catalog'
 import { type DesktopTool, desktopTools, executeDesktop, localAnalysis } from './desktop'
 import { bounded, collection, protectedCollections, readAction } from './reads'
@@ -40,7 +46,7 @@ async function validateTarget(p: Project, name: string, a: Args) {
     if (line) a.source = line
   }
   if (name === 'vell_add_study') await checkStudyRange(p, a)
-  if (name === 'vell_open' && a.view === 'pdf' && a.page) await pages(p, a)
+  if (name === 'vell_open' && a.view === 'pdf' && a.page && !a.noteId) await pages(p, a)
 }
 
 function canUse(w: Workspace | null, p: Project) {
@@ -58,8 +64,13 @@ export function actionSession(
   taskId: string,
   signal: AbortSignal,
   ask: Ask = askOnce,
+  capture?: CaptureHistory,
 ) {
   const ids = new TaskAliases(initial)
+  const origins = memoryReads(ids)
+  // Persistent receipts prevent duplicate edits. Only this live request's
+  // approved results authorize returning memory settings on a retry.
+  const memoryResults = new Map<string, string>()
   let snapshot = initial
   const denied = new Set<string>()
   let userDrawing = false
@@ -84,10 +95,65 @@ export function actionSession(
     if (status === 'error' || status === 'conflict') throw Error('请先处理工作区保存问题。')
     return { data, project }
   }
+  async function read(name: string, args: Args) {
+    if (!needsHybridAccess(name, args)) {
+      const target = snapshot
+      let rememberOrigin: (() => void) | undefined
+      const response = await projectTool(target, name, args, signal, ids.alias, { guard: current }, (row, fields) => {
+        rememberOrigin = () => origins.record(target, row, fields)
+      })
+      current()
+      capture?.(target, response.result, ids)
+      rememberOrigin?.()
+      return response
+    }
+    if (denied.has('hybrid')) throw Error('用户已取消混合检索，本轮请勿再次请求。')
+    const start = current().project
+    const target = snapshot
+    if (target !== start) {
+      const { sameSearchRecords } = await import('../search/toolRecords')
+      if (!sameSearchRecords(target, start)) throw Error('本轮开始后资料已更改，请重新检索。')
+    }
+    const guard = () => {
+      const live = current().project
+      if (
+        snapshot !== target ||
+        live.notes !== start.notes ||
+        live.papers !== start.papers ||
+        live.drafts !== start.drafts ||
+        live.runs !== start.runs ||
+        live.plans !== start.plans ||
+        live.submissions !== start.submissions ||
+        live.mindMaps !== start.mindMaps ||
+        live.name !== start.name ||
+        live.question !== start.question
+      )
+        throw Error('混合检索期间项目资料已变化，请重新检索。')
+    }
+    const response = await projectTool(target, name, args, signal, ids.alias, {
+      ids,
+      origin: 'Vell 助手',
+      project: target,
+      ask,
+      guard,
+      signal,
+    })
+    guard()
+    if (object(response.result) && response.result.status === 'cancelled') denied.add('hybrid')
+    capture?.(target, response.result, ids)
+    return response
+  }
+
   async function execute(input: Args) {
     const { spec, args } = parseAction(input)
     const name = spec.name
     const { data, project } = current()
+    if (name === 'vell_search' && (args.mode === 'hybrid' || args.mode === 'auto' || args.mode === undefined)) {
+      const { label, result } = await read('search_project', args)
+      current()
+      return { label, result: bounded(result), privateRead: false }
+    }
+    if (name === 'vell_search' && args.kind !== undefined) throw Error('kind 仅用于智能或混合检索。')
     const continuation = name === 'vell_stream_diagram' && Number(args.part) > 1
     if (userDrawing && !continuation && (name.endsWith('_diagram') || name === 'vell_export_visual'))
       throw Error('用户已接管或取消绘制，本轮已停止自动绘图和导出。')
@@ -97,6 +163,9 @@ export function actionSession(
     const upload = name === 'vell_import_pdf'
     const write = !!writer || upload || name === 'vell_open' || name === 'vell_trace_diagram'
     const privateRead = name === 'vell_read_temporary' || protectedCollections.has(collection(name, args))
+    const matching = name === 'vell_list_memories' && args.forQuestion !== undefined
+    if (matching && args.reviewOnly) throw Error('请分别查询待核对记忆和本轮匹配记忆。')
+    if (matching && !String(args.forQuestion).trim()) throw Error('请提供要匹配的任务说明。')
     const title = titleOf(spec)
     const drawing = name.endsWith('_diagram')
     const mind = name.endsWith('_mindmap')
@@ -104,12 +173,20 @@ export function actionSession(
     // to another writer if the user stopped while the model was still planning.
     if (mind && stoppedMind && !(name === 'vell_stream_mindmap' && Number(args.part) > 1))
       throw Error('用户已取消本轮导图绘制。')
+    let review: (ReturnType<typeof citationReview> & { button?: string }) | undefined
     let planned: MindChange | undefined
     let prepared: PreparedDrawing | undefined
     const guarded = write || privateRead || !!(desktop && !localAnalysis.has(name))
     const guard = () => {
       const latest = current()
       if (guarded && !drawing) ids.verify(args, latest.project)
+      if (collection(name, args) === 'memories' && memoryModule(snapshot.view) !== memoryModule(latest.project.view))
+        throw Error('当前模块已切换，请重新匹配记忆。')
+      if (
+        (collection(name, args) === 'memories' || isMemoryWrite(name)) &&
+        memoryRevision(snapshot) !== memoryRevision(latest.project)
+      )
+        throw Error('项目记忆已更改，请重新查阅后再操作。')
       if (
         name === 'vell_update_project' &&
         (latest.project.name !== snapshot.name || latest.project.question !== snapshot.question)
@@ -131,6 +208,19 @@ export function actionSession(
     const denialKey =
       name === 'vell_codex' ? name + '/' + (args.action === 'useVell' ? 'stop' : args.action) : name
     if (denied.has(denialKey)) throw Error('用户已取消该操作，本轮请勿再次请求。')
+    if (name === 'vell_turn_memories') {
+      const result = await requestTurnMemories(snapshot, args, {
+        current: () => current().project,
+        ask,
+        signal,
+        origin: 'Vell 助手',
+        ref: (id) => ids.ref('memory', id),
+      })
+      current()
+      const cancelled = 'status' in result
+      if (cancelled) denied.add(name)
+      return { label: (cancelled ? '已取消 · ' : '') + title, result: bounded(result), privateRead: !cancelled }
+    }
     const resolved: Args = write || desktop ? ids.arguments(args) : {}
     // Drawing jobs verify their current checkpoint at commit. A handoff
     // deliberately changes that checkpoint while the same call is in flight.
@@ -222,22 +312,40 @@ export function actionSession(
       const previous = current()
         .project.messages.find((m) => m.id === taskId)
         ?.receipts?.find((r) => r.key === key)
-      if (previous) {
-        if (previous.status === 'cancelled') throw Error('用户已取消该操作，请勿重试。')
-        if (previous.status !== 'saved') throw Error('上次操作的结果需要核实，请勿重复执行。')
+      if (previous?.status === 'cancelled') throw Error('用户已取消该操作，请勿重试。')
+      if (previous && previous.status !== 'saved') throw Error('上次操作的结果需要核实，请勿重复执行。')
+      const repeatMemory = previous && (name === 'vell_save_memory' || name === 'vell_set_memory_pause')
+      const saved = repeatMemory ? memoryRetry(guard().project, previous.target?.id, resolved) : undefined
+      if (previous && (!repeatMemory || saved)) {
         const ref = previous.target
         const aliases = ref ? (ids.result({ [ref.field]: ref.id }) as Args) : {}
         return {
           label: title + ' · 已跳过重复写入',
           result: {
             ...aliases,
+            ...(saved && memoryResults.get(key) === JSON.stringify(saved) && (ids.result(saved) as Args)),
             status: 'already_saved',
             message: '此前已保存，本次未重复执行。继续编辑前请查阅当前版本。',
           },
         }
       }
     }
+    if (name === 'vell_save_memory') origins.check(project, args)
+    if (name === 'vell_open') {
+      targetTexFile(project, resolved)
+      review = targetNoteSource(project, resolved)?.review
+    }
     if (write) await validateTarget(project, name, resolved)
+    if (name === 'vell_list_memories' && args.reviewOnly)
+      review = {
+        fields: displayFields(args, ids),
+        description: '仅发送本页待核对的记忆、当前模块的分歧指标及选段位置。不会修改记忆或附带原记录正文。',
+      }
+    if (matching)
+      review = {
+        fields: [['当前模块', scopeName(memoryModule(snapshot.view))], ...displayFields(args, ids)],
+        description: '只发送本页匹配的已启用记忆，供模型本轮参考。手动、暂停和待核对的记忆不会发送。',
+      }
     if (writer && mind) planned = prepareMindChange(data, project, writer, resolved)
     else if (writer && !drawing) {
       // Parse and preflight without publishing a change or touching other projects.
@@ -245,7 +353,10 @@ export function actionSession(
         ...data,
         projects: data.projects.map((x) => (x.id === project.id ? structuredClone(x) : x)),
       }
-      writer.apply(copy, resolved)
+      const output = writer.apply(copy, resolved)
+      if (name === 'vell_insert_tex_citation')
+        review = citationReview(project, copy.projects.find((p) => p.id === project.id)!, resolved, output)
+      else if (isMemoryWrite(name)) review = memoryReview(project, resolved)
     }
     guard()
     let file: File | undefined
@@ -276,18 +387,22 @@ export function actionSession(
                 project: project.name,
                 origin: 'Vell 助手',
                 title,
-                fields: displayFields(args, ids),
-                description:
-                  privateRead && !desktop
-                    ? '将所选范围内的记录发送给当前模型。仅允许本轮使用。'
-                    : spec.description,
+                ...(review ?? {
+                  fields: displayFields(args, ids),
+                  description:
+                    privateRead && !desktop
+                      ? '将所选范围内的记录发送给当前模型。仅允许本轮使用。'
+                      : spec.description,
+                }),
                 accept: upload ? '.pdf' : desktop?.accept,
                 chooseModel: name === 'vell_switch_model',
                 destructive:
                   /trash|restore/.test(name) ||
+                  name === 'vell_delete_memory' ||
                   (name === 'vell_set_line_translation' && args.action === 'delete') ||
                   (Array.isArray(args.changes) && args.changes.some((c) => c.remove)),
                 button:
+                  review?.button ??
                   desktop?.button ??
                   (privateRead
                     ? '允许本次查阅'
@@ -310,6 +425,10 @@ export function actionSession(
         }
       }
       guard()
+      if (name === 'vell_open' && resolved.noteId) {
+        await pages(project, resolved)
+        guard()
+      }
       if (prepared?.job.replay) return { label: title, result: replaySummary(prepared) }
       if (name === 'vell_switch_model') return { label: title, result: switchModel(decision) }
       file = fileFrom(decision)
@@ -324,6 +443,9 @@ export function actionSession(
       const result = await executeDesktop(store, desktop, data, project, resolved, file, guard, signal)
       if (typeof result === 'function') guard()
       output = ids.result(typeof result === 'function' ? result() : result)
+      if (name === 'vell_summarize_metrics')
+        capture?.(project, null, ids, [{ kind: 'metrics', id: 'all' }])
+      if (name === 'vell_list_visuals') capture?.(project, output, ids)
       if (track) {
         const status = object(output) ? output.status : undefined
         await record(
@@ -351,8 +473,10 @@ export function actionSession(
             p.papers.unshift(createPaper(pdf.id, pdf.name, pdf.size))
           output = { paperId: pdf.id }
         } else if (name === 'vell_open') {
-          open(w, p, resolved, taskId)
-          output = { view: args.view }
+          const opened = open(w, p, resolved, taskId)
+          // The workspace tab stores the original file's ID. Only the task's
+          // alias may be returned to the assistant.
+          output = resolved.view === 'pdf' ? { ...opened, view: 'pdf', paperId: resolved.paperId } : opened
         } else {
           output = planned
             ? saveMindChange(p, planned)
@@ -379,12 +503,16 @@ export function actionSession(
       if (prepared?.result.outcome === 'taken_over') userDrawing = true
       if (prepared && !resolved.plotId) createdDiagrams.add(prepared.job.target.id)
       ids.sync(snapshot)
+      if (object(output) && (name === 'vell_save_memory' || name === 'vell_set_memory_pause'))
+        memoryResults.set(key, JSON.stringify({ ...output, projectId: undefined, memoryId: undefined, unchanged: undefined }))
       const record = ids.result(output) as Args
       if (record.status !== undefined) record.recordStatus = record.status
       output = { ...record, status: name === 'vell_open' ? 'opened' : 'saved' }
       if (object(resolved.source)) sources = [resolved.source as Source]
     } else {
-      output = await readAction(name, args, snapshot, ids, signal)
+      const target = snapshot
+      output = await readAction(name, args, target, ids, signal, capture)
+      if (name === 'vell_search') capture?.(target, output, ids)
       if (name === 'vell_read_pdf') {
         const paperId = ids.resolve(args.paperId, ['paper'])
         sources = (output as { pages: { page: number }[] }).pages.map(({ page }) => ({
@@ -401,7 +529,7 @@ export function actionSession(
   }
   return {
     execute,
-    read: (name: string, args: Args) => projectTool(snapshot, name, args, signal, ids.alias),
+    read,
   }
 }
 

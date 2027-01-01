@@ -7,6 +7,7 @@ import { noteTitle } from '../notes/markdown'
 import { anchorAll, type NoteIndex } from '../notes/links'
 import { navigate, remember, travel, type Location } from './shared'
 import { markTyping } from '../writing/history'
+import { hasTexFile, mainFile, texCursor } from '../writing/texPosition'
 import { updateTexFile } from '../writing/texFiles'
 import { editSource, renameSource, type SourceView } from '../writing/sourceDocument'
 
@@ -64,9 +65,16 @@ export const scrollView = (tab: Tab, offset: number) =>
   local((p) => {
     p.scrolls = { ...p.scrolls, [tab]: offset }
   })
-export const editQuestion = (text: string) =>
+// Only persist the restriction. The attachments and their grants stay in the live composer.
+export const limitQuestion = (session: string) =>
+  local((p) => {
+    if (p.sessionId === session && p.assistantDraft?.trim()) p.assistantDraftOnly = true
+  })
+export const editQuestion = (text: string, hasScope = false) =>
   local((p) => {
     p.assistantDraft = text
+    if (!text.trim()) delete p.assistantDraftOnly
+    else if (hasScope) p.assistantDraftOnly = true
   })
 export const editFilter = (text: string) =>
   local((p) => {
@@ -170,6 +178,15 @@ function protectReview(p: Project, d: Draft, blockId?: string) {
       : { ...s, comments: s.comments.map((c) => (!blockId || c.blockId === blockId ? { ...c } : c)) },
   )
 }
+export const writeTexPosition = (id: string, cursor: NonNullable<Draft['cursor']>) =>
+  local((p) => {
+    if (p.draftId !== id) return
+    const at = p.drafts.findIndex((d) => d.id === id)
+    const d = p.drafts[at]
+    if (!d || (cursor.tex && !hasTexFile(d, cursor.tex.name))) return
+    p.drafts = p.drafts.slice()
+    p.drafts[at] = { ...d, cursor }
+  })
 export const writeTexFile = (
   id: string,
   name: string,
@@ -191,6 +208,7 @@ export const writeTexFile = (
       return
     }
     markTyping(d, 'file/' + name, start, end)
+    d.cursor = texCursor(d, { name, offset: end })
     p.drafts = p.drafts.slice()
     p.drafts[at] = d
   })
@@ -212,6 +230,7 @@ export const writeSource = (
       notify?.('请保留关联图片和引用，或切换到段落编辑调整来源。')
       return
     }
+    d.cursor = texCursor(d, { name: mainFile(d), offset: end })
     protectReview(p, d)
     p.drafts = p.drafts.slice()
     p.drafts[at] = d

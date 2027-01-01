@@ -4,9 +4,12 @@ import { locationReader, type PaperLocation } from './paperLocations'
 import { projectTool } from './projectTools'
 import type { ProjectAccess } from './useAgentWorkspace'
 import { sourceScope } from './shared'
-import { materialIds, readMaterial } from './taskMaterials'
+import { materialSlots, readMaterial } from './taskMaterials'
 import type { Material } from './materialScope'
 import { studyFile } from './studyFile'
+import { isMemoryWrite } from './memories'
+import { historySources } from './historySources'
+import { validMaterialMemoryRefs } from './materialMemoryRefs'
 
 type Read = {
   id: string
@@ -50,6 +53,7 @@ type Options = {
   actionTools?: boolean
   signal: AbortSignal
   project: Project
+  currentProject?: () => Project
   access?: ProjectAccess
   locations: PaperLocation[]
   materials?: Material[]
@@ -76,22 +80,26 @@ export function agentReads(options: Options) {
     target && index >= 0
       ? studyFile(project.papers[index], 'paper:' + (index + 1), target, signal)
       : undefined
+  const slots = materialSlots(materials)
   const ids = target
     ? Array.from({ length: target.count }, (_, i) => String(target.start + i))
-    : [...locations.map((loc) => loc.locator.id), ...materialIds(materials)]
+    : [...locations.map((loc) => loc.locator.id), ...slots.map(({ id }) => id)]
+  const preferences = new Set(slots.filter(({ item }) => item.memoryId).map(({ id }) => id))
+  const evidence = ids.filter((id) => !preferences.has(id))
   let allowed: Promise<boolean> | undefined
   let used = false
   let session: ReturnType<typeof import('../actions/execute').actionSession> | undefined
   let privateRead = false
+  const history = historySources(options.currentProject)
   const visited = new Map<string, [number, number][]>()
-  const sizes = new Map<string, number>()
-  function covered(id: string) {
+  const complete = new Set<string>()
+  function covered(intervals: [number, number][], size: number) {
     let end = 0
-    for (const [a, b] of (visited.get(id) ?? []).sort((x, y) => x[0] - y[0])) {
+    for (const [a, b] of intervals.sort((x, y) => x[0] - y[0])) {
       if (a > end) break
       end = Math.max(b, end)
     }
-    return end === sizes.get(id)
+    return end === size
   }
 
   async function authorize() {
@@ -105,11 +113,13 @@ export function agentReads(options: Options) {
       const entry = pending.get(e.id)
       if (!entry || entry.name !== e.name) return
       const { label, sources, location, publicOnly } = entry
-      if (e.ok && location) {
+      if (e.ok && location && !complete.has(location.id)) {
         const intervals = visited.get(location.id) ?? []
         intervals.push([location.offset, location.offset + location.length])
-        visited.set(location.id, intervals)
-        sizes.set(location.id, location.size)
+        if (covered(intervals, location.size)) {
+          complete.add(location.id)
+          visited.delete(location.id)
+        } else visited.set(location.id, intervals)
       }
       pending.delete(e.id)
       progress(pending.values().next().value?.label ?? '')
@@ -124,16 +134,37 @@ export function agentReads(options: Options) {
         ;(m.tools ??= []).push(
           e.ok ? label : actions[e.name] + (e.name === 'run_action' ? ' · 未完成' : ' · 未读取'),
         )
-        if (location && e.ok)
+        if (location && e.ok) {
+          const partial = ids.flatMap((id, i) => (visited.has(id) ? [i] : []))
           m.coverage = {
             total: ids.length,
-            pages: ids.flatMap((id, i) => (covered(id) ? [i] : [])),
+            pages: ids.flatMap((id, i) => (complete.has(id) ? [i] : [])),
+            ...(partial.length ? { partial } : {}),
+            ...(m.coverage?.order ? { order: m.coverage.order } : {}),
           }
+        }
         if (!e.ok || publicOnly) return
         m.excludeFromHistory = true
+        // L slots precede M slots, but the picker can interleave PDF excerpts,
+        // images and notes. Attach only acknowledged reads to the original row.
+        const order = m.coverage?.order
+        if (order && location && preferences.has(location.id) && complete.has(location.id)) {
+          const refs = slots.flatMap(({ id, item }, i) =>
+            item.memoryId && item.memoryUpdated !== undefined && complete.has(id)
+              ? [{ index: order[locations.length + i], id: item.memoryId, updated: item.memoryUpdated }]
+              : [],
+          )
+          if (refs.length && validMaterialMemoryRefs({
+            materialLabels: m.materialLabels,
+            coverage: m.coverage,
+            excludeFromHistory: m.excludeFromHistory,
+            materialMemoryRefs: refs,
+          }))
+            m.materialMemoryRefs = refs
+        }
         if (sources?.length && !options.matrix) {
           // A project search may also have consulted non-PDF evidence.
-          const anchors = access || ids.length > 1 ? [undefined] : options.anchors
+          const anchors = access || evidence.length > 1 ? [undefined] : options.anchors
           const previous = m.source ? [m.source] : (m.materialSources ?? [])
           Object.assign(m, sourceScope([...anchors, ...previous, ...sources]))
         }
@@ -185,12 +216,24 @@ export function agentReads(options: Options) {
         if (!access) throw Error('此任务未开放项目查阅。')
         if (!(await authorize())) throw Error('用户未授权查阅项目，请停止调用项目工具。')
         if (signal.aborted) return
-        if (name === 'run_action') {
-          if (!options.actionTools) throw Error('本轮未授权操作项目。')
-          if (!session) {
-            const { actionSession } = await import('../actions/execute')
-            const { workspaceStore } = await import('../workspace/useWorkspace')
-            session = actionSession(workspaceStore, project, taskId, signal)
+        if (name === 'run_action' && !options.actionTools) throw Error('本轮未授权操作项目。')
+        const needsSession =
+          name === 'run_action' ||
+          (name === 'read_project' && options.actionTools) ||
+          name === 'search_project'
+        if (needsSession && !session) {
+          const { actionSession } = await import('../actions/execute')
+          const { workspaceStore } = await import('../workspace/useWorkspace')
+          session = actionSession(workspaceStore, project, taskId, signal, undefined, history.capture)
+        }
+        if (name === 'run_action' && session) {
+          // A request to save or forget a preference may spell out the
+          // preference itself, including when the user declines the write.
+          if (isMemoryWrite(args.name)) {
+            privateRead = true
+            change((m) => {
+              m.excludeFromHistory = true
+            })
           }
           const response = await session.execute(args)
           current.label = response.label
@@ -211,10 +254,19 @@ export function agentReads(options: Options) {
           if (!access.folder) throw Error('没有关联的项目文件夹。')
           if (typeof args.path === 'string' && args.path) current.label += ' · ' + args.path.slice(0, 240)
         } else {
-          const read = await (session ? session.read(name, args) : projectTool(project, name, args, signal))
+          const active = session
+          const read = await (active ? active.read(name, args) : projectTool(project, name, args, signal))
+          if (!active) history.capture(project, read.result)
           result = read.result
           current.label = read.label
           current.sources = read.sources
+          if (
+            name === 'search_project' &&
+            (result as { status?: string }).status === 'cancelled'
+          ) {
+            current.outcome = 'cancelled'
+            current.publicOnly = true
+          }
         }
       }
       ok = true
@@ -240,6 +292,10 @@ export function agentReads(options: Options) {
       privateRead = true
     },
     remember: (inherited: boolean) => !privateRead && (inherited || used),
-    complete: () => ids.length > 0 && ids.every(covered),
+    historyRecords: history.records,
+    readMaterials: () =>
+      slots.flatMap(({ id, item }) => (complete.has(id) && !item.memoryId ? [item] : [])),
+    evidenceComplete: () => evidence.length > 0 && evidence.every((id) => complete.has(id)),
+    complete: () => ids.length > 0 && ids.every((id) => complete.has(id)),
   }
 }

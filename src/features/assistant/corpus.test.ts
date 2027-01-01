@@ -18,6 +18,17 @@ const run: Material = {
   text: 'N=30',
   label: '结果',
 }
+it('按需实验与逐条查阅使用同一套凭据过滤，保留无关数值', () => {
+  const grant = scopedRequest([{
+    ...run,
+    label: '实验 · api_key=synthetic-only',
+    text: '参数\ntoken=private-test-only\n训练轮次 42\n观察结果\nMRR=0.347',
+  }], false)!
+  expect(grant.corpus?.runs).toEqual([{
+    label: '[已略去疑似凭据]',
+    text: '参数\n[已略去疑似凭据]\n训练轮次 42\n观察结果\nMRR=0.347',
+  }])
+})
 it('只授权明确选择的项目页和实验摘要，用本轮编号替代本地 ID', () => {
   const grant = scopedRequest([page('private-a', 2), page('private-b', 5), page('private-a', 9), run], false)!
   expect(grant.corpus!.pages.map((p) => p.paperId)).toEqual(['P1', 'P2', 'P1'])
@@ -33,7 +44,25 @@ it('只授权明确选择的项目页和实验摘要，用本轮编号替代本�
     ),
   ).toBeUndefined()
 })
-it('只提供实际命中的来源供手动确认，不会自动关联未读取页', () => {
+it('检索所选页只提供线索，读取单页或批量页才加入可选出处', () => {
+  const grant = scopedRequest([page('a', 2), page('b', 5), page('b', 6), page('a', 9)], false)!
+  const m: Message = { id: 'm', question: '?', answer: '' }
+  const ctx = { draftId: 'd', target: { id: 't', text: '' }, anchors: [], grant }
+  const tool = (name: string, pages: number[]) => applyEvent(m, { type: 'tool', name, pages } as Event, ctx)
+  tool('search_selected_papers', [0, 1, 2, 3])
+  expect(m.tools).toEqual(['检索所选文献'])
+  expect(m.coverage).toBeUndefined()
+  expect(m.materialSources).toBeUndefined()
+  tool('read_selected_page', [0])
+  tool('search_selected_papers', [1, 2, 3])
+  expect(m.materialSources).toEqual([grant.origins[0]])
+  tool('read_selected_pages', [1, 2])
+  tool('search_selected_papers', [3])
+  expect(m.coverage).toEqual({ total: 4, pages: [0, 1, 2] })
+  expect(m.source).toBeUndefined()
+  expect(m.materialSources).toEqual(grant.origins.slice(0, 3))
+})
+it('只提供实际读取的来源供手动确认，不会自动关联未读取页', () => {
   const grant = scopedRequest([page('private-a', 2), page('private-b', 5)], false)!
   const m: Message = { id: 'm', question: '?', answer: '' }
   const ctx = { draftId: 'd', target: { id: 't', text: '' }, anchors: [], grant }

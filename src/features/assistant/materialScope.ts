@@ -1,18 +1,33 @@
-import { blockSources, type AssistantMaterial, type Project, type Source } from '../../shared/model'
+import {
+  blockSources,
+  type AssistantMaterial,
+  type AssistantMemory,
+  type Project,
+  type Source,
+} from '../../shared/model'
+import type { TaskMaterial } from './taskMaterials'
 import { resolvePassages } from '../search/resolvePassages'
 import { matchesRunMaterial } from './runEvidence'
+import { needsReview } from './memoryOrigin'
 
-export type Material = AssistantMaterial & {
+// Clipboard pictures live only in the current composer, never in a Project.
+export type Material = TaskMaterial & {
   id: string
-  // Clipboard pictures live only in the current composer, never in a Project.
-  image?: string
   imageTokens?: number
-  memoryId?: string
+  memoryUpdated?: number
   external?: boolean
   pdfPage?: number
   oneTurn?: boolean
   // Set only on records selected from the current project's material picker.
   recordProjectId?: string
+}
+
+export function matchesMemory(item: Material, memory?: AssistantMemory) {
+  return (
+    !!memory &&
+    item.text === memory.text &&
+    (item.memoryUpdated === undefined || item.memoryUpdated === memory.updated)
+  )
 }
 
 export function requestOnly(project: Project, materials: Material[]) {
@@ -62,10 +77,22 @@ function matchesSelection(selected: Material, current: AssistantMaterial & { rec
 
 export function materialConflicts(project: Project, selected: Material[], records: Material[]) {
   const issues = new Map<string, string>()
+  if (!selected.length) return issues
   const current = new Map(records.map((item) => [item.id, item]))
-  const runs = new Map(project.runs.map((run) => [run.id, run]))
+  let runs: Map<string, Project['runs'][number]> | undefined
   let resolve: ReturnType<typeof resolvePassages> | undefined
   for (const item of selected) {
+    if (item.memoryId) {
+      const memory = project.assistantMemories?.find((m) => m.id === item.memoryId)
+      if (!matchesMemory(item, memory)) {
+        issues.set(item.id, '项目记忆已更改或删除，请重新选择。')
+        continue
+      }
+      if (memory && needsReview(project, memory)) {
+        issues.set(item.id, '记忆出处已变化或移除，请在长期记忆中核对，或移除这条记忆。')
+        continue
+      }
+    }
     const origin = item.searchOrigin
     if (origin) {
       resolve ??= resolvePassages(project)
@@ -86,6 +113,7 @@ export function materialConflicts(project: Project, selected: Material[], record
     }
     const runId = item.originRunId ?? item.runId
     if (runId) {
+      runs ??= new Map(project.runs.map((run) => [run.id, run]))
       const run = runs.get(runId)
       if (!run || !matchesRunMaterial(item, run))
         issues.set(item.id, '实验记录已变化或移除，请从「本次资料」移除后重新选择。')
@@ -111,9 +139,10 @@ export function toggleMaterial(selected: Material[], item: Material) {
   return selected.filter((s) => s.id !== item.id)
 }
 
-export function materialAnchors(project: Project, items: AssistantMaterial[]): (Source | undefined)[] {
+export function materialAnchors(project: Project, items: TaskMaterial[]): (Source | undefined)[] {
   const papers = new Set(project.papers.map((paper) => paper.id))
   return items.flatMap((item) => {
+    if (item.memoryId) return []
     const anchors = blockSources(item).map((source) => (papers.has(source.paperId) ? source : undefined))
     // Missing or web-only sources keep a lone remaining PDF from becoming an automatic citation.
     if (!anchors.length || item.web) anchors.push(undefined)

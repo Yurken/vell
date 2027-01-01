@@ -11,6 +11,7 @@ import {
   type Run,
 } from '../../shared/model'
 import { applyInsert, type Insert } from '../writing/shared'
+import { prepareInsert } from '../writing/insertSources'
 import type { Assistant } from '../assistant/useAssistant'
 import type { useNavigation } from './useNavigation'
 import type { useLayout } from './useLayout'
@@ -31,7 +32,7 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
   const openUses = (paperId: string, id: string) => showUses({ projectId: project.id, paperId, id })
   const [pending, stage] = useState<{ item: Insert; onAccepted?: () => void; external?: boolean }>()
   function setInsert(item?: Insert, onAccepted?: () => void, external = false) {
-    stage(item && { item, onAccepted, external })
+    stage(item && { item: prepareInsert(project, item), onAccepted, external })
   }
   useSelectionRevocation(() => {
     stage((current) => (current?.external ? undefined : current))
@@ -61,6 +62,17 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
     note(text ?? source.quote, source, true, undefined, annotation)
   const onQuote = (source: Source, text?: string, annotation?: AnnotationLink) =>
     setInsert({ source, text: text ?? source.quote, annotation })
+  function onCited(draftId: string, name: string, cursor: number) {
+    setInsert(undefined)
+    pending?.onAccepted?.()
+    nav.pick({
+      tab: 'write',
+      draftId,
+      texMatch: { name, offset: cursor, length: 0 },
+      category: '文稿',
+      title: name,
+    })
+  }
   const apply = (item: Insert, after: string) => {
     let accepted = false
     let block: string | undefined
@@ -102,6 +114,7 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
     note,
     onClip,
     onQuote,
+    onCited,
     apply,
     insert: pending?.item,
     setInsert,

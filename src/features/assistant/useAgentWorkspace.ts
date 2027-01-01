@@ -1,6 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { paperAt, type Project, type Workspace } from '../../shared/model'
+import { staleReads, type HistoryGrant, type HistoryRecords } from './historySources'
+import { permittedHistory, reviewMemories } from './memories'
 import { localEndpoint } from './shared'
 
 type Folder = { token: string; name: string }
@@ -10,8 +12,17 @@ export type ProjectAccess = {
   folder?: Folder
   focus?: { paper: number; page: number }
   history: ReadonlySet<string>
-  remember: (id: string) => void
+  scopedHistory: boolean
+  historyCurrent: (project: Project) => boolean
+  remember: (id: string, scoped: boolean, records: HistoryRecords) => void
   authorize: (signal: AbortSignal) => Promise<boolean>
+}
+
+export function useMemoryReview({ notes, runs, assistantMemories, view }: Project, shown = true) {
+  return useMemo(
+    () => reviewMemories({ notes, runs, assistantMemories: shown ? assistantMemories : undefined, view }),
+    [assistantMemories, notes, runs, view, shown],
+  )
 }
 
 // Folder bindings and the read preference persist. A manual grant belongs
@@ -36,13 +47,39 @@ export function useAgentWorkspace(
     }
   })
   const [permission, ask] = useState<Permission>()
-  const [history, setHistory] = useState(new Set<string>())
+  const [granted, setHistory] = useState(new Map<string, HistoryGrant>())
+  const { sessionId, view, messages, assistantMemories, notes, runs, papers, codeSnapshots } = project
+  const { drafts, plans, submissions, removedPapers, mindMaps, plots, topics, candidates, venues } = project
+  const { name, question, savedSearches } = project
+  const { pending } = useMemoryReview(project)
+  const stale = useMemo(
+    () => staleReads(
+      {
+        id: projectId, name, question, savedSearches, notes, runs, papers, codeSnapshots,
+        drafts, plans, submissions, removedPapers, mindMaps, plots, topics, candidates, venues,
+      },
+      granted,
+    ),
+    [
+      projectId, name, question, savedSearches, notes, runs, papers, codeSnapshots,
+      drafts, plans, submissions, removedPapers, mindMaps, plots, topics, candidates, venues, granted,
+    ],
+  )
+  const { history, scoped, remember } = useMemo(
+    () => permittedHistory(
+      { sessionId, view, messages, assistantMemories, notes, runs },
+      new Map([...granted].map(([id, grant]) => [id, grant.scope])),
+      stale,
+      pending,
+    ),
+    [sessionId, view, messages, assistantMemories, notes, runs, granted, stale, pending],
+  )
   const consent = useRef(false)
   const revokePending = useRef<(() => void) | undefined>(undefined)
   const folder = binding?.projectId === projectId ? binding.folder : undefined
   const remote = !!settings.baseUrl && !localEndpoint(settings.baseUrl)
   const enabled = settings.tools !== false && !disabled
-  const active = enabled && !limited ? paperAt(project) : undefined
+  const active = enabled ? paperAt(project) : undefined
 
   useEffect(() => {
     const ticket = ++generation.current
@@ -64,7 +101,7 @@ export function useAgentWorkspace(
   useEffect(() => {
     function reset() {
       consent.current = false
-      setHistory(new Set())
+      setHistory(new Map())
       revokePending.current?.()
     }
     reset()
@@ -133,20 +170,39 @@ export function useAgentWorkspace(
     })
   }
 
+  // A pending picker edit can differ from the committed scope. Its preview has no authority.
+  const preview = enabled
+    ? {
+        folder,
+        focus: active
+          ? { paper: project.papers.findIndex((paper) => paper.id === active.id) + 1, page: active.page }
+          : undefined,
+        history,
+      }
+    : undefined
   const access: ProjectAccess | undefined =
-    enabled && !limited
+    preview && !limited
       ? {
-          folder,
-          focus: active
-            ? { paper: project.papers.findIndex((paper) => paper.id === active.id) + 1, page: active.page }
-            : undefined,
+          ...preview,
           authorize,
-          history,
-          remember: (id) => setHistory((ids) => (ids.has(id) ? ids : new Set(ids).add(id))),
+          scopedHistory: scoped,
+          historyCurrent: (live) => {
+            for (const id of staleReads(live, granted)) if (history.has(id)) return false
+            return true
+          },
+          remember: (id, local, records) => setHistory((prev) => {
+            if (prev !== granted) return prev
+            const next = new Map<string, HistoryGrant>()
+            for (const [turn, scope] of remember(id, local))
+              next.set(turn, turn === id ? { scope, records } : prev.get(turn)!)
+            return next
+          }),
         }
       : undefined
   return {
+    pendingMemories: pending.size,
     folder,
+    preview,
     access,
     limited,
     enabled,

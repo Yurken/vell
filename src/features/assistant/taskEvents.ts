@@ -75,10 +75,9 @@ export function applyEvent(
       e.name === 'search_selected_papers'
     ) {
       if (!grant?.corpus || !e.pages?.every((i) => Number.isInteger(i) && !!grant.origins[i])) return
-      const refs = e.pages.map((i) => grant.origins[i])
-      const located = sourceScope([undefined, ...(m.materialSources ?? []), ...refs])
-      Object.assign(m, located)
       if (e.name !== 'search_selected_papers') {
+        const refs = e.pages.map((i) => grant.origins[i])
+        Object.assign(m, sourceScope([undefined, ...(m.materialSources ?? []), ...refs]))
         m.coverage = {
           total: grant.corpus.pages.length,
           pages: [...new Set([...(m.coverage?.pages ?? []), ...e.pages])].sort((a, b) => a - b),
@@ -89,9 +88,9 @@ export function applyEvent(
             e.pages
               .map((i) => grant.corpus!.pages[i].paperId + ' 第 ' + grant.corpus!.pages[i].page + ' 页')
               .join('、')
+        if (e.name === 'read_selected_page' && refs.length === 1)
+          label += ' · ' + grant.corpus.pages[e.pages[0]].label
       }
-      if (e.name === 'read_selected_page' && refs.length === 1)
-        label += ' · ' + grant.corpus.pages[e.pages[0]].label
     }
     if (e.name === 'propose_matrix_patch') {
       const parts = e.row?.split('｜')

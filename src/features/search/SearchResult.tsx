@@ -9,8 +9,15 @@ import type { Insert } from '../writing/shared'
 import type { Passage } from './corpus'
 import { measuredFragment } from './runExcerpt'
 import { AnnotationLabel, AnnotationPreview, RegionIcon } from './AnnotationPreview'
-import { insertItem } from './transfer'
+import { insertItem, passageLabel } from './transfer'
 import type { Result } from './continuation'
+
+function matchReason({ matchCaution, sharedKeywords }: Result) {
+  if (matchCaution === 'title_only') return '仅标题匹配'
+  if (matchCaution === 'no_keywords') return '与问题没有相同关键词，请核对原文。'
+  if (matchCaution === 'few_keywords')
+    return sharedKeywords?.length ? '重合词语 · ' + sharedKeywords.join('、') : '与问题重合的关键词较少。'
+}
 
 type Props = {
   group?: string
@@ -53,7 +60,15 @@ export function SearchResult({
   onInsert,
   onNote,
 }: Props) {
-  const { hit, item, match } = row
+  const { hit, identifierMatches } = row
+  // As in literal search, a LaTeX source match only opens the editor.
+  const item = hit.texMatch ? undefined : row.item
+  const match = identifierMatches
+    ? [
+        identifierMatches.snippet.length && '正文 ' + identifierMatches.snippet.join('、'),
+        identifierMatches.title.length && '标题 ' + identifierMatches.title.join('、'),
+      ].filter(Boolean).join(' · ') || '仅关键词'
+    : row.match
   const run = hit.runId ? project.runs.find((r) => r.id === hit.runId) : undefined
   const unavailable =
     !!hit.runId &&
@@ -61,7 +76,9 @@ export function SearchResult({
       !hasResult(run) ||
       (item && !item.literal && !measuredFragment(run, item.id, item.material.text)))
   const duplicate = run && !item?.literal && item && duplicateRunNames(project.runs).get(run.id)
-  const category = duplicate ? '实验 · ' + duplicate : hit.category
+  const category = duplicate
+    ? '实验 · ' + duplicate
+    : hit.noteId ? passageLabel(hit.category, hit.title) : hit.category
   const chosen = targets[target] ?? targets[0]
   const multiple = targets.length > 1
   return (
@@ -87,7 +104,7 @@ export function SearchResult({
           ) : hit.annotationId ? (
             <AnnotationLabel category={category} match={match} />
           ) : (
-            <span className="muted cut" title={category}>
+            <span className="muted cut" title={match ? match + ' · ' + category : category}>
               {match ? match + ' · ' : ''}
               {category}
             </span>
@@ -110,6 +127,7 @@ export function SearchResult({
       </div>
       {isOpen && item && (
         <div className="search-fragment">
+          {row.matchCaution && <div className="hint search-overlap">{matchReason(row)}</div>}
           {hit.annotationId && hit.source ? (
             <AnnotationPreview source={hit.source} text={item.material.text} field={hit.annotationField} />
           ) : (

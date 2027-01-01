@@ -1,5 +1,9 @@
+import { citationReview } from '../actions/citationReview'
+import { isMemoryWrite, memoryReview, memoryRevision } from '../assistant/memories'
+import { requestedOrigins, sameOrigins } from '../assistant/memoryOrigin'
 import { filterActions } from '../actions/discovery'
 import { askOnce } from '../actions/approval'
+import { requestTurnMemories } from '../actions/turnMemories'
 import { requestDrawing, replaySummary } from '../actions/drawings'
 import { saveDrawing } from './domain/visuals'
 import { drawingStream } from '../actions/streamDiagram'
@@ -12,8 +16,9 @@ import { type Access, type Args, type Tool, object, project, validate } from './
 import { writeTools } from './domain'
 import { desktopTools } from '../actions/desktop'
 import { desktopRequest } from '../actions/execute'
-import { open, openView } from './navigation'
+import { open, openView, targetNoteSource, targetTexFile } from './navigation'
 import { checkSource, checkStudyRange, importPdf, pages, PdfUpload, prepareStudy, prepareStudyTask, readPages } from './papers'
+import { routedRecords } from './searchRecords'
 import { read, readTools } from './records'
 import { prompt, prompts, resource, resources, templates } from './resources'
 
@@ -65,7 +70,11 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
   const reads = [...readTools(access), readPages, prepareStudy]
   const edits = access.write
     ? [
-        ...writeTools.filter((t) => !access.projectId || t.name !== 'vell_create_project'),
+        ...writeTools.filter(
+          (t) =>
+            (!access.projectId || t.name !== 'vell_create_project') &&
+            (access.privateRecords || !isMemoryWrite(t.name)),
+        ),
         openView,
         importPdf,
         ...desktopTools.filter(
@@ -105,7 +114,7 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
     if (reads.some((t) => t.name === name)) {
       if (name === 'vell_find_actions')
         return {
-          actions: filterActions(tools, args).map((t) => ({
+          actions: filterActions(tools, args, titleOf).map((t) => ({
             name: t.name,
             description: t.description,
             required: t.inputSchema.required,
@@ -118,7 +127,49 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
         return result
       }
       if (name === readPages.name) return pages(project(data, access, args.projectId), args)
-      return read(data, access, name, args)
+      if (name === 'vell_turn_memories') {
+        const p = project(data, access, args.projectId)
+        return requestTurnMemories(p, args, {
+          current: () => {
+            const latest = current()
+            if (
+              !access.privateRecords ||
+              latest.active !== p.id ||
+              (typeof document !== 'undefined' && document.documentElement.dataset.vellLocked)
+            )
+              throw Error('请在 Vell 打开已授权的共享项目。')
+            return project(latest, access, p.id)
+          },
+          ask: askOnce,
+          signal: new AbortController().signal,
+          origin: '外部 MCP 客户端',
+          ref: (id) => id,
+        })
+      }
+      if (name === 'vell_search' && (args.mode === 'hybrid' || args.mode === 'auto')) {
+        const p = project(data, access, args.projectId ?? access.projectId)
+        const guard = () => {
+          const latest = current()
+          if (
+            latest.active !== p.id ||
+            project(latest, access, p.id) !== p ||
+            (typeof document !== 'undefined' && document.documentElement.dataset.vellLocked)
+          )
+            throw Error('请在 Vell 打开共享项目并重新确认检索范围。')
+        }
+        guard()
+        return routedRecords(
+          {
+            project: p,
+            origin: '外部 MCP 客户端',
+            signal: new AbortController().signal,
+            ask: askOnce,
+            guard,
+          },
+          args,
+        )
+      }
+      return read(data, access, name, args, current)
     }
     if (!edits.some((t) => t.name === name)) throw Error('工具未授权')
     if (name === 'vell_create_project') {
@@ -200,13 +251,116 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
       if (name === importPdf.name)
         return upload.add(p, args, (run) => commit((w) => run(project(w, access, p.id))))
       if (name === openView.name) {
+        const target = targetTexFile(p, args)
+        const note = targetNoteSource(p, args)
+        const checkNote = (w: Workspace) => {
+          const latest = project(w, access, p.id)
+          if (note && (w.active !== p.id || targetNoteSource(latest, args)?.stamp !== note.stamp))
+            throw Error('项目或笔记出处已变化，请重新核对。')
+          return latest
+        }
+        if (note) {
+          if (data.active !== p.id) throw Error('请先在 Vell 打开目标项目。')
+          const approved = await askOnce(
+            {
+              projectId: p.id,
+              project: p.name,
+              origin: '外部 MCP 客户端',
+              title: '打开笔记原文',
+              ...note.review,
+              button: '打开',
+            },
+            new AbortController().signal,
+          )
+          if (!approved) return { status: 'cancelled' }
+          checkNote(current())
+        }
+        if (target) {
+          const approved = await askOnce(
+            {
+              projectId: p.id,
+              project: p.name,
+              origin: '外部 MCP 客户端',
+              title: '打开文稿文件',
+              description: '在写作区打开这份文稿中的源文件。',
+              fields: [
+                ['文稿', target.draft.title],
+                ['文件名', target.name],
+                ...(target.citation
+                  ? ([
+                      ['引用键', target.citation.key],
+                      ['文件内第几处', String(target.citation.occurrence)],
+                    ] as [string, string][])
+                  : []),
+              ],
+              button: '打开',
+            },
+            new AbortController().signal,
+          )
+          if (!approved) return { status: 'cancelled' }
+          const latest = current()
+          const now = targetTexFile(project(latest, access, p.id), args)
+          if (
+            latest.active !== data.active ||
+            now?.draft.title !== target.draft.title ||
+            (target.citation &&
+              (now.draft.modified !== target.draft.modified ||
+                JSON.stringify(now.citation) !== JSON.stringify(target.citation)))
+          )
+            throw Error('项目或文稿已变化，请重新核对。')
+        }
         if (args.view === 'pdf' && args.page) await pages(p, args)
-        return commit((w) => open(w, project(w, access, p.id), args))
+        return commit((w) => {
+          const result = open(w, checkNote(w), args)
+          return target || note ? { ...result, status: 'opened' } : result
+        })
       }
       if (name === 'vell_add_study') await checkStudyRange(p, args)
       if (object(args.source)) {
         const line = await checkSource(p, args.source as Source, name === 'vell_save_line_translation')
         if (line) args = { ...args, source: line }
+      }
+      if (name === 'vell_insert_tex_citation' || isMemoryWrite(name)) {
+        if (data.active !== p.id) throw Error('请先在 Vell 打开目标项目。')
+        const writer = writeTools.find((t) => t.name === name)!
+        const copy = structuredClone(p)
+        const output = writer.apply({ ...data, projects: [copy] }, args)
+        const draft =
+          name === 'vell_insert_tex_citation' ? p.drafts.find((d) => d.id === args.draftId) : undefined
+        const removing = name === 'vell_delete_memory'
+        const approved = await askOnce(
+          {
+            projectId: p.id,
+            project: p.name,
+            origin: '外部 MCP 客户端',
+            title: titleOf(writer),
+            button: draft ? '插入引用' : removing ? '删除记忆' : '保存记忆',
+            ...(draft ? citationReview(p, copy, args, output) : memoryReview(p, args)),
+            destructive: removing,
+          },
+          new AbortController().signal,
+        )
+        if (!approved) return { status: 'cancelled' }
+        const latest = current()
+        const live = project(latest, access, p.id)
+        if (latest.active !== p.id) throw Error('项目已切换，请重新核对。')
+        if (draft) {
+          const now = live.drafts.find((d) => d.id === draft.id)
+          if (!now || JSON.stringify(now) !== JSON.stringify(draft)) throw Error('文稿已变化，请重新核对。')
+          if (args.paperId) {
+            const before = p.papers.find((f) => f.id === args.paperId)
+            const after = live.papers.find((f) => f.id === args.paperId)
+            if (!after || JSON.stringify(after) !== JSON.stringify(before)) throw Error('文献已变化，请重新核对。')
+          }
+        } else {
+          if (memoryRevision(live) !== memoryRevision(p)) throw Error('项目记忆已更改，请重新核对。')
+          if (
+            (args.noteId || args.runId || args.sources) &&
+            !sameOrigins(requestedOrigins(live, args), requestedOrigins(p, args))
+          )
+            throw Error('记忆出处已变化，请重新核对。')
+        }
+        return commit((w) => ({ status: 'saved', ...(writer.apply(w, args) as Args) }))
       }
       if (name === 'vell_set_line_translation' && args.action === 'delete') {
         const item = p.papers
@@ -278,7 +432,7 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
           return error(-32002, messageOf(e))
         }
       case 'prompts/list':
-        return { result: { prompts } }
+        return { result: { prompts: prompts(access) } }
       case 'prompts/get':
         return { result: prompt(data, access, params.name, object(params.arguments) ? params.arguments : {}) }
       case 'tools/call': {

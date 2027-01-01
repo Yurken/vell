@@ -135,6 +135,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     rowHeight: spread.book.rowFor(page).height + spread.book.gap,
     pane,
     clearSelection: selection.clearSelection,
+    closeTool: tools.mode ? tools.close : undefined,
     undoAnnotation: tools.canUndo ? tools.undo : undefined,
   })
   const [hint, setHint] = useState(false)

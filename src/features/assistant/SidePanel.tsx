@@ -222,6 +222,8 @@ export function SidePanel({
             </div>
           ) : (
             <Composer
+              pick={pick}
+              openSource={openSource}
               models={models}
               actions={skills}
               key={p.sessionId}

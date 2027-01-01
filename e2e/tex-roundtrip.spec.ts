@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
 import { test, expect, type Page } from '@playwright/test'
+import { calls, connectAgent, question, reads } from './assistantFixture'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const first = '损失为 $L_2$，见式 \\eqref{eq:loss}。'
@@ -277,6 +278,168 @@ async function importFiles(page: Page) {
   await button(page, '导入为新文稿').click()
   await expect(page.getByLabel('LaTeX 源码', { exact: true })).toHaveValue(projectFiles[1][1])
 }
+test('Vell 只查阅选中的 LaTeX 章节与书目，文件变更后需重新勾选', async ({ page }) => {
+  await importFiles(page)
+  await connectAgent(page)
+  await question(page).fill('记住：未选中的项目偏好')
+  await question(page).press('Enter')
+  await expect(question(page)).toHaveValue('')
+  await question(page).fill('检查引用')
+  await button(page, '本次资料').click()
+  const dialog = page.getByRole('dialog', { name: '本次资料' })
+  const search = dialog.getByLabel('查找项目资料')
+  await search.fill('paper.tex')
+  await expect(dialog.getByRole('checkbox', { name: /LaTeX 主文件 · paper\.tex/ })).toBeVisible()
+  await search.fill('method.tex')
+  await search.press('Enter')
+  await search.fill('refs.bib')
+  await dialog.getByRole('checkbox', { name: /书目 · refs\.bib/ }).check()
+  await button(page, '范围预览 · 2').click()
+  await expect(dialog).toContainText('Li, Ming')
+  await expect(dialog).not.toContainText('documentclass')
+  await button(page, '确认范围').click()
+  await button(page, 'method.tex').click()
+  const changed = projectFiles[0][1].replace('验证集', '测试集')
+  await page.getByLabel('method.tex 源码', { exact: true }).fill(changed)
+  await button(page, '执行任务').click()
+  await expect(page.locator('.toast')).toContainText('原记录已变更')
+  expect(await calls(page)).toHaveLength(0)
+  await button(page, '本次资料').click()
+  await button(page, '项目资料').click()
+  await dialog.getByRole('checkbox', { name: /LaTeX 文件 · method\.tex/ }).check()
+  await button(page, '确认范围').click()
+  await button(page, '执行任务').click()
+  await expect(page.getByText('合成回复 1', { exact: true })).toBeVisible()
+  const [request] = await calls(page)
+  expect(request).toMatchObject({ history: [], materialCount: 2 })
+  expect(request.workspace).toBeUndefined()
+  expect(JSON.stringify(request)).not.toMatch(/documentclass|测试集|Li, Ming|未选中的项目偏好|method\.tex/)
+  expect((await reads(page)).map((item) => item.text)).toEqual([changed, projectFiles[2][1]])
+})
+
+test('章节和书目切换模块、后退、前进和重开后保留当前文件与反向选区', async ({ page }) => {
+  await importFiles(page)
+  const notes = page.locator('#left .nav').filter({ hasText: '笔记' }).first()
+  const chapter = page.getByLabel('method.tex 源码', { exact: true })
+  const bib = page.getByLabel('refs.bib 源码', { exact: true })
+  await button(page, 'method.tex').click()
+  await chapter.focus()
+  await chapter.evaluate((el: HTMLTextAreaElement) => {
+    const at = el.value.indexOf('验证集')
+    el.setSelectionRange(at, at + 3, 'backward')
+  })
+  const checkChapter = async () => {
+    await expect(chapter).toBeFocused()
+    expect(
+      await chapter.evaluate((el: HTMLTextAreaElement) => [
+        el.value.slice(el.selectionStart, el.selectionEnd),
+        el.selectionDirection,
+      ]),
+    ).toEqual(['验证集', 'backward'])
+  }
+  await notes.click()
+  await expect(page.locator('.recent-item[data-kind="draft"]').first()).toContainText('method.tex')
+  await button(page, '后退').click()
+  await checkChapter()
+  await button(page, '前进').click()
+  await expect(chapter).toHaveCount(0)
+  await page.locator('#left .nav').filter({ hasText: '写作' }).first().click()
+  await checkChapter()
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await checkChapter()
+  await page.keyboard.insertText('测试集')
+  await expect(chapter).toHaveValue(projectFiles[0][1].replace('验证集', '测试集'))
+  await button(page, '查看书目 time').click()
+  await expect(bib).toBeFocused()
+  await notes.click()
+  await button(page, '后退').click()
+  await expect(bib).toBeFocused()
+  expect(
+    await bib.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd)),
+  ).toBe('@article{time')
+  await button(page, '定位引用 time').click()
+  await expect(chapter).toBeFocused()
+})
+
+test('从书目在选区后插入引用，合并引用、撤销、重做和重新打开后定位', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 820 })
+  await importFiles(page)
+  await button(page, 'method.tex').click()
+  const file = page.getByLabel('method.tex 源码', { exact: true })
+  await file.focus()
+  await file.evaluate((el: HTMLTextAreaElement) => {
+    const start = el.value.indexOf('训练集')
+    el.setSelectionRange(start, start + 3)
+  })
+  await button(page, '搜索参考文献').click()
+  await page.getByLabel('筛选参考文献').fill('Methods')
+  await button(page, '插入引用 other').click()
+  const cited = projectFiles[0][1].replace('训练集', '训练集\\cite{other}')
+  await expect(file).toHaveValue(cited)
+  await expect(file).toBeFocused()
+  expect(await file.evaluate((el: HTMLTextAreaElement) => el.selectionEnd)).toBe(cited.indexOf('和验证集'))
+  await button(page, '关闭书目搜索').click()
+  await button(page, '插入引用 time').press('Enter')
+  const merged = cited.replace('\\cite{other}', '\\cite{other,time}')
+  await expect(file).toHaveValue(merged)
+  await expect(button(page, '定位引用 time')).toHaveText('3')
+  await button(page, '插入引用 time').click()
+  await expect(page.getByText('此处已引用 time')).toBeVisible()
+  await file.press('Control+z')
+  await expect(file).toHaveValue(cited)
+  await file.press('Control+Shift+z')
+  await expect(file).toHaveValue(merged)
+  await button(page, 'refs.bib').click()
+  await expect(button(page, '插入引用 other')).toHaveCount(0)
+  await expect(page.getByLabel('refs.bib 源码', { exact: true })).toHaveValue(projectFiles[2][1])
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await button(page, '定位引用 other').click()
+  await expect(file).toHaveValue(merged)
+  expect(
+    await file.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd)),
+  ).toBe('\\cite{other,time}')
+  await previewHost(page)
+  await button(page, '编译并预览').click()
+  await expect(page.getByLabel('排版稿第 1 页')).toBeVisible()
+  expect(await page.locator('body').getAttribute('data-latex')).toContain('\\bibitem{other}')
+})
+
+test('窄窗的主文件可键盘插入引用，不在注释中写入，长引用键不挤出文件栏', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await importFiles(page)
+  const source = page.getByLabel('LaTeX 源码', { exact: true })
+  const raw = projectFiles[1][1].replace('\\maketitle', '\\maketitle\n% 仅是注释\n原始结果。')
+  await source.fill(raw)
+  const toggle = button(page, '文件和参考文献')
+  await button(page, 'refs.bib').click()
+  const long = 'method2026'.repeat(5)
+  const bib = page.getByLabel('refs.bib 源码', { exact: true })
+  await bib.fill(projectFiles[2][1] + '\n@book{' + long + ',title={方法}}')
+  await button(page, 'paper.tex').click()
+  await page.setViewportSize({ width: 796, height: 620 })
+  const choose = async (text: string) => {
+    await source.focus()
+    await source.evaluate((el: HTMLTextAreaElement, text) => {
+      const at = el.value.indexOf(text) + text.length
+      el.setSelectionRange(at, at)
+    }, text)
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    await button(page, '插入引用 ' + long).press('Enter')
+  }
+  await choose('注释')
+  await expect(page.getByText('请将光标移出注释或代码示例。')).toBeVisible()
+  await expect(source).toHaveValue(raw)
+  await choose('原始结果')
+  await expect(source).toHaveValue(raw.replace('原始结果', '原始结果\\cite{' + long + '}'))
+  await expect(source).toBeFocused()
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  const item = page.locator('.tex-ref').filter({ has: button(page, '插入引用 ' + long) })
+  await expect(item.getByRole('button', { name: '定位引用 ' + long })).toHaveText('1')
+  expect(await item.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
 test('LaTeX 多文件导入、查看书目并反向跳转，切换章节编辑、导出和恢复', async ({ page }) => {
   await page.setViewportSize({ width: 1540, height: 850 })
   await importFiles(page)
@@ -473,4 +636,43 @@ test('分屏文献在关闭编译预览后恢复，切换文稿丢弃迟到的�
   await expect(compile).toBeEnabled()
   await expect(page.getByLabel('段落正文')).toHaveValue('')
   await expect(page.locator('body')).not.toHaveAttribute('data-reads', /.+/)
+})
+
+test('顶部搜索定位 LaTeX 章节、书目及主文件源码，切换项目后仍能选中正确的文件内容', async ({ page }) => {
+  await importFiles(page)
+  const lookup = async (query: string, label: string, selected: string, all = false) => {
+    await page.keyboard.press('Control+k')
+    const modal = page.getByRole('dialog', { name: '搜索项目', exact: true })
+    const box = modal.getByRole('searchbox')
+    await box.fill(query)
+    if (all) await modal.getByRole('button', { name: '全部项目', exact: true }).click()
+    const target = all ? page.getByRole('dialog', { name: '搜索全部项目' }) : modal
+    const row = target.locator('.list-row').filter({ hasText: query }).first()
+    await expect(row).toBeVisible()
+    if (all) await row.click()
+    else await box.press('Enter')
+    const field = page.getByLabel(label, { exact: true })
+    await expect(field).toBeFocused()
+    await expect
+      .poll(() =>
+        field.evaluate((input: HTMLTextAreaElement) =>
+          input.value.slice(input.selectionStart, input.selectionEnd),
+        ),
+      )
+      .toBe(selected)
+  }
+  await lookup('训练集和验证集', 'method.tex 源码', '训练集和验证集')
+  await lookup('Li, Ming', 'refs.bib 源码', 'Li, Ming')
+  await lookup('fontset=fandol', 'LaTeX 源码', 'fontset=fandol')
+  await lookup('method.tex', 'method.tex 源码', '')
+  await lookup('paper.tex', 'LaTeX 源码', '')
+  await lookup('end{document}', 'LaTeX 源码', 'end{document}')
+  await page.locator('#left .proj').click()
+  await page.getByLabel('项目名称').fill('独立项目')
+  await page.getByRole('dialog').getByRole('button', { name: '新建项目' }).click()
+  await lookup('Time series', 'refs.bib 源码', 'Time series', true)
+  await button(page, '返回原项目').click()
+  await expect(page.getByRole('dialog', { name: '搜索全部项目' }).getByRole('searchbox')).toHaveValue(
+    'Time series',
+  )
 })

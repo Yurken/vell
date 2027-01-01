@@ -27,6 +27,11 @@ const fields = [
 ] as const
 type Field = (typeof fields)[number][0]
 
+// Keep cache invalidation in sync with the fields used to build analysisRequest.
+export function comparisonInputs(run: Run) {
+  return fields.map(([field]) => run[field])
+}
+
 function value(run: Run, field: Field) {
   if (field === 'status') return run.status ?? '已记录'
   if (field === 'result' && !hasResult(run)) return ''

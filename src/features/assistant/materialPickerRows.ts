@@ -1,6 +1,8 @@
-import type { Run } from '../../shared/model'
+import type { AssistantMemory, Run } from '../../shared/model'
 import { duplicateRunNames } from '../experiments/runNames'
 import type { Material } from './materialScope'
+import { scopeName } from './memoryScope'
+import { normalizeTrigger } from './memoryTriggers'
 
 export type PickerOption = { item: Material; label: string }
 export type PickerRow = PickerOption & {
@@ -35,11 +37,11 @@ export function filterPicker(rows: PickerOption[], query: string) {
   )
 }
 
-export function pickerRows(
-  rows: PickerOption[],
+export function pickerRows<T extends PickerOption>(
+  rows: T[],
   selected: Material[],
   issues: Map<string, string>,
-): PickerRow[] {
+): (T & PickerRow)[] {
   const ids = new Map(selected.map((item) => [item.id, item]))
   // The experiment detail page supplies a temporary ID for an analysis.
   // A result-only grant (runId without originRunId) is never interchangeable.
@@ -59,4 +61,38 @@ export function pickerRows(
       toggle: previous && !stale ? previous : item,
     }
   })
+}
+
+// Build labels before filtering. The task preview always refers to the original project number.
+export function memoryPickerRows(
+  items: AssistantMemory[],
+  selected: Material[],
+  query: string,
+  matches: AssistantMemory[] | undefined,
+  onlyMatched: boolean,
+) {
+  const ranks = new Map(matches?.map((m, i) => [m.id, i]))
+  const term = query.trim().toLowerCase()
+  const phrase = normalizeTrigger(query)
+  const visible = items
+    .map((memory, i) => {
+      const label = '项目记忆 · ' + (i + 1)
+      const item = {
+        id: 'memory-' + memory.id,
+        memoryId: memory.id,
+        memoryUpdated: memory.updated,
+        label,
+        text: memory.text,
+      }
+      return { memory, label, item, rank: ranks.get(memory.id) }
+    })
+    .filter(
+      ({ memory, rank }) =>
+        (!onlyMatched || rank !== undefined) &&
+        (memory.text.toLowerCase().includes(term) ||
+          memory.triggers?.some((trigger) => normalizeTrigger(trigger).includes(phrase)) ||
+          (memory.recall && scopeName(memory.scope).toLowerCase().includes(term))),
+    )
+  if (onlyMatched) visible.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
+  return pickerRows(visible, selected, new Map())
 }

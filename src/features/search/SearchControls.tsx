@@ -1,7 +1,7 @@
-import { SlidersHorizontal, RotateCcw } from 'lucide-react'
+import { SlidersHorizontal, RotateCcw, Sparkles } from 'lucide-react'
 import { IconButton } from '../../shared/ui'
 import type { Project } from '../../shared/model'
-import { HybridControls } from './HybridControls'
+import { HybridAction, HybridControls, HybridScope } from './HybridControls'
 import { cap } from './usePageMatches'
 import { scopes, type Scope } from './corpus'
 import { forgetSearch, type Result } from './continuation'
@@ -16,7 +16,7 @@ export function SearchControls({
   visit: (row: Result) => void
   searchAll?: (q: string) => void
 }) {
-  const { q, setQ, advanced, configure, hybrid, reset, startOver, dirty, input } = state
+  const { q, advanced, configure, hybrid, reset, startOver, dirty, input } = state
   return (
     <div className="row search-controls fill">
       <input
@@ -29,10 +29,9 @@ export function SearchControls({
         maxLength={500}
         value={q}
         placeholder="搜索项目内容或前往页面"
-        onChange={(e) => {
-          setQ(e.target.value)
-          reset()
-        }}
+        onChange={(e) => state.updateQuery(e.target.value)}
+        onCompositionStart={() => state.setComposing(true)}
+        onCompositionEnd={() => state.setComposing(false)}
         onKeyDown={(e) => {
           if (!hybrid.pending) state.navigate(e, visit)
         }}
@@ -49,6 +48,14 @@ export function SearchControls({
           全部项目
         </button>
       )}
+      <IconButton
+        label="智能检索"
+        title="智能检索 · 自动选择逐字查找或本机关键词排序"
+        aria-pressed={state.automatic}
+        onClick={state.toggleSmart}
+      >
+        <Sparkles />
+      </IconButton>
       <IconButton
         label="混合检索"
         aria-pressed={advanced}
@@ -113,6 +120,21 @@ export function SearchOptions({ state, project: p }: { state: State; project: Pr
     reset,
     select,
   } = state
+  const missing = !!state.result.length && !!state.unmatchedIdentifiers?.length
+  const showOrder = state.offerRanking || missing || state.quickHybrid
+  const caution =
+    !state.pending && !state.invalid && !!hybrid.items?.length && state.result.every((row) => row.matchCaution)
+  function orderMessage() {
+    if (missing) return '当前结果未匹配 ' + state.unmatchedIdentifiers?.join('、')
+    if (hybrid.message) return hybrid.message
+    if (hybrid.pending)
+      return hybrid.progress ? '向量检索 ' + hybrid.progress + '/' + hybrid.total + ' 段' : '正在检索…'
+    if (hybrid.progress) return '已按混合检索结果排序'
+    if (hybrid.items) return state.numeric ? '已按完整数值匹配' : '已按关键词排序'
+    if (!state.result.length) return '可在本机按关键词查找相关片段'
+    if (state.numeric) return '逐字查找可能只匹配数值的一部分'
+    return state.identifier ? '逐字查找可能匹配更长的编号' : '逐字查找'
+  }
   return (
     <>
       {state.invalid && (
@@ -176,6 +198,7 @@ export function SearchOptions({ state, project: p }: { state: State; project: Pr
           hybrid={hybrid}
           q={q}
           corpus={corpus}
+          keywords={state.keywords}
           ready={!!ready}
           clear={clear}
           confirmClear={confirmClear}
@@ -186,6 +209,31 @@ export function SearchOptions({ state, project: p }: { state: State; project: Pr
             reset()
           }}
         />
+      )}
+      {(showOrder || caution) && (
+        <div className="row search-order">
+          <div className="hint fill">
+            <span role="status">
+              {showOrder && orderMessage()}
+              {showOrder && caution && ' · '}
+              {caution && '正文匹配的关键词较少，请核对原文。'}
+            </span>
+            {state.quickHybrid && !hybrid.pending && (
+              <p id="hybrid-scope">
+                <HybridScope corpus={corpus} />
+                {state.keywords.length !== corpus.length && 'LaTeX 附属文件、导言和文末源码仅参与关键词排序。'}
+              </p>
+            )}
+          </div>
+          {state.offerRanking && (
+            <button className="ghost" onClick={state.toggleRanking} disabled={!hybrid.items && !!hybrid.message}>
+              {hybrid.items ? '返回逐字查找' : '关键词排序'}
+            </button>
+          )}
+          {state.quickHybrid && (
+            <HybridAction hybrid={hybrid} q={state.query} corpus={corpus} ready={!!ready} />
+          )}
+        </div>
       )}
     </>
   )

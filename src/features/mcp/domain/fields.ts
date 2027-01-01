@@ -28,14 +28,18 @@ export function find<T extends { id: string }>(items: T[] | undefined, id: strin
 }
 
 export function text(maxLength = 50000, allowEmpty = false): Field<string> {
+  return boundedText(allowEmpty ? 0 : 1, maxLength)
+}
+export function boundedText(minLength: number, maxLength: number): Field<string> {
   return {
-    schema: { type: 'string', maxLength, minLength: allowEmpty ? 0 : 1 },
+    schema: { type: 'string', maxLength, minLength },
     parse(value, key) {
       check(
         typeof value === 'string' && value.length <= maxLength && !value.includes('\0'),
         key + ' 无效或超长',
       )
-      check(allowEmpty || value.trim(), key + ' 不能为空')
+      if (minLength > 0)
+        check(value.trim().length >= minLength, key + (minLength > 1 ? ' 长度不足' : ' 不能为空'))
       return value
     },
   }
@@ -80,7 +84,7 @@ export function option<const T extends string>(...choices: T[]): Field<T> {
 
 // Generate the MCP schema and the runtime parser from the same allow-list.
 // Optional fields stay absent, so a partial update cannot erase omitted data.
-function object<F extends Fields, K extends keyof F & string>(fields: F, required: K[]): Field<Values<F, K>> {
+export function object<F extends Fields, K extends keyof F & string>(fields: F, required: K[]): Field<Values<F, K>> {
   const properties = Object.fromEntries(Object.entries(fields).map(([k, field]) => [k, field.schema]))
   return {
     schema: { type: 'object', properties, required, additionalProperties: false },
@@ -93,6 +97,16 @@ function object<F extends Fields, K extends keyof F & string>(fields: F, require
       }
       for (const field of required) check(Object.hasOwn(out, field), '缺少参数 ' + field)
       return out as Values<F, K>
+    },
+  }
+}
+
+export function entries<T>(item: Field<T>, maxItems: number, minItems = 1): Field<T[]> {
+  return {
+    schema: { type: 'array', items: item.schema, minItems, maxItems },
+    parse(value, key) {
+      check(Array.isArray(value) && value.length >= minItems && value.length <= maxItems, key + ' 数量无效')
+      return value.map((entry, i) => item.parse(entry, key + '[' + i + ']'))
     },
   }
 }

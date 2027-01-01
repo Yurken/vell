@@ -2,6 +2,7 @@ import { openSkill } from './openSkill'
 import { openComparison } from './openComparison'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 import { expectNote } from './noteEditor'
+import { linkManuscript, linkedChapter, linkedBib, linkedMain, selectedCitation } from './texPaperLinks'
 import { resolve } from 'node:path'
 
 const pdf = resolve('docs/vell-research-plan.pdf')
@@ -49,6 +50,56 @@ async function back(page: Page, n = 7) {
   await expect(number(page)).toHaveValue(String(n))
   await expect(page.locator('.rd-sheet[data-page="' + n + '"] canvas')).toBeVisible()
 }
+
+test('从 BibTeX 打开原文，按出现次序回到章节并保留 PDF 阅读位置', async ({ page }) => {
+  await start(page)
+  await use(page, '摘录')
+  await button(page, '放大').click()
+  await linkManuscript(page)
+  await button(page, 'eval.tex').click()
+  const source = button(page, '打开原文 trial')
+  await source.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('打开原文 · DOI 一致')
+  await source.click()
+  await expect(number(page)).toHaveValue('7')
+  await expect(page.locator('.rd-scale')).toHaveText('110%')
+  await open(page)
+  await expect(links(page)).toContainText('当前页 · 1')
+  await expect(links(page)).not.toContainText('eval.tex')
+  await button(links(page), '整篇 · 3').click()
+  const group = links(page).getByRole('region', { name: /LaTeX 引用/ })
+  await expect(group.getByRole('button')).toHaveCount(2)
+  await expect(group).toContainText('重复实验\\citep[附录]{trial}')
+  await expect(group).not.toContainText('nocite')
+  await group.getByRole('button', { name: /eval\.tex.*第 2 处/ }).click()
+  await selectedCitation(page, '\\citep[附录]{trial}')
+  await back(page)
+  await expect(page.locator('.rd-scale')).toHaveText('110%')
+  await button(page, '前进').click()
+  await selectedCitation(page, '\\citep[附录]{trial}')
+  await button(page, '暗色').click()
+  await page.setViewportSize({ width: 814, height: 630 })
+  const files = button(page, '文件和参考文献')
+  if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click()
+  await expect
+    .poll(() =>
+      page
+        .locator('.tex-ref')
+        .first()
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    )
+    .toBeLessThanOrEqual(1)
+  await source.press('Enter')
+  await open(page)
+  await button(links(page), '整篇 · 3').press('Enter')
+  await group.getByRole('button', { name: /eval\.tex.*第 1 处/ }).press('Enter')
+  await selectedCitation(page, '\\cite{trial}')
+  if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click()
+  await button(page, 'refs.bib').click()
+  await page.getByLabel('refs.bib 源码', { exact: true }).fill('@book{trial,title={Other},year={2001}}')
+  if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click()
+  await expect(source).toHaveCount(0)
+})
 
 test('阅读中从引文回到具体笔记、文稿、送审段落和对比单元格，后退保留原页与缩放', async ({ page }) => {
   await start(page)
@@ -173,4 +224,142 @@ test('临时阅读没有项目引用入口', async ({ page }) => {
   await temporary.getByLabel('选择临时 PDF').setInputFiles(pdf)
   await expect(temporary.locator('.rd-sheet[aria-current=page] canvas')).toBeVisible()
   await expect(button(temporary, '引用位置')).toHaveCount(0)
+})
+
+test('从 PDF 和笔记在章节光标处引用，不抄入摘录和页码，返回保留阅读进度', async ({ page }) => {
+  await start(page)
+  await use(page, '摘录')
+  await linkManuscript(page)
+  await button(page, 'eval.tex').click()
+  const field = page.getByLabel('eval.tex 源码', { exact: true })
+  const select = async (word: string) => {
+    await field.focus()
+    await field.evaluate((el: HTMLTextAreaElement, word) => {
+      const at = el.value.indexOf(word)
+      el.setSelectionRange(at, at + word.length, 'backward')
+    }, word)
+    await expect
+      .poll(() =>
+        field.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd)),
+      )
+      .toBe(word)
+  }
+  await select('分析样本')
+  await button(page, '打开原文 trial').click()
+  await expect(number(page)).toHaveValue('7')
+  await use(page, '用于文稿')
+  const modal = dialog(page, '用于文稿')
+  const cursor = button(modal, '在光标处引用')
+  await expect(cursor).toHaveAttribute('aria-pressed', 'true')
+  await expect(modal).toContainText('eval.tex')
+  await expect(modal).toContainText('分析样本\\cite{trial}和控制变量')
+  await expect(modal).toContainText('沿用 refs.bib')
+  await button(modal, '插入新段落').click()
+  await expect(modal.getByLabel('段落预览')).toHaveValue(new RegExp(quote))
+  await cursor.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await use(page, '用于文稿')
+  await button(modal, '插入引用').press('Enter')
+  const first = linkedChapter.replace('分析样本', '分析样本\\cite{trial}')
+  await expect(field).toHaveValue(first)
+  await expect(field).toBeFocused()
+  expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionEnd)).toBe(first.indexOf('和控制变量'))
+  await back(page)
+  await button(page, '前进').click()
+  await expect(field).toHaveValue(first)
+  await select('控制变量')
+  await nav(page, '笔记')
+  await button(page.locator('.nt-bottom'), '用于文稿').click()
+  await expect(modal).toContainText('控制变量\\cite{trial}。')
+  await button(modal, '插入引用').click()
+  await expect(field).toHaveValue(first.replace('控制变量', '控制变量\\cite{trial}'))
+  await button(page, 'refs.bib').click()
+  await expect(page.getByLabel('refs.bib 源码')).toHaveValue(linkedBib)
+})
+
+test('从 PDF 在章节光标处追加书目时可核对内容，一次撤销两处更改', async ({ page }) => {
+  await start(page)
+  await linkManuscript(page)
+  await button(page, 'refs.bib').click()
+  const bib = page.getByLabel('refs.bib 源码', { exact: true })
+  const original = '@book{trial,title={Prior},year={2020}}'
+  await bib.fill(original)
+  await button(page, 'eval.tex').click()
+  const field = page.getByLabel('eval.tex 源码', { exact: true })
+  await field.focus()
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 4))
+  await pin(page)
+  await button(page, '暗色').click()
+  await page.setViewportSize({ width: 814, height: 630 })
+  await use(page, '用于文稿')
+  const modal = dialog(page, '用于文稿')
+  await modal.locator('summary').press('Enter')
+  await expect(modal).toContainText('追加到 refs.bib')
+  await expect(modal).toContainText('doi = {10.1234/sample-v1}')
+  await expect(modal).toContainText('合并引用')
+  const cmd = await modal.locator('strong code').textContent()
+  expect(cmd).toMatch(/^\\cite\{trial,[\w-]+\}$/)
+  expect(await modal.locator('.modal').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+    1,
+  )
+  await button(modal, '添加书目并引用').click()
+  await expect(field).toHaveValue(linkedChapter.replace('\\cite{trial}', cmd!))
+  await expect(field).toBeFocused()
+  await field.press('Control+z')
+  await expect(field).toHaveValue(linkedChapter)
+  const toggle = button(page, '文件和参考文献')
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await button(page, 'refs.bib').click()
+  await expect(bib).toHaveValue(original)
+})
+
+test('从原文把引用插到主稿时，只追加到所选书目，重启后能回查原文', async ({ page }) => {
+  await start(page)
+  await linkManuscript(page)
+  await button(page, 'refs.bib').click()
+  const prior = '@book{trial,title={Prior},year={2020}}'
+  await page.getByLabel('refs.bib 源码').fill(prior)
+  await page.getByLabel('添加 LaTeX 文件', { exact: true }).setInputFiles({
+    name: 'extra.bib',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('% keep this header\n\n'),
+  })
+  await expect(page.getByLabel('extra.bib 源码')).toBeVisible()
+  await button(page, 'paper.tex').click()
+  const main = page.getByLabel('LaTeX 源码', { exact: true })
+  const source = linkedMain
+    .replace('\\input{eval}', '研究结论。\n\\input{eval}')
+    .replace('{refs}', '{refs,extra}')
+  await main.fill(source)
+  await main.evaluate((el: HTMLTextAreaElement) => {
+    const at = el.value.indexOf('研究结论')
+    el.setSelectionRange(at, at + 4)
+  })
+  await pin(page)
+  await use(page, '用于文稿')
+  const modal = dialog(page, '用于文稿')
+  await button(modal, '在光标处引用').click()
+  await expect(modal).toContainText('paper.tex')
+  await modal.getByRole('combobox', { name: '追加书目到' }).click()
+  await page
+    .getByRole('listbox', { name: '追加书目到选项' })
+    .getByRole('option', { name: 'extra.bib' })
+    .click()
+  await expect(modal).toContainText('追加到 extra.bib')
+  const command = await modal.locator('strong code').innerText()
+  expect(command).toMatch(/^\\cite\{[\w-]+\}$/)
+  const key = command.slice(6, -1)
+  await button(modal, '添加书目并引用').click()
+  const expected = source.replace('研究结论', '研究结论' + command)
+  await expect(main).toHaveValue(expected)
+  await expect(page.locator('.save-state')).toHaveText('已保存到本机')
+  await page.reload()
+  await expect(main).toHaveValue(expected)
+  await button(page, 'refs.bib').click()
+  await expect(page.getByLabel('refs.bib 源码')).toHaveValue(prior)
+  await button(page, 'extra.bib').click()
+  await expect(page.getByLabel('extra.bib 源码')).toHaveValue(/^% keep this header\n\n@\w+\{/)
+  await button(page, '打开原文 ' + key).click()
+  await expect(number(page)).toHaveValue('7')
 })

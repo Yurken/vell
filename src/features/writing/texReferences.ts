@@ -1,11 +1,13 @@
-import type { Draft, Project, TexFile } from '../../shared/model'
+import type { Draft, Paper, Project, TexFile } from '../../shared/model'
 import { bibtex } from '../library/bibtex'
+import { datedTitle, doiKey, indexedMatches } from '../library/citationIdentity'
 import { citationKeys } from '../library/keys'
 import { mainFile } from './texFiles'
 import { references } from './shared'
 import { sourceView } from './texWriter'
 
 export type TexLocation = { file: string; offset: number }
+export type TexUse = TexLocation & { length: number; occurrence: number }
 export type TexReference = TexLocation & {
   key: string
   title: string
@@ -13,16 +15,42 @@ export type TexReference = TexLocation & {
   year: string
   doi: string
   venue?: string
-  uses: TexLocation[]
+  uses: TexUse[]
+  paperId?: string
+  matchedBy?: 'doi' | 'title-year' | 'source'
   missing?: boolean
   duplicate?: boolean
+  generated?: boolean
+}
+
+// Resolve only live originals. A citation key belongs to a manuscript, so two
+// unrelated papers can legitimately have the same key in different documents.
+export function texPaperIndex(papers: Paper[]) {
+  const ids = new Set(papers.map((p) => p.id))
+  const matches = indexedMatches(papers)
+  return {
+    ids,
+    match(row: TexReference) {
+      const candidates = matches(row)
+      if (candidates.length !== 1) return
+      const [paper] = candidates
+      const doi = doiKey(row)
+      if (doi && doiKey(paper)) {
+        if (doi === doiKey(paper) && /^10\.\d{4,9}\/\S+$/.test(doi))
+          return { paperId: paper.id, matchedBy: 'doi' as const }
+        return
+      }
+      const title = datedTitle(row)
+      if (title && title === datedTitle(paper)) return { paperId: paper.id, matchedBy: 'title-year' as const }
+    },
+  }
 }
 type Command = { name: string; value: string; start: number; end: number }
 
 // Find literal commands without evaluating macros or interpreting filenames.
 export function texCommands(text: string) {
   const pattern = /%[^\r\n]*|\\([a-zA-Z]+|.)/g
-  const argument = /\*?\s*(?:\[[^\]\r\n]*\]\s*){0,2}\{([^{}%\\\r\n]+)\}/y
+  const argument = /\*?\s*(?:\[[^\]\r\n]*\]\s*){0,2}\{([^{}%\\\r\n]*)\}/y
   const commands: Command[] = []
   let match
   while ((match = pattern.exec(text))) {
@@ -45,6 +73,7 @@ export function texCommands(text: string) {
     if (!arg) continue
     pattern.lastIndex = argument.lastIndex
     const value = arg[1].trim()
+    if (!value && !name.includes('cite')) continue
     if (name === 'begin' && /^(?:verbatim\*?|lstlisting|comment|minted|Verbatim)$/.test(value)) {
       const stop = '\\end{' + value + '}'
       const end = text.indexOf(stop, pattern.lastIndex)
@@ -76,10 +105,11 @@ export function referenceIndexForTex(
   p: Pick<Project, 'papers' | 'removedPapers'>,
   d: Draft,
   portable = false,
+  library = texPaperIndex(p.papers),
 ) {
   const view = sourceView(p, d, undefined, portable)
   const entries: TexReference[] = []
-  const uses = new Map<string, TexLocation[]>()
+  const uses = new Map<string, TexUse[]>()
   const warnings: string[] = []
   const refs = references(p, d)
   const keys = citationKeys(refs)
@@ -111,6 +141,8 @@ export function referenceIndexForTex(
           file,
           offset,
           key: value,
+          ...(linked && { generated: true }),
+          ...(linked && library.ids.has(linked.id) && { paperId: linked.id, matchedBy: 'source' }),
           title: linked?.title || raw,
           authors: linked?.authors ?? '',
           year: linked?.year ?? '',
@@ -118,13 +150,13 @@ export function referenceIndexForTex(
           venue: linked?.venue,
           uses: [],
         })
-      } else if (name.includes('cite')) {
-        for (const key of value
-          .split(',')
-          .map((s) => s.trim())
-          .filter((k) => k && k !== '*')) {
+      } else if (name.includes('cite') && name !== 'nocite') {
+        for (const key of new Set(value.split(',').map((s) => s.trim()))) {
+          if (!key || key === '*') continue
           const locations = uses.get(key) ?? []
-          locations.push({ file, offset })
+          const last = locations.at(-1)
+          const occurrence = last?.file === file ? last.occurrence + 1 : 1
+          locations.push({ file, offset, length: end - offset, occurrence })
           uses.set(key, locations)
         }
       }
@@ -136,6 +168,14 @@ export function referenceIndexForTex(
     const prior = known.get(row.key)
     if (prior) prior.duplicate = row.duplicate = true
     known.set(row.key, row)
+  }
+  for (const row of entries) {
+    if (row.duplicate) {
+      delete row.paperId
+      delete row.matchedBy
+    } else if (/\.bib$/i.test(row.file)) {
+      Object.assign(row, library.match(row))
+    }
   }
   for (const [key, locations] of uses)
     if (!known.has(key))

@@ -108,6 +108,11 @@ export class TaskAliases {
   verify(input: Args, live: Project) {
     const targets = Object.entries(input).filter(([k, v]) => v && (k === 'id' || k.endsWith('Id')))
     if (object(input.source)) targets.push(['paperId', input.source.paperId])
+    if (Array.isArray(input.sources)) {
+      for (const source of input.sources) {
+        if (object(source)) targets.push(...Object.entries(source).filter(([key]) => key.endsWith('Id')))
+      }
+    }
     if (!targets.length) return
     const now = new TaskAliases(live)
     for (const [, alias] of targets) {
@@ -127,6 +132,7 @@ export class TaskAliases {
     return Object.fromEntries(
       Object.entries(input).map(([key, v]) => {
         if (key === 'source' && object(v)) return [key, this.arguments(v)]
+        if (key === 'sources' && Array.isArray(v)) return [key, v.map((entry) => this.arguments(entry))]
         if (key === 'id') return [key, this.resolve(v)]
         if (key === 'parentId' && v === '') return [key, '']
         if (key.endsWith('Id')) {

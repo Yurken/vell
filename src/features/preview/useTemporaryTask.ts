@@ -56,13 +56,13 @@ export function useTemporaryTask({ settings, apiKey, blocked }: Options) {
     void run({
       question,
       prompt,
-      locations,
-      materials: direct,
+      // The temporary dialog shows the exact content and destination before
+      // the user starts this isolated task. It has no access to a project.
+      selection: { items, materials: direct, locations, authorize: 'temporary' },
       requireReads: true,
       selectedRuns: [],
       anchors: [],
       webSources: [],
-      materialLabels: [],
       isolated: true,
     })
   }

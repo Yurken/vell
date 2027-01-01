@@ -13,6 +13,8 @@ export interface NotesProps {
   openSource: (source: Source) => void
   onInsert: (item: Insert) => void
   noteId?: string
+  noteTarget?: Hit['noteMatch']
+  consumedNoteTarget?: () => void
   setNoteId: (id: string | undefined) => void
   notify: (text: string) => void
   prepare: Prepare

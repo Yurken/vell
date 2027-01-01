@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { studyOfRun } from './studyRun'
 import { RunAttachments } from './RunAttachments'
 import type { Project, Run, Source, Attachment, EditProject } from '../../shared/model'
@@ -7,6 +8,7 @@ import { SnapshotFiles } from './SnapshotFiles'
 export function RunDetails({
   project,
   run,
+  resultRange,
   openRelated,
   onStudy,
   openSource,
@@ -19,11 +21,16 @@ export function RunDetails({
   insertImage?: (file: Attachment) => void
   project: Project
   run: Run
+  resultRange?: { start: number; end: number }
   openRelated?: (id: string) => void
   onStudy?: (studyId: string, source: Source) => void
   openSource: (s: Source) => void
 }) {
   const study = studyOfRun(project, run)
+  const selected = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (resultRange) selected.current?.scrollIntoView({ block: 'center' })
+  }, [run.id, resultRange])
   const plan = project.plans?.find((item) => item.id === run.planId)
   const before = project.runs.find((item) => item.id === run.previousId)
   const next = openRelated ? project.runs.filter((r) => r.previousId === run.id) : []
@@ -85,7 +92,17 @@ export function RunDetails({
           </>
         )}
         <dt>{run.status === '失败' ? '中断前记录' : run.status === '计划中' ? '预期结果' : '结果'}</dt>
-        <dd>{run.result || '未记录'}</dd>
+        <dd>
+          {resultRange ? (
+            <>
+              {run.result.slice(0, resultRange.start)}
+              <mark ref={selected}>{run.result.slice(resultRange.start, resultRange.end)}</mark>
+              {run.result.slice(resultRange.end)}
+            </>
+          ) : (
+            run.result || '未记录'
+          )}
+        </dd>
       </dl>
       {run.fromStudy &&
         onStudy &&

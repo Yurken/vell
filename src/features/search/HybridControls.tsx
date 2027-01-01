@@ -1,16 +1,46 @@
 import { limit, type useHybrid } from './useHybrid'
-import type { Passage } from './corpus'
+import { keywordLimit, type Passage } from './corpus'
+import { measurementQuery } from './measurements'
 type Props = {
   hybrid: ReturnType<typeof useHybrid>
   q: string
   corpus: Passage[]
+  keywords: Passage[]
   ready: boolean
   clear: boolean
   confirmClear: (v: boolean) => void
   setInclude: (v: boolean) => void
 }
-export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, setInclude }: Props) {
+export function HybridScope({ corpus }: Pick<Props, 'corpus'>) {
   const annotations = corpus.reduce((n, row) => n + (row.hit.annotationId ? 1 : 0), 0)
+  return (
+    <>
+      仅混合检索会将问题和最多 {corpus.length} 段资料
+      {!!annotations && `（含 ${annotations} 段标注）`}交给<strong>本机服务 127.0.0.1</strong> 处理。
+    </>
+  )
+}
+
+export function HybridAction({ hybrid, q, corpus, ready }: Pick<Props, 'hybrid' | 'q' | 'corpus' | 'ready'>) {
+  if (hybrid.pending)
+    return (
+      <button className="btn" onClick={hybrid.stop}>
+        停止检索
+      </button>
+    )
+  return (
+    <button
+      className="btn primary"
+      aria-describedby="hybrid-scope"
+      disabled={!ready || !hybrid.valid || !corpus.length || corpus.length > limit}
+      onClick={() => void hybrid.search(q, corpus, true)}
+    >
+      运行混合检索
+    </button>
+  )
+}
+
+export function HybridControls({ hybrid, q, corpus, keywords, ready, clear, confirmClear, setInclude }: Props) {
   return (
     <div className="search-advanced">
       <div className="row">
@@ -38,17 +68,17 @@ export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, 
         </label>
       </div>
       <p className="hint" id="hybrid-scope">
+        关键词排序无需模型。
+        {keywords.length !== corpus.length && 'LaTeX 附属文件、导言和文末源码仅参与关键词排序。'}
+        {keywords.length > keywordLimit && '待排序的段落超过 2 万，请缩小范围。'}
         {corpus.length > limit ? (
           <>
-            {corpus.length > 20000 ? '待排序的段落超过 2 万。' : '混合检索每次最多 ' + limit + ' 段。'}
+            混合检索每次最多 {limit} 段。
             <strong>请缩小检索范围。</strong>
           </>
-        ) : (
-          <>
-            <strong>由本机服务 127.0.0.1 处理</strong>问题和 {corpus.length} 段资料
-            {!!annotations && `（含 ${annotations} 段标注）`}。
-          </>
-        )}
+        ) : corpus.length ? (
+          <HybridScope corpus={corpus} />
+        ) : null}
       </p>
       <div className="row wrap">
         {clear ? (
@@ -74,35 +104,24 @@ export function HybridControls({ hybrid, q, corpus, ready, clear, confirmClear, 
               清除索引
             </button>
             <div className="fill" />
-            {hybrid.pending ? (
-              <button className="btn" onClick={hybrid.stop}>
-                停止检索
+            {!hybrid.pending && (
+              <button
+                className="btn"
+                aria-describedby="hybrid-scope"
+                disabled={!ready || !keywords.length || keywords.length > keywordLimit}
+                onClick={() => void hybrid.search(q, keywords, false)}
+              >
+                关键词排序
               </button>
-            ) : (
-              <>
-                <button
-                  className="btn"
-                  disabled={!ready}
-                  onClick={() => void hybrid.search(q, corpus, false)}
-                >
-                  关键词排序
-                </button>
-                <button
-                  className="btn primary"
-                  aria-describedby="hybrid-scope"
-                  disabled={!ready || !hybrid.valid || corpus.length > limit}
-                  onClick={() => void hybrid.search(q, corpus, true)}
-                >
-                  运行混合检索
-                </button>
-              </>
             )}
+            <HybridAction hybrid={hybrid} q={q} corpus={corpus} ready={ready} />
           </>
         )}
       </div>
       {hybrid.progress > 0 && (
         <span className="muted" role="status">
-          已处理 {hybrid.progress}/{corpus.length} 段 · 复用 {hybrid.reused} 段
+          {hybrid.total < corpus.length && (measurementQuery(q) ? '按数值' : '按编号') + '筛去 ' + (corpus.length - hybrid.total) + ' 段 · '}
+          向量检索 {hybrid.progress}/{hybrid.total} 段 · 复用 {hybrid.reused} 段
         </span>
       )}
       {hybrid.message && <div role="status">{hybrid.message}</div>}

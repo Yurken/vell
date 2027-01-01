@@ -1,4 +1,4 @@
-import { uid, type Project, type Workspace } from '../../shared/model'
+import { freshConversation, uid, type Project, type Workspace } from '../../shared/model'
 import { parseWorkspace } from '../workspace/parse'
 import { tabs } from '../workspace/shared'
 import { collectFiles, type FileEntry } from './inventory'
@@ -188,7 +188,7 @@ export function copies(
       ...p,
       id,
       name,
-      sessionId: uid(),
+      ...freshConversation(p),
       messages,
       assistantHistory: undefined,
       assistantDraft: undefined,

@@ -75,9 +75,10 @@ export function useTextSelection(
     popup: selection?.layers.every((layer) => layer.isConnected) ? selection : null,
     clearSelection: () => {
       const selected = window.getSelection()
-      if (selected && [...maps.values()].some((map) => map.layer.contains(selected.anchorNode)))
-        selected.removeAllRanges()
+      const active = selected && !selected.isCollapsed && [...maps.values()].some((map) => map.layer.contains(selected.anchorNode))
+      if (active) selected.removeAllRanges()
       setSelection(null)
+      return !!active || !!selection
     },
   }
 }

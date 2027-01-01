@@ -1,12 +1,12 @@
 import {
   currentDraft,
   paperTab,
-  type Draft,
   type Place,
   type Project,
   type Viewport,
 } from '../../shared/model'
 import { noteTitle } from '../notes/markdown'
+import { cursorAt } from '../writing/texPosition'
 import { currentLocation, label } from './shared'
 import { recentRun } from './recentRuns'
 
@@ -25,18 +25,6 @@ function validView(p: Project, view?: Viewport) {
     ? { ...view, focus: undefined }
     : view
 }
-function cursorAt(draft: Draft, requested: Draft['cursor']) {
-  for (const cursor of [requested, draft.cursor]) {
-    if (!cursor) continue
-    const block = draft.blocks.find((b) => b.id === cursor.blockId)
-    if (!block) continue
-    const clamp = (n: number) => Math.max(0, Math.min(n, block.text.length))
-    const offset = clamp(cursor.offset)
-    const end = cursor.end === undefined ? undefined : clamp(cursor.end)
-    return { ...cursor, offset, ...(end === undefined ? {} : { end }) }
-  }
-}
-
 function position(p: Project, raw: Place): Recent | undefined {
   const { tab } = raw
   if (tab === 'home') return
@@ -71,7 +59,11 @@ function position(p: Project, raw: Place): Recent | undefined {
     key += draft.id
     kind = '文稿'
     const i = draft.blocks.findIndex((b) => b.id === place.cursor?.blockId)
-    detail = [i < 0 ? '' : '第 ' + (i + 1) + ' 段', place.split ? '分屏第 ' + place.split.page + ' 页' : '']
+    const file = place.cursor?.tex
+    detail = [
+      file?.name ?? (i < 0 ? '' : '第 ' + (i + 1) + ' 段'),
+      place.split ? '分屏第 ' + place.split.page + ' 页' : '',
+    ]
       .filter(Boolean)
       .join(' · ')
   } else if (tab === 'notes') {

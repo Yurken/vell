@@ -1,5 +1,6 @@
 import type { Source } from '../../shared/model'
 import type { Material } from './materialScope'
+import { screened } from './projectRecords'
 import { matrixCode } from '../library/matrixRequest'
 
 type Text = { label: string; text: string }
@@ -42,7 +43,7 @@ export function scopedRequest(items: Material[], matrix: boolean): ScopedRequest
   for (const item of items) {
     const { label, text, source } = item
     if (!text.trim() || text.length > 64000 || label.length > 2048) return
-    if (item.originRunId) corpus.runs.push({ label, text })
+    if (item.originRunId) corpus.runs.push({ label: screened(label), text: screened(text) })
     else if (source) {
       const paperId = ids.get(source.paperId) ?? 'P' + (ids.size + 1)
       ids.set(source.paperId, paperId)

@@ -1,6 +1,7 @@
 import type { Project } from '../../shared/model'
 import { resumable } from './checkpoints'
 import { eligibleMessages } from './conversation'
+import { readingProgress } from './readingProgress'
 import { page, type Args } from '../mcp/access'
 
 export function conversationRows(p: Project) {
@@ -35,17 +36,24 @@ export function taskProgress(p: Project, args: Args) {
   const visible = new Set(eligibleMessages(p))
   const rows = conversationRows(p)
     .map((m, i) => ({ m, turn: i + 1 }))
-    .filter(({ m }) => visible.has(m) || m.receipts?.length)
+    .filter(({ m }) => visible.has(m) || m.receipts?.length || m.coverage?.order)
   return page(
-    rows.reverse().map(({ m, turn }) => ({
-      turn,
-      resumable: resumable(p, m),
-      created: m.created,
-      status: m.busy ? 'running' : m.error ? 'interrupted' : 'complete',
-      context: m.context,
-      calls: m.tools?.length ?? 0,
-      operations: m.receipts?.map(({ action, status, time }) => ({ action, status, time })),
-    })),
+    rows.reverse().map(({ m, turn }) => {
+      const status = m.busy ? 'running' : m.error ? 'interrupted' : 'complete'
+      const reading = m.coverage?.order && readingProgress(m.coverage)
+      if (reading && !visible.has(m) && !m.receipts?.length)
+        return { turn, status, resumable: false, reading }
+      return {
+        turn,
+        status,
+        reading,
+        resumable: resumable(p, m),
+        created: m.created,
+        context: m.context,
+        calls: m.tools?.length ?? 0,
+        operations: m.receipts?.map(({ action, status, time }) => ({ action, status, time })),
+      }
+    }),
     args,
   )
 }

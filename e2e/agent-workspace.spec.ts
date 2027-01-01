@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { button, pastePictures, project, question, send, setup } from './assistantFixture'
+import { localSearchModel, localSearchRequests } from './localSearchModel'
 import { fillNote } from './noteEditor'
 import { openModelSettings } from './openModelSettings'
 import { metadataPaper } from './metadataPaper'
+import { linkManuscript, selectedCitation } from './texPaperLinks'
 import { texHost } from './texHost'
 import { diagramReference } from './diagramReference'
 
@@ -26,14 +28,43 @@ type Result = {
     plotId?: string
     nextPart?: number
     files?: { name: string }[]
-    entries?: { title: string }[]
+    entries?: { title: string; key?: string; paperId?: string }[]
+    uses?: { draftId: string; fileName: string; citationKey: string; occurrence: number }[]
+    paperId?: string
+    citationKey?: string
+    bibFile?: string
+    added?: boolean
+    occurrence?: number
     drawing?: { outcome: string }
     status?: string
     latestVersion?: string
     noteId?: string
+    memoryId?: string
+    sources?: { noteId?: string; runId?: string; sourceStatus: string }[]
+    sourceStatus?: string
+    paused?: boolean
+    fileName?: string
     translationId?: string
     actions?: string[][]
-    items?: { id: string; plotId?: string }[]
+    mode?: string
+    candidateOnly?: boolean
+    unmatchedIdentifiers?: string[]
+    items?: {
+      id: string
+      kind?: string
+      status?: string
+      memoryId?: string
+      page?: number
+      noteId?: string
+      sourceStatus?: string
+      plotId?: string
+      paused?: boolean
+      updated?: number
+      offset?: number
+      snippet?: string
+      text?: string
+      match?: string
+    }[]
     text?: string
     page?: number
   }
@@ -130,6 +161,34 @@ async function bridge(page: Page) {
             }
             emit({ type: 'started' })
             let text = '普通回复'
+            if (request.actionTools && request.prompt === '仅检索原始实验候选') {
+              const reply = await tool('search_project', { kind: 'note', query: '原始实验' })
+              text = reply.result.items?.[0]?.snippet ?? '无候选'
+            }
+            if (request.actionTools && request.prompt === '读取原始实验笔记') {
+              const reply = await tool('read_project', { id: 'note:1' })
+              text = reply.result.text ?? '无笔记'
+            }
+            if (request.actionTools && request.prompt === '从证据关系列表查笔记') {
+              const reply = await tool('run_action', { name: 'vell_list_evidence', args: { limit: 1 } })
+              text = reply.result.items?.[0]?.text ?? '无证据'
+            }
+            if (request.actionTools && request.prompt === '按序号查单条证据') {
+              const reply = await tool('run_action', {
+                name: 'vell_get_record',
+                args: { collection: 'evidence', index: 0 },
+              })
+              text = reply.result.text ?? '无证据'
+            }
+            if (request.actionTools && request.prompt === '读取 LaTeX 结果章节') {
+              const reply = await tool('run_action', {
+                name: 'vell_export_draft',
+                args: { format: 'tex', fileName: 'results.tex' },
+              })
+              text = reply.result.text ?? '无章节'
+            }
+            if (request.prompt === '复述刚才的旧数值' && request.history.at(-1)?.content.includes('0.347'))
+              text = '此前的数值是零点三四七。'
             if (request.actionTools && request.prompt.startsWith('任务恢复测试')) {
               emit({ type: 'context', used: 4800, pruned: 2 })
               const note = await tool('run_action', { name: 'vell_save_note', args: { text: '只记录一次' } })
@@ -140,6 +199,147 @@ async function bridge(page: Page) {
               }
               if (note.result.status === 'already_saved' && request.prompt.includes('上次中断'))
                 text = '已跳过重复保存'
+            }
+            if (request.actionTools && request.prompt.startsWith('请记下未核实的 MRR=0.347，再查笔记数量')) {
+              if (!request.prompt.includes('上次中断')) {
+                const reply = await tool('run_action', {
+                  name: 'vell_save_memory',
+                  args: { text: '未核实的 MRR=0.347', recall: 'manual', scope: 'project' },
+                })
+                if (reply.result.status !== 'cancelled') throw Error('未收到记忆取消结果')
+                emit({ type: 'error', message: '取消记忆后中断' })
+                cb({ index: seq, end: true })
+                return
+              }
+              const notes = await tool('list_project', { kind: 'note' })
+              if (notes.ok && !notes.result.items?.length) text = '已继续查阅，暂无笔记'
+            }
+            if (request.actionTools && request.prompt === '合并两份出处为一条记忆') {
+              const list = await tool('list_actions', { query: '多份出处' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_save_memory')?.[0]
+              const sources = [
+                { noteId: 'note:1', sourceQuote: '改为 24' },
+                { runId: 'run:1', sourceQuote: '0.347' },
+              ]
+              const args = { text: 'R28 使用 24，MRR 达 0.347', recall: 'relevant', sources }
+              await tool('read_project', { id: 'note:1' })
+              const skipped = await tool('run_action', { name, args })
+              if (skipped.ok) throw Error('未读实测结果时不得保存')
+              await tool('read_project', { id: 'run:1' })
+              const saved = await tool('run_action', { name, args })
+              if (saved.result.status === 'cancelled') text = '已取消合并'
+              else if (saved.result.sources?.length === 2) {
+                const [decision, result] = saved.result.sources
+                const a = await tool('read_project', { id: decision.noteId })
+                const b = await tool('read_project', { id: result.runId })
+                if (a.result.text?.includes('改为 24') && b.result.text?.includes('0.347'))
+                  text = '已回查两处原文'
+              }
+            }
+            if (request.actionTools && request.prompt === '记下实验决策并关联出处') {
+              const list = await tool('list_actions', { query: '记忆出处' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_save_memory')?.[0]
+              const found = await tool('search_project', { kind: 'note', query: '训练样本' })
+              const noteId = found.result.items?.[0]?.id
+              if (!name || !noteId) throw Error('未发现记忆工具或出处')
+              const original = await tool('read_project', { id: noteId })
+              if (!original.result.text?.includes('16 个')) throw Error('未读回出处')
+              const args = { text: '训练批次设为 16', recall: 'always', noteId, sourceQuote: '每批用 16 个训练样本。' }
+              const fake = await tool('run_action', { name, args: { ...args, sourceQuote: '每批用 64 个训练样本。' } })
+              if (fake.ok) throw Error('不应接受未读到的选段')
+              const outside = await tool('run_action', { name, args: { ...args, noteId: 'note:999' } })
+              if (outside.ok) throw Error('未拒绝错误编号')
+              const saved = await tool('run_action', { name, args })
+              if (saved.result.status === 'cancelled') text = '取消保存实验决策'
+              else if (saved.result.sourceStatus === 'current') {
+                const lookup = await tool('run_action', { name: 'vell_list_memories', args: {} })
+                const item = lookup.result.items?.[0]
+                if (item?.id !== saved.result.memoryId || item?.noteId !== noteId) throw Error('未关联原笔记')
+                const proof = await tool('read_project', { id: item.noteId })
+                if (proof.result.text === original.result.text) text = '已关联并回查出处'
+              }
+            }
+            if (request.actionTools && request.prompt.startsWith('查询待核对的记忆')) {
+              const list = await tool('list_actions', { query: '待核对' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_list_memories')?.[0]
+              if (!name) throw Error('未发现记忆查阅操作')
+              const lookup = await tool('run_action', { name, args: { reviewOnly: true } })
+              if (lookup.result.status === 'cancelled') text = '取消核对'
+              else {
+                const [item] = lookup.result.items ?? []
+                if (item?.sourceStatus !== 'changed' || !item.noteId) throw Error('未读到变化的记忆')
+                const latest = await tool('read_project', { id: item.noteId })
+                text = '已找到待核对的出处 ' + latest.result.text
+              }
+            }
+            if (request.actionTools && request.prompt === '请记住文献排版偏好') {
+              const list = await tool('list_actions', { query: '长期记忆' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_save_memory')?.[0]
+              if (!name) throw Error('未发现记忆工具')
+              const args = { text: '文献按年份排序', recall: 'relevant', scope: 'papers' }
+              const denied = await tool('run_action', { name, args: { ...args, projectId: 'other' } })
+              if (denied.ok) throw Error('未拒绝跨项目申请')
+              const saved = await tool('run_action', { name, args })
+              const memoryId = saved.result.memoryId
+              if (memoryId && saved.result.status === 'saved') {
+                const lookup = await tool('run_action', { name: 'vell_list_memories', args: {} })
+                if (lookup.result.items?.[0]?.id !== memoryId) throw Error('无法继续查阅新记忆')
+                const deleted = await tool('run_action', { name: 'vell_delete_memory', args: { memoryId } })
+                if (deleted.result.status === 'cancelled') text = '偏好已记录，删除已取消'
+              }
+            }
+            if (request.actionTools && request.prompt === '核对第一轮读完的记忆') {
+              const list = await tool('list_actions', { query: '已读记忆' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_turn_memories')?.[0]
+              if (!name) throw Error('未发现按轮查阅操作')
+              const denied = await tool('run_action', { name, args: { projectId: 'outside', turn: 1 } })
+              if (denied.ok) throw Error('不应允许指定其他项目')
+              const lookup = await tool('run_action', { name, args: { turn: 1 } })
+              const ref = lookup.result.items?.[0]
+              if (lookup.result.status === 'cancelled') text = '已取消核对'
+              else if (ref?.kind === 'manual' && ref.status === 'current' && ref.memoryId === 'memory:2') {
+                const item = await tool('run_action', {
+                  name: 'vell_get_record', args: { collection: 'memories', id: ref.memoryId },
+                })
+                text = item.result.text ?? '未读到记忆'
+              }
+            }
+            if (request.actionTools && request.prompt.startsWith('请匹配我的偏好')) {
+              const list = await tool('list_actions', { query: '匹配记忆' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_list_memories')?.[0]
+              if (!name) throw Error('未找到匹配记忆操作')
+              const args = { forQuestion: '如何解释缩写' }
+              const denied = await tool('run_action', { name, args: { ...args, projectId: 'other' } })
+              if (denied.ok) throw Error('未拒绝跨项目申请')
+              const lookup = await tool('run_action', { name, args })
+              if (lookup.result.status === 'cancelled') text = '查阅已取消'
+              else if (lookup.result.items?.length === 1 && lookup.result.items[0].id === 'memory:2')
+                text = '按本轮匹配的偏好继续'
+            }
+            if (request.actionTools && /^本会话(暂停|恢复)记忆/.test(request.prompt)) {
+              const paused = request.prompt.startsWith('本会话暂停')
+              const list = await tool('list_actions', { query: '本会话 暂停记忆' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_set_memory_pause')?.[0]
+              if (!name) throw Error('未找到会话记忆操作')
+              const read = () => tool('run_action', { name: 'vell_list_memories', args: {} })
+              const memory = (await read()).result.items?.[0]
+              if (!memory?.id || !memory.updated) throw Error('未找到记忆和版本')
+              const memoryId = memory.id
+              const args = { memoryId, paused, expectedUpdated: memory.updated }
+              const stale = await tool('run_action', {
+                name,
+                args: { ...args, expectedUpdated: memory.updated - 1 },
+              })
+              if (stale.ok) throw Error('未拒绝过期版本')
+              const denied = await tool('run_action', { name, args: { ...args, projectId: 'other' } })
+              if (denied.ok) throw Error('未拒绝跨项目申请')
+              const result = await tool('run_action', { name, args })
+              if (result.result.status === 'cancelled') text = '本次调整已取消'
+              else if (result.result.status === 'saved' && result.result.paused === paused) {
+                const entry = (await read()).result.items?.[0]
+                if (entry?.id !== memoryId || entry.paused !== paused) throw Error('调整后状态不一致')
+                text = paused ? '已暂停这条偏好' : '已恢复这条偏好'
+              }
             }
             if (request.actionTools && request.prompt === '查一下有哪些导图操作') {
               const list = await tool('list_actions', { module: '导图' })
@@ -386,6 +586,135 @@ async function bridge(page: Page) {
                   ? '已导出框架图'
                   : '未导出框架图'
             }
+            if (request.actionTools && request.prompt === '查找并打开论文的第二处引用') {
+              const catalog = await tool('list_actions', { module: '阅读', query: '引用位置' })
+              const read = catalog.result.actions?.find(([name]) => name === 'vell_export_draft')?.[0]
+              const open = catalog.result.actions?.find(([name]) => name === 'vell_open')?.[0]
+              if (!read || !open) throw Error('无法发现引用操作')
+              const bib = await tool('run_action', { name: read, args: { format: 'bibliography' } })
+              const paperId = bib.result.entries?.find((e) => e.key === 'trial')?.paperId
+              if (paperId !== 'paper:1') throw Error('原文编号错误')
+              const args = { paperId, format: 'citation_uses' }
+              if ((await tool('run_action', { name: read, args: { ...args, projectId: 'outside' } })).ok)
+                throw Error('越权查阅了其他项目')
+              const uses = await tool('run_action', { name: read, args })
+              const found = uses.result.uses?.find((u) => u.occurrence === 2)
+              if (!found) throw Error('没有找到第 2 处')
+              const { draftId, fileName, citationKey, occurrence } = found
+              const where = { view: 'write', id: draftId, fileName, citationKey, occurrence, paperId }
+              if ((await tool('run_action', { name: open, args: { ...where, paperId: 'paper:9' } })).ok)
+                throw Error('接受了无权访问的文献')
+              const result = await tool('run_action', { name: open, args: where })
+              if (result.result.status === 'cancelled') text = '已取消定位'
+              if (result.result.status === 'opened' && result.result.occurrence === 2) {
+                const chapter = await tool('run_action', {
+                  name: read,
+                  args: { draftId, fileName: result.result.fileName },
+                })
+                if (chapter.result.text?.includes('重复实验\\citep[附录]{trial}'))
+                  text = '已打开并核对附录引用'
+              }
+            }
+            if (request.actionTools && request.prompt === '打开匹配书目的原文') {
+              const bib = await tool('run_action', {
+                name: 'vell_export_draft',
+                args: { format: 'bibliography' },
+              })
+              const paperId = bib.result.entries?.find((e) => e.key === 'trial')?.paperId
+              const result = await tool('run_action', { name: 'vell_open', args: { view: 'pdf', paperId } })
+              if (result.result.status === 'opened' && result.result.paperId === paperId) text = '已返回原文'
+            }
+            if (request.actionTools && request.prompt.split('\n')[0] === '打开这篇文稿的书目') {
+              const catalog = await tool('list_actions', { module: '写作', query: '打开文件' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_open')?.[0]
+              if (!name) throw Error('未找到打开文件操作')
+              const args = { view: 'write', id: 'draft:1', fileName: 'refs.bib' }
+              if ((await tool('run_action', { name, args: { ...args, fileName: '../refs.bib' } })).ok)
+                throw Error('接受了文稿外文件')
+              const opened = await tool('run_action', { name, args })
+              if (opened.result.status === 'cancelled') text = '取消打开文件'
+              if (opened.result.status === 'opened' && opened.result.fileName === args.fileName) {
+                const read = await tool('run_action', {
+                  name: 'vell_export_draft',
+                  args: { draftId: args.id, fileName: opened.result.fileName },
+                })
+                if (read.result.text?.includes('title={Alpha}')) text = '已打开并查阅书目'
+              }
+            }
+            if (request.actionTools && request.prompt.split('\n')[0] === '从文献库引用到章节') {
+              const catalog = await tool('list_actions', { module: '文献库', query: '追加书目' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_insert_tex_citation')?.[0]
+              if (!name) throw Error('找不到引用操作')
+              const args = {
+                draftId: 'draft:2',
+                fileName: 'eval.tex',
+                paperId: 'paper:1',
+                bibFile: 'refs.bib',
+                afterText: '重复实验',
+              }
+              const read = (fileName: string) =>
+                tool('run_action', { name: 'vell_export_draft', args: { fileName } })
+              const chapter = await read(args.fileName)
+              const before = await read(args.bibFile)
+              for (const invalid of [
+                { paperId: 'paper:99' },
+                { bibFile: '../refs.bib' },
+                { projectId: 'outside' },
+              ])
+                if ((await tool('run_action', { name, args: { ...args, ...invalid } })).ok)
+                  throw Error('错误接受了未授权的目标')
+              const write = await tool('run_action', { name, args })
+              const after = await read(args.bibFile)
+              const updated = await read(args.fileName)
+              const { status, citationKey, bibFile, added, paperId } = write.result
+              if (
+                status === 'cancelled' &&
+                before.result.text === after.result.text &&
+                chapter.result.text === updated.result.text
+              )
+                text = '取消后书目和章节均未更改'
+              if (
+                status === 'saved' &&
+                added &&
+                bibFile === args.bibFile &&
+                paperId === args.paperId &&
+                after.result.text?.includes('{' + citationKey + ',') &&
+                updated.result.text?.includes('\\citep[附录]{trial,' + citationKey + '}')
+              ) {
+                const check = await tool('run_action', {
+                  name: 'vell_export_draft',
+                  args: { format: 'citation_uses', paperId },
+                })
+                if (
+                  check.result.uses?.some(
+                    (u) => u.fileName === args.fileName && u.citationKey === citationKey,
+                  )
+                )
+                  text = '已核对新增书目、章节和原文引用位置'
+              }
+            }
+            if (request.actionTools && request.prompt.split('\n')[0] === '给实验结果插入引用') {
+              const catalog = await tool('list_actions', { module: '写作', query: '插入引用' })
+              const name = catalog.result.actions?.find(([id]) => id === 'vell_insert_tex_citation')?.[0]
+              if (!name) throw Error('找不到插入引用操作')
+              const file = { draftId: 'draft:1', fileName: 'main.tex' }
+              const bib = await tool('run_action', {
+                name: 'vell_export_draft',
+                args: { format: 'bibliography' },
+              })
+              const read = () => tool('run_action', { name: 'vell_export_draft', args: file })
+              const before = await read()
+              if (!before.result.text?.includes('测量结果')) throw Error('找不到原句')
+              const args = { ...file, afterText: '测量结果', citationKey: bib.result.entries?.[0]?.key }
+              if ((await tool('run_action', { name, args: { ...args, projectId: 'outside' } })).ok)
+                throw Error('接受了未授权的项目')
+              const write = await tool('run_action', { name, args })
+              const after = await read()
+              if (write.result.status === 'cancelled' && after.result.text === before.result.text)
+                text = '插入已取消，原稿未变'
+              if (write.result.status === 'saved' && after.result.text?.includes('测量结果\\cite{alpha}。'))
+                text = '已在结果处核对引用'
+            }
             if (request.actionTools && request.prompt === '编译当前 LaTeX 文稿') {
               const catalog = await tool('list_actions', { module: '写作', query: 'LaTeX' })
               const name = catalog.result.actions?.find(([id]) => id === 'vell_compile_draft')?.[0]
@@ -426,6 +755,15 @@ async function bridge(page: Page) {
             if (request.actionTools && request.prompt === '临时看一份文本') {
               const result = await tool('run_action', { name: 'vell_read_temporary', args: {} })
               text = result.result.text ?? '未读取'
+            }
+            if (request.actionTools && request.prompt === '临时查阅 LaTeX') {
+              const list = await tool('list_actions', { query: '临时 .tex' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_read_temporary')?.[0]
+              if (!name) throw Error('未找到临时阅读')
+              const forged = await tool('run_action', { name, args: { path: 'other.tex' } })
+              if (forged.ok) throw Error('接受了模型指定的路径')
+              const result = await tool('run_action', { name, args: {} })
+              text = result.result.status === 'cancelled' ? '已取消读取' : (result.result.text ?? '未读取')
             }
             if (focus && request.prompt === '看一下这个文献') {
               const id = 'paper:' + focus.paper
@@ -534,6 +872,45 @@ async function bridge(page: Page) {
               const read = await tool('read_paper', { id: 'paper:' + focus.paper, page: focus.page })
               text = read.ok ? '已阅读第 ' + read.result.page + ' 页' : '没有查阅'
             }
+            if (focus && ['检索文献中的 Vell', '只读第二个命中页'].includes(request.prompt)) {
+              const id = 'paper:' + focus.paper
+              const found = await tool('search_paper', { id, query: 'Vell' })
+              const hit = found.result.items?.[1]
+              if (found.ok && hit?.page) {
+                text = '找到多个候选页'
+                if (request.prompt === '只读第二个命中页') {
+                  const read = await tool('read_paper', { id, page: hit.page, offset: hit.offset })
+                  if (read.ok && read.result.text?.startsWith(hit.snippet!)) text = '已读回第二处原文'
+                }
+              }
+            }
+            if (request.workspace && ['批量大小为何调小？', '为什么要减小批量大小？', 'TKG-42 的批量大小'].includes(request.prompt)) {
+              const args = { query: request.prompt, kind: 'note',
+                ...(request.prompt !== '为什么要减小批量大小？' && { mode: 'hybrid' }),
+              }
+              const invalid = await tool('search_project', { ...args, port: 80 })
+              if (invalid.ok) throw Error('允许了客户端指定服务')
+              const found = await tool('search_project', args)
+              if (found.result.status === 'cancelled') text = '已取消本机检索'
+              else if (found.result.status === 'completed' && found.result.items?.length) {
+                const { id, offset } = found.result.items[0]
+                const checked = await tool('read_project', { id, offset })
+                if (checked.ok) text = checked.result.text!
+              }
+            }
+            if (request.workspace && ['为什么按时间切分数据？', '对比 R28 和 R27 的实测 MRR'].includes(request.prompt)) {
+              const args = { query: request.prompt, mode: 'keywords', kind: 'note' }
+              const found = await tool('search_project', args)
+              const hit = found.result.items?.[0]
+              text = '没有查阅'
+              if (found.ok && hit) {
+                const { id, offset } = hit
+                const checked = await tool('read_project', { id, offset })
+                if (checked.ok && checked.result.text?.startsWith(hit.snippet!)) text = checked.result.text
+                const missing = found.result.unmatchedIdentifiers
+                if (missing?.length) text += ' 本页未匹配 ' + missing.join('、')
+              }
+            }
             if (request.workspace && request.prompt === '整理我的项目') {
               const listed = await tool('list_project', { kind: 'note' })
               const id = listed.result.items?.[0]?.id
@@ -600,6 +977,192 @@ test('默认直接查阅当前项目和关联文件，关闭自动允许后立�
   await send(page, '整理我的项目')
   await expect(exchange).toContainText('已核对第七页')
 })
+
+for (const mode of ['hybrid', 'auto']) {
+  test('助手本机混合检索只在确认后发送授权片段，可取消，语义候选按偏移核对后回传 · ' + mode, async ({ page }) => {
+    await setup(page, true)
+    await button(page, '暗色').click()
+    await page.setViewportSize({ width: 940, height: 680 })
+    await page.locator('.start-list').getByText('新建笔记').click()
+    const reason = 'Mini-batch size was reduced to 16 to fit GPU memory.'
+    await fillNote(page, '# 实验数据\n' + '补充计算。'.repeat(240) + reason)
+    await bridge(page)
+    await localSearchModel(page)
+    const question = mode === 'auto' ? '为什么要减小批量大小？' : '批量大小为何调小？'
+    await send(page, question)
+    const review = page.getByRole('dialog', { name: '本机混合检索' })
+    await expect(review).toContainText('Vell 助手')
+    await expect(review).toContainText('笔记')
+    await expect(review).toContainText('127.0.0.1:11434')
+    await expect(review).toContainText('local-test')
+    await expect(review).not.toContainText(reason)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.exchange').last()).toContainText('已取消本机检索')
+    expect(await localSearchRequests(page)).toEqual([])
+    expect(JSON.stringify((await trace(page)).results)).not.toContain(reason)
+    await send(page, question)
+    await review.getByRole('button', { name: '允许本次检索' }).press('Enter')
+    await expect(page.locator('.exchange').last()).toContainText(reason)
+    const { results } = await trace(page)
+    expect(results.map((r) => r.ok)).toEqual([false, true, false, true, true])
+    const hit = results[3].result.items![0]
+    expect(hit).toMatchObject({ id: 'note:1', match: '语义', snippet: expect.stringContaining(reason) })
+    expect(hit.offset).toBeGreaterThan(700)
+    expect(results[4].result.text?.startsWith(hit.snippet!)).toBe(true)
+    expect((await localSearchRequests(page))[0].input).toEqual([question])
+  })
+}
+
+test('助手混合检索先按实验编号筛选，核对原文时不串用相邻编号', async ({ page }) => {
+  await setup(page, true)
+  await page.locator('.start-list').getByText('新建笔记').click()
+  const reason = '每批样本数改为 24。'
+  await fillNote(page, '# TKG-42 决策\n' + reason)
+  await button(page, '新建笔记').click()
+  await fillNote(page, '# TKG-420\nTKG-420 的批量大小为 20。')
+  await button(page, '新建笔记').click()
+  await fillNote(page, '# TKG-42_A\nTKG-42_A 的批量大小为 27。')
+  await bridge(page)
+  await localSearchModel(page)
+  const query = 'TKG-42 的批量大小'
+  await send(page, query)
+  const review = page.getByRole('dialog', { name: '本机混合检索' })
+  await expect(review).toContainText('笔记 · 3 段')
+  expect(await localSearchRequests(page)).toEqual([])
+  await review.getByRole('button', { name: '允许本次检索' }).click()
+  await expect(page.locator('.exchange').last()).toContainText(reason)
+  const { results } = await trace(page)
+  expect(results.map((r) => r.ok)).toEqual([false, true, true])
+  expect(results[1].result).toMatchObject({
+    unmatchedIdentifiers: [],
+    items: [{ snippet: expect.stringContaining(reason), identifierMatches: { snippet: ['TKG-42'], title: [] } }],
+  })
+  expect(results[2].result.text).toContain(reason)
+  const inputs = (await localSearchRequests(page)).flatMap((r) => r.input)
+  expect(inputs).toEqual([query, expect.stringContaining(reason)])
+  expect(JSON.stringify([inputs, results])).not.toMatch(/TKG-420|TKG-42_A/)
+})
+
+test('助手关键词检索区分标题编号与通用格式，回读实测值并指出缺失编号', async ({ page }) => {
+  await setup(page, true)
+  await page.locator('.start-list').getByText('新建笔记').click()
+  const measured = '实测 MRR 为 0.347。'
+  await fillNote(page, '# R28\n' + '常规检查。'.repeat(220) + measured)
+  await button(page, '新建笔记').click()
+  const style = 'MRR 保留三位小数。'
+  await fillNote(page, style)
+  await button(page, '新建笔记').click()
+  await fillNote(page, 'R270 实测 MRR 为 0.999。')
+  await bridge(page)
+  await send(page, '对比 R28 和 R27 的实测 MRR')
+  await expect(page.locator('.exchange').last()).toContainText(measured + ' 本页未匹配 R27')
+  const { results } = await trace(page)
+  expect(results.map((r) => r.ok)).toEqual([true, true])
+  expect(results[0].result).toMatchObject({
+    candidateOnly: true,
+    unmatchedIdentifiers: ['R27'],
+    items: [
+      { snippet: expect.stringContaining(measured), identifierMatches: { snippet: [], title: ['R28'] } },
+      { snippet: style, identifierMatches: { snippet: [], title: [] } },
+    ],
+  })
+  const hit = results[0].result.items![0]
+  expect(hit.offset).toBeGreaterThan(800)
+  expect(results[1].result).toMatchObject({ id: hit.id, offset: hit.offset, text: hit.snippet })
+  expect(JSON.stringify(results)).not.toMatch(/0\.999|R270|identifierTitle/)
+})
+
+test('助手关键词检索须先授权，按候选编号和偏移核对长笔记后回传，拒绝时不传正文', async ({ page }) => {
+  await setup(page, true)
+  await (await readPreference(page)).uncheck()
+  await page.keyboard.press('Escape')
+  await page.locator('.start-list').getByText('新建笔记').click()
+  const reason = '采用时间顺序切分训练集与测试集，避免未来信息泄漏。'
+  await fillNote(page, '# 切分策略\n' + '常规检查。'.repeat(260) + reason)
+  await bridge(page)
+  const query = '为什么按时间切分数据？'
+  await send(page, query)
+  await button(page, '拒绝').press('Enter')
+  const exchange = page.locator('.exchange').last()
+  await expect(exchange).toContainText('没有查阅')
+  expect(JSON.stringify(await trace(page))).not.toContain(reason)
+  await send(page, query)
+  await button(page, '本次会话允许').click()
+  await expect(exchange).toContainText(reason)
+  const { results, calls } = await trace(page)
+  expect(JSON.stringify(calls)).not.toContain(reason)
+  expect(results.map((r) => r.ok)).toEqual([false, true, true])
+  const found = results[1].result
+  expect(found.mode).toBe('keywords')
+  expect(found).not.toHaveProperty('unmatchedIdentifiers')
+  const hit = found.items![0]
+  expect(hit.id).toBe('note:1')
+  expect(hit.offset).toBeGreaterThan(800)
+  expect(hit.snippet).toContain(reason)
+  expect(results[2].result.text!.startsWith(hit.snippet!)).toBe(true)
+})
+
+for (const request of [
+  '仅检索原始实验候选',
+  '读取原始实验笔记',
+  '从证据关系列表查笔记',
+  '按序号查单条证据',
+  '读取 LaTeX 结果章节',
+]) {
+  const chapter = request === '读取 LaTeX 结果章节'
+  test('历史问答随' + (chapter ? '章节' : '笔记') + '变动撤销直接引用和追问 · ' + request, async ({ page }) => {
+    await setup(page, true)
+    const original = '原始实验 R28 MRR=0.347'
+    const source = page.getByLabel('results.tex 源码', { exact: true })
+    if (chapter) {
+      await page.locator('#left').getByText('写作', { exact: true }).click()
+      await button(page, '文件和参考文献').click()
+      await page.getByLabel('添加 LaTeX 文件', { exact: true }).setInputFiles({
+        name: 'results.tex', mimeType: 'text/plain', buffer: Buffer.from(original),
+      })
+      await expect(source).toHaveValue(original)
+    } else {
+      if (request.includes('证据')) {
+        await page.keyboard.press('Alt+Shift+v')
+        await button(page, '网页摘录').click()
+        await page.getByLabel('来源网址').fill('https://journal.example/appendix')
+        await page.getByLabel('页面标题').fill('实验附录')
+        await page.getByLabel('网页正文').fill('留在本地的网页原句')
+        await button(page, '存为笔记').click()
+      } else await page.locator('.start-list').getByText('新建笔记').click()
+      await fillNote(page, original)
+    }
+    await bridge(page)
+    const last = page.locator('.exchange').last()
+    await send(page, '普通问题留在历史')
+    await expect(last).toContainText('普通回复')
+    await send(page, request)
+    await expect(last).toContainText('0.347')
+    if (request.includes('证据')) {
+      const note = (await project(page)).notes[0]
+      expect(note.web?.quote).toBe('留在本地的网页原句')
+      const sent = JSON.stringify((await trace(page)).results)
+      expect(sent).not.toContain(note.id)
+      expect(sent).not.toContain(note.web!.quote)
+    }
+    await send(page, '复述刚才的旧数值')
+    await expect(last).toContainText('此前的数值是零点三四七。')
+    const revised = '原始实验 R28 MRR=0.821'
+    if (chapter) await source.fill(revised)
+    else await fillNote(page, revised)
+    await send(page, request)
+    await expect(last).toContainText('0.821')
+    const history = (await trace(page)).calls.at(-1)!.history.map((item) => item.content)
+    expect(history).toEqual(['普通问题留在历史', '普通回复'])
+    await expect(page.locator('.exchange').nth(1)).toContainText('0.347')
+    await expect(page.locator('.exchange').nth(2)).toContainText('零点三四七')
+    await send(page, '检查更新后的历史')
+    await expect(last).toContainText('普通回复')
+    const accepted = JSON.stringify((await trace(page)).calls.at(-1)!.history)
+    expect(accepted).toContain('0.821')
+    expect(accepted).not.toMatch(/0\.347|零点三四七/)
+  })
+}
 
 test('关闭自动允许后每次对话只确认一次，关闭范围后隔离历史', async ({ page }) => {
   await setup(page, true)
@@ -715,6 +1278,36 @@ test('阅读器中直接提问会带上文献编号和当前位置，模型可�
   expect(JSON.stringify(calls[0])).not.toContain(words)
   expect(results[0].result.text).toContain(words)
   await expect(page.locator('#right .cite')).toContainText('第 7 页')
+})
+
+test('检索 PDF 只返回候选页，追问和引用仅带入实际读回的页码', async ({ page }) => {
+  await setup(page)
+  await page.getByText(/打开示例文献/).click()
+  await expect(page.locator('.rd-text span').first()).toBeVisible()
+  await bridge(page)
+  await send(page, '检索文献中的 Vell')
+  const answer = page.locator('.exchange').last()
+  await expect(answer).toContainText('找到多个候选页')
+  await expect(answer).not.toContainText('可选出处')
+  const first = (await project(page)).messages.at(-1)!
+  expect(first.materialSources).toBeUndefined()
+  expect(first.source).toBeUndefined()
+  await send(page, '只读第二个命中页')
+  await expect(answer).toContainText('已读回第二处原文')
+  await expect(answer).toContainText('可选出处 · 1')
+  const { results, calls } = await trace(page)
+  expect(results[0].result.candidateOnly).toBe(true)
+  expect(calls[1].history[1].content).not.toContain('该轮查阅的文献')
+  const number = results[1].result.items![1].page!
+  expect(results[2].result.page).toBe(number)
+  const stored = await project(page)
+  expect(stored.messages.at(-1)?.materialSources).toEqual([
+    { paperId: stored.papers[0].id, page: number, quote: '' },
+  ])
+  await send(page, '此前读了哪页？')
+  await expect(answer).toContainText('普通回复')
+  const previous = (await trace(page)).calls[2].history.at(-1)!.content
+  expect(previous).toContain('paper:1 第 ' + number + ' 页')
 })
 
 test('论文选区只传定位，工具无法扩大范围到相邻文字或整个项目', async ({ page }) => {
@@ -867,6 +1460,83 @@ test('跨模型和模块追问沿用文献，确认后新建可编辑的画布�
   await expect(page.locator('.exchange')).toContainText('重新开始')
 })
 
+test('助手从书目查回 PDF 和章节的第二处引用，拒绝越权并支持取消，不传原始文献编号', async ({ page }) => {
+  await setup(page)
+  await page
+    .locator('input[type=file][accept*="pdf" i]')
+    .setInputFiles(metadataPaper('private.pdf', 'article'))
+  await expect(page.locator('.rd-text')).toContainText('Anchored evidence')
+  await linkManuscript(page)
+  const paper = (await project(page)).papers[0]
+  await bridge(page)
+  const dialog = page.getByRole('dialog', { name: '打开项目记录' })
+  await send(page, '查找并打开论文的第二处引用')
+  await expect(dialog).toContainText('eval.tex')
+  await expect(dialog).toContainText('trial')
+  await dialog.getByText('取消', { exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已取消定位')
+  await expect(page.getByLabel('LaTeX 源码', { exact: true })).toBeVisible()
+  await send(page, '查找并打开论文的第二处引用')
+  await dialog.getByRole('button', { name: '打开', exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已打开并核对附录引用')
+  await selectedCitation(page, '\\citep[附录]{trial}')
+  await send(page, '打开匹配书目的原文')
+  await dialog.getByRole('button', { name: '打开', exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已返回原文')
+  await expect(page.locator('.rd-text')).toContainText('Anchored evidence')
+  const { results } = await trace(page)
+  expect(results.at(-1)?.result).toMatchObject({ view: 'pdf', paperId: 'paper:1' })
+  expect(JSON.stringify(results)).not.toContain(paper.id)
+  expect(JSON.stringify(results)).not.toContain('private.pdf')
+})
+
+test('助手发现并插入 LaTeX 引用，越权被拒，确认或取消后均回读核对', async ({ page }) => {
+  await setup(page)
+  await send(page, '记住：插入引用时保留实验结果原句')
+  await expect(question(page)).toHaveValue('')
+  await page.locator('#left').getByText('写作', { exact: true }).click()
+  await page.getByLabel('段落正文').fill('测量结果。\n\\bibliography{refs}')
+  const toggle = button(page, '文件和参考文献')
+  await toggle.click()
+  await page.getByLabel('添加 LaTeX 文件', { exact: true }).setInputFiles({
+    name: 'refs.bib',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('@book{alpha,title={Alpha}}'),
+  })
+  await expect(page.getByLabel('refs.bib 源码', { exact: true })).toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await button(page, 'main.tex').click()
+  await bridge(page)
+  const dialog = page.getByRole('dialog', { name: '插入 LaTeX 引用' })
+  await send(page, '给实验结果插入引用')
+  await expect(dialog).toContainText('测量结果')
+  await expect(dialog).toContainText('alpha')
+  expect((await trace(page)).calls.at(-1)?.prompt).toContain('插入引用时保留实验结果原句')
+  await expect(dialog).not.toContainText('插入引用时保留实验结果原句')
+  await dialog.getByText('取消', { exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('插入已取消，原稿未变')
+  await send(page, '给实验结果插入引用')
+  await dialog.getByText('确认执行').click()
+  await expect(page.locator('.exchange').last()).toContainText('已在结果处核对引用')
+  await expect(page.getByLabel('LaTeX 源码', { exact: true })).toHaveValue(/测量结果\\cite\{alpha\}。/)
+  const { results } = await trace(page)
+  expect(results.at(-3)?.ok).toBe(false)
+  expect(results.at(-2)?.result).toMatchObject({ status: 'saved', draftId: 'draft:1', citationKey: 'alpha' })
+  const open = page.getByRole('dialog', { name: '打开项目记录' })
+  await send(page, '打开这篇文稿的书目')
+  await expect(open).toContainText('refs.bib')
+  await open.getByText('取消', { exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('取消打开文件')
+  await expect(page.getByLabel('LaTeX 源码', { exact: true })).toBeVisible()
+  await send(page, '打开这篇文稿的书目')
+  await open.getByRole('button', { name: '打开', exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已打开并查阅书目')
+  await expect(page.getByLabel('refs.bib 源码')).toHaveValue('@book{alpha,title={Alpha}}')
+  await button(page, '后退').click()
+  await expect(page.getByLabel('LaTeX 源码', { exact: true })).toHaveValue(/测量结果\\cite\{alpha\}。/)
+  await expect(page.getByLabel('LaTeX 源码', { exact: true })).not.toHaveValue(/插入引用时保留实验结果原句/)
+})
+
 test('助手发现 LaTeX 导出和编译，拒绝越权，取消不编译，确认只打开一次本机预览', async ({ page }) => {
   await setup(page, true)
   await page.locator('#left').getByText('写作', { exact: true }).click()
@@ -974,6 +1644,32 @@ test('临时文件只允许用户选择，读取内容不带入下一次请求',
   const { calls, results } = await trace(page)
   expect(calls[1].history).toEqual([])
   expect(JSON.stringify(results)).not.toContain('private-input.txt')
+})
+
+test('助手按授权临时查阅 LaTeX，取消不读取，不传文件名或带入下一轮', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  const dialog = page.getByRole('dialog', { name: '临时阅读文件' })
+  await send(page, '临时查阅 LaTeX')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已取消读取')
+  await send(page, '临时查阅 LaTeX')
+  const input = dialog.getByLabel('选择本机文件')
+  await expect(input).toHaveAttribute('accept', /\.tex\b/)
+  await input.setInputFiles({
+    name: 'unshared-name.tex',
+    mimeType: 'application/x-tex',
+    buffer: Buffer.from('\\section{临时章节}\n\\input{other}'),
+  })
+  await button(page, '允许读取并发送').click()
+  await expect(page.locator('.exchange').last()).toContainText('临时章节')
+  await send(page, '后续')
+  await expect(page.locator('.exchange').last()).toContainText('普通回复')
+  const { calls, results } = await trace(page)
+  expect(results.filter((r) => !r.ok)).toHaveLength(2)
+  expect(JSON.stringify(results)).not.toContain('unshared-name.tex')
+  expect(results.at(-1)?.result.text).toBe('\\section{临时章节}\n\\input{other}')
+  expect(JSON.stringify(calls.at(-1))).not.toMatch(/临时章节|unshared-name/)
 })
 
 test('无需打开编辑器即可创建并导出刚生成的示意图', async ({ page }) => {
@@ -1091,6 +1787,32 @@ test('目录查询不依赖项目授权，中断后键盘恢复且不会重复�
   await page.setViewportSize({ width: 1360, height: 820 })
   expect((await project(page)).notes).toHaveLength(1)
   expect((await trace(page)).calls.at(-1)?.prompt).not.toContain('只记录一次')
+})
+
+test('取消记忆写入后恢复其他任务，不把原记忆请求带入之后的对话', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  const last = page.locator('.exchange').last()
+  await send(page, '普通问题留在历史')
+  await expect(last).toContainText('普通回复')
+  await send(page, '请记下未核实的 MRR=0.347，再查笔记数量')
+  const save = page.getByRole('dialog', { name: '保存项目记忆' })
+  await save.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(last).toContainText('取消记忆后中断')
+  await last.getByRole('button', { name: '继续未完成的任务' }).press('Enter')
+  await expect(last).toContainText('已继续查阅，暂无笔记')
+  await expect(save).toHaveCount(0)
+  expect((await project(page)).assistantMemories ?? []).toHaveLength(0)
+  await send(page, '检查历史')
+  await expect(last).toContainText('普通回复')
+  const { calls, results } = await trace(page)
+  expect(results).toMatchObject([
+    { ok: true, result: { status: 'cancelled' } },
+    { ok: true, result: { items: [] } },
+  ])
+  expect(calls[2].prompt).toContain('保存项目记忆 · 已取消')
+  expect(calls[3].history.map((entry) => entry.content)).toEqual(['普通问题留在历史', '普通回复'])
+  await expect(page.locator('.exchange').nth(1)).toContainText('0.347')
 })
 
 test('参考图只生成可编辑的预览，取消不写入，确认后可双击改字', async ({ page }) => {
@@ -1463,4 +2185,248 @@ test('助手接管后选择结束绘制，余下步骤及本轮后续自动修�
   await button(page, '结束绘制').click()
   await expect(page.locator('.exchange').last()).toContainText('画布已交还')
   await expect(button(page, '模块 · 手工接管')).toBeVisible()
+})
+
+test('助手多份出处审批显示两个选段，先取消再开新任务保存，回读本轮别名', async ({ page }) => {
+  await setup(page)
+  await page.locator('.start-list').getByText('新建笔记').click()
+  await fillNote(page, '# 决策\n因显存限制，改为 24。')
+  await page.locator('#left').getByText('实验', { exact: true }).click()
+  await button(page, '记录实验').click()
+  const form = page.getByRole('dialog', { name: '记录实验' })
+  await form.getByLabel('实验名称').fill('R28')
+  await form.getByRole('textbox', { name: '结果', exact: true }).fill('MRR=0.347')
+  await button(page, '保存记录').click()
+  await bridge(page)
+  await button(page, '暗色').click()
+  const request = '合并两份出处为一条记忆'
+  const review = page.getByRole('dialog', { name: '保存项目记忆' })
+  await send(page, request)
+  await expect(review).toContainText('因显存限制，改为 24。')
+  await expect(review).toContainText('MRR=0.347')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('已取消合并')
+  expect((await project(page)).assistantMemories ?? []).toHaveLength(0)
+  await send(page, request)
+  await review.getByText('确认执行').click()
+  await expect(page.locator('.exchange').last()).toContainText('已回查两处原文')
+  const { results } = await trace(page)
+  expect(results.at(-5)?.ok).toBe(false)
+  expect(results.at(-3)?.result).toMatchObject({
+    status: 'saved', memoryId: 'memory:1', sources: [{ noteId: 'note:1' }, { runId: 'run:1' }],
+  })
+  const p = await project(page)
+  expect(p.assistantMemories).toHaveLength(1)
+  for (const id of [p.notes[0].id, p.runs[0].id]) expect(JSON.stringify(results)).not.toContain(id)
+})
+
+test('助手发现记忆出处操作，经确认保存后用返回的别名查原文，拒绝越权且取消后不落盘', async ({ page }) => {
+  await setup(page)
+  await page.locator('.start-list').getByText('新建笔记').click()
+  await fillNote(page, '# 实验决策\n每批用 16 个训练样本。')
+  await bridge(page)
+  const request = '记下实验决策并关联出处'
+  const review = page.getByRole('dialog', { name: '保存项目记忆' })
+  await send(page, request)
+  await expect(review).toContainText('笔记 · 实验决策')
+  await expect(review).toContainText('摘录原文')
+  await expect(review).toContainText('每批用 16 个训练样本。')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('取消保存实验决策')
+  expect((await project(page)).assistantMemories ?? []).toHaveLength(0)
+  await send(page, request)
+  await review.getByText('确认执行').click()
+  await page.getByRole('dialog', { name: '查阅项目记忆' }).getByText('允许本次查阅').click()
+  await expect(page.locator('.exchange').last()).toContainText('已关联并回查出处')
+  const { results } = await trace(page)
+  expect(results.at(-4)?.ok).toBe(false)
+  expect(results.at(-5)?.ok).toBe(false)
+  expect(results.at(-3)?.result).toMatchObject({
+    status: 'saved', sourceStatus: 'current', noteId: 'note:1', sourceRange: { field: 'text', start: 7 },
+  })
+  expect(results.at(-2)?.result.items).toMatchObject([{ id: 'memory:1', noteId: 'note:1' }])
+  expect(results.at(-1)?.result.text).toContain('每批用 16 个训练样本。')
+  expect(JSON.stringify(results)).not.toContain((await project(page)).notes[0].id)
+  await fillNote(page, '# 实验决策\n改为每批 32 个训练样本。')
+  await send(page, '记住（手动勾选）：其他私有偏好')
+  await expect(question(page)).toHaveValue('')
+  const pending = page.getByRole('dialog', { name: '查阅项目记忆' })
+  await send(page, '查询待核对的记忆')
+  await expect(pending).toContainText('只查待核对项')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('取消核对')
+  await send(page, '查询待核对的记忆')
+  await pending.getByText('允许本次查阅').click()
+  await expect(page.locator('.exchange').last()).toContainText('改为每批 32 个训练样本')
+  const latest = await trace(page)
+  expect(latest.results.at(-2)?.result.items).toMatchObject([{ id: 'memory:1', sourceStatus: 'changed' }])
+  expect(latest.calls.at(-1)?.prompt).toBe('查询待核对的记忆')
+  expect(JSON.stringify(latest.results)).not.toContain('其他私有偏好')
+})
+
+test('助手调用长期记忆操作，显示确认内容，返回真实编号，拒绝越权并允许取消', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  await button(page, '暗色').click()
+  await send(page, '请记住文献排版偏好')
+  const save = page.getByRole('dialog', { name: '保存项目记忆' })
+  await expect(save).toContainText('相关时使用')
+  await expect(save).toContainText('文献库')
+  await expect(save).toContainText('文献按年份排序')
+  await save.getByText('确认执行').click()
+  await page.getByRole('dialog', { name: '查阅项目记忆' }).getByText('允许本次查阅').click()
+  const remove = page.getByRole('dialog', { name: '删除项目记忆' })
+  await expect(remove).toContainText('文献按年份排序')
+  await remove.getByText('取消', { exact: true }).click()
+  await expect(page.locator('.exchange')).toContainText('偏好已记录，删除已取消')
+  const { results } = await trace(page)
+  expect(results[1].ok).toBe(false)
+  expect(results[2].result).toMatchObject({ status: 'saved', memoryId: 'memory:1', scope: 'papers' })
+  expect(results[3].result).toMatchObject({ items: [{ id: 'memory:1', scope: 'papers' }] })
+  expect(results.at(-1)?.result.status).toBe('cancelled')
+  await send(page, '请汇总文献')
+  await expect(page.locator('.exchange').last()).toContainText('普通回复')
+  const outside = (await trace(page)).calls.at(-1)!
+  expect(outside.history).toEqual([])
+  expect(outside.prompt).toBe('请汇总文献')
+  await button(page, '新会话').click()
+  await page.locator('#left').getByRole('button', { name: '文献库', exact: true }).click()
+  await send(page, '请汇总文献')
+  await expect(page.locator('.exchange')).toContainText('本轮长期记忆 · 1')
+  expect((await trace(page)).calls.at(-1)?.prompt).toContain('文献按年份排序')
+})
+
+test('助手按轮查阅手动记忆，两次授权分别保护编号与正文，后续对话不带入资料', async ({ page }) => {
+  await setup(page)
+  for (const text of ['不可转发的草案', '划分按首次观测日期']) {
+    await send(page, '记住（手动勾选）：' + text)
+    await expect(question(page)).toHaveValue('')
+  }
+  await button(page, '本次资料').click()
+  await button(page, '项目记忆').click()
+  await page.getByRole('checkbox', { name: '项目记忆 · 2' }).check()
+  await button(page, '确认范围').click()
+  await send(page, '拟定切分规则')
+  await expect(page.locator('.exchange').last()).toContainText('合成回复 1')
+  await bridge(page)
+  const review = page.getByRole('dialog', { name: '查看本轮记忆记录' })
+  await send(page, '核对第一轮读完的记忆')
+  await expect(review).toContainText('第 1 轮')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('已取消核对')
+  expect(JSON.stringify(await trace(page))).not.toMatch(/memory:2|首次观测|不可转发/)
+  await send(page, '核对第一轮读完的记忆')
+  await review.getByRole('button', { name: '允许本次查阅' }).click()
+  const details = page.getByRole('dialog', { name: '查阅项目记录' })
+  await expect(details).toBeVisible()
+  const log = JSON.stringify(await trace(page))
+  expect(log).toContain('memory:2')
+  expect(log).not.toMatch(/首次观测|不可转发/)
+  await details.getByRole('button', { name: '允许本次查阅' }).press('Enter')
+  await expect(page.locator('.exchange').last()).toContainText('划分按首次观测日期')
+  await send(page, '新问题')
+  await expect(page.locator('.exchange').last()).toContainText('普通回复')
+  expect(JSON.stringify((await trace(page)).calls.at(-1))).not.toMatch(/首次观测|不可转发|拟定切分规则/)
+})
+
+test('助手按任务匹配记忆，展示拟匹配的问题，取消时不返回内容，确认后使用原条目编号', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  for (const local of ['记住（手动勾选）：缩写手动选', '记住（相关时使用）：缩写先写全称']) {
+    await send(page, local)
+    await expect(question(page)).toHaveValue('')
+  }
+  const review = page.getByRole('dialog', { name: '查阅项目记忆' })
+  await send(page, '请匹配我的偏好')
+  await expect(review).toContainText('如何解释缩写')
+  await expect(review).toContainText('当前模块')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('查阅已取消')
+  expect(JSON.stringify(await trace(page))).not.toContain('缩写先写全称')
+  await send(page, '请匹配我的偏好')
+  await review.getByText('允许本次查阅').click()
+  await expect(page.locator('.exchange').last()).toContainText('按本轮匹配的偏好继续')
+  const history = JSON.stringify(await trace(page))
+  expect(history).toContain('缩写先写全称')
+  expect(history).not.toContain('缩写手动选')
+})
+
+test('助手按会话暂停和恢复记忆，拒绝越权、取消不改状态，回查结果后再回答', async ({ page }) => {
+  await setup(page)
+  await bridge(page)
+  await send(page, '记住：公式按章节编号')
+  await expect(question(page)).toHaveValue('')
+  const read = () => page.getByRole('dialog', { name: '查阅项目记忆' }).getByText('允许本次查阅').click()
+  const review = page.getByRole('dialog', { name: '调整本会话记忆' })
+  await send(page, '本会话暂停记忆')
+  await read()
+  await expect(review).toContainText('公式按章节编号')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.exchange').last()).toContainText('本次调整已取消')
+  const first = await trace(page)
+  expect(first.results[2].ok).toBe(false)
+  expect(first.results[3].ok).toBe(false)
+  expect(first.results[4].result.status).toBe('cancelled')
+  for (const paused of [true, false]) {
+    await send(page, paused ? '本会话暂停记忆' : '本会话恢复记忆')
+    await read()
+    await expect(review).toContainText(paused ? '仅在本会话暂停' : '从下一轮起')
+    await review.getByRole('button', { name: paused ? '暂停自动使用' : '恢复自动使用' }).click()
+    await read()
+    await expect(page.locator('.exchange').last()).toContainText(paused ? '已暂停这条偏好' : '已恢复这条偏好')
+    const { results, calls } = await trace(page)
+    expect(calls.at(-1)?.prompt.includes('公式按章节编号')).toBe(paused)
+    expect(results.at(-4)?.ok).toBe(false)
+    expect(results.at(-3)?.ok).toBe(false)
+    expect(results.at(-2)?.result).toMatchObject({ status: 'saved', paused, memoryId: 'memory:1' })
+    expect(results.at(-1)?.result.items).toMatchObject([{ id: 'memory:1', paused }])
+    await send(page, '校对公式')
+    await expect(page.locator('.exchange').last()).toContainText('普通回复')
+    const next = (await trace(page)).calls.at(-1)!
+    expect(next.prompt.includes('公式按章节编号')).toBe(!paused)
+    expect(JSON.stringify(next.history)).not.toMatch(/这条偏好|本次调整|本会话暂停|本会话恢复/)
+  }
+})
+
+test('助手从文献库追加书目与章节引用，核对回传、权限、取消和写作记忆范围', async ({ page }) => {
+  await setup(page)
+  await send(page, '记住（写作）：论文引用保留附录选项')
+  await expect(question(page)).toHaveValue('')
+  await page
+    .locator('input[type=file][accept*="pdf" i]')
+    .setInputFiles(metadataPaper('private.pdf', 'article'))
+  await expect(page.locator('.rd-text')).toContainText('Anchored evidence')
+  await linkManuscript(page)
+  await button(page, 'refs.bib').click()
+  const bib = page.getByLabel('refs.bib 源码', { exact: true })
+  const original = '@book{trial,title={Base},year={2022}}'
+  await bib.fill(original)
+  const paper = (await project(page)).papers[0]
+  await bridge(page)
+  const modal = page.getByRole('dialog', { name: '插入 LaTeX 引用' })
+  await send(page, '从文献库引用到章节')
+  await expect(modal).toContainText('新增书目')
+  await expect(modal).toContainText('\\citep[附录]{trial,')
+  await expect(modal).toContainText('eval.tex')
+  await expect(modal).toContainText('refs.bib')
+  await expect(modal).not.toContainText('论文引用保留附录选项')
+  expect((await trace(page)).calls.at(-1)?.prompt).toContain('论文引用保留附录选项')
+  await modal.getByText('取消', { exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('取消后书目和章节均未更改')
+  await expect(bib).toHaveValue(original)
+  await send(page, '从文献库引用到章节')
+  await modal.getByText('确认执行').click()
+  await expect(page.locator('.exchange').last()).toContainText('已核对新增书目、章节和原文引用位置')
+  await expect(bib).toHaveValue(/doi = \{10\.1234\/sample-v1\}/)
+  const { results } = await trace(page)
+  expect(results.at(-4)?.result).toMatchObject({
+    status: 'saved',
+    added: true,
+    paperId: 'paper:1',
+    bibFile: 'refs.bib',
+  })
+  expect(JSON.stringify(results)).not.toContain(paper.id)
+  expect(JSON.stringify(results)).not.toContain('论文引用保留附录选项')
+  await button(page, 'eval.tex').click()
+  await expect(page.getByLabel('eval.tex 源码')).toHaveValue(/重复实验\\citep\[附录\]\{trial,[\w-]+\}。/)
 })

@@ -101,6 +101,30 @@ async function addRun(page: Page, seed: string) {
   await button(page, '保存记录').click()
 }
 
+test('勾选两条同名实验只读一条时，答复仅可引用实际查阅的实验', async ({ page }) => {
+  await setup(page)
+  await side(page, '实验')
+  for (const seed of ['41', '43']) await addRun(page, seed)
+  await find(page, '误差为')
+  for (const seed of ['43', '41']) {
+    const row = search(page).locator('.search-entry').filter({ hasText: '种子 ' + seed })
+    await row.getByRole('button', { name: '查看片段' }).click()
+    await row.getByRole('button', { name: '加入本次资料' }).click()
+  }
+  await button(page, '添加到任务').click()
+  await page.evaluate(() => {
+    const read = window.paperReads.run
+    window.paperReads.run = (request, emit) => read({ ...request, materialCount: 1 }, emit)
+  })
+  await send(page, '查阅第一条实验')
+  await expect(page.getByText('合成回复 1', { exact: true })).toBeVisible()
+  const saved = await project(page)
+  const msg = saved.messages.at(-1)!
+  expect(msg.coverage).toMatchObject({ total: 2, pages: [0] })
+  expect(msg.runChoices?.map((choice) => choice.id)).toEqual([saved.runs.find((r) => r.seed === '43')!.id])
+  expect(JSON.stringify(await reads(page))).not.toMatch(/未公开参数|未公开日志/)
+})
+
 test('同名同值实验搜索以本机序号区分，只带出指定结果，回答回到正确实验', async ({ page }) => {
   await setup(page)
   await side(page, '实验')

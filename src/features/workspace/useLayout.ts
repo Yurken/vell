@@ -91,7 +91,13 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
   }, [])
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (e.isComposing || document.querySelector('dialog[open]')) return
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.altKey ||
+        document.querySelector('dialog[open], [aria-modal="true"]')
+      )
+        return
       if (e.metaKey || e.ctrlKey) {
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault()
@@ -101,7 +107,7 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
           e.preventDefault()
           void workspaceStore.flush()
         }
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' && !e.repeat) {
         if (closePreview && !overlay && !drawer) closePreview()
         else if (focus) toggleFocus()
         else after()

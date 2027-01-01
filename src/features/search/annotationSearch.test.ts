@@ -100,7 +100,7 @@ test('限定单篇时可在全文索引尚未完成前检索该文献的所有�
   const rows = vectorCorpus(project, 'all', [{ id: b.id, title: b.title, pages: ['不应命中的正文'] }], a.id)
   expect(rows).toHaveLength(4)
   expect(rows.every((row) => row.hit.tab === paperTab(a.id))).toBe(true)
-  expect(lexical('校正', rows)).toHaveLength(2)
+  expect(lexical('校正', rows).words).toHaveLength(2)
   expect(JSON.stringify(rows)).not.toMatch(/另一篇|不应命中的正文/)
   const scanned = vectorCorpus(project, 'papers', [{ id: a.id, title: a.title, pages: ['真实文本层'] }], a.id)
   expect(scanned.map((row) => row.material.text)).toContain('真实文本层')

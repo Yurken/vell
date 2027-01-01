@@ -4,7 +4,7 @@ import { anchorKey, areaRect } from '../reader/annotations'
 import { annotationText } from '../reader/captions'
 import type { PdfAnnotation } from '../reader/shared'
 import { annotationKey } from '../search/annotationSearch'
-import { sections } from '../search/sections'
+import { annotationSections, sections } from '../search/sections'
 import type { Hit } from '../workspace/find'
 
 type Target = { source?: Source; annotation?: AnnotationLink }
@@ -97,6 +97,7 @@ export function linkForHit(hit: Hit, text: string, passageId: string): Annotatio
 export function compareMark(mark: PdfAnnotation | undefined) {
   // An annotation can be used by many paragraphs. Split a long field only once per check.
   const parts = new Map<AnnotationLink['field'], Map<number, number>>()
+  const fixed = new Map<AnnotationLink['field'], Map<number, number>>()
   const anchor = mark && anchorKey(mark.source)
   return ({ source: original, annotation: link }: Target): AnnotationTrace => {
     if (
@@ -143,9 +144,18 @@ export function compareMark(mark: PdfAnnotation | undefined) {
         bounds = segments(text)
         parts.set(link.field, bounds)
       }
-      return bounds.get(start) === start + link.text.length
-        ? { status: 'same', text: link.text, source }
-        : { status: 'partial' }
+      // A saved selection can end on the fixed annotation boundary even if
+      // search now keeps an identifier intact. Never accept arbitrary substrings.
+      const end = start + link.text.length
+      if (bounds.get(start) !== end) {
+        let ranges = fixed.get(link.field)
+        if (!ranges) {
+          ranges = new Map(Array.from(annotationSections(text), (row) => [row.start, row.end] as const))
+          fixed.set(link.field, ranges)
+        }
+        if (ranges.get(start) !== end) return { status: 'partial' }
+      }
+      return { status: 'same', text: link.text, source }
     }
     if (!text.trim()) {
       if (source.rect && !source.quote.trim() && !link.text.trim() && link.field !== 'quote')

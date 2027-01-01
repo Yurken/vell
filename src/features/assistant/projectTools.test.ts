@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createProject, paperTab, type Paper, type Project } from '../../shared/model'
 import { projectTool } from './projectTools'
+import { screened } from './projectRecords'
 import { readOriginal } from '../search/useFullText'
 import { cachedPages } from '../search/cache'
 import { database } from '../workspace/storage'
@@ -13,6 +14,13 @@ vi.mock('../workspace/storage', () => ({ database: { readPdf: vi.fn() } }))
 vi.mock('../reader/pdfDocument', () => ({ openPdfDocument: vi.fn() }))
 vi.mock('../reader/usePdfFind', () => ({ getText: vi.fn() }))
 beforeEach(() => vi.resetAllMocks())
+
+it('查阅资料时按行过滤中英文分隔符标注的凭据，不改写前后的 LaTeX 命令', () => {
+  for (const separator of [':', '：', '=', '＝']) {
+    const source = '\\section{实验}\n% 密码' + separator + '示例值\n\\label{tab:test}'
+    expect(screened(source)).toBe('\\section{实验}\n[已略去疑似凭据]\n\\label{tab:test}')
+  }
+})
 
 function request(p: Project, name: string, args: Record<string, unknown> = {}) {
   return projectTool(p, name, args, new AbortController().signal)
@@ -124,6 +132,172 @@ it('跨模块检索和读取只使用当前项目科研字段，排除私密内�
   })
 })
 
+it('关键词模式跨段排序、去重并按本轮编号和 UTF-16 偏移读回，精确模式不自动扩展', async () => {
+  const p = project()
+  const query = '为什么按时间切分数据？'
+  p.notes[0].text = '只在训练集拟合数据标准化参数。'
+  const prefix = '🌱无关内容。'.repeat(300)
+  const reason = '采用时间顺序切分训练集与测试集，避免未来信息泄漏。'
+  p.notes.push({
+    id: 'local-raw',
+    title: '切分策略',
+    text: 'api_key=private-credential\n' + prefix + reason + '\n' + prefix + reason,
+    modified: 2,
+  })
+  p.question = query
+  const args = { query, kind: 'note', limit: 1 }
+  expect((await request(p, 'search_project', { ...args, mode: 'exact' })).result).toEqual({
+    items: [],
+    nextOffset: null,
+  })
+  const search = (offset = 0) => request(p, 'search_project', { ...args, mode: 'keywords', offset })
+  const first = await search()
+  for (const mode of [undefined, 'auto']) {
+    expect((await request(p, 'search_project', { ...args, mode })).result).toMatchObject({
+      ...first.result as object, status: 'fallback',
+    })
+  }
+  expect(first.result).toMatchObject({
+    mode: 'keywords',
+    total: 2,
+    nextOffset: 1,
+    items: [{ id: 'note:2', kind: 'note', snippet: expect.stringContaining(reason) }],
+  })
+  expect(first.sources).toBeUndefined()
+  expect(JSON.stringify(first)).not.toMatch(/local-|private-credential/)
+  const [hit] = (first.result as { items: { id: string; offset: number; snippet: string }[] }).items
+  expect(hit.offset).toBeGreaterThan(1000)
+  expect(hit.snippet.length).toBeLessThanOrEqual(420)
+  const read = await request(p, 'read_project', { id: hit.id, offset: hit.offset })
+  expect((read.result as { text: string }).text.startsWith(hit.snippet)).toBe(true)
+  expect((await search(1)).result).toMatchObject({ total: 2, nextOffset: null, items: [{ id: 'note:1' }] })
+  expect((await search(2)).result).toMatchObject({ items: [], nextOffset: null })
+})
+
+it('支持标题、跨切片的词和中英混写，关键词不查对话、记忆和密钥', async () => {
+  const p = project()
+  const secret = 'privatequery'
+  p.assistantMemories = [{ id: 'a', text: secret, updated: 0 }]
+  p.messages = [{ id: 'b', question: secret, answer: secret }]
+  p.notes.push({ id: 'x', title: '标题别名', text: '', modified: 1 })
+  p.notes[0].text = '中'.repeat(359) + '突发特征MRR提升\n密码=' + secret
+  const find = async (query: string) =>
+    (await request(p, 'search_project', { query, mode: 'keywords' })).result
+  expect(await find('别名')).toMatchObject({ items: [{ id: 'note:2', offset: 0, snippet: '' }] })
+  expect(await find('突发')).toMatchObject({
+    items: [{ id: 'note:1', snippet: expect.stringContaining('突发特征') }],
+  })
+  expect(await find('MRR')).toMatchObject({ items: [{ id: 'note:1' }] })
+  expect(await find(secret)).toMatchObject({ items: [] })
+  for (const args of [
+    { mode: 'bad' },
+    { limit: -1 },
+    { limit: 1.2 },
+    { limit: 13 },
+    { projectId: 'other' },
+  ])
+    await expect(request(p, 'search_project', { query: 'MRR', ...args })).rejects.toThrow()
+  await expect(request(p, 'list_project', { mode: 'keywords' })).rejects.toThrow()
+  await expect(request(p, 'search_project', { query: 'MRR', limit: 20 })).rejects.toThrow(/limit.*1 到 12/)
+  await expect(request(p, 'search_project', { query: 'MRR', kind: 'notes' })).rejects.toThrow(/kind.*note、/)
+  await expect(request(p, 'search_project', { query: 'MRR', 'private-field': 'do-not-echo' }))
+    .rejects.toThrow('该工具只接受 kind、query、mode、limit、offset。')
+})
+
+it('无标题笔记不把整行当作命中标题，跨分段仍可按原始偏移核对', async () => {
+  const p = project()
+  p.notes[0].title = ''
+  const text = '🌿'.repeat(930) + 'TKG-007的验证值为0.381。'
+  p.notes[0].text = text
+  const search = await request(p, 'search_project', { kind: 'note', query: 'TKG-007 验证', mode: 'keywords' })
+  const [hit] = (search.result as { items: { offset: number; snippet: string }[] }).items
+  expect(hit.offset).toBeGreaterThan(1500)
+  expect(hit.snippet).toContain('TKG-007')
+  expect(text.slice(hit.offset, hit.offset + hit.snippet.length)).toBe(hit.snippet)
+})
+
+it('按实验编号检索先核对标题和片段，逐字模式仍可查编号前缀', async () => {
+  const p = project()
+  const lead = '说明。'.repeat(250)
+  p.notes = [
+    { id: 'a', title: 'TKG-420', text: lead + '批量大小为 20。', modified: 1 },
+    { id: 'b', title: 'TKG-42', text: lead + '批量大小为 24。', modified: 1 },
+  ]
+  const query = 'tkg_42 批量大小'
+  const found = await request(p, 'search_project', { query, kind: 'note', mode: 'keywords' })
+  expect(found.result).toMatchObject({
+    total: 1,
+    items: [{ id: 'note:2', snippet: expect.stringContaining('24。') }],
+  })
+  const { items } = found.result as { items: { id: string; offset: number; snippet: string }[] }
+  const [{ id, offset, snippet }] = items
+  expect((await request(p, 'read_project', { id, offset })).result).toMatchObject({ text: snippet })
+  const exact = await request(p, 'search_project', { query: 'TKG-42', kind: 'note', mode: 'exact' })
+  expect(exact.result).toMatchObject({ items: [{ title: 'TKG-420' }, { title: 'TKG-42' }] })
+})
+
+it('独立标题与正文开头重复时，后面的指标仍沿用标题编号，排除相邻编号', async () => {
+  const p = project()
+  p.notes = ['R270', 'R27'].map((title, i) => ({
+    id: title,
+    title,
+    text: title + '\n' + '方法说明。'.repeat(300) + 'MRR 实测为 ' + (i ? '0.347' : '0.999'),
+    modified: 1,
+  }))
+  const reply = await request(p, 'search_project', { kind: 'note', query: 'R27 MRR 实测', mode: 'keywords' })
+  expect(reply.result).toMatchObject({
+    total: 1,
+    unmatchedIdentifiers: [],
+    items: [{ id: 'note:2', snippet: expect.stringContaining('0.347'), identifierMatches: { title: ['R27'] } }],
+  })
+})
+
+it('工具按页区分正文、标题与通用关键词，不能把格式偏好当作缺失实验的数据', async () => {
+  const p = project()
+  p.notes = [
+    { id: 'style', title: '汇报格式', text: 'MRR 保留三位小数。', modified: 1 },
+    { id: 'a', title: 'R28', text: '实测 MRR 为 0.347。', modified: 1 },
+    { id: 'b', title: 'R270', text: 'R270 实测 MRR 为 0.399。', modified: 1 },
+  ]
+  const search = async (query: string, offset = 0, mode = 'keywords') =>
+    (await request(p, 'search_project', { query, kind: 'note', mode, offset, limit: 1 })).result
+  expect(await search('R27 的 MRR')).toMatchObject({
+    candidateOnly: true,
+    unmatchedIdentifiers: ['R27'],
+    items: [{ title: '汇报格式', identifierMatches: { snippet: [], title: [] } }],
+  })
+  const comparison = '对比 R28、Ｒ２７、r_28 的 MRR'
+  expect(await search(comparison)).toMatchObject({
+    unmatchedIdentifiers: ['R27'],
+    nextOffset: 1,
+    items: [{ id: 'note:2', identifierMatches: { snippet: [], title: ['R28'] } }],
+  })
+  expect(await search(comparison, 1)).toMatchObject({
+    unmatchedIdentifiers: ['R28', 'R27'],
+    nextOffset: null,
+    items: [{ id: 'note:1', identifierMatches: { snippet: [], title: [] } }],
+  })
+  expect(await search('R270')).toMatchObject({
+    unmatchedIdentifiers: [],
+    items: [{ identifierMatches: { snippet: ['R270'], title: [] } }],
+  })
+  expect(await search('R27', 0, 'exact')).toMatchObject({
+    candidateOnly: true,
+    message: expect.stringContaining('更长的编号'),
+    items: [{ title: 'R270' }],
+  })
+  expect(await search('MRR')).not.toHaveProperty('unmatchedIdentifiers')
+})
+
+it('大段关键词扫描可中途取消，不返回已命中的结果', async () => {
+  const p = project()
+  p.notes[0].text = '数据集切分。'.repeat(12000)
+  const controller = new AbortController()
+  const pending = projectTool(p, 'search_project', { query: '切分', mode: 'keywords' }, controller.signal)
+  controller.abort()
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+})
+
 it('原文仅允许用当前文献别名访问，保留当前页、命中页和引用锚点', async () => {
   const p = project()
   p.view = paperTab(p.papers[0].id)
@@ -143,13 +317,36 @@ it('原文仅允许用当前文献别名访问，保留当前页、命中页和�
   const read = await request(p, 'read_paper', { id: 'paper:1', page: 2 })
   expect(read.result).toMatchObject({ page: 2, text: '文献中的 \nResult' })
   expect(JSON.stringify(read.result)).not.toMatch(/local-paper|private-other-page/)
-  expect(found.sources).toEqual(read.sources)
+  expect(found.sources).toBeUndefined()
   expect(read.sources).toEqual([{ paperId: 'local-paper', page: 2, quote: '' }])
   expect(readOriginal).toHaveBeenCalledWith('local-paper', expect.any(AbortSignal))
   for (const page of [3, 4]) await expect(request(p, 'read_paper', { id: 'paper:1', page })).rejects.toThrow()
   vi.mocked(cachedPages).mockResolvedValue(undefined)
   vi.mocked(database.readPdf).mockRejectedValue(new Error('private-path'))
   await expect(request(p, 'read_paper', { id: 'paper:1', page: 1 })).rejects.toThrow('暂时无法读取')
+})
+
+it('检索 PDF 按页返回候选，只有读取实际文字才提供引用位置', async () => {
+  const p = project()
+  const pages = Array.from({ length: 9 }, (_, i) => '介绍'.repeat(50) + '实验 ' + i + '   ')
+  vi.mocked(readOriginal).mockResolvedValue({ reused: true, pages })
+  vi.mocked(cachedPages).mockResolvedValue(pages)
+  const id = 'paper:1'
+  const search = (offset: number) => request(p, 'search_paper', { id, query: '实验', offset })
+  const first = await search(0)
+  expect(first.sources).toBeUndefined()
+  expect(first.result).toMatchObject({ candidateOnly: true, nextOffset: 8 })
+  const last = await search(8)
+  expect(last.sources).toBeUndefined()
+  expect(last.result).toMatchObject({
+    candidateOnly: true,
+    items: [{ page: 9, offset: 36, snippet: pages[8].slice(36) }],
+    nextOffset: null,
+  })
+  const read = (offset: number) => request(p, 'read_paper', { id, page: 9, offset })
+  await expect(read(pages[8].length)).rejects.toThrow()
+  expect((await read(pages[8].length - 1)).sources).toBeUndefined()
+  expect((await read(36)).sources).toEqual([{ paperId: 'local-paper', page: 9, quote: '' }])
 })
 
 it('无索引的长篇文献按页解析，查阅后释放文档', async () => {

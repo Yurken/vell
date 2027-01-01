@@ -43,7 +43,7 @@ export function BatchPreview({
         const { sources, web } = insertEvidence(project, item)
         const count = sources.length + Number(!!web)
         const s = sources[0]
-        const issue = insertIssue(project, item)
+        const issue = insertIssue(project, item, draft)
         const note = project.notes.find((n) => n.id === item.noteId)
         const run = project.runs.find((r) => r.id === item.runId)
         const localName = run && !item.image && names.get(run.id)

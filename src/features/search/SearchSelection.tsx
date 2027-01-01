@@ -4,6 +4,7 @@ import { Dialog, IconButton } from '../../shared/ui'
 import { duplicateRunNames } from '../experiments/runNames'
 import type { Passage } from './corpus'
 import { useSearchSelection } from './useSearchSelection'
+import { passageLabel } from './transfer'
 
 type Props = { project: Project; picked: Passage[]; select: (items: Passage[]) => void }
 
@@ -12,13 +13,7 @@ export function SearchSelection({ project, picked, select }: Props) {
   function label({ hit, material }: Passage) {
     const name = hit.runId && duplicateRunNames(project.runs).get(hit.runId)
     if (name) return '实验 · ' + name
-    if (
-      hit.noteId &&
-      material.label.startsWith('笔记 · ') &&
-      material.text.startsWith(material.label.slice(5))
-    )
-      return '笔记'
-    return material.label
+    return hit.noteId ? passageLabel(material.label, material.text) : material.label
   }
   return (
     <>

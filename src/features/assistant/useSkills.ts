@@ -2,11 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Project, Workspace } from '../../shared/model'
 import type { Assistant } from './useAssistant'
 import { skillList, type Skill } from './skills'
+import { memoryWiki } from './memoryWiki'
 
 type Held = { skillSession: number; id: string; scope: Skill['scope']; session: string; lastId?: string }
 
 export function useSkills(project: Project, workspace: Workspace, assistant: Assistant) {
-  const [menu, setMenu] = useState<'choose' | 'repeat'>()
+  const [menu, setMenu] = useState<'choose' | 'repeat' | 'wiki'>()
   const [held, setHeld] = useState<Held>()
   const { questionInput } = assistant
   const selection = useRef<Parameters<HTMLTextAreaElement['setSelectionRange']> | undefined>(undefined)
@@ -35,6 +36,13 @@ export function useSkills(project: Project, workspace: Workspace, assistant: Ass
     return true
   }
   function apply(text: string, item: Skill, again: boolean, execute: boolean) {
+    if (item.template === memoryWiki) {
+      // Project-wide work needs a fresh draft, never the prior selection or its grants.
+      selection.current = undefined
+      setMenu(undefined)
+      assistant.transfer.prepareSkill(text)
+      return
+    }
     const { prompt } = assistant
     const next = prompt.trim() ? prompt.trimEnd() + '\n\n' + text : text
     if (execute) {
@@ -58,5 +66,7 @@ export function useSkills(project: Project, workspace: Workspace, assistant: Ass
     setMenu(undefined)
     assistant.focusInput()
   }
-  return { active, menu, setMenu, choose, apply, promptAgain, release: () => setHeld(undefined) }
+  const current: Skill | undefined =
+    menu === 'wiki' ? { template: memoryWiki, scope: '内置' } : menu === 'repeat' ? active : undefined
+  return { active, current, menu, setMenu, choose, apply, promptAgain, release: () => setHeld(undefined) }
 }

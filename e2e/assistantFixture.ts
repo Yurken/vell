@@ -184,7 +184,9 @@ export async function transport(page: Page, failAt?: number) {
     let id = 0
     Object.assign(window, {
       isTauri: true,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
       __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
         transformCallback(fn: (event: unknown) => void) {
           hooks.set(++id, fn)
           return id
@@ -193,6 +195,8 @@ export async function transport(page: Page, failAt?: number) {
           hooks.delete(id)
         },
         async invoke(name: string, args: { request: Request; onEvent: { id: number } }) {
+          if (name.startsWith('plugin:event|')) return ++id
+          if (name === 'assistant_folder') return null
           if (name === 'assistant_workspace_reply') return window.paperReads.reply(args)
           if (name !== 'start_assistant') throw Error(name)
           const { request } = args

@@ -18,8 +18,15 @@
 .rd-reference-list .list-row {
   font-size: 13px;
 }
-.rd-reference-list .list-row .muted {
+.rd-reference-list .list-row > .muted {
   width: 4em;
+}
+.rd-tex-use {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
 }
 .rd-reference-list .list-row .fill {
   white-space: normal;

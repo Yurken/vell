@@ -1,6 +1,7 @@
 import { duplicateRunNames } from '../experiments/runNames'
-import { findAnnotations } from '../search/annotationSearch'
-import { paperTab, currentDraft, type Project, type Source, type Tab } from '../../shared/model'
+import { texRecords, type TexMatch } from '../search/texSearch'
+import { literalPattern, findAnnotations } from '../search/annotationSearch'
+import { paperTab, currentDraft, type MemoryOrigin, type Project, type Source, type Tab } from '../../shared/model'
 const labels = {
   home: '项目概览',
   papers: '文献库',
@@ -35,11 +36,14 @@ export type Hit = {
   tab: Tab
   source?: Source
   draftId?: string
+  texMatch?: TexMatch
+  noteMatch?: { id: string; start: number; quote: string }
   noteId?: string
   plotId?: string
   mindMapId?: string
   mindNodeId?: string
   runId?: string
+  runMatch?: MemoryOrigin
   fromRunId?: string
   submittedBlockId?: string
   submitted?: boolean
@@ -141,32 +145,50 @@ export function find(p: Project, query: string): Hit[] {
     if (includes(plot.name))
       hits.push({ title: plot.name, tab: 'plots', category: '绘图', plotId: plot.id })
   }
+  const literal = q && literalPattern(query)
   for (const d of p.drafts) {
     if (includes(d.title)) hits.push({ title: d.title, category: '文稿', tab: 'write', draftId: d.id })
-    if (q)
-      for (const b of d.blocks) {
-        const offset = b.text.toLocaleLowerCase().indexOf(q)
-        if (offset < 0 && b.image && includes(b.image.name)) {
-          hits.push({
-            title: b.image.name,
-            category: d.title + ' · 插图',
-            tab: 'write',
-            draftId: d.id,
-            passage: { blockId: b.id, offset: 0, length: 0 },
-            attachmentId: b.image.id,
-          })
-        }
-        if (offset < 0) continue
-        const title =
-          (offset > 18 ? '…' : '') + b.text.slice(Math.max(0, offset - 18), offset + q.length + 50)
+    if (!literal) continue
+    for (const row of texRecords(d)) {
+      if (row.title && literal.test(row.title)) {
+        hits.push({ ...row.hit, title: row.title })
+        continue
+      }
+      const [text] = row.fields
+      const match = literal.exec(text)
+      if (!match) continue
+      const offset = match.index
+      const length = match[0].length
+      hits.push({
+        ...row.hit,
+        title: (offset > 18 ? '…' : '') + text.slice(Math.max(0, offset - 18), offset + length + 50),
+        texMatch: { ...row.hit.texMatch, offset, length },
+      })
+    }
+    for (const b of d.blocks) {
+      const match = literal.exec(b.text)
+      const offset = match?.index ?? -1
+      if (offset < 0 && b.image && includes(b.image.name)) {
         hits.push({
-          title,
-          category: d.title,
+          title: b.image.name,
+          category: d.title + ' · 插图',
           tab: 'write',
           draftId: d.id,
-          passage: { blockId: b.id, offset, length: q.length },
+          passage: { blockId: b.id, offset: 0, length: 0 },
+          attachmentId: b.image.id,
         })
       }
+      if (!match) continue
+      const title =
+        (offset > 18 ? '…' : '') + b.text.slice(Math.max(0, offset - 18), offset + match[0].length + 50)
+      hits.push({
+        title,
+        category: d.title,
+        tab: 'write',
+        draftId: d.id,
+        passage: { blockId: b.id, offset, length: match[0].length },
+      })
+    }
   }
   if (p.question && includes(p.question)) hits.push({ title: p.question, tab: 'home', category: '研究问题' })
   for (const item of p.plans ?? []) {

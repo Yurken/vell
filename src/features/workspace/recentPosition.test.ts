@@ -85,6 +85,26 @@ it('临时查引与原阅读进度均可恢复，页码、缩放和滚动不互�
   expect(p.papers[0]).toMatchObject({ page: 6, scroll: 0.42, zoom: 135, spread: true })
   expect(projectPosition(p)?.label).toBe('阅读 · 第 6 页')
 })
+it('概览和后退共用章节位置，正文已改时清除选区，章节移除后回到主文件', () => {
+  const p = createProject('研究')
+  const d = p.drafts[0]
+  d.modified = 12
+  d.texProject = { main: 'doc.tex', files: [{ name: 'part.tex', text: '时序建模' }] }
+  const block = { blockId: d.blocks[0].id, offset: 0 }
+  const tex = { name: 'part.tex', offset: 1, end: 3, backward: true }
+  const cursor = { ...block, tex, selectionAt: 12 }
+  const place = { tab: 'write' as const, draftId: d.id, cursor }
+  p.history = { back: [place], forward: [] }
+  expect(projectPosition(p)?.label).toBe('文稿 · part.tex')
+  expect(projectPosition(p)?.place.cursor?.tex).toEqual(tex)
+  d.modified++
+  expect(projectPosition(p)?.place.cursor?.tex).toEqual({ name: 'part.tex', offset: 1 })
+  d.texProject.files = []
+  expect(projectPosition(p)?.place.cursor).toEqual(block)
+  expect(navigate(p, place)).toBe(true)
+  expect(p.drafts[0].cursor).toEqual(block)
+  expect(place.cursor.tex.end).toBe(3)
+})
 it('失效分屏只恢复稿件，选区以仍在稿内的段落为准，概览无历史时不虚构上次位置', () => {
   const p = createProject('研究')
   const d = p.drafts[0]

@@ -14,7 +14,7 @@ import { removePaper } from '../library/removal'
 import { previewRows } from './BatchPreview'
 import { DraftHistory } from './history'
 import { InsertDialog } from './InsertDialog'
-import { insertEvidence, previewFigure } from './insertSources'
+import { insertEvidence, prepareInsert, previewFigure } from './insertSources'
 import { applyInsert, asMarkdown, makeSnapshot, readyForDraft, references, undo, type Insert } from './shared'
 
 function fixture() {
@@ -45,7 +45,7 @@ function fixture() {
 
 function preview(p: Project, item: Insert) {
   return renderToStaticMarkup(
-    <InsertDialog project={p} insert={item} apply={() => {}} edit={() => {}} onClose={() => {}} />,
+    <InsertDialog onCited={() => {}} project={p} insert={item} apply={() => {}} edit={() => {}} onClose={() => {}} />,
   )
 }
 
@@ -236,4 +236,118 @@ it('批量预览区分同名实验，项目内序号和种子不写入正文、�
     ['r1', '结果'],
   ])
   expect(JSON.stringify(d)).not.toMatch(/同名实验|种子/)
+})
+
+it('确认前重读笔记正文和出处，文件修改时间相同也拦截，预览文字可自由改写', () => {
+  const { p, d, after, first, second } = fixture()
+  const note = newNote('验证集按时间切分。', first)
+  p.notes = [note]
+  d.blocks[0].text = '原段落'
+  const input = prepareInsert(p, { text: note.text, noteId: note.id, source: first })
+  input.text = '用户改写后的段落'
+  const before = structuredClone(d)
+  const original = structuredClone(note)
+  for (const change of [{ text: '改按来源切分' }, { source: second }, { title: '另一份记录' }]) {
+    p.notes[0] = { ...original, ...change }
+    expect(p.notes[0].modified).toBe(original.modified)
+    const html = preview(p, input)
+    expect(html).toContain('关联笔记已变化')
+    expect(html).toMatch(/<button[^>]*primary[^>]*disabled/)
+    expect(applyInsert(p, input, after)).toBe(false)
+    expect(applyInsert(p, { ...input, attachTo: before.blocks[0] }, after)).toBe(false)
+    expect(d).toEqual(before)
+  }
+  p.notes[0] = { ...original, modified: original.modified + 1, pinned: true }
+  expect(applyInsert(p, input, after)).toBe(true)
+  expect(d.blocks.at(-1)).toMatchObject({ noteId: note.id, noteAt: p.notes[0].modified, text: input.text })
+  expect(JSON.stringify(d)).not.toMatch(/noteVersion|验证集按时间/)
+})
+
+it('LaTeX 子文件光标引用也会在笔记原文变更后停用', () => {
+  const { p, d, after, first } = fixture()
+  const note = newNote('旧笔记', first)
+  p.notes = [note]
+  p.papers[0].doi = '10.1234/test'
+  d.blocks[0].text = '\\input{chapter}\n\\bibliography{refs}'
+  d.texProject = {
+    main: 'main.tex',
+    files: [
+      { name: 'chapter.tex', text: '研究' },
+      { name: 'refs.bib', text: '@book{ref,title={研究甲},doi={10.1234/test}}' },
+    ],
+  }
+  d.cursor = { blockId: after, offset: 0, tex: { name: 'chapter.tex', offset: 2 } }
+  const input = prepareInsert(p, { text: note.text, noteId: note.id, source: first })
+  const valid = preview(p, input)
+  expect(valid).toContain('引用预览')
+  expect(valid).not.toMatch(/<button[^>]*primary[^>]*disabled/)
+  note.text = '已撤回旧结论'
+  const stale = preview(p, input)
+  expect(stale).toContain('关联笔记已变化')
+  expect(stale).toMatch(/<button[^>]*primary[^>]*disabled/)
+})
+
+it('实验新段落与补引都核对实测、条件和目标文稿保留的版本', () => {
+  const { p, d, after, first } = fixture()
+  const run = { id: 'r', name: 'R28', created: 1, result: 'MRR=0.347', config: 'k=8', log: '' }
+  p.runs = [run]
+  const old = newDraft('历史稿件')
+  old.frozenRuns = [{ id: run.id, name: run.name, result: 'MRR=0.142' }]
+  p.drafts.push(old)
+  const input = prepareInsert(p, { text: run.result, run })
+  const batch = prepareInsert(p, { text: '', items: [{ text: run.result, runId: run.id }] })
+  for (const change of [
+    { result: 'MRR=0.811' },
+    { status: '失败' as const },
+    { config: 'k=16' },
+    { source: first },
+  ]) {
+    p.runs[0] = { ...run, ...change }
+    for (const item of [input, batch]) {
+      expect(preview(p, item)).toContain('实验记录已变化')
+      expect(applyInsert(p, item, after)).toBe(false)
+    }
+    expect(applyInsert(p, { text: run.result, run }, after)).toBe(false)
+  }
+  p.runs[0] = { ...run, log: '本地调试日志' }
+  const before = structuredClone(p)
+  for (const item of [input, batch]) {
+    const pinned = { ...item, draftId: old.id }
+    expect(preview(p, pinned)).toContain('文稿保留了不同的实验版本')
+    expect(applyInsert(p, pinned, old.blocks[0].id)).toBe(false)
+  }
+  expect(p).toEqual(before)
+  expect(applyInsert(p, { ...input, text: '核对完成。' }, after)).toBe(true)
+  expect(d.blocks[0]).toMatchObject({ runId: run.id, text: '核对完成。' })
+  expect(JSON.stringify(d)).not.toMatch(/runVersion|调试日志|k=8/)
+})
+
+it('混选笔记和实验后改序，单条有变化则整批不写入，移除问题行仍可提交其余内容', () => {
+  const { p, d, after, web } = fixture()
+  const note = { ...newNote('笔记原文'), web }
+  const run = { id: 'r', name: 'R28', created: 1, result: 'MRR=0.347', config: 'k=8', log: '' }
+  p.notes = [note]
+  p.runs = [run]
+  const batch = prepareInsert(p, {
+    text: '',
+    items: [
+      { text: note.text, noteId: note.id },
+      { text: run.result, runId: run.id },
+    ],
+  })
+  const [n, r] = previewRows(batch.items)!
+  batch.items = [{ ...r, text: '我已核对结果。' }, n]
+  note.web.quote = '新网页原文'
+  const before = structuredClone(p)
+  expect(readyForDraft(p, batch.items)).toBe(false)
+  const html = preview(p, batch)
+  expect(html).toContain('关联笔记已变化')
+  expect(html).toContain('网页原始记录')
+  expect(html).not.toContain('新网页原文')
+  expect(applyInsert(p, batch, after)).toBe(false)
+  expect(p).toEqual(before)
+  batch.items.pop()
+  expect(applyInsert(p, batch, after)).toBe(true)
+  expect(d.blocks).toHaveLength(1)
+  expect(d.blocks[0]).toMatchObject({ runId: run.id, text: '我已核对结果。' })
 })

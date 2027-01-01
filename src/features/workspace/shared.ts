@@ -1,3 +1,4 @@
+import { cursorAt } from '../writing/texPosition'
 import { rememberSplit } from './splitState'
 import { recentItems, rememberDocument, rememberItem } from './recentItems'
 import {
@@ -83,8 +84,8 @@ export function navigate(p: Project, dest: Location): boolean {
   const draft = p.drafts.find((d) => d.id === dest.draftId)
   if (draft) {
     p.draftId = draft.id
-    if (dest.cursor && draft.blocks.some((b) => b.id === dest.cursor?.blockId))
-      p.drafts = p.drafts.map((d) => (d === draft ? { ...draft, cursor: dest.cursor } : d))
+    const cursor = dest.cursor && cursorAt(draft, dest.cursor)
+    if (cursor) p.drafts = p.drafts.map((d) => (d === draft ? { ...draft, cursor } : d))
   }
   if (dest.noteId !== undefined) p.noteId = dest.noteId
   if (dest.noteFilter !== undefined) p.noteFilter = dest.noteFilter

@@ -132,6 +132,7 @@ test('从稿件追溯运行时仅能读取或另存附件', async ({ page }) => 
   await button(page, '插入段落').click()
   await page.locator('.manuscript .cite').filter({ hasText: '实验 · 基线' }).click()
   await expect(files(page)).toContainText('对照.png')
+  await expect(button(dialog(page, '运行记录'), '编辑')).toHaveCount(0)
   await expect(files(page).getByRole('button', { name: /添加附件|更换|解除关联|插图入稿/ })).toHaveCount(0)
   await button(page, '预览 对照.png').click()
   await expect(dialog(page, '附件预览').locator('img')).toBeVisible()

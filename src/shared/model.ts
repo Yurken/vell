@@ -1,5 +1,24 @@
 import type { Candidate, Screening, ReviewCell } from '../features/library/types'
-export type AssistantMemory = { id: string; text: string; updated: number }
+export type MemoryScope = 'project' | 'pdf' | Exclude<Tab, `pdf:${string}`>
+export type MemoryRange = { field: 'text' | 'pdf' | 'web' | 'result'; start: number; end: number }
+export type MemoryOrigin = {
+  kind: 'note' | 'run'
+  id: string
+  version: string
+  range?: MemoryRange
+  quoteKey?: string
+}
+export type AssistantMemory = {
+  id: string
+  text: string
+  updated: number
+  recall?: 'always' | 'relevant'
+  triggers?: string[]
+  scope?: MemoryScope
+  paused?: true
+  origin?: MemoryOrigin
+  additionalOrigins?: MemoryOrigin[]
+}
 export type PassageEdit = {
   draftId: string
   blockId: string
@@ -232,6 +251,7 @@ export type Snapshot = {
   papers?: Reference[]
   runs?: Pick<Run, 'id' | 'name' | 'result' | 'source'>[]
 }
+export type TexPosition = { name: string; offset: number; end?: number; backward?: boolean }
 export interface Draft {
   tex?: TexDocument
   texProject?: TexProject
@@ -243,7 +263,14 @@ export interface Draft {
   memo?: string
   frozenPapers?: Snapshot['papers']
   frozenRuns?: Snapshot['runs']
-  cursor?: { blockId: string; offset: number; end?: number; backward?: boolean; selectionAt?: number }
+  cursor?: {
+    blockId: string
+    offset: number
+    end?: number
+    backward?: boolean
+    selectionAt?: number
+    tex?: TexPosition
+  }
   lastRewrite?: { before: Block; after: Block; messageId?: string; proposalId?: string }
   lastInsert?: {
     id: string
@@ -348,7 +375,9 @@ export type Message = {
     status: 'complete' | 'failed' | 'cancelled' | 'interactive' | 'skipped'
   }[]
   receipts?: import('../features/assistant/checkpoints').Receipt[]
-  coverage?: { total: number; pages: number[] }
+  // Tool slots are PDF locations followed by text materials. Images bypass the
+  // reader, so keep the original label index for each tracked slot.
+  coverage?: { total: number; pages: number[]; partial?: number[]; order?: number[] }
   context?: {
     capacity: number
     estimated: number
@@ -373,6 +402,11 @@ export type Message = {
   unsent?: boolean
   excludeFromHistory?: boolean
   materialLabels?: string[]
+  memoryRefs?: Pick<AssistantMemory, 'id' | 'updated'>[]
+  // Only fully read manual selections. Index points into materialLabels, not the tool slot.
+  materialMemoryRefs?: (Pick<AssistantMemory, 'id' | 'updated'> & { index: number })[]
+  skippedMemories?: number
+  conflictingMemories?: number
   passage?: PassageEdit & { applied?: boolean }
   materialSources?: Source[]
   runChoices?: { id: string; baseline: string }[]
@@ -640,6 +674,19 @@ export const newDraft = (title = '未命名文稿'): Draft => ({
   blocks: [newBlock()],
   versions: [],
 })
+// A restored project also starts a new conversation. Keep the saved preferences
+// intact and drop only the previous conversation's opt-outs.
+export function freshConversation(p: Pick<Project, 'assistantMemories'>) {
+  return {
+    sessionId: uid(),
+    assistantMemories: p.assistantMemories?.map((m) => {
+      const copy = { ...m }
+      delete copy.paused
+      return copy
+    }),
+  }
+}
+
 export function createProject(name: string): Project {
   const draft = newDraft()
   return {

@@ -5,6 +5,8 @@ export function isIsolatedMessage(m: Message) {
   return !!(
     m.unsent ||
     m.excludeFromHistory ||
+    m.memoryRefs?.length ||
+    m.materialMemoryRefs?.length ||
     m.materialLabels?.length ||
     m.source ||
     m.materialSources?.length ||

@@ -1,7 +1,49 @@
-import { blockSources, type Block, type Project, type Source } from '../../shared/model'
+import { blockSources, currentDraft, type Block, type Project, type Run, type Source } from '../../shared/model'
 import { traceAnnotation } from '../annotations/trace'
+import { originRecord } from '../assistant/memoryOrigin'
+import { version } from '../assistant/memoryQuoteKey'
+import { runEvidenceState } from '../assistant/runEvidence'
 import { anchorKey } from '../reader/annotations'
 import type { Insert, InsertItem } from './insert'
+import { runVersionIssue } from './runCitations'
+import { locationKey } from './versionEvidence'
+
+function noteVersion(p: Project, id: string) {
+  const note = p.notes.find((n) => n.id === id)
+  const record = originRecord(p, { kind: 'note', id })
+  if (!note || !record) return ''
+  const a = note.annotation
+  return version([
+    id,
+    record.version,
+    JSON.stringify([note.web?.id, a?.id, a?.paperId, a?.field, a?.text, a?.start]),
+  ])
+}
+
+function runVersion(run: Run) {
+  const state = runEvidenceState(run)
+  return state && version([state, JSON.stringify(locationKey(run.source) ?? null)])
+}
+
+// Capture before lazy-loading the dialog. A note can change on disk without
+// a new modification time, and the user may rewrite or reorder preview rows.
+export function prepareInsert(p: Project, insert: Insert): Insert {
+  const capture = (item: InsertItem, run?: Run) => {
+    const original = run ?? (item.runId && p.runs.find((r) => r.id === item.runId))
+    const web = item.noteId && insertEvidence(p, item).web
+    return {
+      ...(item.noteId && { noteVersion: noteVersion(p, item.noteId) }),
+      ...(web && { web: structuredClone(web) }),
+      ...(!item.image && (item.runId || run) && { runVersion: original ? runVersion(original) : '' }),
+    }
+  }
+  return {
+    ...insert,
+    projectId: insert.projectId ?? p.id,
+    ...capture(insert, insert.run),
+    items: insert.items?.map((item) => ({ ...item, ...capture(item) })),
+  }
+}
 
 function distinctSources(item: InsertItem, existing: Source[] = []) {
   const seen = new Set(existing.map(anchorKey))
@@ -16,7 +58,8 @@ function distinctSources(item: InsertItem, existing: Source[] = []) {
 export function insertEvidence(project: Project, item: InsertItem) {
   const sources = distinctSources(item)
   // A legacy web note can supply its own excerpt. Never borrow it for PDF, figure or experiment inserts.
-  const implicit = !sources.length && !item.image && !item.runId && item.noteId
+  const implicit =
+    item.noteVersion === undefined && !sources.length && !item.image && !item.runId && item.noteId
   const web = item.web ?? (implicit ? project.notes.find((n) => n.id === item.noteId)?.web : undefined)
   return { sources, web, runs: [] }
 }
@@ -70,17 +113,29 @@ export function additionalCitations(block: Block, item: InsertItem) {
   return distinctSources(item, blockSources(block))
 }
 
-export function insertIssue(p: Project, item: InsertItem) {
+export function insertIssue(p: Project, item: InsertItem & { run?: Run }, draft = currentDraft(p)) {
   const { sources, web } = insertEvidence(p, item)
   if (sources.some((s) => !Number.isSafeInteger(s.page) || s.page < 1)) return '引用页码无效，请重新选择。'
   if (sources.some((s) => !p.papers.some((paper) => paper.id === s.paperId)))
     return '文献已移除，请恢复文献或重新选择。'
   if (web && p.papers.some((paper) => paper.id === web.id)) return '网页与文献的出处冲突，请重新选择。'
-  if (
-    (item.noteId && !p.notes.some((n) => n.id === item.noteId)) ||
-    (item.runId && !p.runs.some((r) => r.id === item.runId))
-  )
-    return '关联资料已移除，请重新选择。'
+  if (item.noteId) {
+    const live = noteVersion(p, item.noteId)
+    if (!live) return '关联资料已移除，请重新选择。'
+    if (item.noteVersion !== undefined && item.noteVersion !== live) return '关联笔记已变化，请重新选择。'
+  }
+  const runId = item.runId ?? item.run?.id
+  if (runId) {
+    const live = p.runs.find((r) => r.id === runId)
+    if (!live) return '关联资料已移除，请重新选择。'
+    if (!item.image) {
+      const current = runVersion(live)
+      const previous = item.runVersion ?? (item.run && runVersion(item.run))
+      if (!current || (previous !== undefined && current !== previous)) return '实验记录已变化，请重新选择。'
+    }
+    const issue = runVersionIssue(draft, live)
+    if (issue) return issue
+  }
   if (
     item.annotation &&
     (item.web || item.noteId || item.image || traceAnnotation(p, item)?.status !== 'same')

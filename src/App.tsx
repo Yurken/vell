@@ -262,6 +262,8 @@ function WorkArea({
                   {...common}
                   onInsert={setInsert}
                   noteId={nav.noteId}
+                  noteTarget={nav.noteTarget}
+                  consumedNoteTarget={nav.consumedNoteTarget}
                   setNoteId={nav.setNoteId}
                 />
               </Suspense>
@@ -274,6 +276,8 @@ function WorkArea({
             {view === 'write' && (
               <Editor
                 key={nav.writeKey}
+                texTarget={nav.texTarget}
+                consumedTexTarget={nav.consumedTexTarget}
                 history={store.draftHistory}
                 compile={compiler.preview}
                 compileBusy={!!compiler.busy}

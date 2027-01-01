@@ -1,19 +1,24 @@
 import { type Project, type Source } from '../../shared/model'
 import { projectRecords, type kinds } from '../assistant/projectRecords'
 import { chunk, projectTool } from '../assistant/projectTools'
+import type { CaptureHistory, HistoryTarget } from '../assistant/historySources'
 import { searchHistory, taskProgress } from '../assistant/historySearch'
+import { memoryPreview, memoryRecords } from '../assistant/memories'
+import { memoryModule } from '../assistant/memoryScope'
 import { listActions } from './catalog'
 import { recentMessages } from '../assistant/shared'
 import { prepareStudyTask } from '../mcp/papers'
 import { type Args } from '../mcp/access'
-import { links } from '../research/shared'
+import { links, type Link } from '../research/shared'
 import { checklist } from '../submission/revisions'
 import { noteTitle } from '../notes/markdown'
 import { references } from '../writing/shared'
-import { asTex } from '../writing/texWriter'
-import { mainFile, readTexFile, texFileList } from '../writing/texFiles'
+import { draftFileText } from '../writing/texWriter'
+import { texFileList } from '../writing/texFiles'
 import { referenceIndexForTex } from '../writing/texReferences'
+import { texPaperUses } from '../writing/texLinks'
 import { TaskAliases, safe } from './aliases'
+import { sourceLocator } from './memoryReads'
 
 // Expose research fields only. MCP's full records include file names, binary
 // attachments, editor state and historical metadata which must stay local.
@@ -44,8 +49,19 @@ export const protectedCollections = new Set([
 export function collection(name: string, args: Args) {
   return name === 'vell_get_record' ? String(args.collection) : name.replace(/^vell_list_/, '')
 }
-type RecordRow = { id?: string; title?: string; text?: string; [key: string]: unknown }
-function rows(p: Project, ids: TaskAliases, kind: string): RecordRow[] {
+// Evidence can have no public identifier at all. Keep its owner out of both
+// the tool schema and JSON, including truncated previews and long records.
+const owner = Symbol('history owner')
+type RecordRow = { id?: string; title?: string; text?: string; [owner]?: HistoryTarget; [key: string]: unknown }
+function evidenceOwner({ hit }: Link): HistoryTarget | undefined {
+  if (hit.noteId) return { kind: 'note', id: hit.noteId }
+  if (hit.runId) return { kind: 'run', id: hit.runId }
+  if (hit.draftId) return { kind: 'draft', id: hit.draftId }
+  if (hit.planId) return { kind: 'plan', id: hit.planId }
+  if (hit.comparisonId) return { kind: 'paper', id: hit.comparisonId }
+  if (hit.review?.submissionId) return { kind: 'submission', id: hit.review.submissionId }
+}
+function rows(p: Project, ids: TaskAliases, kind: string, args: Args): RecordRow[] {
   const ref = (kind: string, id: string) => ids.ref(kind, id)
   const anchor = (s?: Source) => s && { paper: ref('paper', s.paperId), page: s.page, quote: s.quote }
   if (Object.hasOwn(mapped, kind)) {
@@ -112,6 +128,7 @@ function rows(p: Project, ids: TaskAliases, kind: string): RecordRow[] {
     case 'paragraphs':
       return p.drafts.flatMap((d) =>
         d.blocks.map((b) => ({
+          [owner]: { kind: 'draft', id: d.id } as const,
           id: ref('block', b.id),
           draftId: ref('draft', d.id),
           section: b.section,
@@ -122,6 +139,7 @@ function rows(p: Project, ids: TaskAliases, kind: string): RecordRow[] {
     case 'reviews':
       return p.submissions.flatMap((s) =>
         s.comments.map((c) => ({
+          [owner]: { kind: 'submission', id: s.id } as const,
           id: ref('comment', c.id),
           submissionId: ref('submission', s.id),
           text: c.text,
@@ -130,9 +148,21 @@ function rows(p: Project, ids: TaskAliases, kind: string): RecordRow[] {
         })),
       )
     case 'evidence':
-      return links(p).map((l) => ({ title: l.label, text: l.detail, source: anchor(l.source) }))
-    case 'memories':
-      return (p.assistantMemories ?? []).map((m) => ({ id: ref('memory', m.id), text: m.text }))
+      return links(p).map((l) => ({
+        title: l.label, text: l.detail, source: anchor(l.source), [owner]: evidenceOwner(l),
+      }))
+    case 'memories': {
+      // For get_record, offset slices the JSON response. Locate the same
+      // memory on every chunk, even if its index is beyond the first page.
+      const index = args.id === undefined
+        ? args.index
+        : p.assistantMemories?.findIndex((item) => ref('memory', item.id) === args.id)
+      return memoryRecords(p, args.forQuestion, ref, args.reviewOnly === true, {
+        offset: Number(index ?? args.offset ?? 0),
+        limit: index === undefined ? Number(args.limit ?? 10) : 1,
+        locate: sourceLocator(p, ids),
+      })
+    }
     case 'templates':
       return (p.promptTemplates ?? []).map((t) => ({
         id: ref('template', t.id),
@@ -166,6 +196,7 @@ export async function readAction(
   p: Project,
   ids: TaskAliases,
   signal: AbortSignal,
+  capture?: CaptureHistory,
 ) {
   const offset = Number(args.offset ?? 0)
   if (name === 'vell_search_history') return searchHistory(p, args)
@@ -175,10 +206,19 @@ export async function readAction(
     return { text: (await import('../tools/cleanMarkdown')).cleanMarkdown(String(args.text)) }
   if (name === 'vell_get_project') {
     const { place, counts } = projectRecords(p, ids.alias)
+    capture?.(p, { id: 'project:1' }, ids)
     return { name: p.name, question: p.question, place, counts, draftId: ids.ref('draft', p.draftId) }
   }
   if (name === 'vell_search')
-    return (await projectTool(p, 'search_project', { query: args.query, offset }, signal, ids.alias)).result
+    return (
+      await projectTool(
+        p,
+        'search_project',
+        { query: args.query, mode: args.mode, offset, limit: args.limit },
+        signal,
+        ids.alias,
+      )
+    ).result
   if (name === 'vell_prepare_study') {
     const paperId = ids.resolve(args.paperId, ['paper'])
     const result = await prepareStudyTask(p, { ...args, paperId }, true)
@@ -198,45 +238,65 @@ export async function readAction(
       pages.push(item.result)
       if ((item.result as Args).pageCount === Number(args.page) + i) break
     }
+    capture?.(p, { id: args.paperId }, ids)
     return { pages }
   }
   if (name === 'vell_export_draft') {
+    if (args.format === 'citation_uses') {
+      if (args.fileName !== undefined || typeof args.paperId !== 'string')
+        throw Error('请提供 paperId，可用 draftId 限定文稿。')
+      const paperId = ids.resolve(args.paperId, ['paper'])
+      const draftId = args.draftId === undefined ? undefined : ids.resolve(args.draftId, ['draft'])
+      const uses = texPaperUses(p, paperId, draftId, true)
+      capture?.(p, { id: args.paperId }, ids, [{ kind: 'citationUses', id: paperId, draftId }])
+      return bounded(ids.result({ uses }), offset)
+    }
+    if (args.paperId !== undefined) throw Error('paperId 仅用于反查引用位置。')
     const d = p.drafts.find((d) => d.id === (args.draftId ? ids.resolve(args.draftId, ['draft']) : p.draftId))
     if (!d) throw Error('文稿不存在。')
     if (args.fileName !== undefined && args.format !== undefined && args.format !== 'tex')
       throw Error('fileName 仅适用于读取源码。')
-    if (args.format === 'files') return bounded({ files: texFileList(d) }, offset)
-    if (args.format === 'bibliography') return bounded(referenceIndexForTex(p, d, true), offset)
-    if (args.fileName !== undefined && args.fileName !== mainFile(d))
-      return chunk(safe(readTexFile(d, String(args.fileName))), offset)
+    const exported = <T>(result: T) => {
+      capture?.(p, null, ids, [{ kind: args.format === 'bibliography' ? 'bibliography' : 'draft', id: d.id }])
+      return result
+    }
+    if (args.format === 'files') return exported(bounded({ files: texFileList(d) }, offset))
+    if (args.format === 'bibliography') return exported(bounded(ids.result(referenceIndexForTex(p, d, true)), offset))
     if (args.format === 'check')
-      return bounded(
+      return exported(bounded(
         (await import('../tools/shared')).diagnose(p, d).map((h) => ({
           category: h.category,
           title: h.title,
           blockId: h.passage && ids.ref('block', h.passage.blockId),
         })),
         offset,
-      )
+      ))
     if (args.format === 'slides')
-      return bounded(
+      return exported(bounded(
         (await import('../tools/outline'))
           .outline(p, d)
           .map(({ heading, lines, refs }) => ({ heading, lines, refs })),
         offset,
-      )
+      ))
     if (args.format === 'references')
-      return bounded(
+      return exported(bounded(
         references(p, d).map(({ title, authors, year, doi }) => ({ title, authors, year, doi })),
         offset,
-      )
-    return chunk(safe(asTex(p, d, undefined, true)), offset)
+      ))
+    return exported(chunk(safe(draftFileText(p, d, args.fileName as string | undefined)), offset))
   }
-  const all = rows(p, ids, collection(name, args))
+  const kind = collection(name, args)
+  const all = rows(p, ids, kind, args)
+  function observe(items: RecordRow[]) {
+    if (protectedCollections.has(kind)) return
+    capture?.(p, { items }, ids, items.flatMap((row) => row[owner] ? [row[owner]] : []))
+  }
   if (name === 'vell_get_record') {
     if ((args.id === undefined) === (args.index === undefined)) throw Error('请指定编号 id 或序号 index。')
     const row = args.id ? all.find((r) => r.id === args.id) : all[Number(args.index)]
     if (!row) throw Error('找不到记录。')
+    // A large JSON response can be chunked before the record ID is returned.
+    observe([row])
     return bounded(row, offset)
   }
   const items = []
@@ -247,7 +307,8 @@ export async function readAction(
       content.length > 3200
         ? {
             id: row.id,
-            index: offset + i,
+            ...(args.forQuestion === undefined && !args.reviewOnly && { index: offset + i }),
+            ...(kind === 'memories' && memoryPreview(row)),
             title: row.title?.slice(0, 100),
             preview: row.text?.slice(0, 300),
             truncated: true,
@@ -259,5 +320,11 @@ export async function readAction(
     bytes += size
   }
   const end = offset + items.length
-  return { items, total: all.length, nextOffset: end < all.length ? end : null }
+  observe(all.slice(offset, end))
+  return {
+    items,
+    total: all.length,
+    nextOffset: end < all.length ? end : null,
+    ...(args.forQuestion !== undefined && { module: memoryModule(p.view) }),
+  }
 }

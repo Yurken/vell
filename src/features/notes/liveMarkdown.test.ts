@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { forceParsing } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, expect, it } from 'vitest'
@@ -101,7 +102,11 @@ it('keeps math syntax independent of Markdown decorations', () => {
 
 it('toggles only the task marker, including after an edit above the task', () => {
   const dom = load('- 项目\n- [ ] 测试')
-  const task = () => dom.querySelector<HTMLInputElement>('.nt-live-task')!
+  const task = () => {
+    // CodeMirror can defer the end of a reparse to idle time on a busy runner.
+    expect(forceParsing(view, view.state.doc.length)).toBe(true)
+    return dom.querySelector<HTMLInputElement>('.nt-live-task')!
+  }
   expect(dom.querySelector('.nt-live-bullet')?.textContent).toBe('•')
   expect(task().checked).toBe(false)
   view.dispatch({ changes: { from: 0, insert: '清单\n\n' } })

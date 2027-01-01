@@ -160,6 +160,74 @@ test('拖入对话保留问题、去重、移除，发送前预览且不将附�
   await expect(p.locator('.assistant-files')).toHaveCount(0)
 })
 
+test('拖入对话的 TeX 和 BibTeX 只在本轮按编号读取，保留命令且不导入项目', async ({ page: p }) => {
+  await setup(p)
+  const source = '\\section{方法}\n\\input{other}\n原稿 $x_i$ \\cite{example}'
+  const bib = '@book{example,title={Original Book}}'
+  await question(p).fill('检查引用键')
+  await drag(p, { 'Methods.TEX': source, 'refs.bib': bib })
+  await expect(button(p, '移除 Methods.TEX')).toBeVisible()
+  await button(p, '本次资料').click()
+  await expect(materials(p)).toContainText('\\input{other}')
+  await expect(materials(p)).toContainText('Original Book')
+  await button(p, '确认范围').click()
+  await button(p, '执行任务').click()
+  await expect(p.getByText('合成回复 1')).toBeVisible()
+  const [request] = await calls(p)
+  expect(request.workspace).toBeUndefined()
+  expect(request.materialCount).toBe(2)
+  expect(JSON.stringify(request)).not.toMatch(/Methods\.TEX|Original Book|原稿/)
+  expect((await reads(p)).map((item) => item.text)).toEqual([source, bib])
+  await p.getByText('本轮资料 · 2 · 已读完 2/2').click()
+  await expect(p.locator('.exchange .task-stats p')).toHaveText(['Methods.TEX已读完', 'refs.bib已读完'])
+  const saved = await project(p)
+  expect(saved.drafts).toHaveLength(1)
+  expect(JSON.stringify(saved)).not.toMatch(/Original Book|原稿/)
+})
+
+test('工具只读取部分内容时，逐项标明实际进度，重开后保留状态且不存原文', async ({ page: p }) => {
+  await p.setViewportSize({ width: 900, height: 620 })
+  await p.emulateMedia({ colorScheme: 'dark' })
+  await setup(p)
+  // End the synthetic model's reads after the first chunk of M1 and all of M2.
+  await p.evaluate(() => {
+    const { run, reply } = window.paperReads
+    window.paperReads.run = (r, emit) => run({ ...r, materialCount: 2 }, emit)
+    window.paperReads.reply = (data) => {
+      const frame = data as { result?: { id?: string } }
+      if (frame.result?.id === 'M1') reply({ ...frame, result: { ...frame.result, nextOffset: null } })
+      else reply(data)
+    }
+  })
+  await question(p).fill('检查引用')
+  await drag(p, {
+    'methods.tex': '分段内容'.repeat(1800),
+    'refs.bib': '引用条目',
+    'appendix.tex': '附录正文',
+  })
+  await expect(button(p, '移除 appendix.tex')).toBeVisible()
+  await question(p).press('Enter')
+  await expect(p.getByText('合成回复 1')).toBeVisible()
+  const check = async () => {
+    const summary = p.getByText('本轮资料 · 3 · 已读完 1/3')
+    await summary.press('Enter')
+    const rows = p.locator('.exchange .task-stats p')
+    await expect(rows).toHaveText(['methods.tex已读部分', 'refs.bib已读完', 'appendix.tex未读取'])
+    expect(await rows.evaluateAll((items) => items.every((row) => row.scrollWidth <= row.clientWidth))).toBe(
+      true,
+    )
+  }
+  await check()
+  // The full sidebar contains the saved-state indicator used by project().
+  await p.setViewportSize({ width: 1440, height: 900 })
+  const saved = await project(p)
+  expect(saved.messages.at(-1)?.coverage).toEqual({ total: 3, pages: [1], partial: [0], order: [0, 1, 2] })
+  expect(JSON.stringify(saved)).not.toMatch(/分段内容|引用条目|附录正文/)
+  await p.setViewportSize({ width: 900, height: 620 })
+  await p.reload()
+  await check()
+})
+
 test('本地 PDF 和文本可混拖，取消不改变范围，多页没有伪造的项目出处', async ({ page: p }) => {
   await setup(p)
   await question(p).fill('概述')
@@ -325,4 +393,20 @@ test('异步拖入在锁定与新会话时撤销，解锁后可以继续添加�
   await expect(p.getByRole('dialog')).toContainText('本机识别文字')
   await expect(p.getByRole('dialog')).not.toContainText('过期资料')
   await expect(p.getByRole('dialog')).not.toContainText('data:image')
+})
+
+test('图片直接交给模型，混选文稿时仅按实际读取的文本统计进度', async ({ page: p }) => {
+  await setup(p)
+  await question(p).fill('核对图文')
+  await pastePictures(question(p))
+  await expect(p.locator('.chat-images img')).toHaveCount(1)
+  await drag(p, { 'methods.tex': '本轮图注' })
+  await expect(button(p, '移除 methods.tex')).toBeVisible()
+  await question(p).press('Enter')
+  await expect(p.getByText('合成回复 1')).toBeVisible()
+  await p.getByText('本轮资料 · 2 · 文字已读完 1/1').click()
+  await expect(p.locator('.exchange .task-stats p')).toHaveText(['粘贴图片 1', 'methods.tex已读完'])
+  const saved = await project(p)
+  expect(saved.messages.at(-1)?.coverage).toEqual({ total: 1, pages: [0], order: [1] })
+  expect(JSON.stringify(saved)).not.toMatch(/本轮图注|data:image\//)
 })

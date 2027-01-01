@@ -1,15 +1,17 @@
+import { MemoryCommandOptions, MemoryManager } from './Memory'
 import { AgentScope } from './AgentScope'
+import { shorten } from './shared'
 import { useChatDrop } from './useChatDrop'
 import { ChatImages } from './ChatImages'
 import { imagePrompt, useImagePaste } from './useImagePaste'
 import type { ChatDrop } from '../imports/useDrops'
-import { ArrowUp, ImagePlus, Paperclip, Plus, Square, X } from 'lucide-react'
+import { ArrowUp, BookmarkPlus, ImagePlus, Paperclip, Plus, Square, X } from 'lucide-react'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import type { ToolAccess } from '../tools/Tools'
 import { IconButton } from '../../shared/ui'
 import { QuestionTransfer } from './QuestionHandoff'
-import type { Project, EditProject, Workspace, EditWorkspace } from '../../shared/model'
+import type { Project, EditProject, Source, Workspace, EditWorkspace } from '../../shared/model'
 import type { Assistant } from './useAssistant'
 import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
 import { duplicateRunNames } from '../experiments/runNames'
@@ -17,8 +19,10 @@ import { useSkills } from './useSkills'
 import { Templates } from './Templates'
 import { ModelSelector } from './ModelSelector'
 import { ContextMeter } from './ContextMeter'
-import { currentContext } from './conversation'
+import { contextWindow, currentContext } from './conversation'
+import { memoryContext } from './memories'
 import type { ModelSwitch } from './useModelSwitch'
+import type { Hit } from '../workspace/find'
 
 const Materials = lazy(() => import('./Materials').then((m) => ({ default: m.Materials })))
 
@@ -30,6 +34,8 @@ function blankLine({ selectionStart, selectionEnd, value }: HTMLTextAreaElement)
 }
 
 type Props = {
+  pick: (hit: Hit) => void
+  openSource: (source: Source) => void
   models: ModelSwitch
   actions: ToolAccess
   drop: ChatDrop
@@ -42,6 +48,8 @@ type Props = {
 }
 
 export function Composer({
+  pick,
+  openSource,
   models,
   actions,
   drop,
@@ -52,6 +60,7 @@ export function Composer({
   workspace,
   update,
 }: Props) {
+  const [memoryOpen, setMemoryOpen] = useState(false)
   const [materialsOpen, setMaterialsOpen] = useState(false)
   const skills = useSkills(project, workspace, a)
   const files = useChatDrop(drop, a, () => setMaterialsOpen(true))
@@ -60,7 +69,7 @@ export function Composer({
     (items) =>
       a.setMaterials([...a.materials, ...items.map((item) => ({ ...item, external: true, text: '' }))]),
     models.notify,
-    !!a.transfer.pending || materialsOpen || files.reading,
+    !!a.transfer.pending || materialsOpen || memoryOpen || files.reading,
     { project: project.id, mode: 'vell', scope: project.sessionId },
   )
   const imageInput = useRef<HTMLInputElement>(null)
@@ -80,9 +89,10 @@ export function Composer({
   const runNames = a.materials.some((item) => item.searchOrigin && item.runId)
     ? duplicateRunNames(project.runs)
     : undefined
+  const memory = a.memory
   function submit() {
-    if (reading || paste.isPending() || !a.question || a.running || skills.promptAgain()) return
-    void a.send()
+    if (reading || paste.isPending() || !a.question || a.running) return
+    if (memory || !skills.promptAgain()) void a.send()
   }
 
   return (
@@ -94,13 +104,53 @@ export function Composer({
         </div>
       )}
       <QuestionTransfer transfer={a.transfer} />
-      {settings.tools !== false && <AgentScope agent={a.agent} running={!!a.running} />}
+      {settings.tools !== false && (
+        <AgentScope
+          agent={a.agent}
+          running={!!a.running || reading}
+          memories={() => setMemoryOpen(true)}
+          restoreScope={a.restoreScope}
+        />
+      )}
+      {memoryOpen && (
+        <MemoryManager
+          project={project}
+          pick={pick}
+          openSource={openSource}
+          organize={() => {
+            setMemoryOpen(false)
+            skills.setMenu('wiki')
+          }}
+          selected={a.materials}
+          planned={
+            a.question && !memory && a.agent.access && !a.isolated
+              ? memoryContext(project, a.question, a.question, contextWindow(settings)).selected
+              : undefined
+          }
+          edit={edit}
+          onPause={a.toggleMemoryPause}
+          invalidate={(id) => {
+            if (a.materials.some((item) => item.memoryId === id))
+              a.setMaterials(a.materials.filter((item) => item.memoryId !== id))
+          }}
+          onClose={() => setMemoryOpen(false)}
+        />
+      )}
+      {memory && (
+        <MemoryCommandOptions
+          memory={memory}
+          change={(draft) => {
+            a.setPrompt(draft)
+            a.focusInput()
+          }}
+        />
+      )}
       <ChatImages images={a.images} remove={remove} />
       {documents.length > 0 && (
         <div className="scroller assistant-files">
           {documents.map((item) => (
             <div className="row selected-quote" key={item.id}>
-              <button className="fill" title={item.text} onClick={() => setMaterialsOpen(true)}>
+              <button className="fill" title={shorten(item.text, 400)} onClick={() => setMaterialsOpen(true)}>
                 <span className="cut">
                   {item.searchOrigin && item.runId && runNames?.has(item.runId)
                     ? '实验 · ' + runNames.get(item.runId)
@@ -204,8 +254,13 @@ export function Composer({
             <Square />
           </IconButton>
         ) : (
-          <IconButton label="执行任务" className="send" disabled={reading || !a.question} onClick={submit}>
-            <ArrowUp />
+          <IconButton
+            label={memory ? '保存长期记忆' : '执行任务'}
+            className="send"
+            disabled={reading || !a.question}
+            onClick={submit}
+          >
+            {memory ? <BookmarkPlus /> : <ArrowUp />}
           </IconButton>
         )}
       </div>
@@ -228,11 +283,22 @@ export function Composer({
             update={update}
             actions={actions}
             onClose={() => skills.setMenu(undefined)}
-            canExecute={a.ready && settings.tools !== false && !reading && !a.running && !a.transfer.pending}
+            canExecute={
+              !memory && a.ready && settings.tools !== false && !reading && !a.running && !a.transfer.pending
+            }
             onApply={skills.apply}
             repeat={skills.active}
             onRelease={skills.release}
-            current={skills.menu === 'repeat' ? skills.active : undefined}
+            current={skills.current}
+            wikiIssue={
+              settings.tools === false
+                ? '请先在设置中启用 Vell 工具。'
+                : !a.agent.enabled
+                  ? '请先在工作范围中允许 Vell 查阅当前项目。'
+                  : reading || a.running || a.transfer.pending
+                    ? '请先完成当前任务。'
+                    : undefined
+            }
           />
         )}
       </Suspense>

@@ -2,9 +2,18 @@ import { resumable } from './checkpoints'
 import { eligibleScope, scopedRequest } from './corpus'
 import { availableForComparison, matrixScope } from '../library/matrixRequest'
 import { useQuestionTransfer } from './useQuestionTransfer'
+import { limitQuestion } from '../workspace/edits'
 import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
-import { uid, type EditProject, type Prepare, type Message, type Project } from '../../shared/model'
+import {
+  freshConversation,
+  uid,
+  type AssistantMemory,
+  type EditProject,
+  type Prepare,
+  type Message,
+  type Project,
+} from '../../shared/model'
 import { activeMaterials, compose, materialIssue, materialAnchors, type Material } from './shared'
 import { additionalSearchItems, requestOnly } from './materialScope'
 import { useSelectionRevocation } from '../../shared/useSelectionRevocation'
@@ -12,6 +21,8 @@ import { runSelection } from './runEvidence'
 import { studyRequest } from './studyScope'
 import { modelDestination } from './profiles'
 import { useTask } from './useTask'
+import { rememberCommand, saveMemory, setMemoryPause } from './memories'
+import { scopeName } from './memoryScope'
 import { chatPrompt, type ChatImage } from './useImagePaste'
 import { locatePapers } from './paperLocations'
 import { useAgentWorkspace, type AssistantPreferences } from './useAgentWorkspace'
@@ -42,6 +53,7 @@ export function useAssistant(
   }, [focusRequest])
   const session = project.sessionId
   const prompt = project.assistantDraft ?? ''
+  const memory = rememberCommand(prompt)
   const [readerTaskId, setReaderTaskId] = useState<string>()
   const [selection, setSelection] = useState<Selection>()
   useLayoutEffect(() => {
@@ -93,6 +105,7 @@ export function useAssistant(
   const hasComparison = materials.some((item) => item.matrix)
   const matrix = hasComparison && matrixScope(prompt, materials, false)
   function setMaterials(items: Material[]) {
+    if (items.length && !project.assistantDraftOnly && prompt.trim()) edit(limitQuestion(session))
     const unchanged =
       materials.length === items.length && items.every((item, i) => item.id === materials[i].id)
     setSelection(
@@ -121,7 +134,7 @@ export function useAssistant(
     edit((p) => {
       if (p.messages.some((m) => m.busy)) return
       p.messages = all ? [] : p.messages.filter((m) => (m.sessionId ?? 'legacy') !== id)
-      if (all || id === p.sessionId) p.sessionId = uid()
+      if (all || id === p.sessionId) Object.assign(p, freshConversation(p))
     })
   }
 
@@ -130,10 +143,21 @@ export function useAssistant(
     setArchive(undefined)
     setMaterials([])
     edit((p) => {
-      p.sessionId = uid()
+      Object.assign(p, freshConversation(p))
     })
     if (prompt.trim()) notify('已保留任务草稿，请重新选择资料')
     focusInput()
+  }
+
+  function toggleMemoryPause(item: AssistantMemory) {
+    try {
+      edit((p) => {
+        if (p.sessionId !== session) throw Error('会话已切换，请重新选择记忆')
+        setMemoryPause(p, item.id, !item.paused, item.updated)
+      })
+    } catch (error) {
+      notify(error instanceof Error ? error.message : '无法调整这条记忆')
+    }
   }
 
   // Project PDF pages always stay behind a live file grant. The optional
@@ -216,7 +240,7 @@ export function useAssistant(
     if (issue) return notify(issue)
     const selectedRuns = runSelection(project, selected)
     if (!selectedRuns) return notify('实验记录已变化，请重新选择。')
-    const { direct, locations } = locatePapers(project, selected)
+    const { direct, locations, order } = locatePapers(project, selected)
     const prompt = compose(task, direct, locations)
     if (prompt.length > 64000 || locations.length > 256 || direct.length > 256)
       return notify('任务范围过大，请减少资料数量。')
@@ -226,14 +250,11 @@ export function useAssistant(
     void run({
       question: task,
       prompt,
-      materials: direct,
-      locations,
+      selection: { items: selected, materials: direct, locations, order, authorize: agent.authorizeSelection },
       standalone: true,
       requireReads: true,
-      authorizeSelection: (signal) => agent.authorizeSelection(signal, selected.length),
       isolated: true,
       matrix: comparison,
-      materialLabels: selected.map((item) => item.label),
       selectedRuns,
       anchors: materialAnchors(project, comparison ? selected : direct),
       webSources: selected.map((item) => item.web),
@@ -261,13 +282,33 @@ export function useAssistant(
       selectedRuns: [],
       webSources: [],
       anchors: [],
-      materialLabels: [],
     })
   }
 
   function send(instruction?: string) {
     const question = chatPrompt(instruction ?? prompt, images)
     if (!question || running || archive || questions.transfer.pending) return
+    // A skill can also submit the composer. Keep local commands on this
+    // path and never append a template or pass them to a model.
+    if (memory) {
+      if (instruction !== undefined || isolated || materials.length)
+        return notify('请在普通项目对话中单独输入要记住的内容')
+      if (!memory.scope) return notify('请选择记忆的适用范围')
+      if (!memory.recall) return notify('请选择记忆的使用方式')
+      if (!memory.text) return notify('请在「记住：」后输入内容')
+      try {
+        edit((p) => {
+          if (p.sessionId !== session || p.assistantDraft !== prompt) throw Error('草稿已变更，请重新保存')
+          saveMemory(p, { text: memory.text, recall: memory.recall, scope: memory.scope })
+          delete p.assistantDraft
+        })
+        notify('已存为长期记忆 · ' + (memory.recall === 'manual' ? '手动勾选' : scopeName(memory.scope)))
+        focusInput()
+      } catch (error) {
+        notify(error instanceof Error ? error.message : '保存记忆失败')
+      }
+      return
+    }
     if (!isTauri()) return notify('请在 Vell 桌面端连接模型')
     if (!ready || settings.tools === false) {
       if (settings.tools === false) notify('请先启用 Vell 工具。')
@@ -287,29 +328,23 @@ export function useAssistant(
     if (!selectedRuns) return notify('实验记录已变化，请移除相关资料或重新选择。')
     const grant = onDemand && canQuery ? scopedRequest(materials, matrix) : undefined
     if (onDemand && !grant) return notify('一次最多查阅 24 条实验，请缩小范围。')
-    const { direct, locations } = locatePapers(project, grant?.corpus ? [] : materials)
+    const { direct, locations, order } = locatePapers(project, grant?.corpus ? [] : materials)
     const references = direct.filter((item) => !item.image)
     if (locations.length > 256 || references.length > 256) return notify('任务范围过大，请减少页数或资料。')
     const fullPrompt = compose(question, direct, locations, settings.tools)
     if (fullPrompt.length > 64000) return notify('问题与所选材料超过 64,000 字符，请缩小范围')
-    const materialLabels = materials.map((item) => item.label)
     setMaterials([])
     return run({
       question,
       isolated: isolated || !!grant,
-      grant,
       matrix,
       prompt: fullPrompt,
-      materials: references,
-      authorizeSelection:
-        references.length || locations.length
-          ? (signal) => agent.authorizeSelection(signal, references.length + locations.length)
-          : undefined,
+      selection: {
+        items: materials, materials: references, locations, order, grant, authorize: agent.authorizeSelection,
+      },
       images,
       access: agent.access,
-      locations,
-      materialLabels,
-      webSources: materials.map((item) => item.web),
+      webSources: materials.filter((item) => !item.memoryId).map((item) => item.web),
       submissionTarget: materials.find((item) => item.submissionTarget)?.submissionTarget,
       replyOrigin: materials.find((item) => item.replyOrigin)?.replyOrigin,
       passage: materials.find((item) => item.passage)?.passage,
@@ -325,6 +360,7 @@ export function useAssistant(
     questionInput,
     focusInput,
     newConversation,
+    toggleMemoryPause,
     removeConversation,
     archive,
     setArchive,
@@ -342,6 +378,7 @@ export function useAssistant(
     ready,
     running,
     prompt,
+    memory,
     question,
     images,
     matrix,

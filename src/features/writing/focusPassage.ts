@@ -48,6 +48,17 @@ export function linePosition(field: HTMLTextAreaElement, offset: number) {
   }
 }
 
+export function revealTexPosition(field: HTMLTextAreaElement, offset: number, onlyIfHidden = false) {
+  const pane = field.closest<HTMLElement>('.scroller')
+  if (!pane) return
+  const y = field.getBoundingClientRect().top - pane.getBoundingClientRect().top + linePosition(field, offset)
+  if (onlyIfHidden) {
+    const bar = pane.querySelector<HTMLElement>('.writebar')?.offsetHeight ?? 0
+    if (y > bar + 14 && y < pane.clientHeight - 14) return
+  }
+  pane.scrollTop += y - pane.clientHeight * 0.35
+}
+
 export function focusPassage(id: string | undefined, span?: Span, baseline?: string) {
   if (!id) return
   requestAnimationFrame(() => {

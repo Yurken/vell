@@ -34,6 +34,47 @@ fn root(db: &Storage, id: &str, label: &str) -> PathBuf {
 async fn read(db: &Storage) -> Value {
     serde_json::from_str(&db.load().await.unwrap().data.unwrap()).unwrap()
 }
+
+#[tokio::test]
+async fn memory_quote_keys_survive_external_edits_and_index_rebuild() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("vell.sqlite3");
+    let db = Storage::open(&path).await.unwrap();
+    let memories = json!([{
+        "id":"m", "text":"复测结论", "updated":1, "recall":"always",
+        "origin":{
+            "kind":"note", "id":"n", "version":"751215718a7e233d",
+            "range":{"field":"text","start":0,"end":2},
+            "quoteKey":"0002000f385476412e11005cd1a9"
+        },
+        "additionalOrigins":[{
+            "kind":"run", "id":"r", "version":"75fa10322bda98e4",
+            "range":{"field":"result","start":0,"end":3},
+            "quoteKey":"00030000fb9507c064970b87bd48"
+        }]
+    }]);
+    let data = json!({"schema":1,"active":"p","projects":[{
+        "id":"p","name":"复测","notes":[note("第一条")],
+        "runs":[{"id":"r","log":"","result":"A=1"}], "assistantMemories":memories
+    }]});
+    db.save(0, data.to_string()).await.unwrap();
+    let project = root(&db, "p", "复测");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(project.join("Project.json")).unwrap()).unwrap();
+    assert_eq!(manifest["project"]["assistantMemories"], memories);
+    assert_eq!(read(&db).await, data);
+    db.db.close().await;
+    db.folders.index.close().await;
+    drop(db);
+    fs::remove_file(&path).unwrap();
+    fs::remove_file(tmp.path().join("Index.sqlite3")).unwrap();
+    fs::write(file(&project.join("Notes"), "md"), "补充\n第一条").unwrap();
+    let restored = Storage::open(&path).await.unwrap();
+    let after = read(&restored).await;
+    assert_eq!(after["projects"][0]["notes"][0]["text"], "补充\n第一条");
+    assert_eq!(after["projects"][0]["assistantMemories"], memories);
+}
+
 #[tokio::test]
 async fn workspace_is_recoverable_from_files_without_either_database() {
     let tmp = tempfile::tempdir().unwrap();
@@ -52,7 +93,8 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
         "drafts":[{"id":"d","title":"初稿",
             "texProject":{"main":"paper.tex","files":[{"name":"sections/method.tex","text":"方法"},{"name":"refs.bib","text":"@book{x,title={X}}"}]},
             "tex":{"head":"\\documentclass[12pt]{ctexart}\n\\begin{document}","tail":"\n\\end{document}\n"},
-            "blocks":[{"text":"背景","section":true,"tex":{"before":"\n\\section*{","after":"}"}},{"text":"论点"}],
+            "cursor":{"blockId":"intro","offset":0,"selectionAt":7,"tex":{"name":"sections/method.tex","offset":0,"end":2,"backward":true}},
+            "blocks":[{"id":"intro","text":"背景","section":true,"tex":{"before":"\n\\section*{","after":"}"}},{"text":"论点"}],
             "versions":[{"id":"old","tex":{"head":"% 旧版\n\\begin{document}","tail":"\\end{document}"},
             "blocks":[{"text":"历史内容","image":{"id":png,"name":"1.png","kind":"png","size":image.len()}}]}]}],
         "plots":[{"id":"graph","kind":"diagram","name":"结构","canvasWidth":1350,"height":1920,
@@ -60,14 +102,35 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
                 {"id":"c","graphic":{"kind":"outline","stroke":"#000000","fill":"none","contours":[[[5,200],[4000,5000],[6000,3000]]]}}],
             "edges":[{"id":"line","from":"","startPoint":[30,80],"waypoints":[[40,80],[40,50]],"ink":"#123456","to":"b","label":"结果"}]}],
         "mindMaps":[{"id":"tree","nodes":[{"topic":"方法"}]}],
-        "plans":[{"id":"plan","versions":[]}],"runs":[{"id":"r","log":"output","repository":"repo"}],
+        "plans":[{"id":"plan","versions":[]}],"runs":[{"id":"r","log":"output","result":"A=1","repository":"repo"}],
         "codeSnapshots":[{"id":"c","name":"test","files":[{"path":"../../x","text":"print('test')"}]}],
-        "submissions":[{"id":"s","snapshot":{"blocks":[]}}],"messages":[{"answer":"对话","context":{"capacity":16384,"estimated":345,"history":2,"summarized":3},"receipts":[{"action":"vell_save_note","label":"保存笔记","key":"a".repeat(64),"status":"saved","time":1,"target":{"field":"noteId","id":"n"}}]}]},
+        "assistantMemories":[
+            {"id":"m1","text":"只在此项目自动使用","updated":12,"recall":"always","origin":{"kind":"note","id":"n","version":"751215718a7e233d","range":{"field":"text","start":0,"end":2}},"additionalOrigins":[{"kind":"run","id":"r","version":"75fa10322bda98e4","range":{"field":"result","start":0,"end":3}}]},
+            {"id":"m2","text":"相关文献","updated":13,"recall":"relevant","scope":"pdf","paused":true,"triggers":["批量大小","batch size"],"origin":{"kind":"run","id":"r","version":"75fa10322bda98e4"}}
+        ],
+        "submissions":[{"id":"s","snapshot":{"blocks":[]}}],
+        "messages":[
+            {"answer":"对话","conflictingMemories":2,"memoryRefs":[{"id":"m1","updated":12}],"materialLabels":["tex","bib","pdf"],"coverage":{"total":3,"pages":[1],"partial":[0],"order":[2,0,1]},"context":{"capacity":16384,"estimated":345,"history":2,"summarized":3},"receipts":[{"action":"vell_save_note","label":"保存笔记","key":"a".repeat(64),"status":"saved","time":1,"target":{"field":"noteId","id":"n"}}]},
+            {"answer":"核对","excludeFromHistory":true,
+                "materialLabels":["项目记忆 · 2","图片","pdf"],
+                "coverage":{"total":2,"pages":[1],"partial":[0],"order":[2,0]},
+                "materialMemoryRefs":[{"index":0,"id":"m2","updated":13}]}
+        ]},
         {"id":"b","name":"HORIZON 中文","notes":[note("第二条")],"papers":[]}
     ]});
     db.save(0, data.to_string()).await.unwrap();
     let a = root(&db, "a", "HORIZON 中文");
     let b = root(&db, "b", "HORIZON 中文");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(a.join("Project.json")).unwrap()).unwrap();
+    assert_eq!(
+        manifest["project"]["assistantMemories"][1]["triggers"],
+        json!(["批量大小", "batch size"])
+    );
+    assert_eq!(
+        manifest["project"]["messages"][1]["materialMemoryRefs"],
+        json!([{"index":0,"id":"m2","updated":13}])
+    );
     for &section in writer::SECTIONS {
         assert!(
             section.bytes().all(|b| b.is_ascii_alphabetic())
@@ -106,7 +169,12 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
     fs::remove_file(&path).unwrap();
     fs::remove_file(tmp.path().join("Index.sqlite3")).unwrap();
     let db = Storage::open(&path).await.unwrap();
-    assert_eq!(read(&db).await, data);
+    let recovered = read(&db).await;
+    assert_eq!(
+        recovered["projects"][0]["messages"][1]["materialMemoryRefs"],
+        manifest["project"]["messages"][1]["materialMemoryRefs"]
+    );
+    assert_eq!(recovered, data);
     assert_eq!(db.folders.read_media(&hash).await.unwrap(), pdf);
     assert_eq!(db.folders.read_media(&png).await.unwrap(), image);
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM media")

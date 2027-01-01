@@ -81,7 +81,7 @@ function Sharing({ workspace }: { workspace: Workspace }) {
           </WarningNote>
           <div className="row">
             <span className="muted fill">
-              仅本机 · {host.access.privateRecords ? '含对话、日志与代码' : '不含对话、日志与代码'}
+              仅本机 · {host.access.privateRecords ? '含对话、记忆、日志与代码' : '不含对话、记忆、日志与代码'}
             </span>
             <button className="btn" aria-describedby="mcp-token-hint" onClick={() => void copy(config)}>
               {copied ? <Check /> : <Copy />}
@@ -161,11 +161,11 @@ function Sharing({ workspace }: { workspace: Workspace }) {
                 onChange={(e) => include(e.target.checked)}
                 aria-describedby={write ? 'mcp-private-hint' : undefined}
               />
-              包含助手对话、实验日志和代码快照
+              包含助手对话、项目记忆、实验日志和代码快照
             </label>
             {write && (
               <p className="hint" id="mcp-private-hint">
-                勾选后，客户端也可请求 Git 和 Codex 操作。
+                勾选后，客户端也可请求修改记忆以及执行 Git 和 Codex 操作。
               </p>
             )}
           </div>

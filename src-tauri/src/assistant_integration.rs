@@ -1,4 +1,6 @@
-//! Rust → loopback model. All inputs and credentials are synthetic.
+//! Loopback fixtures, plus a separately gated live smoke test on synthetic data.
+#[path = "assistant/memory_smoke.rs"]
+mod memory_smoke;
 use super::native::{execute, prepare, Request};
 use crate::{mcp_client::ClientState, storage::Storage};
 use serde_json::{json, Value};
@@ -320,7 +322,9 @@ async fn pasted_image_bypasses_only_the_text_budget_and_reaches_the_model() {
         }
         let instructions = body["messages"][0]["content"].as_str().unwrap();
         assert!(instructions.contains("用户附有图片"));
-        assert!(body["tools"].as_array().is_some_and(|tools| !tools.is_empty()));
+        assert!(body["tools"]
+            .as_array()
+            .is_some_and(|tools| !tools.is_empty()));
         reply(
             &mut socket,
             &[(json!({"content":"已收到图片"}), Some("stop"))],
@@ -711,11 +715,11 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
         .await
         .unwrap();
 
-    // Reuse the same project, session and task ID. Only the first turn grants
-    // the project and its folder. Neither request includes a file name or body.
+    // Reuse the same project, session and task ID. The memory turn keeps
+    // project tools without granting the folder. Later turns are isolated.
     let mut stale = String::new();
-    for mode in ["project", "selection", "study", "material"] {
-        let isolated = mode != "project";
+    for mode in ["project", "memory", "selection", "study", "material"] {
+        let isolated = !matches!(mode, "project" | "memory");
         let mut request = start(&listener).data;
         request.as_object_mut().unwrap().remove("page");
         request["projectId"] = json!(project);
@@ -727,6 +731,10 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
             request["readOnly"] = json!(true);
             request["materialCount"] = json!(1);
             request["prompt"] = json!("核对 M1。");
+        } else if mode == "memory" {
+            request["workspace"] = json!({});
+            request["actionTools"] = json!(true);
+            request["prompt"] = json!("本会话暂停自动使用写作偏好。");
         } else if isolated {
             request["locationCount"] = json!(1);
             request["prompt"] = json!("只看所选位置 L1。");
@@ -752,21 +760,45 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
             };
             assert_eq!(allowed("read_location"), mode == "selection");
             assert_eq!(allowed("read_material"), mode == "material");
-            assert_eq!(allowed("read_paper"), matches!(mode, "project" | "study"));
+            assert_eq!(allowed("read_paper"), !isolated || mode == "study");
+            let instructions = first["messages"][0]["content"].as_str().unwrap();
+            assert_eq!(instructions.contains("expectedUpdated"), !isolated);
+            assert_eq!(instructions.contains("forQuestion"), !isolated);
+            assert_eq!(instructions.contains("kind 为 memory"), mode == "material");
+            assert_eq!(instructions.contains("vell_save_memory"), !isolated);
+            assert_eq!(instructions.contains("sourceStatus"), !isolated);
+            assert_eq!(instructions.contains("reviewOnly"), !isolated);
+            assert_eq!(instructions.contains("unlinkSource"), !isolated);
+            assert_eq!(instructions.contains("vell_set_memory_pause"), !isolated);
+            assert_eq!(instructions.contains("scope"), !isolated);
             assert!(!first.to_string().contains("仅工具可读的内容"));
             if mode == "study" {
                 assert_eq!(first["tools"].as_array().unwrap().len(), 2);
                 assert!(allowed("search_paper"));
                 assert!(first.to_string().contains("paper:2"));
             }
-            for name in [
-                "list_project",
-                "read_project",
-                "list_files",
-                "read_file",
-                "list_actions",
-                "run_action",
-            ] {
+            for name in ["list_files", "read_file"] {
+                assert_eq!(allowed(name), mode == "project");
+            }
+            assert_eq!(allowed("search_project"), !isolated);
+            assert_eq!(instructions.contains("mode=auto"), !isolated);
+            assert_eq!(instructions.contains("mode=keywords"), !isolated);
+            assert_eq!(instructions.contains("identifierMatches"), !isolated);
+            assert_eq!(instructions.contains("unmatchedIdentifiers"), !isolated);
+            assert_eq!(instructions.contains("mode=hybrid"), !isolated);
+            if !isolated {
+                let search = first["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|t| t["function"]["name"] == "search_project")
+                    .unwrap();
+                assert_eq!(
+                    search["function"]["parameters"]["properties"]["mode"]["enum"],
+                    json!(["exact", "keywords", "hybrid", "auto"])
+                );
+            }
+            for name in ["list_project", "read_project", "list_actions", "run_action"] {
                 assert_eq!(allowed(name), !isolated);
             }
             let check = |body: &Value| {
@@ -779,7 +811,7 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                 ] {
                     assert!(!raw.contains(private));
                 }
-                if isolated {
+                if mode != "project" {
                     assert!(!raw.contains(&file));
                     assert!(!raw.contains("0.9837"));
                 }
@@ -792,6 +824,8 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                 ("read_paper", json!({"id":"paper:2","page":7}))
             } else if mode == "material" {
                 ("read_material", json!({"id":"M1"}))
+            } else if mode == "memory" {
+                ("list_actions", json!({"query":"长期记忆"}))
             } else if isolated {
                 ("read_location", json!({"id":"L1"}))
             } else {
@@ -799,9 +833,14 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
             };
             loop {
                 let (name, args) = step;
+                // Two retrieval modes are distinct model calls in the same turn.
+                let call_id = args["name"]
+                    .as_str()
+                    .or_else(|| args["mode"].as_str())
+                    .unwrap_or(name);
                 reply(
                     &mut socket,
-                    &[(tool(name, name, args.clone()), Some("tool_calls"))],
+                    &[(tool(call_id, name, args.clone()), Some("tool_calls"))],
                 )
                 .await;
                 let event = loop {
@@ -821,12 +860,43 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                 assert!(respond("other", id, Value::Null).await.is_err());
                 assert!(respond("t", &stale, Value::Null).await.is_err());
                 let result = match name {
+                    "list_actions" if mode == "memory" => json!({"actions":[
+                        ["vell_list_memories","查阅项目记忆","forQuestion"],
+                        ["vell_set_memory_pause","调整本会话记忆","memoryId* paused* expectedUpdated"]
+                    ]}),
+                    "run_action" if call_id == "vell_list_memories" => {
+                        assert_eq!(args["args"], json!({"forQuestion":"修改摘要"}));
+                        json!({"module":"write","items":[{"id":"memory:1","scope":"write","updated":41,"paused":false,"sourceStatus":"current","noteId":"note:1"}]})
+                    }
+                    "run_action" if call_id == "vell_set_memory_pause" => {
+                        assert_eq!(
+                            args["args"],
+                            json!({"memoryId":"memory:1","paused":true,"expectedUpdated":41})
+                        );
+                        json!({"status":"saved","memoryId":"memory:1","paused":true})
+                    }
                     "list_actions" => json!({"actions":[["vell_save_note","保存笔记","text"]]}),
                     "run_action" => json!({"status":"saved","noteId":"note:2"}),
                     "list_project" => json!({"items":[{"id":"note:1","title":"实验设计"}]}),
-                    "read_project" => json!({"text":"指标记录在项目目录的 CSV 中"}),
+                    "search_project" if args["mode"] == "keywords" => {
+                        assert_eq!(args["kind"], "note");
+                        json!({"mode":"keywords","items":[]})
+                    }
+                    "search_project" => {
+                        assert_eq!(args["mode"], "hybrid");
+                        assert_eq!(args["kind"], "note");
+                        json!({"mode":"hybrid","status":"completed","candidateOnly":true,
+                            "items":[{"id":"note:1","offset":380,"snippet":"指标记录","match":"语义"}]})
+                    }
+                    "read_project" => {
+                        assert_eq!(args, json!({"id":"note:1","offset":380}));
+                        json!({"text":"指标记录在项目目录的 CSV 中"})
+                    }
                     "read_location" => json!({"id":"L1","text":"选定段落"}),
-                    "read_material" | "read_paper" => {
+                    "read_material" => {
+                        json!({"id":args["id"],"kind":"memory","text":"仅工具可读的内容"})
+                    }
+                    "read_paper" => {
                         json!({"id":args["id"],"text":"仅工具可读的内容"})
                     }
                     _ => Value::Null,
@@ -845,11 +915,33 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                 (socket, body) = read_request(&listener).await;
                 check(&body);
                 let last = body["messages"].as_array().unwrap().last().unwrap();
-                assert_eq!(last["tool_call_id"], name);
+                assert_eq!(last["tool_call_id"], call_id);
                 let output: Value =
                     serde_json::from_str(last["content"].as_str().unwrap()).unwrap();
                 step = match name {
-                    "list_project" => ("read_project", json!({"id":output["items"][0]["id"]})),
+                    "list_project" => {
+                        assert_eq!(output["items"][0]["title"], "实验设计");
+                        (
+                            "search_project",
+                            json!({"kind":"note","mode":"keywords","query":"实验指标记录在哪里"}),
+                        )
+                    }
+                    "search_project" if output["mode"] == "keywords" => {
+                        assert_eq!(output["items"], json!([]));
+                        (
+                            "search_project",
+                            json!({"kind":"note","mode":"hybrid","query":"实验指标记录在哪里"}),
+                        )
+                    }
+                    "search_project" => {
+                        assert_eq!(output["candidateOnly"], true);
+                        let hit = &output["items"][0];
+                        assert_eq!(hit["snippet"], "指标记录");
+                        (
+                            "read_project",
+                            json!({"id":hit["id"],"offset":hit["offset"]}),
+                        )
+                    }
                     "read_project" => {
                         assert_eq!(output["text"], "指标记录在项目目录的 CSV 中");
                         ("list_files", json!({}))
@@ -863,6 +955,29 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                         assert_eq!(output["text"], content);
                         ("list_actions", json!({}))
                     }
+                    "list_actions" if mode == "memory" => {
+                        assert_eq!(output["actions"][1][0], "vell_set_memory_pause");
+                        (
+                            "run_action",
+                            json!({"name":output["actions"][0][0],"args":{"forQuestion":"修改摘要"}}),
+                        )
+                    }
+                    "run_action" if call_id == "vell_list_memories" => {
+                        assert_eq!(output["items"][0]["sourceStatus"], "current");
+                        assert_eq!(output["items"][0]["noteId"], "note:1");
+                        (
+                            "run_action",
+                            json!({"name":"vell_set_memory_pause","args":{
+                                "memoryId": output["items"][0]["id"], "paused":true,
+                                "expectedUpdated": output["items"][0]["updated"]
+                            }}),
+                        )
+                    }
+                    "run_action" if call_id == "vell_set_memory_pause" => {
+                        assert_eq!(output["status"], "saved");
+                        assert_eq!(output["paused"], true);
+                        break;
+                    }
                     "list_actions" => (
                         "run_action",
                         json!({"name":output["actions"][0][0],"args":{"text":"已核对"}}),
@@ -873,6 +988,7 @@ async fn workspace_agent_discovers_a_file_and_keeps_the_next_location_turn_scope
                         break;
                     }
                     "read_material" | "read_paper" => {
+                        assert_eq!(output["kind"] == "memory", name == "read_material");
                         assert_eq!(output["text"], "仅工具可读的内容");
                         break;
                     }

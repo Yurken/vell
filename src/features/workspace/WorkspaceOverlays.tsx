@@ -201,6 +201,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             }
             project={project}
             run={nav.run}
+            match={nav.runMatch}
             pick={nav.pick}
             openSource={openSource}
             onClose={nav.closeRun}
@@ -234,6 +235,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
             edit={edit}
             insert={insert}
             apply={apply}
+            onCited={workflow.onCited}
             onClose={() => setInsert(undefined)}
           />
         </Suspense>

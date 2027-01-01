@@ -1,5 +1,5 @@
 import { paperTab, type Project, type Source } from '../../shared/model'
-import { annotationPassages, projectPassages, type Passage } from './corpus'
+import { annotationPassages, localTexPassages, projectPassages, type Passage } from './corpus'
 import { annotationLookup } from './annotationSearch'
 import { literalResolver } from './transfer'
 
@@ -11,6 +11,7 @@ function matches(a: Passage, b: Passage) {
     item.extraSources,
     item.web,
     item.hit.passage,
+    item.hit.texMatch && [item.hit.tab, item.hit.draftId, item.hit.texMatch],
     item.hit.review,
     item.hit.matrixCell,
     item.hit.annotationId,
@@ -29,6 +30,7 @@ export function resolvePassages(project: Project) {
   const papers = new Map(project.papers.map((p) => [p.id, p]))
   const valid = (s: Source) => papers.has(s.paperId) && Number.isInteger(s.page) && s.page > 0
   let corpus: Map<string, Passage> | undefined
+  let tex: Map<string, Passage> | undefined
   let literal: ReturnType<typeof literalResolver> | undefined
   let lookup: ReturnType<typeof annotationLookup> | undefined
   const fragments = new Map<string, Map<string, Passage>>()
@@ -63,7 +65,12 @@ export function resolvePassages(project: Project) {
       return { ...item, material: { ...item.material, label }, hit: { ...item.hit, category: label } }
     }
     let next: Passage | undefined
-    if (item.literal) {
+    if (item.hit.texMatch) {
+      // TeX source can restore a local search position, never a task attachment.
+      if (item.material.searchOrigin || item.literal) return
+      tex ??= new Map(localTexPassages(project, 'write').map((candidate) => [candidate.id, candidate]))
+      next = tex.get(item.id)
+    } else if (item.literal) {
       literal ??= literalResolver(project)
       next = literal(item.hit)
     } else if (item.hit.annotationId || item.hit.annotationField) {

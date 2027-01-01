@@ -93,13 +93,13 @@ export function* annotationRecords(paper: Paper): Generator<AnnotationRecord> {
   }
 }
 
-export function annotationPattern(query: string) {
-  return new RegExp(query.trim().replace(/[.*+?^$()|[\]\\]/g, '\\$&'), 'iu')
+export function literalPattern(query: string) {
+  return new RegExp(query.trim().replace(/[.*+?^$(){}|[\]\\]/g, '\\$&'), 'iu')
 }
 
 export function findAnnotations(paper: Paper, query: string): Hit[] {
   if (!paper.annotations?.length || !query.trim()) return []
-  const pattern = annotationPattern(query)
+  const pattern = literalPattern(query)
   const hits: Hit[] = []
   for (const { hit, title } of annotationRecords(paper)) {
     const found = pattern.exec(title)

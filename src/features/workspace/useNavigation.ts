@@ -12,11 +12,13 @@ import { paperTab, type Source } from '../../shared/model'
 
 export function useNavigation(project: Project, edit: EditProject, after: () => void) {
   const [study, openStudy] = useState<{ id: string; paperId: string; page?: number }>()
-  const [preview, setPreview] = useState<{ id: string; fromSearch: boolean }>()
+  const [preview, setPreview] = useState<{ id: string; fromSearch: boolean; match?: Hit['runMatch'] }>()
   const [focusCell, focus] = useState<NonNullable<Hit['matrixCell']> & { source?: Source }>()
   const [submissionStart, openSubmission] = useState<Pick<Hit, 'venue' | 'submissionField' | 'checkItemId'>>()
   const [submitted, setSubmitted] = useState<{ id: string; blockId?: string }>()
   const [historyKey, restoreHistory] = useState(0)
+  const [texTarget, setTexTarget] = useState<Hit['texMatch']>()
+  const [noteTarget, setNoteTarget] = useState<Hit['noteMatch']>()
   const [writeKey, refreshEditor] = useState(0)
   const setNoteId = useCallback((id?: string) => edit(selectNote(id)), [edit])
   const move = useCallback(
@@ -63,10 +65,10 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     }
     after()
   }
-  function showRun(id: string, fromSearch: boolean) {
+  function showRun(id: string, fromSearch: boolean, match?: Hit['runMatch']) {
     if (!project.runs.some((r) => r.id === id)) return
     if (!isLatestRun(project, id)) edit(visitRun(id))
-    setPreview({ id, fromSearch })
+    setPreview({ id, fromSearch, match })
   }
   const openRun = (id: string) => showRun(id, false)
   function pick(hit: Hit) {
@@ -85,7 +87,7 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     }
     if (hit.runId) {
       after()
-      showRun(hit.runId, true)
+      showRun(hit.runId, true, hit.runMatch)
       return
     }
     if (hit.matrixCell) focus({ ...hit.matrixCell, source: hit.source })
@@ -122,6 +124,8 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
       true,
       hit.fromRunId,
     )
+    if (hit.texMatch) setTexTarget(hit.texMatch)
+    if (hit.noteMatch) setNoteTarget(hit.noteMatch)
     if (passage) {
       refreshEditor((x) => x + 1)
       focusPassage(passage.blockId, passage, target?.text)
@@ -157,12 +161,17 @@ export function useNavigation(project: Project, edit: EditProject, after: () => 
     goForward: () => visit('forward'),
     returnFromSource,
     noteId: project.noteId,
+    noteTarget,
+    consumedNoteTarget: () => setNoteTarget(undefined),
     pick,
     openRun,
     writeKey,
+    texTarget,
+    consumedTexTarget: () => setTexTarget(undefined),
     historyKey,
     closeRun: () => setPreview(undefined),
     fromSearch: preview?.fromSearch,
+    runMatch: preview?.match,
     run: project.runs.find((r) => r.id === preview?.id),
     setNoteId,
     back: !!project.history?.back.length,

@@ -3,7 +3,8 @@ import { createProject } from '../../shared/model'
 import { analysisRequest } from '../experiments/comparisonData'
 import { activeResult, nextResult } from '../../shared/resultNavigation'
 import { compose, materialConflicts, projectMaterials, toggleMaterial, type Material } from './shared'
-import { filterPicker, pickerOptions, pickerRows, type PickerRow } from './materialPickerRows'
+import { filterPicker, memoryPickerRows, pickerOptions, pickerRows, type PickerRow } from './materialPickerRows'
+import { readMaterial } from './taskMaterials'
 
 const key = (row: PickerRow) => row.item.id
 const disabled = (row: PickerRow) => row.disabled
@@ -91,4 +92,49 @@ it('重新勾选改过的笔记只刷新对应快照，其他条目保留且反�
   expect(confirmed[1]).toBe(selected[1])
   expect(selected[0].text).toBe('上一稿')
   expect(toggleMaterial(confirmed, rows(confirmed)[0].toggle)).toEqual(selected.slice(1))
+})
+
+it('记忆匹配与搜索保留项目中的序号，筛选和自动预估都不会改变手动授权', () => {
+  const a = { id: 'a', updated: 5, text: '手动规范' }
+  const b = { id: 'b', updated: 6, text: '先写结论', scope: 'write', recall: 'always' } as const
+  const c = { id: 'c', updated: 7, text: '保留缩写', recall: 'relevant' } as const
+  const items = [a, b, c]
+  const matches = [c, b]
+  const all = memoryPickerRows(items, [], '', matches, false)
+  expect(all.map((row) => row.rank)).toEqual([undefined, 1, 0])
+  expect(all.every((row) => !row.checked)).toBe(true)
+  const selected = [all[0].item, all[1].item]
+  const matching = memoryPickerRows(items, selected, '', matches, true)
+  expect(matching.map((row) => [row.label, row.checked])).toEqual([
+    ['项目记忆 · 3', false],
+    ['项目记忆 · 2', true],
+  ])
+  expect(memoryPickerRows(items, selected, '写作', matches, true)[0].toggle).toBe(selected[1])
+  expect(memoryPickerRows(items, selected, '手动规范', matches, true)).toHaveLength(0)
+  expect(memoryPickerRows(items, selected, '手动规范', [], false)[0].checked).toBe(true)
+  expect(items.map((row) => row.id)).toEqual(['a', 'b', 'c'])
+})
+
+it('可按单个触发短语搜索并手动勾选，短语和筛选词不会附到发送的正文', () => {
+  const entry = {
+    id: 'b',
+    updated: 3,
+    recall: 'relevant' as const,
+    text: '批量大小设为 16。',
+    triggers: ['每批样本数', 'Mini-batch size'],
+  }
+  const items = [{ id: 'a', text: '另一条记忆', updated: 1 }, entry]
+  const results = memoryPickerRows(items, [], ' ＭＩＮＩ–batch ', [], false)
+  expect(results).toHaveLength(1)
+  const [row] = results
+  expect(row).toMatchObject({ label: '项目记忆 · 2', checked: false, rank: undefined })
+  expect(row.toggle).not.toHaveProperty('triggers')
+  const selected = toggleMaterial([], row.toggle)
+  const { result } = readMaterial(selected, { id: 'M1' })
+  expect(result).toMatchObject({ kind: 'memory', text: entry.text })
+  expect(JSON.stringify([result, compose('核对', selected)])).not.toMatch(/每批|batch|ＭＩＮＩ/i)
+  expect(memoryPickerRows(items, [row.toggle], '样本', [entry], true)[0].checked).toBe(true)
+  expect(memoryPickerRows(items, [row.toggle], '样本', [], true)).toHaveLength(0)
+  expect(memoryPickerRows(items, [], '批量大小', [], false)).toHaveLength(1)
+  expect(memoryPickerRows(items, [], '样本数Mini', [], false)).toHaveLength(0)
 })

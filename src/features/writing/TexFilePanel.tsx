@@ -3,20 +3,32 @@ import {
   BookOpen,
   FileCode2,
   FilePlus2,
+  FileSearch,
   FileText,
   FileUp,
   Search,
   X,
   ArrowUpRight,
+  Quote,
   Trash2,
   Check,
 } from 'lucide-react'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { currentDraft, type Draft, type EditProject, type Project, type TexFile } from '../../shared/model'
-import { linePosition } from './focusPassage'
+import {
+  currentDraft,
+  paperTab,
+  type Draft,
+  type EditProject,
+  type Project,
+  type TexFile,
+} from '../../shared/model'
+import type { Hit } from '../workspace/find'
+import { revealTexPosition } from './focusPassage'
+import { writeTexPosition } from '../workspace/edits'
 import {
   addTexFiles,
   mainFile,
+  texCursor,
   readTexFiles,
   texExtensions,
   texFileList,
@@ -24,13 +36,21 @@ import {
   importTexProject,
 } from './texFiles'
 import { addManuscript } from './importText'
-import { referenceIndexForTex, type TexReference } from './texReferences'
+import { referenceIndexForTex, texPaperIndex, type TexReference } from './texReferences'
+import { canCite, insertTexCitation } from './texCitation'
+import { sourceView } from './texWriter'
 import './texFiles.css'
 
-type Position = { top: number; at?: number; end?: number }
-export function useTexFiles(d: Draft, openSource: (at?: number) => void, clear: () => void) {
+type Position = { top: number; at?: number; end?: number; backward?: boolean; modified?: number }
+export function useTexFiles(
+  d: Draft,
+  edit: EditProject,
+  openSource: (at?: number) => void,
+  clear: () => void,
+) {
   const [panel, setPanel] = useState<{ id: string; shown: boolean }>()
-  const [selected, select] = useState<{ id: string; name: string; offset?: number }>()
+  const [selected, select] = useState<{ id: string; name: string; offset?: number; length?: number }>()
+  const handled = useRef<typeof selected>(undefined)
   const holder = useRef<HTMLElement>(null)
   const positions = useRef(new Map<string, Position>())
   const last = useRef<{ id: string; key: string; index: number } | undefined>(undefined)
@@ -39,9 +59,9 @@ export function useTexFiles(d: Draft, openSource: (at?: number) => void, clear: 
     const index = prior?.id === d.id && prior.key === row.key ? (prior.index + 1) % row.uses.length : 0
     last.current = { id: d.id, key: row.key, index }
     const at = row.uses[index]
-    go(at.file, at.offset)
+    go(at.file, at.offset, at.length)
   }
-  const file = selected?.id === d.id ? d.texProject?.files.find((f) => f.name === selected.name) : undefined
+  const file = d.texProject?.files.find((f) => f.name === d.cursor?.tex?.name)
   const name = file?.name ?? mainFile(d)
   const shown = panel?.id === d.id ? panel.shown : !!d.texProject?.files.length
   const toggle = () => {
@@ -49,7 +69,7 @@ export function useTexFiles(d: Draft, openSource: (at?: number) => void, clear: 
       holder.current.closest('.scroller')?.scrollTo(0, 0)
     setPanel({ id: d.id, shown: !shown })
   }
-  function go(next: string, offset?: number) {
+  function go(next: string, offset?: number, length?: number) {
     const pane = holder.current?.closest<HTMLElement>('.scroller')
     const field = holder.current?.querySelector<HTMLTextAreaElement>('.tex-source')
     if (pane)
@@ -57,19 +77,35 @@ export function useTexFiles(d: Draft, openSource: (at?: number) => void, clear: 
         top: pane.scrollTop,
         at: field?.selectionStart,
         end: field?.selectionEnd,
+        backward: field?.selectionDirection === 'backward',
+        modified: d.modified,
       })
     clear()
     if (next === mainFile(d) && (offset !== undefined || d.texProject)) openSource(offset)
-    select({ id: d.id, name: next, offset })
+    const previous = positions.current.get(d.id + '/' + next)
+    const at = offset ?? previous?.at ?? 0
+    const end = offset === undefined && previous?.modified === d.modified ? previous?.end : undefined
+    edit(
+      writeTexPosition(
+        d.id,
+        texCursor(d, {
+          name: next,
+          offset: at,
+          ...(end && end > at && { end, backward: previous?.backward }),
+        }),
+      ),
+    )
+    select({ id: d.id, name: next, offset, length })
     if (holder.current && holder.current.clientWidth < 610) setPanel({ id: d.id, shown: false })
   }
   useLayoutEffect(() => {
-    if (!selected || selected.id !== d.id || selected.name !== name) return
+    if (!selected || selected === handled.current || selected.id !== d.id || selected.name !== name) return
+    handled.current = selected
     const pane = holder.current?.closest<HTMLElement>('.scroller')
     const field = holder.current?.querySelector<HTMLTextAreaElement>('.tex-source')
     if (!pane) return
     const previous = positions.current.get(d.id + '/' + name)
-    const at = selected.offset ?? previous?.at ?? 0
+    const at = Math.min(field?.value.length ?? 0, selected.offset ?? previous?.at ?? 0)
     if (field) {
       field.focus({ preventScroll: true })
       const target = field.value
@@ -77,24 +113,28 @@ export function useTexFiles(d: Draft, openSource: (at?: number) => void, clear: 
         .match(/^(?:@[a-z]+\s*[{(][^,\n]+|\\[a-zA-Z]+\*?(?:\[[^\]]*\]){0,2}\{[^{}]*\})/i)?.[0]
       field.setSelectionRange(
         at,
-        selected.offset === undefined ? (previous?.end ?? at) : at + (target?.length ?? 0),
+        selected.offset === undefined
+          ? previous?.modified === d.modified
+            ? (previous?.end ?? at)
+            : at
+          : at + (selected.length ?? target?.length ?? 0),
+        selected.offset === undefined && previous?.backward ? 'backward' : 'forward',
       )
     }
-    if (selected.offset !== undefined && field) {
-      const y = field.getBoundingClientRect().top - pane.getBoundingClientRect().top
-      pane.scrollTop += y + linePosition(field, at) - pane.clientHeight * 0.35
-    } else pane.scrollTop = previous?.top ?? 0
-  }, [selected, d.id, name])
+    if (selected.offset !== undefined && field) revealTexPosition(field, at)
+    else pane.scrollTop = previous?.top ?? 0
+  }, [selected, d.id, d.modified, name])
   return { holder, shown, toggle, name, file, go, locate }
 }
 type Props = {
   project: Project
   edit: EditProject
+  pick: (hit: Hit) => void
   nav: ReturnType<typeof useTexFiles>
   notify: (s: string) => void
 }
 
-export function TexFilePanel({ project, edit, nav, notify }: Props) {
+export function TexFilePanel({ project, edit, nav, notify, pick }: Props) {
   const d = currentDraft(project)
   const input = useRef<HTMLInputElement>(null)
   const [adding, add] = useState(false)
@@ -107,6 +147,7 @@ export function TexFilePanel({ project, edit, nav, notify }: Props) {
   const [removing, confirm] = useState<TexFile>()
   // Cursor and scroll changes should not reparse every chapter and bibliography.
   const { papers, removedPapers } = project
+  const library = useMemo(() => texPaperIndex(papers), [papers])
   const { id, title, blocks, tex, texProject, frozenPapers, versions } = d
   const deferred = useDeferredValue(
     useMemo(
@@ -115,8 +156,8 @@ export function TexFilePanel({ project, edit, nav, notify }: Props) {
     ),
   )
   const { entries, warnings } = useMemo(
-    () => referenceIndexForTex({ papers, removedPapers }, deferred),
-    [papers, removedPapers, deferred],
+    () => referenceIndexForTex({ papers, removedPapers }, deferred, false, library),
+    [papers, removedPapers, deferred, library],
   )
   const term = query.trim().toLowerCase()
   const filtered = useMemo(
@@ -128,6 +169,40 @@ export function TexFilePanel({ project, edit, nav, notify }: Props) {
         : entries,
     [term, entries],
   )
+  function original(entry: TexReference) {
+    // A deferred search result can still be visible while the .bib is being edited.
+    const fresh = referenceIndexForTex(project, d).entries.find(
+      (r) => r.file === entry.file && r.key === entry.key,
+    )
+    if (!fresh?.paperId || fresh.paperId !== entry.paperId) return notify('书目或原文已变化，请重新选择。')
+    pick({ tab: paperTab(fresh.paperId), title: fresh.title, category: '文献' })
+  }
+  function cite(entry: TexReference) {
+    const input = nav.holder.current?.querySelector<HTMLTextAreaElement>('.tex-source')
+    const view = input ? undefined : sourceView(project, d)
+    const block = view?.spans.find((s) => s.id === d.cursor?.blockId)
+    const position =
+      input?.selectionEnd ?? (block && d.cursor && block.start + (d.cursor.end ?? d.cursor.offset))
+    if (position === undefined) return notify('请先将光标放在正文中。')
+    const expected = input?.value ?? view!.text
+    const fileName = nav.name
+    try {
+      let cursor: number | undefined
+      edit((p) => {
+        if (p.draftId !== d.id || p.id !== project.id) return
+        cursor = insertTexCitation(p, currentDraft(p), {
+          fileName,
+          citationKey: entry.key,
+          entry,
+          expected,
+          position,
+        }).cursor
+      })
+      if (cursor !== undefined) nav.go(fileName, cursor, 0)
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '未能插入引用。')
+    }
+  }
   function append(files: TexFile[]) {
     let added = false
     try {
@@ -336,16 +411,36 @@ export function TexFilePanel({ project, edit, nav, notify }: Props) {
                   <span className="muted cut">{[r.year, r.authors].filter(Boolean).join(' · ')}</span>
                 )}
               </button>
-              {r.uses.length > 0 && (
-                <button
-                  className="tex-ref-use"
-                  aria-label={'定位引用 ' + r.key}
-                  onClick={() => nav.locate(r)}
-                >
-                  {r.uses.length}
-                  <ArrowUpRight />
-                </button>
-              )}
+              <div className="tex-ref-actions row">
+                {r.uses.length > 0 && (
+                  <button
+                    className="tex-ref-use"
+                    aria-label={'定位引用 ' + r.key}
+                    onClick={() => nav.locate(r)}
+                  >
+                    {r.uses.length}
+                    <ArrowUpRight />
+                  </button>
+                )}
+                {r.paperId && (
+                  <ToolbarIcon
+                    label={'打开原文 ' + r.key}
+                    title={
+                      r.matchedBy === 'source'
+                        ? '打开原文'
+                        : '打开原文 · ' + (r.matchedBy === 'doi' ? 'DOI 一致' : '题名和年份一致')
+                    }
+                    onClick={() => original(r)}
+                  >
+                    <FileSearch />
+                  </ToolbarIcon>
+                )}
+                {/\.tex$/i.test(nav.name) && canCite(r) && (
+                  <ToolbarIcon label={'插入引用 ' + r.key} onClick={() => cite(r)}>
+                    <Quote />
+                  </ToolbarIcon>
+                )}
+              </div>
             </div>
           ))}
           {filtered.length > limit && (

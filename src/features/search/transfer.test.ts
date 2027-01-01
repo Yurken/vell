@@ -42,8 +42,8 @@ describe('检索资料交接', () => {
     expect(select(row)).toMatchObject({ text: note.text, label: '笔记 · ' + note.title })
     expect(materialIssue(p, [select(row)])).toBeUndefined()
     const items = projectPassages(p, 'notes')
-    expect(lexical('ablation', items).map((r) => r.index)).toEqual([0])
-    expect(lexical('正文尾段', items)).toHaveLength(1)
+    expect(lexical('ablation', items).words).toEqual([0])
+    expect(lexical('正文尾段', items).words).toHaveLength(1)
     expect(items[0].material.text).toMatch(/^研究说明/)
     note.text = ''
     expect(find(p, 'ablation')).toMatchObject([{ noteId: note.id, title: note.title }])

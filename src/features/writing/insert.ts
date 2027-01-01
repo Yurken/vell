@@ -30,23 +30,18 @@ export type InsertItem = {
   extraSources?: Source[]
   noteId?: string
   runId?: string
+  // Local to the open preview. Edited paragraph text can differ from the original.
+  noteVersion?: string
+  runVersion?: string
   figure?: boolean
   label?: string
 }
-export type Insert = {
-  annotation?: Block['annotation']
+export type Insert = Omit<InsertItem, 'runId' | 'label'> & {
   projectId?: string
   fromAnswer?: boolean
   answerEvidence?: AnswerEvidence
-  image?: Attachment
   attachTo?: Block
-  web?: WebExcerpt
-  noteId?: string
   items?: InsertItem[]
-  figure?: boolean
-  text: string
-  source?: Source
-  extraSources?: Source[]
   run?: Run
   proposalId?: string
   draftId?: string
@@ -55,8 +50,8 @@ export type Insert = {
   reviewedText?: string
 }
 
-export function readyForDraft(p: Project, items: InsertItem[]) {
-  return items.length > 0 && items.every((item) => !!item.text.trim() && !insertIssue(p, item))
+export function readyForDraft(p: Project, items: InsertItem[], draft = currentDraft(p)) {
+  return items.length > 0 && items.every((item) => !!item.text.trim() && !insertIssue(p, item, draft))
 }
 export function applyInsert(p: Project, insert: Insert, after: string): boolean {
   if (insert.projectId && insert.projectId !== p.id) return false
@@ -66,7 +61,7 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
   const answer = checkAnswerEvidence(p, d, insert)
   if (answer?.issue || batchIssue(insert)) return false
   if (insert.attachTo) {
-    if (!canAttach(insert) || insert.attachTo.id !== after || insertIssue(p, insert)) return false
+    if (!canAttach(insert) || insert.attachTo.id !== after || insertIssue(p, insert, d)) return false
     if (insert.run) {
       if (!insert.draftId || insert.projectId !== p.id) return false
       return replaceCitations(p, d, insert.attachTo, insert.attachTo.extraSources ?? [], {
@@ -79,7 +74,7 @@ export function applyInsert(p: Project, insert: Insert, after: string): boolean 
     return replaceCitations(p, d, insert.attachTo, [...(insert.attachTo.extraSources ?? []), ...additions])
   }
   const items = insert.items ?? [{ ...insert, runId: insert.run?.id }]
-  if (at < 0 || !readyForDraft(p, items)) return false
+  if (at < 0 || !readyForDraft(p, items, d)) return false
   if (insert.proposalId) {
     const message = p.messages.find(
       (m) =>

@@ -41,6 +41,7 @@ export function currentTarget(p: Project, target?: Receipt['target']) {
   if (!target) return ''
   const groups: Record<string, [string, { id: string }[] | undefined]> = {
     noteId: ['note', p.notes],
+    memoryId: ['memory', p.assistantMemories],
     paperId: ['paper', p.papers],
     draftId: ['draft', p.drafts],
     planId: ['plan', p.plans],

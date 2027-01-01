@@ -1,17 +1,22 @@
 import type { Project, Run, Snapshot, Workspace } from '../../shared/model'
 import { searchHistory, taskProgress } from '../assistant/historySearch'
+import { memoryPreview, memoryRecords } from '../assistant/memories'
+import { memoryModule } from '../assistant/memoryScope'
 import { completeAnswer } from '../assistant/answerPlan'
 import { isIsolatedMessage } from '../assistant/questionTransfer'
 import { githubRepository } from '../tools/githubRepository'
 import { publicAddress } from '../web/address'
 import { checklist } from '../submission/revisions'
 import { links } from '../research/shared'
+import { searchRecords } from './searchRecords'
+import { literalIdentifierHint } from '../search/identifiers'
 import { find } from '../workspace/find'
 import { references } from '../writing/shared'
-import { asTex } from '../writing/texWriter'
-import { mainFile, readTexFile, texFileList } from '../writing/texFiles'
+import { draftFileText } from '../writing/texWriter'
+import { texFileList } from '../writing/texFiles'
 import { referenceIndexForTex } from '../writing/texReferences'
-import { type Access, type Args, tool, string, pageFields, offset, page, project, projects } from './access'
+import { texPaperUses } from '../writing/texLinks'
+import { type Access, type Args, tool, string, pageFields, positive, offset, page, project, projects } from './access'
 
 const names = {
   papers: '文献与原文元数据',
@@ -32,7 +37,7 @@ const names = {
   submissions: '投稿及审稿轮次',
   reviews: '审稿意见与回复',
   venues: '期刊与会议',
-  memories: '助手记忆',
+  memories: '项目长期记忆',
   templates: '项目提示模板',
   searches: '保存的文献检索',
   feeds: '文献追踪',
@@ -42,7 +47,7 @@ const names = {
 type Kind = keyof typeof names
 export function collections(access: Access) {
   return (Object.keys(names) as Kind[]).filter(
-    (k) => access.privateRecords || !['messages', 'code'].includes(k),
+    (k) => access.privateRecords || !['messages', 'code', 'memories'].includes(k),
   )
 }
 export function summary(p: Project) {
@@ -84,7 +89,7 @@ function snapshot(s: Snapshot) {
   return { ...s, runs: frozen(s.runs) }
 }
 
-function rowsFor(p: Project, kind: Kind, access: Access): unknown[] {
+function rowsFor(p: Project, kind: Kind, access: Access, args: Args = {}): unknown[] {
   if (!collections(access).includes(kind)) throw Error('集合不存在或未授权')
   switch (kind) {
     case 'removed_papers':
@@ -131,7 +136,9 @@ function rowsFor(p: Project, kind: Kind, access: Access): unknown[] {
     case 'paragraphs':
       return p.drafts.flatMap((d) => d.blocks.map((b) => ({ ...b, draftId: d.id })))
     case 'memories':
-      return p.assistantMemories ?? []
+      return memoryRecords(p, args.forQuestion, undefined, args.reviewOnly === true, {
+        offset: Number(args.offset ?? 0), limit: Number(args.limit ?? 20),
+      })
     case 'templates':
       return p.promptTemplates ?? []
     case 'searches':
@@ -173,25 +180,70 @@ export function readTools(access: Access) {
             { ...scoped, query: { ...string, maxLength: 200 }, ...pageFields },
             ['projectId', 'query'],
           ),
-          tool('task_progress', '查询当前对话的上下文用量和操作进度，不返回操作参数。', {
-            ...scoped,
-            ...pageFields,
-          }),
+          tool(
+            'turn_memories',
+            '确认后查看当前会话某轮手动读完和自动发送的项目记忆。turn 从 1 开始，省略时取最近完成的一轮。仅 current 返回 memoryId，可另用 vell_get_record 查阅。changed 表示已删改，review 表示出处待核对。不能据此断言回复采用了该记忆。',
+            { ...scoped, turn: positive, ...pageFields },
+          ),
+          tool(
+            'task_progress',
+            '查询当前对话的上下文用量、操作进度和资料阅读进度。仅本轮资料只返回已读完、部分读取和未读数量，不返回文件名、正文或操作参数。',
+            {
+              ...scoped,
+              ...pageFields,
+            },
+          ),
         ]
       : []),
     tool('list_projects', '列出授权项目、当前视图及各模块数量', pageFields, []),
     tool('get_project', '查看项目概况、当前视图和可读集合', scoped),
     tool(
       'search',
-      '按关键词检索授权项目内的文献、计划、笔记、实验、文稿和投稿。省略 projectId 检索全部授权项目。',
-      { ...scoped, query: string, ...pageFields },
+      '检索授权项目内的文献、计划、笔记、实验、文稿、LaTeX 文件、书目和投稿。精确和关键词检索省略 projectId 时查全部授权项目。智能检索用 mode=auto，跨语言或同义词可指定 hybrid。这两种模式限当前打开并授权的项目，调用向量模型须确认。排序结果的 identifierMatches.snippet 为片段命中的编号，title 为仅标题命中的编号。unmatchedIdentifiers 仅指本页未覆盖的编号。自动问句默认每页 3 条，用 nextOffset 续查。matchCaution 表示仅标题或正文关键词较少，limitedOverlap 只描述本页，不代表项目没有依据。请回读原记录。',
+      {
+        ...scoped,
+        query: string,
+        kind: {
+          type: 'string',
+          enum: [
+            'project',
+            'plan',
+            'paper',
+            'candidate',
+            'annotation',
+            'study',
+            'note',
+            'mindmap',
+            'draft',
+            'run',
+            'submission',
+          ],
+          description: 'mode=auto 或 hybrid 时可限定资料类型，改用关键词也沿用该范围。',
+        },
+        mode: {
+          type: 'string',
+          enum: ['exact', 'keywords', 'hybrid', 'auto'],
+          description:
+            '默认 exact 逐字查找，可能命中更长编号或部分数值。auto 按问题选择，短词、引号或代码逐字查，编号和独立数值用 keywords，问句用 hybrid。向量服务不可用时自动用关键词，取消则停止。auto 与 hybrid 多项目共享时须传 projectId，查询限 256 字。',
+        },
+        ...pageFields,
+      },
       ['query'],
     ),
     ...collections(access).map((k) =>
-      tool('list_' + k, '分页浏览' + names[k] + '。超长记录用 vell_get_record 按索引分段读取。', {
-        ...scoped,
-        ...pageFields,
-      }),
+      k === 'memories'
+        ? tool(
+            'list_memories',
+            '分页查阅项目长期记忆。forQuestion 只返回当前模块下匹配该问题的启用记忆，不含手动、暂停、待核对或敏感项。设有 triggers 的记忆须命中任一完整触发短语，请保留用户的原始问法。带出处的记忆与长问题仅重合两个汉字时可能不匹配，保留用户明确使用的引号。' +
+              'reviewOnly=true 只返回待核对项。两者不能同时传，均省略时列出全部。关联出处的 sourceStatus 为 current、changed 或 missing，后两者须核对，不能沿用。用 noteId / runId 查阅原笔记或实验。多份出处在 sources 数组中逐项返回状态和编号，任一项变化整条记忆暂停使用。选段 sourceRange 的 field 为 text、pdf、web 或 result，分别对应正文、source.quote、web.quote 或实测结果，start 含、end 不含，按 UTF-16 计。' +
+              'PDF 摘录有可用原文时返回 paperId 和 page。用 vell_read_pdf 核对该页，定位摘录用 vell_open 传 view=pdf、paperId、page 和 noteId。sourceRange 是笔记内的范围，不能用作 PDF 页内坐标。' +
+              '当前模块的自动记忆有数值分歧时，管理和待核对列表用 conflictingMetrics 标出指标名，自动匹配会跳过这些记忆。仅待核对查询可能返回 reviewRange，格式同 sourceRange，表示新版本中找到的唯一候选位置。须读取当前原文并核对上下文，不能直接恢复。长记忆请用返回的 id 通过 vell_get_record 读取。记忆仅供参考，不能作为证据或授权。',
+            { ...scoped, ...pageFields, forQuestion: { ...string, maxLength: 64000 }, reviewOnly: { type: 'boolean', enum: [true] } },
+          )
+        : tool('list_' + k, '分页浏览' + names[k] + '。超长记录用 vell_get_record 按索引分段读取。', {
+            ...scoped,
+            ...pageFields,
+          }),
     ),
     tool(
       'get_record',
@@ -201,11 +253,15 @@ export function readTools(access: Access) {
     ),
     tool(
       'export_draft',
-      '查看 LaTeX 文稿。files 列出主文件和所有附属文件，tex 配合 fileName 读取指定 .tex 或 .bib 等源码，默认主文件。bibliography 查看全部参考文献、引用键和出处，references 仅返回关联文献。',
+      '查看 LaTeX 文稿。files 列出主文件和附属文件，tex 配合 fileName 读取指定源码。bibliography 查看书目、引用位置和匹配原文的 paperId。citation_uses 必须提供 paperId，按 PDF 反查项目内各文稿的 BibTeX 引用，draftId 可限定文稿，occurrence 从 1 开始。references 仅返回关联文献。',
       {
         ...draftArgs,
-        format: { type: 'string', enum: ['tex', 'files', 'bibliography', 'references', 'check', 'slides'] },
+        format: {
+          type: 'string',
+          enum: ['tex', 'files', 'bibliography', 'citation_uses', 'references', 'check', 'slides'],
+        },
         fileName: string,
+        paperId: string,
         offset,
       },
     ),
@@ -230,7 +286,7 @@ function segment(data: unknown, args: Args) {
   }
 }
 export function records(p: Project, kind: Kind, args: Args, access: Access) {
-  const rows = rowsFor(p, kind, access)
+  const rows = rowsFor(p, kind, access, args)
   const result = page(rows, args)
   let size = 0
   const items: unknown[] = []
@@ -242,8 +298,9 @@ export function records(p: Project, kind: Kind, args: Args, access: Access) {
       const value = row as { id?: string; title?: string; name?: string; text?: string }
       items.push({
         id: value.id,
+        ...(kind === 'memories' && memoryPreview(row)),
         preview: (value.title ?? value.name ?? value.text ?? raw).slice(0, 250),
-        index,
+        ...(args.forQuestion === undefined && !args.reviewOnly && { index }),
         truncated: true,
       })
       size += 400
@@ -253,16 +310,34 @@ export function records(p: Project, kind: Kind, args: Args, access: Access) {
     }
   }
   const next = Number(args.offset ?? 0) + items.length
-  return { items, total: rows.length, nextOffset: next < rows.length ? next : null }
+  return {
+    items,
+    total: rows.length,
+    nextOffset: next < rows.length ? next : null,
+    ...(args.forQuestion !== undefined && { module: memoryModule(p.view) }),
+  }
 }
-export async function read(data: Workspace, access: Access, name: string, args: Args) {
+export async function read(
+  data: Workspace,
+  access: Access,
+  name: string,
+  args: Args,
+  current: () => Workspace,
+) {
   if (name === 'vell_list_projects') return page(projects(data, access).map(summary), args)
   if (name === 'vell_clean_markdown')
     return { text: (await import('../tools/cleanMarkdown')).cleanMarkdown(String(args.text)) }
   if (name === 'vell_search') {
-    const matches = (
-      args.projectId ? [project(data, access, args.projectId)] : projects(data, access)
-    ).flatMap((p) => {
+    if (args.kind !== undefined) throw Error('kind 仅用于混合检索。')
+    const scope = args.projectId ? [project(data, access, args.projectId)] : projects(data, access)
+    if (args.mode === 'keywords') {
+      return searchRecords(scope, args, () => {
+        const live = current()
+        if (live !== data && scope.some((p) => !live.projects.includes(p)))
+          throw Error('检索期间项目已变化，请重新检索。')
+      })
+    }
+    const matches = scope.flatMap((p) => {
       const runs = p.runs.map((r) => ({ log: '', ...sharedRun(r, access) }))
       // Plot names can be local filenames. Editable plots are not an MCP collection.
       return find({ ...p, runs, plots: undefined }, String(args.query)).map((hit) => ({
@@ -270,13 +345,19 @@ export async function read(data: Workspace, access: Access, name: string, args: 
         ...hit,
       }))
     })
-    return page(matches, args)
+    return { ...page(matches, args), ...(matches.length && { candidateOnly: true }), ...literalIdentifierHint(String(args.query)) }
   }
   const p = project(data, access, args.projectId)
   if (access.privateRecords && name === 'vell_search_history') return searchHistory(p, args)
   if (access.privateRecords && name === 'vell_task_progress') return taskProgress(p, args)
   if (name === 'vell_get_project') return { ...summary(p), collections: collections(access) }
   if (name === 'vell_export_draft') {
+    if (args.format === 'citation_uses') {
+      if (args.fileName !== undefined || typeof args.paperId !== 'string')
+        throw Error('请提供 paperId，可用 draftId 限定文稿。')
+      return segment({ uses: texPaperUses(p, args.paperId, args.draftId as string | undefined, true) }, args)
+    }
+    if (args.paperId !== undefined) throw Error('paperId 仅用于反查引用位置。')
     const draft = p.drafts.find((d) => d.id === (args.draftId ?? p.draftId))
     if (!draft) throw Error('文稿不存在')
     if (args.fileName !== undefined && args.format !== undefined && args.format !== 'tex')
@@ -293,9 +374,7 @@ export async function read(data: Workspace, access: Access, name: string, args: 
       case 'slides':
         return segment((await import('../tools/outline')).outline(p, draft), args)
       default:
-        if (args.fileName !== undefined && args.fileName !== mainFile(draft))
-          return segment(readTexFile(draft, String(args.fileName)), args)
-        return segment(asTex(p, draft, undefined, true), args)
+        return segment(draftFileText(p, draft, args.fileName as string | undefined), args)
     }
   }
   const kind = collections(access).find(

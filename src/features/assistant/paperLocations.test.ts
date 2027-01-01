@@ -35,6 +35,17 @@ it('当前页和选区仅传位置，读取选区不扩大为整页', () => {
   expect(readLocation(full.locations, { id: 'L1' }).result.text).toBe(page.text)
 })
 
+it('混选文字、图片和 PDF 时，阅读进度对应原始选择位置，图片不计入工具读取', () => {
+  const { project } = fixture()
+  const { order } = locatePapers(project, [
+    { id: 'a', label: '方法.tex', text: '正文' },
+    { id: 'b', label: '图.png', text: '', image: 'image' },
+    { id: 'c', label: '附录.pdf', text: '附录', pdfPage: 3, external: true },
+    { id: 'd', label: '文献.bib', text: '参考文献' },
+  ])
+  expect(order).toEqual([2, 0, 3])
+})
+
 it('手动选择的项目与临时 PDF 按选择顺序编号，临时文件不伪造项目引用', () => {
   const { project, paper } = fixture()
   const study = ['首页正文', '第二页正文'].map((text, i) => ({

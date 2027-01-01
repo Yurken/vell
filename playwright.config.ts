@@ -1,5 +1,12 @@
 import { defineConfig } from '@playwright/test'
 const baseURL = process.env.VELL_TEST_URL || 'http://localhost:1420'
+// WebKit trace screenshots can exhaust WindowServer while the display sleeps (microsoft/playwright#43066).
+// Workers reload this config without the runner's --browser argument, so pass the decision to them.
+const includesWebKit = process.argv.some((arg, i) =>
+  /^--browser=(webkit|all)$/i.test(arg) || (arg === '--browser' && /^(webkit|all)$/i.test(process.argv[i + 1])),
+)
+if (process.platform === 'darwin' && includesWebKit) process.env.VELL_DISABLE_TRACE_SCREENSHOTS = '1'
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 40000,
@@ -16,7 +23,7 @@ export default defineConfig({
     },
     viewport: { width: 1440, height: 900 },
     screenshot: 'only-on-failure',
-    trace: 'retain-on-failure',
+    trace: { mode: 'retain-on-failure', screenshots: process.env.VELL_DISABLE_TRACE_SCREENSHOTS !== '1' },
   },
   webServer: process.env.VELL_TEST_URL
     ? undefined

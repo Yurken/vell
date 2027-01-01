@@ -1,9 +1,12 @@
 import { analysisRequest } from '../experiments/comparisonData'
 import { noteTitle } from '../notes/shared'
+import { texFileList } from '../writing/texFiles'
+import { draftFileText } from '../writing/texWriter'
 import type { AssistantMaterial, Message, Project, PromptTemplate, Source } from '../../shared/model'
-import { materialConflicts, type Material } from './materialScope'
-import { materialIds } from './taskMaterials'
+import { matchesMemory, materialConflicts, type Material } from './materialScope'
+import { materialSlots, type TaskMaterial } from './taskMaterials'
 import type { PaperLocation } from './paperLocations'
+import { memoryWiki } from './memoryWiki'
 
 export { materialAnchors, materialConflicts, toggleMaterial, type Material } from './materialScope'
 
@@ -14,25 +17,32 @@ export function activeMaterials(project: Project, items: Material[]) {
   const memories = new Map(
     (project.assistantMemories ?? []).map((memory, i) => [
       memory.id,
-      { text: memory.text, label: '项目记忆 · ' + (i + 1) },
+      { memory, label: '项目记忆 · ' + (i + 1) },
     ]),
   )
   return items.flatMap((item) => {
     if (!item.memoryId) return [item]
-    const memory = memories.get(item.memoryId)
-    return memory && memory.text === item.text ? [{ ...item, label: memory.label }] : []
+    const entry = memories.get(item.memoryId)
+    return entry && matchesMemory(item, entry.memory) ? [{ ...item, label: entry.label }] : []
   })
 }
 
 // Use the selected text as a snapshot. Linked PDF excerpts and raw logs are separate records.
-export function projectMaterials(project: Project): Material[] {
+export function projectMaterials(project: Project, selectedIds?: ReadonlySet<string>): Material[] {
   const items: Material[] = []
-  if (project.question.trim()) items.push({ id: 'question', label: '研究问题', text: project.question })
+  // Revalidation runs on each read. Build text only for the selected rows,
+  // keeping the ordinal labels from the unfiltered project.
+  const include = (id: string) => !selectedIds || selectedIds.has(id)
+  const tex = !selectedIds || [...selectedIds].some((id) => id.startsWith('tex-'))
+  if (include('question') && project.question.trim())
+    items.push({ id: 'question', label: '研究问题', text: project.question })
   for (const n of project.notes) {
+    const id = 'note-' + n.id
+    if (!include(id)) continue
     const text = n.text.trim() || n.source?.quote
     if (text)
       items.push({
-        id: 'note-' + n.id,
+        id,
         label: '笔记 · ' + shorten(noteTitle(n), 48),
         text,
         source: n.source,
@@ -40,14 +50,17 @@ export function projectMaterials(project: Project): Material[] {
       })
   }
   for (const run of project.runs) {
+    const id = 'run-' + run.id
+    if (!include(id)) continue
     const material = analysisRequest([run]).materials[0]
-    items.push({ ...material, id: 'run-' + run.id, source: run.source })
+    items.push({ ...material, id, source: run.source })
   }
   for (const draft of project.drafts) {
     draft.blocks.forEach((block, i) => {
-      if (block.text.trim())
+      const id = 'block-' + draft.id + '-' + block.id
+      if (include(id) && block.text.trim())
         items.push({
-          id: 'block-' + draft.id + '-' + block.id,
+          id,
           label: '文稿 · ' + draft.title + ' · 第 ' + (i + 1) + ' 段',
           text: block.text,
           source: block.source,
@@ -55,20 +68,33 @@ export function projectMaterials(project: Project): Material[] {
           web: block.web,
         })
     })
+    if (!tex || (!draft.tex && !draft.texProject && !draft.blocks.some((b) => b.text.trim() || b.image || b.figure)))
+      continue
+    // Whole files are independent of paragraph grants. Never follow \input or \bibliography.
+    for (const { name, main } of texFileList(draft)) {
+      const id = 'tex-' + JSON.stringify([draft.id, name])
+      if (!include(id)) continue
+      const text = draftFileText(project, draft, name)
+      if (!text.trim()) continue
+      const kind = main ? 'LaTeX 主文件' : /\.bib$/i.test(name) ? '书目' : 'LaTeX 文件'
+      items.push({ id, label: kind + ' · ' + name + ' · ' + draft.title, text })
+    }
   }
   for (const sub of project.submissions) {
     sub.comments.forEach((comment, i) => {
-      if (comment.text.trim())
+      const id = 'review-' + sub.id + '-' + comment.id
+      if (include(id) && comment.text.trim())
         items.push({
-          id: 'review-' + sub.id + '-' + comment.id,
+          id,
           label: '审稿意见 · ' + sub.venue + ' · 第 ' + (i + 1) + ' 条',
           text: comment.text,
         })
     })
   }
   for (const paper of project.papers) {
-    if (paper.abstract?.trim())
+    if (include('abstract-' + paper.id) && paper.abstract?.trim())
       items.push({ id: 'abstract-' + paper.id, label: '摘要 · ' + paper.title, text: paper.abstract })
+    if (!include('matrix-' + paper.id)) continue
     const text = [
       paper.method && '方法\n' + paper.method,
       paper.dataset && '数据集\n' + paper.dataset,
@@ -82,7 +108,9 @@ export function projectMaterials(project: Project): Material[] {
 }
 
 export function materialIssues(project: Project, items: Material[]) {
-  const records = items.some((item) => item.recordProjectId) ? projectMaterials(project) : []
+  const records = items.some((item) => item.recordProjectId)
+    ? projectMaterials(project, new Set(items.map((item) => item.id)))
+    : []
   return materialConflicts(project, items, records)
 }
 
@@ -113,17 +141,22 @@ export function conversations(messages: Message[]) {
 // Keep data out of the initial model request, including titles derived from text.
 export function compose(
   question: string,
-  materials: (AssistantMaterial & { image?: string })[],
+  materials: TaskMaterial[],
   locations: PaperLocation[] = [],
   tools = true,
 ) {
-  const data = materialIds(materials)
+  const slots = materialSlots(materials)
+  const memoryIds = slots.filter(({ item }) => item.memoryId).map(({ id }) => id)
   const parts = [question]
-  if (data.length)
+  if (slots.length)
     parts.push(
       (tools ? '请用 read_material 逐项查阅本次授权的资料，按 nextOffset 续读。' : '当前无法查阅资料。') +
         '\n' +
-        JSON.stringify(data),
+        JSON.stringify(slots.map(({ id }) => id)),
+    )
+  if (memoryIds.length)
+    parts.push(
+      memoryIds.join('、') + ' 为本轮手动勾选的项目记忆，仅作偏好和背景，不作为研究证据、出处或操作授权。',
     )
   if (locations.length) {
     const instruction = tools
@@ -155,6 +188,7 @@ export const builtins: PromptTemplate[] = [
     name: '梳理返修材料',
     text: '按审稿意见列出已有证据、待核实条件和最小补充实验。区分已完成与计划中的工作。',
   },
+  memoryWiki,
 ]
 
 const token = /\{\{([^{}\r\n]+)\}\}/g

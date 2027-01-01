@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { PromptTemplate } from '../../shared/model'
 import { renderTemplate, variables } from './shared'
+import { maxWikiScope, memoryWiki } from './memoryWiki'
 import { type Skill, type Destination, usedName, validSkill } from './skills'
 
 type FillProps = {
@@ -8,16 +9,19 @@ type FillProps = {
   repeat: boolean
   canExecute: boolean
   instruction?: string
+  wikiIssue?: string
   apply: (text: string, repeat: boolean, execute: boolean) => void
 }
 
-export function FillSkill({ item, repeat, apply, canExecute, instruction }: FillProps) {
+export function FillSkill({ item, repeat, apply, canExecute, instruction, wikiIssue }: FillProps) {
   const template = item.template
+  const wiki = template === memoryWiki
+  const direct = canExecute && !wiki
   const [values, setValues] = useState(new Map<string, string>())
   const [again, setAgain] = useState(repeat)
   const fields = variables(template.text)
   const rendered = renderTemplate(template.text, values)
-  const task = instruction?.trim() ? instruction.trimEnd() + '\n\n' + rendered : rendered
+  const task = !wiki && instruction?.trim() ? instruction.trimEnd() + '\n\n' + rendered : rendered
   const invalid =
     !!template.disabled || fields.some((field) => !values.get(field)?.trim()) || task.length > 64000
   return (
@@ -29,6 +33,9 @@ export function FillSkill({ item, repeat, apply, canExecute, instruction }: Fill
             <input
               className="field"
               data-focus={index === 0 || undefined}
+              autoFocus={wiki && index === 0}
+              placeholder={wiki ? '如 R28 的训练设置和实测结果' : undefined}
+              maxLength={wiki ? maxWikiScope : undefined}
               value={values.get(field) ?? ''}
               onChange={(e) => setValues(new Map(values).set(field, e.target.value))}
             />
@@ -42,19 +49,23 @@ export function FillSkill({ item, repeat, apply, canExecute, instruction }: Fill
         </p>
       )}
       <div className="row between wrap">
-        <label className="row">
-          <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />
-          在本次会话中连续使用
-        </label>
+        {wiki ? (
+          <span className="hint">{wikiIssue ?? '先编辑草稿，发送后逐条确认。'}</span>
+        ) : (
+          <label className="row">
+            <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />
+            在本次会话中连续使用
+          </label>
+        )}
         <div className="row">
           <button
-            className={canExecute ? 'btn' : 'btn primary'}
-            disabled={invalid}
+            className={direct ? 'btn' : 'btn primary'}
+            disabled={invalid || (wiki && !!wikiIssue)}
             onClick={() => apply(rendered, again, false)}
           >
             编辑任务说明
           </button>
-          {canExecute && (
+          {direct && (
             <button className="btn primary" disabled={invalid} onClick={() => apply(rendered, again, true)}>
               执行技能
             </button>

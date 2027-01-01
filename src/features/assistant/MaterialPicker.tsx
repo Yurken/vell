@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Run } from '../../shared/model'
 import type { Material } from './materialScope'
+import { shorten } from './shared'
 import { filterPicker, pickerOptions, pickerRows } from './materialPickerRows'
 import { useMaterialCursor } from './useMaterialCursor'
 
@@ -26,7 +27,7 @@ export function MaterialPicker({ items, runs, selected, issues, toggle, shown }:
         type="search"
         data-focus
         aria-label="查找项目资料"
-        placeholder="查找笔记、实验、段落或审稿意见"
+        placeholder="查找笔记、实验、文稿、书目或审稿意见"
         value={query}
         ref={cursor.search}
         aria-controls={cursor.listId}
@@ -64,7 +65,7 @@ export function MaterialPicker({ items, runs, selected, issues, toggle, shown }:
                 {row.label}
                 {row.stale && ' · 已变更'}
               </span>
-              <span className="muted cut">{row.item.text}</span>
+              <span className="muted cut">{shorten(row.item.text, 240)}</span>
             </span>
           </label>
         ))}

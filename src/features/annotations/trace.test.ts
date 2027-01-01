@@ -47,6 +47,17 @@ function adoption(item: Passage) {
   return linkForHit(item.hit, item.material.text, item.id)
 }
 
+test('检索切分避开编号时，标注已有选段仍按原始坐标回查', () => {
+  const { a, p, mark, from, link } = sample()
+  mark.note = '文'.repeat(454) + 'TKG-420 原始标注'
+  const original = { ...link('note', mark.note.slice(0, 460)), start: 0 }
+  expect(from(original)).toMatchObject({ status: 'same', text: original.text })
+  const rows = vectorCorpus(p, 'papers', [], a.id).filter((r) => r.hit.annotationField === 'note')
+  expect(rows[1].material.text).toBe('TKG-420 原始标注')
+  expect(from({ ...original, text: original.text.slice(0, -1) })).toMatchObject({ status: 'partial' })
+  for (const row of rows) expect(from(adoption(row))).toMatchObject({ status: 'same' })
+})
+
 test('原文、备注与带题注的摘录各自核对，不受用户在文稿的改写影响', () => {
   const { p, mark, original, link, from } = sample()
   expect(from()).toBeUndefined()

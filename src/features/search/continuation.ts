@@ -2,16 +2,20 @@ import type { Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { cacheEpoch } from './cache'
 import type { Passage, Scope } from './corpus'
+import type { IdentifierMatches } from './identifiers'
+import type { Overlap } from './overlap'
 import type { Ranked } from './ranking'
 import { resolvePassages } from './resolvePassages'
 
-export type Result = { hit: Hit; item?: Passage; match?: string }
+export type Result = Overlap & { hit: Hit; item?: Passage; match?: string; identifierMatches?: IdentifierMatches }
 export type SearchState = {
   q: string
   scope: Scope
   include: boolean
   selected: string
   advanced: boolean
+  smart?: boolean
+  literalOnly?: boolean
   paused: boolean
   expanded?: Passage
   visited?: Passage
@@ -43,6 +47,7 @@ export function resultKey({ hit, item }: Result) {
       hit.tab,
       hit.tool,
       hit.passage?.blockId,
+      hit.texMatch,
       hit.studyId,
       hit.attachmentId,
       hit.noteId,
@@ -67,13 +72,25 @@ export function resumeSearch(project: Project) {
   if (!saved || saved.epoch !== cacheEpoch()) return
   const resolve = resolvePassages(project)
   const picked = saved.picked.flatMap((item) => resolve(item) ?? [])
-  const ranked = saved.ranked?.flatMap((item) => {
+  // A renamed experiment or note can change the identifier of an unchanged
+  // excerpt. Do not restore its old ranking or navigate to it on Enter.
+  const resolveResult = (item: Passage) => {
     const next = resolve(item)
+    if (
+      saved.ranked &&
+      next &&
+      (item.searchTitle !== next.searchTitle || item.identifierTitle !== next.identifierTitle)
+    )
+      return
+    return next
+  }
+  const ranked = saved.ranked?.flatMap((item) => {
+    const next = resolveResult(item)
     return next ? [{ ...next, match: item.match }] : []
   })
   const removed = !!saved.selected && !project.papers.some((p) => p.id === saved.selected)
-  const visited = saved.visited && resolve(saved.visited)
-  const expanded = saved.expanded && resolve(saved.expanded)
+  const visited = saved.visited && resolveResult(saved.visited)
+  const expanded = saved.expanded && resolveResult(saved.expanded)
   return {
     ...saved,
     include: !removed && !!project.papers.length && saved.include,

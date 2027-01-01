@@ -108,6 +108,10 @@ fn definition(name: &str, description: &str, required: &[&str], optional: &[&str
     });
     for &key in required.iter().chain(optional) {
         properties[key] = match key {
+            "mode" => json!({"type":"string","enum":["exact","keywords","hybrid","auto"],
+                "description":"默认 auto 智能检索。短词、整句加引号或代码用 exact 逐字查找，编号和单个数值用 keywords，保留精度与百分号。自然语言问句用 hybrid，调用本机向量服务前需确认，不可用时用关键词，取消时停止。查询限 256 字。"}),
+            "limit" => json!({"type":"integer","minimum":1,"maximum":12,
+                "description":"每页 1 到 12 条，可省略。需要更多时用 nextOffset 续查。"}),
             "page" => json!({"type":"integer","minimum":1}),
             "kind" => json!({"type":"string","enum":["all","project","plan","paper","candidate",
                 "annotation","study","note","mindmap","plot","draft","run","code","venue","submission"]}),
@@ -230,9 +234,9 @@ pub(super) fn attach(
     );
     add(
         "search_project",
-        "在当前项目记录的标题与正文中按关键词检索，返回编号及匹配片段。PDF 正文请另用 search_paper。",
+        "检索当前项目的标题与正文。按 id 和 offset 用 read_project 核对原文。排序结果的 identifierMatches 区分片段和标题命中，unmatchedIdentifiers 仅指本页未匹配的编号。自动问句默认每页 3 条。matchCaution 提醒正文关键词较少，limitedOverlap 只描述本页。PDF 正文请另用 search_paper。",
         &["query"],
-        &["kind"],
+        &["kind", "mode", "limit"],
     );
     add(
         "read_project",

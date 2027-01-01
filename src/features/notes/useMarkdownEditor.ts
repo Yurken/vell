@@ -16,7 +16,7 @@ import { liveBlocks } from './liveBlocks'
 import { noteLanguage } from './noteLanguage'
 import type { NotesProps } from './shared'
 
-type Props = Pick<NotesProps, 'project' | 'edit' | 'notify'> & {
+type Props = Pick<NotesProps, 'project' | 'edit' | 'notify' | 'noteTarget' | 'consumedNoteTarget'> & {
   note: Note
   index: NoteIndex
   focus: boolean
@@ -183,7 +183,7 @@ export function useMarkdownEditor(props: Props) {
     })
     parent.editorView = view
     if (initial.focus && !document.querySelector('dialog[open]')) view.focus()
-    if (top) restoreScroll(view, top)
+    if (top && initial.noteTarget?.id !== initial.note.id) restoreScroll(view, top)
     return () => {
       delete parent.editorView
       view.destroy()
@@ -201,6 +201,24 @@ export function useMarkdownEditor(props: Props) {
     })
     view.scrollDOM.scrollTop = 0
   }, [note.text])
+
+  const { noteTarget, consumedNoteTarget } = props
+  useLayoutEffect(() => {
+    if (!noteTarget) return
+    const view = host.current?.editorView
+    const { id, start, quote } = noteTarget
+    consumedNoteTarget?.()
+    if (!view || id !== note.id || !quote || !note.text.startsWith(quote, start)) return
+    // CodeMirror treats a CRLF pair as one character. Project ranges refer
+    // to the unmodified source string, including its original line endings.
+    const anchor = note.text.slice(0, start).replace(/\r\n/g, '\n').length
+    const head = anchor + quote.replace(/\r\n/g, '\n').length
+    view.dispatch({
+      selection: { anchor, head },
+      effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+    })
+    if (!document.querySelector('dialog[open]')) view.focus()
+  }, [noteTarget, consumedNoteTarget, note.id, note.text])
 
   useLayoutEffect(() => {
     const view = host.current?.editorView

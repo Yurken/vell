@@ -216,8 +216,11 @@ export function LiveDrawing({
       tabIndex={0}
       onKeyDown={(e) => {
         if ((e.target as Element).closest('input,select') || e.nativeEvent.isComposing) return
-        if (e.key === 'Escape') finish()
-        else if (e.key === ' ' && e.target === e.currentTarget) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          if (!e.repeat) finish()
+        } else if (e.key === ' ' && e.target === e.currentTarget) {
           e.preventDefault()
           togglePause()
         }

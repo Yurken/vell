@@ -1,6 +1,7 @@
 import { duplicateRunNames } from '../experiments/runNames'
 import { paperTab, type Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
+import { texRecords } from './texSearch'
 import { annotationRecords } from './annotationSearch'
 
 type Record = {
@@ -68,6 +69,7 @@ export function* workspaceRecords(project: Project, namesOnly: boolean): Generat
   }
   for (const d of project.drafts) {
     yield { id: 'draft:' + d.id, title: d.title, hit: { category: '文稿', tab: 'write', draftId: d.id } }
+    yield* texRecords(d)
     for (const b of d.blocks) {
       yield {
         id: 'block:' + d.id + ':' + b.id,

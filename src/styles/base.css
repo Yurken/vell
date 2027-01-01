@@ -586,6 +586,11 @@ dialog {
   border-radius: 16px;
   box-shadow: 0 18px 52px #10182826, 0 2px 8px #1018280a;
 }
+/* WebKit can return focus to the outer dialog after closing a nested editor. */
+dialog:focus-visible {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
+}
 dialog.compact-dialog {
   width: min(356px, 94vw);
 }
@@ -607,9 +612,13 @@ dialog::backdrop {
     z-index: -1;
     pointer-events: none;
     border-radius: inherit;
-    background: color-mix(in srgb, var(--base) 87%, transparent);
+    /* Keep text underneath illegible even when the WebView skips compositing the blur. */
+    background: color-mix(in srgb, var(--base) 97%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(120%);
     backdrop-filter: blur(24px) saturate(120%);
+  }
+  dialog dialog:has(> .modal)::before {
+    background: var(--base);
   }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {

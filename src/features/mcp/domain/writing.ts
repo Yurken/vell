@@ -2,6 +2,7 @@ import { texManuscript } from '../../writing/importTex'
 import { reviseSource } from '../../writing/texChanges'
 import { renameSource } from '../../writing/sourceDocument'
 import { updateTexFile } from '../../writing/texFiles'
+import { insertTexCitation } from '../../writing/texCitation'
 import { importedDraft } from '../../writing/importText'
 import { newDraft } from '../../../shared/model'
 import { hasResult } from '../../experiments/comparisonData'
@@ -12,6 +13,20 @@ import { restoreDraft, setBlockText, snapshot } from '../../writing/shared'
 import { check, find, id, optionalText, source, text, tool, verifySource, yesNo } from './fields'
 
 export const writingTools = [
+  tool(
+    'insert_tex_citation',
+    '在 LaTeX 主文件或章节插入引用。先用 vell_export_draft 的 bibliography 和 tex 核对书目与文件。afterText 为文件中只出现一次的原文，在其后插入。用 citationKey 引用已有条目，或用文献库 paperId 自动匹配。只有明确提供已关联的 bibFile 才可为未匹配原文追加书目，此时省略 citationKey。返回实际引用键、光标位置和 added 是否新增书目。已有引用会合并，确认后保存修改前版本。',
+    {
+      draftId: id,
+      fileName: text(255),
+      citationKey: text(80),
+      paperId: id,
+      bibFile: text(255),
+      afterText: text(2000),
+    },
+    ['draftId', 'fileName', 'afterText'],
+    (p, a) => insertTexCitation(p, find(p.drafts, a.draftId, '文稿'), a),
+  ),
   tool(
     'save_draft_file',
     '为 LaTeX 文稿新增或编辑 .tex、.bib 等附属文件。用 vell_export_draft 的 files、tex 和 fileName 读取文件。修改或移除须提供完整原文 expectedText。主文件请用 vell_save_draft。',
@@ -36,6 +51,7 @@ export const writingTools = [
         d.versions[0].label = '修改 ' + a.fileName + ' 前'
       }
       d.texProject = next.texProject
+      d.cursor = next.cursor
       return { draftId: d.id, fileName: a.fileName, removed: !!a.remove }
     },
   ),

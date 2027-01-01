@@ -1,10 +1,20 @@
-import { ChevronDown, Folder, FolderPlus, Link2Off, Paperclip } from 'lucide-react'
+import { Brain, ChevronDown, Folder, FolderPlus, Link2Off, Paperclip } from 'lucide-react'
 import { useState } from 'react'
 import { Dialog, HelpDetails, WarningNote } from '../../shared/ui'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import type { AgentWorkspace } from './useAgentWorkspace'
 
-export function AgentScope({ agent, running }: { agent: AgentWorkspace; running: boolean }) {
+export function AgentScope({
+  agent,
+  running,
+  memories,
+  restoreScope,
+}: {
+  agent: AgentWorkspace
+  running: boolean
+  memories: () => void
+  restoreScope?: () => void
+}) {
   const [open, show] = useState(false)
   const { folder, enabled, limited, busy, changeFolder } = agent
   const remoteAccess = agent.remote && enabled && !limited
@@ -38,6 +48,15 @@ export function AgentScope({ agent, running }: { agent: AgentWorkspace; running:
             <FolderPlus />
           </ToolbarIcon>
         )}
+        <ToolbarIcon
+          label="长期记忆"
+          count={agent.pendingMemories}
+          title={agent.pendingMemories ? '长期记忆 · ' + agent.pendingMemories + ' 条待核对' : '长期记忆'}
+          disabled={running}
+          onClick={memories}
+        >
+          <Brain />
+        </ToolbarIcon>
       </div>
       {open && (
         <Dialog title="工作范围" compact onClose={() => show(false)}>
@@ -54,14 +73,34 @@ export function AgentScope({ agent, running }: { agent: AgentWorkspace; running:
               允许 Vell 查阅当前项目
             </label>
             <p className="hint" id="project-scope">
-              {limited && <strong>本轮仅查阅所选内容。</strong>}
+              {limited && !restoreScope && <strong>本轮仅查阅所选内容。</strong>}
               修改项目、联网检索和导出前会请你确认。
             </p>
             <HelpDetails summary="可查阅哪些资料">
-              <p>包括文献、笔记、文稿、实验记录和代码。</p>
+              <p>包括文献、笔记、文稿、实验记录、代码和已启用的长期记忆。</p>
               <p>指定原文或添加本次资料后，仅查阅所选内容。</p>
             </HelpDetails>
           </div>
+          {restoreScope && (
+            <div className="field-group">
+              <p>当前草稿只发送任务说明。需要原资料时，请重新添加。</p>
+              <p className="hint">
+                {enabled
+                  ? '恢复后可查阅项目，并按设置带入对话历史和长期记忆。'
+                  : '恢复后可带入普通对话历史，仍不查阅项目。'}
+              </p>
+              <button
+                className="btn"
+                disabled={running || busy}
+                onClick={() => {
+                  restoreScope()
+                  show(false)
+                }}
+              >
+                恢复常规范围
+              </button>
+            </div>
+          )}
           <div className="field-group">
             <div className="row">
               <strong className="fill cut">{folder?.name ?? '未关联项目文件夹'}</strong>
@@ -132,7 +171,7 @@ export function WorkspacePermission({
         {agent.folder && <>，以及关联文件夹「{agent.folder.name}」中的文件</>}。
       </p>
       <WarningNote id="workspace-permission-hint" title="以下内容会发送给该模型。">
-        涉及项目的近期问答和早期摘要、目录、检索片段和按需读取的内容。
+        本轮启用的长期记忆、涉及项目的近期问答和早期摘要、目录、检索片段和按需读取的内容。
       </WarningNote>
       <div className="actions">
         <button className="btn" data-focus onClick={decline}>

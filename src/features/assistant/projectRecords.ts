@@ -1,11 +1,13 @@
 import {
   paperAt,
   type Block,
+  type MemoryRange,
   type Paper,
   type Project,
   type Source,
   type WebExcerpt,
 } from '../../shared/model'
+import { texSources } from '../search/texSearch'
 import { duplicateRunNames } from '../experiments/runNames'
 import { validPath } from '../experiments/snapshotData'
 import type { Candidate } from '../library/types'
@@ -31,20 +33,62 @@ export const kinds = {
 }
 
 type Kind = keyof typeof kinds
+export type ReadField = MemoryRange['field'] | 'webTitle' | 'interpretation'
+export type ReadParts = Partial<Record<ReadField, { offset: number; text: string }>>
+type ReadPart = { field: ReadField; prefix?: string; text?: string }
+type Body = string | (string | ReadPart | undefined)[]
 type Entry = {
   id: string
   kind: Kind
   title: string
+  explicitNoteTitle?: boolean
   body: () => string
+  read: () => { text: string; parts: ReadParts }
   source?: Source
 }
 
+// The assistant reads a labelled, screened projection. Locate the original
+// fields while assembling it, never by searching the record for a number
+// that might also occur in its configuration, expected value or log.
+function render(body: Body) {
+  const parts: ReadParts = {}
+  if (typeof body === 'string') return { text: screened(body), parts }
+  let raw = ''
+  for (const part of body) {
+    const value = typeof part === 'string' ? part : part?.text
+    if (!value) continue
+    if (raw) raw += '\n'
+    if (part && typeof part !== 'string') {
+      raw += part.prefix ?? ''
+      parts[part.field] = { offset: raw.length, text: value }
+    }
+    raw += value
+  }
+  const text = screened(raw)
+  if (text !== raw) {
+    if (privateKey.test(raw)) return { text, parts: {} }
+    // Screening replaces whole lines and normalizes CRLF only if a line
+    // was removed. Mirror that transformation for each retained field.
+    for (const key of Object.keys(parts) as ReadField[]) {
+      const part = parts[key]!
+      const first = part.text.split(/\r\n?|\n/, 1)[0]
+      // A masked first line loses its field label as well.
+      const start = credential.test(first) ? raw.lastIndexOf('\n', part.offset - 1) + 1 : part.offset
+      part.offset = screened(raw.slice(0, start)).replace(/\r\n?/g, '\n').length
+      part.text = screened(part.text).replace(/\r\n?/g, '\n')
+      if (!text.startsWith(part.text, part.offset)) delete parts[key]
+    }
+  }
+  return { text, parts }
+}
+
 // Screen before matching or slicing, including old snapshots restored from a backup.
+const privateKey = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/i
 const credential =
-  /(?:password|passwd|passphrase|pwd|secret|token|api[_. -]?key|access[_. -]?key(?:_id)?|private[_. -]?key|authorization|cookie|connectionstring|密钥|密码|口令)["']?\s*[:=]|\b(?:bearer|basic)\s+[a-z0-9+/_-]{8,}|:\/\/[^\s/@]+:[^\s/@]+@|(?:AKIA|ASIA)[A-Z0-9]{16}|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|hf_|AIza)[a-z0-9_-]{12,}|eyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}/i
+  /(?:password|passwd|passphrase|pwd|secret|token|api[_. -]?key|access[_. -]?key(?:_id)?|private[_. -]?key|authorization|cookie|connectionstring|密钥|密码|口令)["']?\s*[:：=＝]|\b(?:bearer|basic)\s+[a-z0-9+/_-]{8,}|:\/\/[^\s/@]+:[^\s/@]+@|(?:AKIA|ASIA)[A-Z0-9]{16}|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|hf_|AIza)[a-z0-9_-]{12,}|eyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}/i
 
 export function screened(value: string) {
-  if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/i.test(value)) return '[已略去疑似密钥]'
+  if (privateKey.test(value)) return '[已略去疑似密钥]'
   if (!credential.test(value)) return value
   return value
     .split(/\r\n?|\n/)
@@ -83,11 +127,12 @@ export type RecordAlias = (kind: Kind, index: number) => string
 export function projectRecords(p: Project, alias: RecordAlias = (kind, index) => kind + ':' + (index + 1)) {
   const entries: Entry[] = []
   const counts: Partial<Record<Kind, number>> = {}
-  function add(kind: Kind, title: string, body: Entry['body'], source?: Source) {
+  function add(kind: Kind, title: string, body: () => Body, source?: Source, explicitNoteTitle?: boolean) {
     const n = (counts[kind] ?? 0) + 1
     counts[kind] = n
     const id = alias(kind, n - 1)
-    entries.push({ id, kind, title: screened(title), body: () => screened(body()), source })
+    const read = () => render(body())
+    entries.push({ id, kind, title: screened(title), body: () => read().text, read, source, explicitNoteTitle })
     return id
   }
   const paperIds = new Map(p.papers.map((f, i) => [f.id, alias('paper', i)]))
@@ -95,6 +140,13 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
     if (!source) return
     const id = paperIds.get(source.paperId)
     return id && [id, '第 ' + source.page + ' 页', source.quote].filter(Boolean).join(' · ')
+  }
+  function referencePart(source?: Source, label = ''): ReadPart | string | undefined {
+    const ref = citation(source)
+    if (!ref) return
+    const quote = source?.quote
+    if (!quote) return label + ref
+    return { field: 'pdf', prefix: label + ref.slice(0, -quote.length), text: quote }
   }
   function paragraphs(blocks: Block[]) {
     return blocks
@@ -165,7 +217,7 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
       add(
         'annotation',
         id + ' · 第 ' + a.source.page + ' 页 · ' + f.title,
-        () => fields({ 标注原文: citation(a.source), 备注: a.note }),
+        () => [referencePart(a.source, '标注原文 · '), fields({ 备注: a.note })],
         a.source,
       )
     }
@@ -179,8 +231,15 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
     const id = add(
       'note',
       noteTitle(n),
-      () => [n.text, webText(n.web), citation(n.source)].filter(Boolean).join('\n'),
+      () => [
+        { field: 'text', text: n.text },
+        { field: 'webTitle', prefix: '网页 · ', text: n.web?.title },
+        n.web && fields({ 网址: publicAddress(n.web.url) }),
+        { field: 'web', prefix: '摘录 · ', text: n.web?.quote },
+        referencePart(n.source),
+      ],
       n.source,
+      !!n.title?.trim(),
     )
     if (p.view === 'notes' && p.noteId === n.id) place.id = id
   }
@@ -232,7 +291,15 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
     if (p.view === 'plots' && p.plotId === plot.id) place.id = id
   }
   for (const d of p.drafts) {
-    const id = add('draft', d.title, () => [paragraphs(d.blocks), d.memo].filter(Boolean).join('\n'))
+    const id = add('draft', d.title, () =>
+      [
+        paragraphs(d.blocks),
+        d.memo,
+        ...Array.from(texSources(d), ({ name, text }) => 'LaTeX · ' + name + '\n' + text),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    )
     if (p.view === 'write' && p.draftId === d.id) place.id = id
   }
   const names = duplicateRunNames(p.runs)
@@ -240,7 +307,7 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
     add(
       'run',
       names.get(r.id) ?? r.name,
-      () =>
+      () => [
         fields({
           状态: r.status ?? '已记录',
           分组: r.group,
@@ -250,18 +317,23 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
           参数: r.config,
           预期: r.expected,
           论文报告值: r.reported,
-          结果: r.result,
-          解释: r.interpretation,
+        }),
+        { field: 'result', prefix: '结果 · ', text: r.result },
+        { field: 'interpretation', prefix: '解释 · ', text: r.interpretation },
+        fields({
           失败原因: r.failure,
           运行环境: r.environment,
           数据版本: r.dataVersion,
           代码版本: r.revision,
           仓库: githubRepository(r.repository)?.url,
-          证据: citation(r.source),
+        }),
+        referencePart(r.source, '证据 · '),
+        fields({
           代码快照: p.codeSnapshots?.find((s) => s.id === r.codeSnapshotId)?.name,
           附件: r.attachments?.map((a) => a.name).join('、'),
           日志: r.log,
         }),
+      ],
       r.source,
     )
   for (const snapshot of p.codeSnapshots ?? [])

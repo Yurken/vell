@@ -86,6 +86,17 @@ it('移除原件后不扩大扫描范围，保留其他已验证内容，拒绝�
   expect(resumeSearch(p)?.picked).toEqual([])
 })
 
+it('改名后返回不将旧编号的排序应用到新编号的同一段文字', () => {
+  const { project: p } = data()
+  p.notes = [{ ...newNote('笔记说明。'.repeat(200) + 'MRR 为 0.347'), title: 'R28' }]
+  const ranked = projectPassages(p, 'notes').map((row) => ({ ...row, match: '混合' as const }))
+  const visited = ranked.at(-1)!
+  state(p, { q: 'R28 MRR', advanced: true, ranked, current: visited.id, visited, expanded: visited })
+  expect(resumeSearch(p)?.ranked).toHaveLength(ranked.length)
+  p.notes[0].title = 'R29'
+  expect(resumeSearch(p)).toMatchObject({ ranked: [], current: undefined, staleCurrent: true, expanded: undefined })
+})
+
 it('恢复本机排序时不把旧段落挪到同名文稿，也不混淆正文的附加引文', () => {
   const { project: p, s, t } = data()
   const draft = currentDraft(p)

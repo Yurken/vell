@@ -62,6 +62,8 @@ async function embeddingBridge(page: Page) {
               Object.assign(window, { finishBatch: resolve })
             })
           if (args.model === 'bad') throw '本机服务离线'
+          if (args.model === 'paraphrase')
+            return args.input.map((t) => (/响应速度|缓存失效/.test(t) ? [0, 1] : [1, 0.2]))
           return args.input.map((t) => (t.includes('速度') ? [0, 1] : [1, 0]))
         },
       },
@@ -77,6 +79,31 @@ const getRequests = (p: Page) =>
         input: string[]
       }[],
   )
+test('关键词排序在本机处理自然语言问题，跨中英文分词且不请求向量服务', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('.start-list').getByText('新建笔记').click()
+  const reason = '采用时间顺序切分训练集与测试集，避免未来信息泄漏。TKG-042在验证集上MRR提升。'
+  await fillNote(page, reason)
+  await page.getByRole('button', { name: '新建笔记', exact: true }).click()
+  await fillNote(page, '预处理数据')
+  await embeddingBridge(page)
+  await search(page, '为什么按时间切分数据？')
+  await click(page, '混合检索')
+  await page.getByLabel('检索范围').getByRole('button', { name: '笔记', exact: true }).click()
+  await page.getByLabel('本机向量模型').fill('local-test')
+  const rows = modal(page).locator('.search-entry')
+  const keywords = modal(page).getByRole('button', { name: '关键词排序' })
+  await expect(keywords).toHaveAccessibleDescription(/关键词排序无需模型。仅混合检索.*本机服务/)
+  await keywords.press('Enter')
+  await expect(rows.first()).toContainText('避免未来信息泄漏')
+  await modal(page).getByRole('searchbox').fill('MRR TKG-042')
+  await click(page, '关键词排序')
+  await expect(rows).toHaveCount(1)
+  await click(page, '查看片段')
+  await expect(modal(page).locator('.search-fragment')).toContainText(reason)
+  expect(await getRequests(page)).toEqual([])
+})
+
 test('手动混合检索可找到同义表述，复用索引、失败回退，并由用户确认带给 Vell', async ({ page }) => {
   await page.goto('/')
   await page.getByText('开始写作').click()
@@ -112,6 +139,31 @@ test('手动混合检索可找到同义表述，复用索引、失败回退，�
   await click(page, '添加到任务')
   await expect(page.locator('.assistant-files')).toContainText('精度有提高')
   await expect(page.getByRole('textbox', { name: 'Vell 任务说明', exact: true })).toHaveValue('')
+})
+
+test('混合检索前三条可查看独立的语义候选，返回关键词排序时不夹带向量结果', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('.start-list').getByText('新建笔记').click()
+  const cause = '缓存失效导致程序反复编译'
+  for (const [i, text] of ['响应曲线', '响应时间', '响应频率', cause].entries()) {
+    if (i) await page.getByRole('button', { name: '新建笔记', exact: true }).click()
+    await fillNote(page, text)
+  }
+  await embeddingBridge(page)
+  await search(page, '为什么响应速度比之前慢了')
+  await click(page, '混合检索')
+  await page.getByLabel('检索范围').getByRole('button', { name: '笔记', exact: true }).click()
+  await page.getByLabel('本机向量模型').fill('paraphrase')
+  await click(page, '运行混合检索')
+  const rows = modal(page).locator('.search-entry')
+  await expect(rows).toHaveCount(4)
+  await expect(rows.nth(2)).toContainText('语义')
+  await rows.nth(2).getByLabel('查看片段').click()
+  await expect(modal(page).locator('.search-fragment')).toContainText(cause)
+  await click(page, '关键词排序')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: cause })).toHaveCount(0)
+  expect(await getRequests(page)).toHaveLength(2)
 })
 
 test('停止混合检索后丢弃在途结果，并停止发送后续段落', async ({ page }) => {

@@ -168,3 +168,43 @@ describe('跨项目本地检索', () => {
     expect(search([p], '未命中')).toEqual({ items: [], limited: true })
   })
 })
+
+it('项目与跨项目检索均可按文件名、导言、章节及书目定位，并保留 Unicode 原始偏移', () => {
+  const p = createProject('项目')
+  const d = currentDraft(p)
+  const text = 'İ😀 A+B[1] 实验设置'
+  d.tex = { head: '\\documentclass{article}\n\\begin{document}', tail: '\\end{document}' }
+  d.texProject = {
+    main: 'paper.tex',
+    files: [
+      { name: 'sections/method.tex', text },
+      { name: 'refs.bib', text: '@article{ref,title={研究结果}}' },
+    ],
+  }
+  d.blocks[0].text = 'İ😀 本文'
+  for (const q of [
+    'paper.tex',
+    'documentclass',
+    'end{document}',
+    'method.tex',
+    'a+b[1]',
+    'refs.bib',
+    '研究结果',
+    '本文',
+  ]) {
+    const local = find(p, q)
+    const all = search([p], q).items
+    expect(local).toHaveLength(1)
+    expect(all).toHaveLength(1)
+    expect(local[0].texMatch).toEqual(all[0].hit.texMatch)
+    expect(local[0].passage).toEqual(all[0].hit.passage)
+  }
+  expect(find(p, 'a+b[1]')[0].texMatch).toMatchObject({
+    name: 'sections/method.tex',
+    offset: text.indexOf('A+B'),
+    length: 6,
+  })
+  expect(find(p, '本文')[0].passage?.offset).toBe(d.blocks[0].text.indexOf('本文'))
+  expect(find(p, 'end{document}')[0].texMatch?.tail).toBe(true)
+  expect(find(p, 'method.tex')[0].texMatch?.length).toBe(0)
+})

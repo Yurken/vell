@@ -1,5 +1,6 @@
 import type { Draft, TexFile, TexProject } from '../../shared/model'
 import { checkPaths, pathKey } from '../tools/packageFormat'
+import { mainFile } from './texPosition'
 import { texManuscript } from './importTex'
 import { splitSource } from './sourceDocument'
 import type { ImportPreview } from './importText'
@@ -8,7 +9,7 @@ export const texExtensions = '.tex,.bib,.sty,.cls,.bst,.bbl'
 const supported = /\.(?:tex|bib|sty|cls|bst|bbl)$/i
 const maxBytes = 8 * 1024 * 1024
 const encoder = new TextEncoder()
-export const mainFile = (draft: Draft) => draft.texProject?.main ?? 'main.tex'
+export { mainFile, texCursor } from './texPosition'
 
 export function checkTexProject(project: TexProject) {
   if (
@@ -71,6 +72,10 @@ export function updateTexFile(d: Draft, name: string, text: string | undefined, 
   }
   checkTexProject(next)
   d.texProject = next
+  if (text === undefined && d.cursor?.tex?.name === name) {
+    const { blockId, offset } = d.cursor
+    d.cursor = { blockId, offset }
+  }
 }
 
 export async function readTexFiles(input: File[]) {

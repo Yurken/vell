@@ -1,6 +1,8 @@
-import { sections } from './sections'
+import { sectionRanges, sections } from './sections'
+import { texRecords } from './texSearch'
 import { annotationRecords, type AnnotationRecord } from './annotationSearch'
 import { runExcerptText } from './runExcerpt'
+import { markdownTitle } from '../notes/markdown'
 export { sections } from './sections'
 import {
   paperTab,
@@ -17,6 +19,7 @@ import type { IndexedPaper } from './useFullText'
 export type Passage = {
   web?: WebExcerpt
   searchTitle?: string
+  identifierTitle?: string
   id: string
   hit: Hit
   material: AssistantMaterial
@@ -177,6 +180,10 @@ export function projectPassages(p: Project, scope: Scope) {
     )
     // Rank a title once, without changing the source text used for quotes and drafts.
     if (title && items[first]) items[first].searchTitle = title
+    if (items.length > first + 1) {
+      const heading = title || markdownTitle(note.text).title
+      for (let i = first + 1; i < items.length; i++) items[i].identifierTitle = heading
+    }
   }
   for (const d of p.drafts)
     for (const [i, b] of d.blocks.entries())
@@ -189,8 +196,11 @@ export function projectPassages(p: Project, scope: Scope) {
         b.web,
         b.extraSources,
       )
-  for (const r of p.runs)
+  for (const r of p.runs) {
+    const first = items.length
     add('run:' + r.id, runExcerptText(r), '实验 · ' + r.name, { tab: 'experiments', runId: r.id }, r.source)
+    for (let i = first + 1; i < items.length; i++) items[i].identifierTitle = r.name
+  }
   for (const s of p.submissions)
     for (const c of s.comments)
       add(
@@ -199,6 +209,47 @@ export function projectPassages(p: Project, scope: Scope) {
         '审稿意见 · ' + s.venue,
         { tab: 'submission', review: { submissionId: s.id, commentId: c.id } },
       )
+  return items
+}
+
+export const keywordLimit = 20000
+
+// User-written LaTeX outside the paragraph editor is searchable locally.
+// Keep these navigation targets separate from the embedding corpus.
+export function localTexPassages(project: Project, scope: Scope): Passage[] {
+  if (scope !== 'all' && scope !== 'write') return []
+  const items: Passage[] = []
+  for (const draft of project.drafts) {
+    for (const { id, title, fields: [text], hit } of texRecords(draft)) {
+      let first = true
+      for (const { start, end } of sectionRanges(text, 460)) {
+        const fragment = text.slice(start, end)
+        items.push({
+          id: id + ':' + start,
+          searchTitle: first ? title : undefined,
+          identifierTitle: hit.texMatch.name,
+          hit: {
+            ...hit,
+            title: fragment,
+            texMatch: { ...hit.texMatch, offset: start, length: end - start },
+          },
+          material: { label: hit.category, text: fragment },
+        })
+        first = false
+        if (items.length > keywordLimit) return items
+      }
+      // Empty files are still discoverable by name.
+      if (first && title) {
+        items.push({
+          id: id + ':0',
+          searchTitle: title,
+          hit: { ...hit, title },
+          material: { label: hit.category, text: '' },
+        })
+        if (items.length > keywordLimit) return items
+      }
+    }
+  }
   return items
 }
 
@@ -211,7 +262,7 @@ export function vectorCorpus(project: Project, scope: Scope, papers: IndexedPape
       if (only && paper.id !== only) continue
       for (let i = 1; i <= paper.pages.length; i++) {
         corpus.push(...pagePassages(paper, i))
-        if (corpus.length > 20000) return corpus
+        if (corpus.length > keywordLimit) return corpus
       }
     }
   }

@@ -1,6 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { decodeSkills, encodeSkills, planTransfer, transfer, usedName } from './skills'
-import { renderTemplate } from './shared'
+import { currentProject, emptyWorkspace } from '../../shared/model'
+import { decodeSkills, encodeSkills, planTransfer, skillList, transfer, usedName, validSkill } from './skills'
+import { renderTemplate, variables } from './shared'
+import { maxWikiScope, memoryWiki, memoryWikiPrompt } from './memoryWiki'
+
+describe('整理项目记忆', () => {
+  it('内置技能按用户指定的范围生成与外部调用一致的任务说明', () => {
+    const workspace = emptyWorkspace()
+    const wiki = skillList(currentProject(workspace), workspace).filter(
+      ({ template }) => template.name === '整理项目记忆',
+    )
+    expect(wiki).toEqual([{ scope: '内置', template: memoryWiki }])
+    expect(validSkill(memoryWiki)).toBe(true)
+    expect(variables(memoryWiki.text)).toEqual(['整理范围'])
+    const scope = 'R28 的训练参数与实测指标'
+    const prompt = renderTemplate(memoryWiki.text, new Map([['整理范围', ' ' + scope + ' ']]))
+    expect(prompt).toBe(memoryWikiPrompt(scope))
+    expect(prompt).toContain(scope)
+    expect(prompt).toMatch(/先查已有记忆[\s\S]+逐条确认保存/)
+    expect(prompt).toContain('关联所有出处的原文选段')
+    expect(prompt).toContain('修订时保留原设置')
+    expect(prompt).not.toMatch(/vell_|sourceQuote|expectedUpdated/)
+    expect(prompt).toContain('拒绝或取消后立即停止')
+  })
+
+  it('整理范围不能为空或超过上限，不递归解释用户输入的模板符号', () => {
+    expect(() => memoryWikiPrompt('   ')).toThrow('整理范围')
+    expect(() => memoryWikiPrompt('甲'.repeat(maxWikiScope + 1))).toThrow('整理范围')
+    const scope = '{{研究主题}}'.padEnd(maxWikiScope, 'A')
+    expect(renderTemplate(memoryWiki.text, new Map([['整理范围', scope]]))).toBe(memoryWikiPrompt(scope))
+  })
+})
 
 describe('文本技能迁移', () => {
   const skill = { id: 'a', name: '项目技能', text: '核对{{数据}}', locked: true }

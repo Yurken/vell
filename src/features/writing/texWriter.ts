@@ -5,8 +5,14 @@ import { formatBib } from '../library/bibMetadata'
 import { equationLabels, escapeTex, texId, texParagraph, texRevision } from './texSyntax'
 import { references, figureLink } from './shared'
 import type { SourceView } from './sourceDocument'
+import { mainFile, readTexFile } from './texFiles'
 
 type Library = Pick<Project, 'papers' | 'removedPapers'>
+
+// Read one virtual file only. Do not expand includes or add Vell's private revision markers.
+export function draftFileText(project: Project, draft: Draft, name = mainFile(draft)) {
+  return name === mainFile(draft) ? asTex(project, draft, undefined, true) : readTexFile(draft, name)
+}
 
 export function customTex(d: Draft) {
   const markup =

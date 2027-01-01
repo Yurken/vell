@@ -1,6 +1,7 @@
 import { projectNames } from '../workspace/projectNames'
 import type { Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
+import { literalPattern } from './annotationSearch'
 import { workspaceRecords } from './workspaceRecords'
 
 export type WorkspaceResult = { key: string; projectId: string; projectName: string; hit: Hit }
@@ -22,7 +23,7 @@ function excerpt(text: string, index: number, length: number) {
 // Yield regularly so the UI can cancel a query between bounded slices.
 export function* workspaceSearch(projects: Project[], query: string): Generator<void, WorkspacePage> {
   const clean = query.trim().slice(0, 500)
-  const match = new RegExp(clean.replace(/[.*+?^$()|[\]\\]/g, '\\$&'), 'iu')
+  const match = literalPattern(clean)
   const items: WorkspaceResult[] = []
   let limited = projects.length > maxProjects
   let records = 0,
@@ -59,7 +60,12 @@ export function* workspaceSearch(projects: Project[], query: string): Generator<
           key: JSON.stringify([p.id, id]),
           projectId: p.id,
           projectName,
-          hit: { ...hit, title: label, passage: hit.passage && { ...hit.passage, offset: index, length } },
+          hit: {
+            ...hit,
+            title: label,
+            passage: hit.passage && { ...hit.passage, offset: index, length },
+            ...(hit.texMatch && field !== title && { texMatch: { ...hit.texMatch, offset: index, length } }),
+          },
         })
         break
       }

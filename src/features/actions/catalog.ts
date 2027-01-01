@@ -21,6 +21,8 @@ const labels: Record<string, string> = {
   save_search: '保存检索词',
   save_template: '保存提示模板',
   save_memory: '保存项目记忆',
+  delete_memory: '删除项目记忆',
+  set_memory_pause: '调整本会话记忆',
   save_reference: '保存书目',
   screen_paper: '筛选文献',
   save_topic: '保存文献主题',
@@ -40,6 +42,7 @@ const labels: Record<string, string> = {
   export_draft: '导出 LaTeX 文稿',
   save_paragraph: '保存段落',
   add_citation: '添加引用',
+  insert_tex_citation: '插入 LaTeX 引用',
   snapshot_draft: '保存文稿版本',
   restore_draft: '恢复文稿版本',
   save_venue: '保存刊会',
@@ -60,6 +63,7 @@ const labels: Record<string, string> = {
   read_pdf: '查阅文献原文',
   get_record: '查阅项目记录',
   task_progress: '查询任务进度',
+  turn_memories: '查看本轮记忆记录',
   find_actions: '筛选可用操作',
   search_history: '检索当前对话',
   list_messages: '查阅当前对话',
@@ -76,6 +80,7 @@ const fields: Record<string, string> = {
   turn: '对话轮次',
   url: '网址',
   quote: '摘录原文',
+  sourceQuote: '记忆出处原文',
   authors: '作者',
   year: '年份',
   text: '正文',
@@ -96,10 +101,16 @@ const fields: Record<string, string> = {
   versionId: '版本',
   blockId: '段落',
   expectedText: '原内容',
+  expectedUpdated: '记忆版本',
   expectedTex: '原 LaTeX 源码',
   fileName: '文件名',
+  citationKey: '引用键',
+  occurrence: '文件内第几处',
+  afterText: '插入位置前的原文',
   remove: '移除',
   question: '研究问题',
+  forQuestion: '匹配问题',
+  reviewOnly: '只查待核对项',
   date: '日期',
   done: '已完成',
   query: '检索词',
@@ -150,16 +161,22 @@ export const actions = [
   // Single-project assistant grants never accept an identifier for the workspace.
   const props = { ...(spec.inputSchema.properties as Args) }
   delete props.projectId
+  if (spec.name === 'vell_search') {
+    props.query = { type: 'string', minLength: 1, maxLength: 256 }
+    props.limit = { type: 'integer', minimum: 1, maximum: 12 }
+  }
   if (spec.name === 'vell_stream_mindmap') delete props.stream
   const required = (spec.inputSchema.required as string[]).filter((k) => k !== 'projectId')
   return {
     name: spec.name,
     description:
       spec.name === 'vell_search'
-        ? '检索本轮授权的当前项目。'
+        ? '检索本轮授权的当前项目，包括 LaTeX 文件和书目。默认 auto 智能检索，短词、引号内原句和代码用 exact 逐字查，实验编号或单独的完整数值用 keywords。自然语言用 hybrid，经用户确认后调用本机向量模型，不可用时按关键词排序，取消则停止。自动问句默认每页 3 条，用 nextOffset 续查。matchCaution 标注仅标题或正文关键词较少的候选，limitedOverlap 只描述本页。identifierMatches 区分片段和标题命中，unmatchedIdentifiers 仅指本页未匹配的编号。用 read_project 按 id 和 offset 核对。'
         : spec.name === 'vell_read_pdf'
           ? '按页读取 PDF，长页用 read_paper 续读。'
-          : spec.description,
+          : spec.name === 'vell_list_memories'
+            ? spec.description + '选段有 readOffset 时，用 read_project 传 id=noteId 或 runId、offset=readOffset 回读原文和上下文。sourceRange.start 和 reviewRange.start 属于原字段，不能当作 offset。'
+            : spec.description,
     inputSchema: { ...spec.inputSchema, properties: props, required },
   }
 })

@@ -138,6 +138,10 @@
 .exp-summary dt {
   color: var(--muted);
 }
+.exp-summary mark {
+  background: var(--mark);
+  color: inherit;
+}
 .exp-summary dd {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

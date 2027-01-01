@@ -44,6 +44,8 @@ export function locatePapers(
 ) {
   const direct: Material[] = []
   const locations: PaperLocation[] = []
+  const locationIndices: number[] = []
+  const textIndices: number[] = []
   function add(number: number, title: string, text: string, anchor?: Source, code?: string) {
     const paper = anchor && project.papers.find((p) => p.id === anchor.paperId)
     const locator: PaperLocation['locator'] = {
@@ -72,12 +74,14 @@ export function locatePapers(
   }
 
   if (page) add(page.number, page.title, source?.quote || page.text, source)
-  for (const item of materials) {
+  for (const [i, item] of materials.entries()) {
     const number = item.source?.page ?? item.pdfPage
     if (!number || !original(item)) {
       direct.push(item)
+      if (!item.image) textIndices.push(i)
       continue
     }
+    locationIndices.push(i)
     // Preserve the matrix's anonymous paper numbering. Other labels can
     // contain verbatim text, so only use labels from known formats.
     const code = item.matrix ? matrixCode(item.label) : undefined
@@ -89,7 +93,7 @@ export function locatePapers(
         : undefined
     add(number, name || '文献', item.text, item.source, code)
   }
-  return { direct, locations }
+  return { direct, locations, order: page ? undefined : [...locationIndices, ...textIndices] }
 }
 
 function checkLocation(locations: PaperLocation[], args: Record<string, unknown>) {

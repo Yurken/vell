@@ -1,5 +1,6 @@
 import {
   type Guard,
+  assistantMemories,
   str,
   noteFields,
   bool,
@@ -24,7 +25,7 @@ import { screening, study, paper } from './paperGuards'
 import { validAttachment } from './inventory'
 import { validSnapshots } from '../experiments/snapshotData'
 import { validMetricBlock, validMetricSummary } from '../experiments/metricValidation'
-import { taskFields } from './taskFields'
+import { validTaskFields } from './taskFields'
 import { validImageBlock } from '../writing/figureRules'
 import { validTexProject } from '../writing/texFiles'
 
@@ -149,7 +150,6 @@ const message = shape(
     model: str,
     provider: (x) => x === 'openai' || x === 'anthropic' || x === 'responses' || x === 'codex',
     created: number,
-    ...taskFields,
     usage: shape({ calls: number }, { input: number, output: number, partial: bool }),
     busy: bool,
     error: str,
@@ -327,7 +327,7 @@ export const validExtensions = shape(
   {
     papers: list(paper),
     notes: list(note),
-    messages: list(message),
+    messages: list((m) => message(m) && validTaskFields(m)),
     drafts: list(draft),
     runs: list(run),
     submissions: list(submission),
@@ -389,7 +389,7 @@ export const validExtensions = shape(
     assistantPaused: str,
     assistantDraftOnly: bool,
     assistantHistory: bool,
-    assistantMemories: list(shape({ id: str, text: str, updated: number })),
+    assistantMemories,
     discoveryFeeds: list(feed),
     activeSearch: str,
     savedSearches: list(shape({ query: str, seen: strList }, { checked: number })),

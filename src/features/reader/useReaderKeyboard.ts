@@ -6,7 +6,8 @@ type KeyboardState = Pick<ReaderProps, 'page' | 'onPage' | 'zoom' | 'onZoom'> & 
   find: FindState
   count: number
   rowHeight: number
-  clearSelection: () => void
+  clearSelection: () => boolean
+  closeTool?: () => void
   undoAnnotation?: () => void
   pane: React.RefObject<HTMLDivElement | null>
 }
@@ -21,6 +22,7 @@ export function useReaderKeyboard({
   rowHeight,
   pane,
   clearSelection,
+  closeTool,
   undoAnnotation,
 }: KeyboardState) {
   useEffect(() => {
@@ -32,19 +34,23 @@ export function useReaderKeyboard({
       if (owner && !owner.contains(pane.current)) return
       if (!owner && pane.current?.closest('.split-paper') && document.querySelectorAll('.rd-root').length > 1)
         return
+      const editable = element?.closest(
+        'input,textarea,select,[contenteditable="true"],[contenteditable="plaintext-only"]',
+      )
+      if (editable && !owner) return
       if (event.key === 'Escape') {
-        clearSelection()
+        if (event.repeat) return
         if (find.open) {
           event.preventDefault()
           find.close()
           pane.current?.focus({ preventScroll: true })
-        }
+        } else if (closeTool) {
+          event.preventDefault()
+          closeTool()
+          pane.current?.focus({ preventScroll: true })
+        } else if (clearSelection()) event.preventDefault()
         return
       }
-      const editable = element?.closest(
-        'input,textarea,select,[contenteditable="true"],[contenteditable="plaintext-only"]',
-      )
-      if (editable && !editable.closest('.rd-root')) return
       if (event.ctrlKey || event.metaKey) {
         switch (event.key.toLowerCase()) {
           case 'z':
@@ -100,7 +106,8 @@ export function useReaderKeyboard({
           break
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [page, onPage, zoom, onZoom, find, count, rowHeight, pane, clearSelection, undoAnnotation])
+    // Let focused controls handle keys first, then the reader, then the workspace on window.
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [page, onPage, zoom, onZoom, find, count, rowHeight, pane, clearSelection, closeTool, undoAnnotation])
 }

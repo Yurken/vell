@@ -109,11 +109,15 @@
   max-width: 24%;
 }
 .tex-ref {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   margin-block: 2px;
 }
 .tex-ref-entry {
-  display: block;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  grid-template-columns: subgrid;
   width: 100%;
   padding: 6px 8px;
   text-align: left;
@@ -122,6 +126,7 @@
 }
 .tex-ref-entry span {
   display: block;
+  grid-column: 1 / -1;
 }
 .tex-ref-entry .tex-ref-title {
   display: -webkit-box;
@@ -134,8 +139,9 @@
 .tex-ref-entry .muted {
   font-size: 12px;
 }
-.tex-ref-key {
-  padding-right: 38px;
+.tex-ref-entry .tex-ref-key {
+  grid-column: 1;
+  min-height: 20px;
   font:
     12px/1.6 'SF Mono',
     Consolas,
@@ -145,10 +151,14 @@
 .tex-ref-entry .red {
   color: var(--red);
 }
+.tex-ref-actions {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  padding: 3px 3px 0 0;
+  gap: 1px;
+}
 .tex-ref-use {
-  position: absolute;
-  right: 3px;
-  top: 3px;
   color: var(--muted);
   padding: 4px;
   gap: 2px;

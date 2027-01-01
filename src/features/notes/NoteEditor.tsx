@@ -28,6 +28,8 @@ type Props = NotesProps & {
 
 export function NoteEditor({
   note,
+  noteTarget,
+  consumedNoteTarget,
   tools,
   project,
   edit,
@@ -59,6 +61,8 @@ export function NoteEditor({
   const titleChanged = useRef(false)
   const [inserting, setInserting] = useState(false)
   const { host, insertLink } = useMarkdownEditor({
+    noteTarget,
+    consumedNoteTarget,
     project,
     note,
     index,

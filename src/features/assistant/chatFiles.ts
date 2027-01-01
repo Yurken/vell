@@ -7,7 +7,7 @@ export type LocalFile = { input: Input; id: string }
 export type ChatFiles = { pdfs: LocalFile[]; items: Material[] }
 
 export const acceptFiles =
-  '.pdf,.txt,.md,.markdown,.mdown,.csv,.tsv,.log,.docx,.html,.htm,.bib,.bibtex,.ris,.json,.png,.jpg,.jpeg,.webp'
+  '.pdf,.txt,.md,.markdown,.mdown,.csv,.tsv,.log,.docx,.tex,.html,.htm,.bib,.bibtex,.ris,.json,.png,.jpg,.jpeg,.webp'
 
 function fileType(input: Input) {
   const name = nameOf(input)
@@ -49,7 +49,7 @@ export async function readAttachment(input: Input, signal: AbortSignal, batch?: 
     const { recognize } = await import('../reader/ocr')
     text = await recognize(file, 'auto', signal)
     label += ' · 识别文字'
-  } else if (type === 'draft') {
+  } else if (type === 'draft' && /\.docx$/i.test(file.name)) {
     const { readWord } = await import('../word/read')
     const { title, blocks } = readWord(new Uint8Array(await file.arrayBuffer()))
     text = [title, ...blocks.map((block) => block.text)].filter(Boolean).join('\n\n')

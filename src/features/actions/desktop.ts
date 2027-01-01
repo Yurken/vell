@@ -114,7 +114,7 @@ export const desktopTools: DesktopTool[] = [
   desktop(
     'read_temporary',
     '临时阅读文件',
-    '仅由你选择文件，将提取的文字发送给本次请求方，不加入文献库。PDF 每次只读指定页（默认第 1 页），图片使用本机文字识别。',
+    '仅由你选择文件，将提取的文字发送给本次请求方，不加入文献库。LaTeX .tex 和 BibTeX .bib 只读所选文件的源码。PDF 每次只读指定页（默认第 1 页），图片使用本机文字识别。',
     '允许读取并发送',
     { page: positive, offset: page.offset },
     [],

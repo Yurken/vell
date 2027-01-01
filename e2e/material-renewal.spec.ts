@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openModelSettings } from './openModelSettings'
 import { fillNote } from './noteEditor'
 import { resolve } from 'node:path'
-import { button, calls, reads, project, question, send, setup, transport } from './assistantFixture'
+import { button, calls, reads, project, question, send, setup, transport, connectAgent } from './assistantFixture'
 
 const vell = (page: Page) => page.locator('#right').getByRole('button', { name: 'Vell', exact: true })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
@@ -138,6 +138,45 @@ test('恢复的问题失败后重试仍隔离，后续提问仅接续之前的�
     expect(request.page).toBeUndefined()
   }
   expect(requests[3].history.map((item) => item.content)).toEqual(['先前普通问题', '合成回复 1'])
+})
+
+test('笔记转为 PDF 选区后，工具真正读取前仍核对所选笔记', async ({ page }) => {
+  await page.goto('/')
+  const quote = '按需询问时间范围或筛选标准，'
+  await page.locator('input[type=file][accept*="pdf" i]').setInputFiles(resolve('docs/vell-research-plan.pdf'))
+  const number = page.locator('.rd-pagenum')
+  await number.fill('7')
+  await number.press('Enter')
+  await page.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
+  await page.locator('.rd-popup').getByRole('button', { name: '摘录', exact: true }).click()
+  await page.locator('#left .nav').filter({ hasText: '笔记' }).first().click()
+  await fillNote(page, quote)
+  await vell(page).click()
+  await connectAgent(page)
+  await button(page, '本次资料').click()
+  await page.getByRole('checkbox', { name: /笔记 · / }).check()
+  await button(page, '确认范围').click()
+  await page.evaluate(() => {
+    const { run, reply } = window.paperReads
+    window.paperReads.reply = (response) => {
+      sessionStorage.setItem('selected-reply', JSON.stringify(response))
+      reply(response)
+    }
+    window.paperReads.run = async (request, emit) => {
+      await new Promise<void>((done) => window.addEventListener('read-quote', () => done(), { once: true }))
+      return run(request, emit)
+    }
+  })
+  await send(page, '只核对这条摘录')
+  await expect.poll(() => calls(page)).toMatchObject([{ locationCount: 1, history: [] }])
+  expect(JSON.stringify(await calls(page))).not.toContain(quote)
+  await fillNote(page, '已改为手写结论')
+  await page.evaluate(() => window.dispatchEvent(new Event('read-quote')))
+  const response = () => page.evaluate(() => sessionStorage.getItem('selected-reply'))
+  await expect.poll(response).toBeTruthy()
+  const payload = JSON.parse((await response())!)
+  expect(payload).toMatchObject({ ok: false, result: '选区或授权已变化。' })
+  expect(JSON.stringify(payload)).not.toMatch(/按需询问时间范围|已改为手写结论/)
 })
 
 test('带两处 PDF 引用的段落只发送段落正文，预览写入前保留两处可选来源', async ({ page }) => {

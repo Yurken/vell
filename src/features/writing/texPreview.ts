@@ -7,7 +7,7 @@ import { bibEntries, texCommands, type TexReference } from './texReferences'
 
 // Resolve only virtual project files. The native engine still receives one
 // validated source, no user filenames, search paths or executable styles.
-export function previewSource(d: Draft, raw: string) {
+export function expandTex(d: Draft, raw: string) {
   const files = new Map(d.texProject?.files.map((f) => [f.name, f]))
   let remaining = 1024 * 1024,
     count = 0
@@ -35,7 +35,11 @@ export function previewSource(d: Draft, raw: string) {
     return out.join('')
   }
   const text = expand(mainFile(d), raw, [])
-  const commands = texCommands(text)
+  return { text, commands: texCommands(text), lookup }
+}
+
+export function previewSource(d: Draft, raw: string) {
+  const { text, commands, lookup } = expandTex(d, raw)
   const bib = commands.filter((c) => c.name === 'bibliography')
   if (!bib.length) return { text }
   if (bib.length > 1) throw Error('LaTeX 预览仅支持一处 \\bibliography，可在花括号内列出多份 .bib。')

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { createProject, currentProject, emptyWorkspace, uid } from '../../shared/model'
 import { prepareConflict } from '../workspace/conflict'
 import { parseWorkspace } from '../workspace/parse'
-import { editQuestion } from '../workspace/edits'
+import { editQuestion, limitQuestion } from '../workspace/edits'
 import {
   changeQuestion,
   isIsolatedMessage,
@@ -91,6 +91,25 @@ it('旧确认不能跨项目、跨模型会话或覆盖已修改的问题', () =
     expect(changeQuestion(stale, state, { action: 'replace', prompt: '新问题' })).toBe(false)
     expect(stale).toEqual(before)
   }
+})
+
+it('先写问题或先选资料都保留范围限制，清空问题后不影响新草稿', () => {
+  const p = createProject('草稿')
+  limitQuestion(p.sessionId)(p)
+  expect(p.assistantDraftOnly).toBeUndefined()
+  editQuestion('这篇文献')(p)
+  limitQuestion('结束的会话')(p)
+  expect(p.assistantDraftOnly).toBeUndefined()
+  limitQuestion(p.sessionId)(p)
+  expect(p.assistantDraftOnly).toBe(true)
+  editQuestion('继续修改')(p)
+  expect(p.assistantDraftOnly).toBe(true)
+  editQuestion('   ')(p)
+  expect(p.assistantDraftOnly).toBeUndefined()
+  editQuestion('根据附件回答', true)(p)
+  expect(p.assistantDraftOnly).toBe(true)
+  editQuestion('', true)(p)
+  expect(p.assistantDraftOnly).toBeUndefined()
 })
 
 it('恢复后的问题即使继续编辑或重启也保留隔离，普通问题自动衔接', () => {

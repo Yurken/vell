@@ -2,10 +2,15 @@ import { resumable, receiptLabel } from './checkpoints'
 import { useAnswerActions } from './useAnswerActions'
 import { modelLabel } from './profiles'
 import { completeAnswer } from './answerPlan'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { PlanAction } from './PlanAction'
 import { UnsentQuestion } from './QuestionHandoff'
-import { MemoryEditor } from './Memory'
+import { MemoryEditor, MemoryPauseButton } from './Memory'
+import { OriginLinks } from './MemoryOriginPicker'
+import { needsReview } from './memoryOrigin'
+import { turnMemories } from './turnMemories'
+import { screened } from './projectRecords'
+import { materialStates, readingProgress } from './readingProgress'
 import { usageLabel } from './shared'
 import { Bookmark, Check, FilePenLine, NotebookPen, RotateCcw } from 'lucide-react'
 import { StudyAction } from './StudyAction'
@@ -99,6 +104,44 @@ function StudyTask({ message, project, edit, pick, openSource }: Props) {
   )
 }
 
+function MaterialList({
+  message: { materialLabels, coverage },
+  manual,
+  ...links
+}: Pick<Props, 'message' | 'project' | 'pick' | 'openSource'> & {
+  manual: ReturnType<typeof turnMemories>['manual']
+}) {
+  if (!materialLabels?.length) return null
+  const progress = coverage?.order && readingProgress(coverage)
+  const states = coverage?.order && materialStates(coverage)
+  const scope = progress && progress.total < materialLabels.length ? '文字' : ''
+  return (
+    <details className="task-stats">
+      <summary>
+        本轮资料 · {materialLabels.length}
+        {progress && ` · ${scope}已读完 ${progress.complete}/${progress.total}`}
+      </summary>
+      {materialLabels.map((label, i) => {
+        const item = manual.get(i)
+        return (
+          <Fragment key={i}>
+            <p className="row">
+              <span className="fill scope-label">{label}</span>
+              {states?.has(i) && <span>{states.get(i)}</span>}
+            </p>
+            {item ? (
+              <>
+                <span className="memory-content">{screened(item.text)}</span>
+                {item.origin && <OriginLinks memory={item} {...links} />}
+              </>
+            ) : manual.has(i) && <span>这条记忆已修改或删除</span>}
+          </Fragment>
+        )
+      })}
+    </details>
+  )
+}
+
 function SentExchange({
   message: m,
   showModel,
@@ -115,15 +158,43 @@ function SentExchange({
   const [saving, setSaving] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const { choose, choosing, close, note, insert } = useAnswerActions(m, onNote, onInsert)
+  const { manual, automatic } = turnMemories(p, m)
   return (
     <div className="exchange">
       {m.coverage ? <strong>{m.question}</strong> : <p className="question">{m.question}</p>}
-      {m.materialLabels?.length && (
+      <MaterialList message={m} project={p} manual={manual} pick={pick} openSource={openSource} />
+      {(!!m.memoryRefs?.length || !!m.skippedMemories || !!m.conflictingMemories) && (
         <details>
-          <summary>本轮资料 · {m.materialLabels.length}</summary>
-          {m.materialLabels.map((label, i) => (
-            <p key={i}>{label}</p>
-          ))}
+          <summary>
+            本轮长期记忆 · {m.memoryRefs?.length ?? 0}
+            {m.skippedMemories ? ' · 已跳过 ' + m.skippedMemories : ''}
+            {m.conflictingMemories ? ' · 数值分歧 ' + m.conflictingMemories : ''}
+          </summary>
+          {m.memoryRefs?.map(({ id }, i) => {
+            const item = automatic[i]
+            if (!item) return <p key={id}>这条记忆已修改或删除</p>
+            const current = !a.archive && m.sessionId === p.sessionId
+            return (
+              <div className="row" key={id}>
+                <div className="fill">
+                  <span className="memory-content">{item.text}</span>
+                  {item.origin && <OriginLinks project={p} memory={item} pick={pick} openSource={openSource} />}
+                  {current && item.paused && <span className="muted">本会话已暂停</span>}
+                </div>
+                {current && !a.running && item.recall && !needsReview(p, item) && (
+                  <MemoryPauseButton
+                    memory={item}
+                    label={'本轮记忆 · ' + (i + 1)}
+                    onPause={a.toggleMemoryPause}
+                  />
+                )}
+              </div>
+            )
+          })}
+          {!!m.skippedMemories && <p className="hint">受本轮上下文容量限制，部分记忆未发送。</p>}
+          {!!m.conflictingMemories && (
+            <p className="hint">数值不一致，本轮跳过了 {m.conflictingMemories} 条记忆。可在「长期记忆」中核对。</p>
+          )}
         </details>
       )}
       <div className="row answer-name">
@@ -145,7 +216,7 @@ function SentExchange({
           </span>
         )}
       </div>
-      {m.coverage && (
+      {m.coverage && !m.coverage.order && (
         <details className="task-stats">
           <summary>
             已读取 {m.coverage.pages.length} / {m.coverage.total} 项资料
@@ -356,7 +427,7 @@ function SentExchange({
               <ToolbarIcon label="存为项目记忆" onClick={() => setSaving(true)}>
                 <Bookmark />
               </ToolbarIcon>
-              {saving && <MemoryEditor edit={edit} initial={m.answer} onClose={() => setSaving(false)} />}
+              {saving && <MemoryEditor project={p} edit={edit} initial={m.answer} onClose={() => setSaving(false)} />}
             </>
           )}
         </div>

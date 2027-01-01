@@ -103,7 +103,10 @@ export function ReaderControls({
           onFocus={(event) => event.currentTarget.select()}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return
-            if (event.key === 'Escape') event.currentTarget.value = String(page)
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.currentTarget.value = String(page)
+            }
             if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
           }}
           onBlur={(event) => {

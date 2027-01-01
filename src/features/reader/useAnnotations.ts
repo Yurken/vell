@@ -49,16 +49,7 @@ export function useAnnotations(
     setMode(mode === 'draw' && value === shape ? undefined : 'draw')
   }
   useEffect(() => {
-    if (mode !== 'draw' && mode !== 'caption') return
-    if (mode === 'caption' && !caption) {
-      setMode(undefined)
-      return
-    }
-    const cancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMode(undefined)
-    }
-    window.addEventListener('keydown', cancel)
-    return () => window.removeEventListener('keydown', cancel)
+    if (mode === 'caption' && !caption) setMode(undefined)
   }, [mode, caption])
   function close() {
     setMode(undefined)

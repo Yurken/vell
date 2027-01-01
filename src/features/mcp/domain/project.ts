@@ -1,4 +1,8 @@
 import { createProject, uid, type Workspace } from '../../../shared/model'
+import { deleteMemory, maxMemoryLength, recallModes, saveMemory, setMemoryPause } from '../../assistant/memories'
+import { memoryScopes } from '../../assistant/memoryScope'
+import { maxMemorySources, maxSourceQuote } from '../../assistant/memoryOrigin'
+import { maxMemoryTriggers, maxTriggerLength, minTriggerLength } from '../../assistant/memoryTriggers'
 import { usedName, validSkill } from '../../assistant/skills'
 import { followSearch, savedTerm } from '../../library/savedSearches'
 import { changeText, restoreVersion, saveVersion } from '../../notes/history'
@@ -10,10 +14,14 @@ import { foldedName } from '../../workspace/projectNames'
 import { publicAddress } from '../../web/address'
 import { newNote } from '../../workspace/shared'
 import {
+  boundedText,
   check,
   date,
+  entries,
   find,
   id,
+  integer,
+  object,
   option,
   optionalText,
   source,
@@ -31,6 +39,11 @@ function projectName(w: Workspace, name: string, ignore?: string) {
     '已有同名项目，请使用其他名称',
   )
   return name.trim()
+}
+
+const expectedUpdated = integer(0, Number.MAX_SAFE_INTEGER)
+const memorySource = {
+  noteId: id, runId: id, sourceQuote: text(maxSourceQuote), sourceField: option('text', 'pdf', 'web', 'result'),
 }
 
 export const projectTools = [
@@ -205,16 +218,35 @@ export const projectTools = [
   ),
   tool(
     'save_memory',
-    '新建或更新项目记忆，使用前仍需在助手中勾选。',
-    { memoryId: id, text: text(10000) },
-    ['text'],
-    (p, a) => {
-      const old = a.memoryId ? find(p.assistantMemories, a.memoryId, '项目记忆') : undefined
-      const memory = old ?? { id: uid(), text: '', updated: 0 }
-      memory.text = a.text.trim()
-      memory.updated = Date.now()
-      if (!old) (p.assistantMemories ??= []).push(memory)
-      return { memoryId: memory.id }
+    '经确认保存当前项目的长期记忆。recall 可选 manual 手动勾选、relevant 相关时使用、always 始终使用。scope 限定自动使用范围，project 为整个项目，其他值对应单个模块，如 write 写作、pdf 阅读、experiments 实验。新建默认手动。修改时将最近查阅的 updated 传给 expectedUpdated，省略的设置保持不变。' +
+      '仅当用户明确限定触发短语时，在 relevant 模式传 triggers 数组（1 至 8 项，每项 2 至 80 字，不重复）。问题须包含任一完整短语才能自动使用，仍核对实验编号与范围。更新传完整清单，传 [] 恢复按正文匹配。切换至 manual 或 always 自动清除短语。' +
+      '明确要求关联或重新核对时，先读取原记录，再传 noteId 或 runId。用 sourceQuote 逐字摘录唯一的连续原文，限 800 字。编号须含完整前缀和后缀。可用 sourceField 区分同一句所在的笔记正文 text、PDF 摘录 pdf、网页摘录 web，实验只选实测结果 result，不截断数值。仅传编号表示关联整条记录。多份出处改用 sources 数组（1 至 8 项，每项指定 noteId 或 runId 并可附 sourceQuote 和 sourceField）。更新时提交完整清单，省略全部出处参数保留旧关联，任一变化后暂停使用。仅在明确要求解除关联时传 unlinkSource=true。',
+    {
+      memoryId: id,
+      expectedUpdated,
+      ...memorySource,
+      sources: entries(object(memorySource, []), maxMemorySources),
+      unlinkSource: yesNo,
+      text: text(maxMemoryLength),
+      recall: option(...recallModes),
+      triggers: entries(boundedText(minTriggerLength, maxTriggerLength), maxMemoryTriggers, 0),
+      scope: option(...memoryScopes),
     },
+    ['text'],
+    (p, { expectedUpdated, ...a }) => saveMemory(p, { ...a, updated: expectedUpdated }),
+  ),
+  tool(
+    'set_memory_pause',
+    '根据用户明确要求，仅在当前会话暂停或恢复一条长期记忆的自动使用。先用 vell_list_memories 核对编号，可将 updated 传给 expectedUpdated 校验版本。paused 为 true 暂停、false 恢复。新对话仍按原设置使用，手动勾选不受影响。',
+    { memoryId: id, paused: yesNo, expectedUpdated },
+    ['memoryId', 'paused'],
+    (p, a) => setMemoryPause(p, a.memoryId, a.paused, a.expectedUpdated),
+  ),
+  tool(
+    'delete_memory',
+    '确认后删除当前项目的指定长期记忆。先用 vell_list_memories 核对编号，可将 updated 传给 expectedUpdated 校验版本。',
+    { memoryId: id, expectedUpdated },
+    ['memoryId'],
+    (p, a) => deleteMemory(p, a.memoryId, a.expectedUpdated),
   ),
 ]

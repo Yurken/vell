@@ -4,11 +4,12 @@ import { createProject, currentDraft } from '../../shared/model'
 import { addManuscript } from './importText'
 import { importTexProject, updateTexFile, validTexProject } from './texFiles'
 import { referenceIndexForTex } from './texReferences'
+import { insertTexCitation } from './texCitation'
 import { previewSource } from './texPreview'
 import { compileManuscript } from './useCompile'
 import { exportProject, exportDraft } from '../tools/exportProject'
 import { readList } from '../tools/packageFormat'
-import { asTex } from './texWriter'
+import { asTex, draftFileText } from './texWriter'
 
 const main = String.raw`\documentclass{article}
 \begin{document}
@@ -30,6 +31,65 @@ function example() {
   addManuscript(p, data, 'Example')
   return { p, d: currentDraft(p), files }
 }
+test('主稿与子文件按原文插入，已有可选参数的引用和空引用保持原命令', () => {
+  const { p, d } = example()
+  insertTexCitation(p, d, {
+    fileName: 'paper.tex',
+    citationKey: 'alpha',
+    afterText: '\\input{sections/intro}',
+  })
+  expect(() =>
+    insertTexCitation(p, d, {
+      fileName: 'paper.tex',
+      citationKey: 'alpha',
+      afterText: '\\input{sections/intro}',
+    }),
+  ).toThrow(/此处已引用/)
+  expect(draftFileText(p, d)).toBe(main.replace('intro}', 'intro}\\cite{alpha}'))
+  expect(d.versions).toHaveLength(1)
+  updateTexFile(d, 'chapter.tex', 'Result \\citep[see][p.~3]{alpha}. Next \\cite{}.')
+  const add = (citationKey: string, afterText: string) =>
+    insertTexCitation(p, d, { fileName: 'chapter.tex', citationKey, afterText })
+  expect(add('beta', '{alpha}').merged).toBe(true)
+  expect(add('alpha', 'Next \\cite{').merged).toBe(true)
+  expect(() => add('alpha', '{alpha,beta}')).toThrow(/此处已引用/)
+  expect(draftFileText(p, d, 'chapter.tex')).toBe(
+    'Result \\citep[see][p.~3]{alpha,beta}. Next \\cite{alpha}.',
+  )
+  expect(d.versions).toHaveLength(3)
+})
+
+test('引用不能覆盖书目、示例、注释或已更改的选区，失败不留版本', () => {
+  const { p, d } = example()
+  updateTexFile(
+    d,
+    'chapter.tex',
+    'Text. Text. % Comment\n\\verb|Example|\n\\begin{verbatim}Code\\end{verbatim}\n\\cite{missing}',
+  )
+  const entry = referenceIndexForTex(p, d).entries.find((r) => r.key === 'alpha')!
+  const add = (afterText: string, citationKey = 'alpha', fileName = 'chapter.tex') =>
+    insertTexCitation(p, d, { fileName, citationKey, afterText })
+  const before = structuredClone(d)
+  for (const at of ['absent', 'Text.', 'Comment', 'Example', 'Code']) expect(() => add(at)).toThrow()
+  for (const key of ['missing', 'alpha}\\input{bad']) expect(() => add('Text. Text.', key)).toThrow()
+  expect(() => add('title', 'alpha', 'papers.bib')).toThrow()
+  expect(() => add('Text', 'alpha', '../chapter.tex')).toThrow()
+  expect(() => add('{article}', 'alpha', 'paper.tex')).toThrow()
+  expect(() =>
+    insertTexCitation(p, d, {
+      fileName: 'chapter.tex',
+      citationKey: 'alpha',
+      entry,
+      expected: 'old',
+      position: 1,
+    }),
+  ).toThrow(/已变化/)
+  expect(d).toEqual(before)
+  updateTexFile(d, 'dup.bib', '@book{alpha,title={Different}}')
+  expect(() => add('Text. Text.')).toThrow(/唯一/)
+  expect(d.versions).toHaveLength(0)
+})
+
 test('多文件主稿和章节按源码定位引用，按顺序预览并原样打包', async () => {
   const { p, d, files } = example()
   const refs = referenceIndexForTex(p, d)

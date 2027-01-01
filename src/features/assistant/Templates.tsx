@@ -16,6 +16,7 @@ type Props = {
   update: EditWorkspace
   actions: ToolAccess
   current?: Skill
+  wikiIssue?: string
   repeat?: Skill
   onRelease: () => void
   onApply: (text: string, skill: Skill, repeat: boolean, execute: boolean) => void
@@ -30,6 +31,7 @@ export function Templates({
   update,
   actions,
   current,
+  wikiIssue,
   repeat,
   onRelease,
   onApply,
@@ -89,6 +91,7 @@ export function Templates({
       {selected ? (
         <FillSkill
           item={selected}
+          wikiIssue={wikiIssue}
           repeat={retained(selected.scope, selected.template.id)}
           canExecute={canExecute}
           instruction={project.assistantDraft}

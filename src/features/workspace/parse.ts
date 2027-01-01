@@ -2,7 +2,7 @@ import { validTaskFields } from '../backup/taskFields'
 import { interruptReceipts } from '../assistant/checkpoints'
 import { emptyWorkspace, paperTab, type Place, type Tab, type Workspace } from '../../shared/model'
 import { tabs } from './find'
-import { list, noteFields, shape } from '../backup/guards'
+import { assistantMemories, list, noteFields, shape } from '../backup/guards'
 import { validMindData } from '../backup/mindMapGuard'
 import { validPlotData } from '../backup/plotGuard'
 import { validVisuals } from '../assistant/visualProposal'
@@ -56,6 +56,7 @@ export function parseWorkspace(raw: string | null, interrupt = true): Workspace 
       !p.papers.every(validTranslations) ||
       p.removedPapers?.some(({ paper }) => !validTranslations(paper)) ||
       !validNotes(p) ||
+      (p.assistantMemories !== undefined && !assistantMemories(p.assistantMemories)) ||
       !Array.isArray(p.tabs) ||
       !Array.isArray(p.messages) ||
       p.messages.some((m) => !validTaskFields(m) || (m.visuals !== undefined && !validVisuals(m.visuals))) ||

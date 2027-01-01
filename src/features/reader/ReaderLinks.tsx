@@ -15,6 +15,9 @@ type Props = {
   close: () => void
 }
 
+const groupTitle = (page?: number) =>
+  page === undefined ? 'LaTeX 引用 · 未定位到 PDF 页码' : '第 ' + page + ' 页'
+
 function Results({
   rows,
   page,
@@ -29,15 +32,24 @@ function Results({
     <div className="rd-reference-list">
       {referencePages(rows.slice(0, limit)).map(([number, links]) => (
         <section
-          key={number}
-          aria-label={'第 ' + number + ' 页'}
+          key={number ?? 'tex'}
+          aria-label={groupTitle(number)}
           aria-current={number === page ? 'page' : undefined}
         >
-          <h4>第 {number} 页</h4>
-          {links.map(({ key, hit }) => (
+          <h4>{groupTitle(number)}</h4>
+          {links.map(({ key, hit, excerpt }) => (
             <button className="list-row" key={key} onClick={() => pick(hit)} title={hit.title}>
-              <span className="muted">{hit.category}</span>
-              <span className="fill">{hit.title}</span>
+              {excerpt ? (
+                <span className="rd-tex-use">
+                  <span className="fill">{excerpt}</span>
+                  <span className="muted cut">{hit.title}</span>
+                </span>
+              ) : (
+                <>
+                  <span className="muted">{hit.category}</span>
+                  <span className="fill">{hit.title}</span>
+                </>
+              )}
               <ArrowUpRight size={15} aria-hidden />
             </button>
           ))}

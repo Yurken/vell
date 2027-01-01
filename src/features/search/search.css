@@ -140,10 +140,41 @@ dialog:has(> .modal > .modal-head > .search-controls) {
 .search-results .list-row .muted {
   max-width: 42%;
 }
+.search-order {
+  padding: 5px 16px;
+  flex: none;
+  min-height: 34px;
+}
+.search-order .hint {
+  overflow-wrap: anywhere;
+  max-height: 5em;
+  overflow: auto;
+}
+.search-order:has(#hybrid-scope) .hint {
+  max-height: none;
+}
+@media (max-width: 580px) {
+  .search-order:has(#hybrid-scope) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  .search-order #hybrid-scope {
+    display: inline;
+    margin-left: 0.5em;
+  }
+  .search-order:has(#hybrid-scope) .hint {
+    flex-basis: 100%;
+  }
+}
 .search-fragment {
   padding: 12px 10px;
   background: var(--canvas);
   border-radius: 10px;
+}
+.search-overlap {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
 }
 .search-fragment p {
   line-height: 1.7;

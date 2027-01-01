@@ -4,7 +4,12 @@ import type { AssistantMaterial, Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import type { InsertItem } from '../writing/shared'
 import type { Passage } from './corpus'
-import { annotationLookup, annotationPattern } from './annotationSearch'
+import { annotationLookup, literalPattern } from './annotationSearch'
+
+export function passageLabel(label: string, text: string) {
+  const prefix = '笔记 · '
+  return label.startsWith(prefix) && text.startsWith(label.slice(prefix.length)) ? '笔记' : label
+}
 
 export function materialForQuestion(project: Project, item: Passage): AssistantMaterial {
   const { material, hit, id, literal, web, extraSources } = item
@@ -55,7 +60,7 @@ export function literalResolver(project: Project) {
       if (!row) return
       if (q && previous !== q) {
         previous = q
-        pattern = annotationPattern(q)
+        pattern = literalPattern(q)
       }
       if (q && !pattern?.test(row.title)) return
       return {

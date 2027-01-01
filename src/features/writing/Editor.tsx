@@ -9,7 +9,7 @@ import { writeSource } from '../workspace/edits'
 import { sourceView } from './texWriter'
 import type { DraftHistory } from './history'
 import { useDraftEditing } from './useDraftEditing'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 import { PassageControls } from './PassageControls'
 import { validSelection, type PassageRange } from './passage'
 import { BookOpen, ChevronDown, CodeXml, Download, History, Play, ListTree, Undo2, Redo2 } from 'lucide-react'
@@ -33,6 +33,8 @@ const WritingActions = lazy(() => import('./WritingActions').then((m) => ({ defa
 const DraftManager = lazy(() => import('./DraftManager').then((m) => ({ default: m.DraftManager })))
 const ExportDraft = lazy(() => import('./ExportDraft').then((m) => ({ default: m.ExportDraft })))
 type Props = {
+  texTarget?: Hit['texMatch']
+  consumedTexTarget: () => void
   history: DraftHistory
   project: Project
   edit: EditProject
@@ -46,6 +48,8 @@ type Props = {
   openRun: (id: string) => void
 }
 export function Editor({
+  texTarget,
+  consumedTexTarget,
   history,
   project,
   edit,
@@ -60,13 +64,21 @@ export function Editor({
 }: Props) {
   const d = currentDraft(project)
   const [mode, setMode] = useState<{ id: string; source: boolean; position?: number }>()
-  const source = mode?.id === d.id ? mode.source : !!d.tex
+  const source = d.cursor?.tex?.name === mainFile(d) || (mode?.id === d.id ? mode.source : !!d.tex)
   function openSourceEditor(position?: number) {
     setRange(undefined)
     setMode({ id: d.id, source: true, position })
   }
   const [range, setRange] = useState<PassageRange>()
-  const nav = useTexFiles(d, openSourceEditor, () => setRange(undefined))
+  const nav = useTexFiles(d, edit, openSourceEditor, () => setRange(undefined))
+  useLayoutEffect(() => {
+    if (!texTarget) return
+    consumedTexTarget()
+    const { name, offset, length, tail } = texTarget
+    if (name !== mainFile(d) && !d.texProject?.files.some((f) => f.name === name)) return
+    const start = tail && d.tex ? sourceView(project, d).text.length - d.tex.tail.length : 0
+    nav.go(name, start + offset, length)
+  }, [texTarget, consumedTexTarget, nav, project, d])
   const activeBlock = d.blocks.find((block) => block.id === d.cursor?.blockId)
   const selection = activeBlock && validSelection(range, activeBlock)
   const [dialog, setDialog] = useState<
@@ -75,6 +87,12 @@ export function Editor({
   const [target, setTarget] = useState<string>()
   const editing = useDraftEditing(project, edit, history, notify, () => setRange(undefined))
   const update = (fn: (draft: Draft) => void) => edit((p) => fn(currentDraft(p)))
+  function openParagraphs() {
+    update((r) => {
+      if (r.cursor) delete r.cursor.tex
+    })
+    setMode({ id: d.id, source: false })
+  }
   const add = (section: boolean) => {
     const block = newBlock('', section)
     update((r) => {
@@ -150,7 +168,7 @@ export function Editor({
             label={source ? '按段落编辑' : '编辑 LaTeX 源码'}
             aria-pressed={source}
             onClick={() => {
-              if (source) setMode({ id: d.id, source: false })
+              if (source) openParagraphs()
               else {
                 const span = sourceView(project, d).spans.find((s) => s.id === d.cursor?.blockId)
                 openSourceEditor(span ? span.start + (d.cursor?.offset ?? 0) : 0)
@@ -174,7 +192,9 @@ export function Editor({
         </ToolbarIcon>
       </div>
       <div className="tex-workspace">
-        {nav.shown && <TexFilePanel key={d.id} nav={nav} project={project} edit={edit} notify={notify} />}
+        {nav.shown && (
+          <TexFilePanel key={d.id} nav={nav} project={project} edit={edit} notify={notify} pick={pick} />
+        )}
         <div className="tex-content">
           {nav.file || source ? (
             <SourceEditor
@@ -290,8 +310,7 @@ export function Editor({
             show={(draft, id, span) => {
               setDialog(undefined)
               setRange(undefined)
-              if (nav.file) nav.go(mainFile(d))
-              if (nav.file || source) setMode({ id: d.id, source: false })
+              if (nav.file || source) openParagraphs()
               focusPassage(id, span, span && draft.blocks.find((b) => b.id === id)?.text)
             }}
           />

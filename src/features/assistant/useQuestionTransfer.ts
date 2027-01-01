@@ -11,7 +11,7 @@ import {
 } from './questionTransfer'
 
 // A manually reused instruction is always plain text, never a grant.
-type Preparation = { prompt: string; isolated?: boolean; reminder?: string }
+type Preparation = { prompt: string; isolated?: boolean; reminder?: string; releaseSkill?: boolean }
 type Transfer = { before: QuestionState } & (
   | { kind: 'incoming'; input: Preparation }
   | { kind: 'restore' | 'clear' }
@@ -31,12 +31,14 @@ export function useQuestionTransfer(
     next?.before.session === state.session && next.before.projectId === state.projectId ? next : undefined
 
   function setPrompt(text: string) {
-    if (state.isolated && !text.trim()) {
-      edit((p) => {
-        p.assistantDraft = text
-        delete p.assistantDraftOnly
-      })
-    } else edit(editQuestion(text))
+    edit(editQuestion(text, hasScope))
+  }
+
+  function restoreScope() {
+    if (hasScope || pending || !state.isolated) return
+    edit((p) => {
+      if (p.sessionId === state.session && p.assistantDraft === state.draft) delete p.assistantDraftOnly
+    })
   }
 
   function apply(transfer: Transfer, action: QuestionChange['action']) {
@@ -60,7 +62,7 @@ export function useQuestionTransfer(
     show(undefined)
     if (!saved) notify('草稿已变更，请重新选择')
     else if (input) {
-      if (action !== 'replace' || input.isolated) release()
+      if (action !== 'replace' || input.isolated || input.releaseSkill) release()
       enter()
       if (input.reminder) notify(input.reminder)
     }
@@ -93,8 +95,10 @@ export function useQuestionTransfer(
     skillSession,
     retry,
     setPrompt,
+    restoreScope: state.isolated && !hasScope && !pending ? restoreScope : undefined,
     transfer: {
       pending,
+      prepareSkill: (prompt: string) => request({ prompt, releaseSkill: true }),
       restore,
       paused: state.paused,
       clear: () => show({ kind: 'clear', before: state }),

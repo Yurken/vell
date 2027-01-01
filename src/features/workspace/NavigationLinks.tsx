@@ -41,17 +41,20 @@ export function RecentLinks({ project, pick }: { project: Project; pick: (hit: H
   const rows = recentItems(project).map((item) => {
     const hit = resolveItem(project, item)
     if (!hit) return null
+    const draft = item.kind === 'draft' && project.drafts.find((d) => d.id === item.id)
+    const file = draft && draft.texProject?.files.find((f) => f.name === draft.cursor?.tex?.name)
     return (
       <ToolbarText
         key={item.kind + ':' + item.id}
         className="nav recent-item"
         data-kind={item.kind}
-        title={hit.title}
+        title={file ? hit.title + ' · ' + file.name : hit.title}
         aria-label={'打开' + hit.category + ' · ' + hit.title}
         onClick={() => pick(hit)}
       >
         <TabIcon id={hit.tab} />
         <span className="cut">{hit.title}</span>
+        {file && <span className="cut count">{file.name}</span>}
       </ToolbarText>
     )
   })

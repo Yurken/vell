@@ -3,9 +3,10 @@ import { columns, keys } from '../library/shared'
 import { mindMapReferences } from '../mindmap/references'
 import { noteTitle } from '../notes/markdown'
 import { blockOrigins } from '../research/timeline'
+import { texPaperUses } from '../writing/texLinks'
 import type { Hit } from '../workspace/shared'
 
-export type ReaderReference = { key: string; page: number; hit: Hit }
+export type ReaderReference = { key: string; page?: number; hit: Hit; excerpt?: string }
 
 export function readerReferences(project: Project, paperId: string, pageCount: number) {
   const paper = project.papers.find((item) => item.id === paperId)
@@ -97,7 +98,27 @@ export function readerReferences(project: Project, paperId: string, pageCount: n
         source,
       })
   }
-  return results.sort((a, b) => a.page - b.page)
+  results.sort((a, b) => a.page! - b.page!)
+  for (const use of texPaperUses(project, paperId)) {
+    const { draftId, draftTitle, fileName, citationKey, occurrence, offset, length, matchedBy } = use
+    results.push({
+      key: JSON.stringify([draftId, fileName, citationKey, occurrence]),
+      excerpt: use.excerpt,
+      hit: {
+        tab: 'write',
+        category: 'LaTeX',
+        draftId,
+        title: [
+          draftTitle,
+          fileName,
+          '第 ' + occurrence + ' 处',
+          matchedBy === 'doi' ? 'DOI 一致' : '题名和年份一致',
+        ].join(' · '),
+        texMatch: { name: fileName, offset, length },
+      },
+    })
+  }
+  return results
 }
 
 function excerpt(text: string) {
@@ -106,7 +127,7 @@ function excerpt(text: string) {
 }
 
 export function referencePages(list: ReaderReference[]) {
-  const groups = new Map<number, ReaderReference[]>()
+  const groups = new Map<number | undefined, ReaderReference[]>()
   for (const row of list) {
     const group = groups.get(row.page)
     if (group) group.push(row)
