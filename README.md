@@ -34,13 +34,13 @@
 
 ## 下载桌面版
 
-**[Vell v0.43.2](https://github.com/Yurken/vell/releases/tag/v0.43.2)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.43.2/SHA256SUMS.txt)
+**[Vell v0.44.1](https://github.com/Yurken/vell/releases/tag/v0.44.1)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.44.1/SHA256SUMS.txt)
 
 | 平台 | 安装包 | 怎么选 |
 | --- | --- | --- |
-| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.43.2/Vell-v0.43.2-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
-| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.43.2/Vell-v0.43.2-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
-| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.43.2/Vell-v0.43.2-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
+| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.44.1/Vell-v0.44.1-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
+| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.44.1/Vell-v0.44.1-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
+| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.44.1/Vell-v0.44.1-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
 
 使用 0.42.0 或更早版本的用户，需要先从 [Releases](https://github.com/Yurken/vell/releases/latest) 手动安装一次支持更新的桌面版。之后打开 **设置 → 关于 → 检查更新** 查看最新正式版的发布说明，点「下载更新」，通过签名和版本校验后再点「安装并重启」。「启动时检查更新」默认关闭。
 
@@ -60,6 +60,14 @@
 
 切换模型后可以继续任务。点输入框下方的模型名，当前会话、草稿和已选资料都会保留。需要清空上下文时，点 **新会话**，旧会话仍在 **任务记录** 里。
 
+## 让 Vell 记住项目约定
+
+在对话框输入 `记住：本项目统一用 MRR 报告结果`，选择「始终使用」「相关时使用」或「手动勾选」。点工作范围旁的 **长期记忆** 可以编辑、暂停或删除条目。暂停只对当前会话生效。
+
+- **按主题整理**　在「长期记忆 → 整理项目记忆」填入研究主题，也可键入 `/` 搜索 `wiki`。Vell 会查阅笔记和实验结果，把结论与出处关联，逐条确认后保存。
+- **核对出处**　原文变化或指标数值冲突时，相关记忆不会自动带入对话。在「待核对」中点回原文检查。展开回答里的「本轮长期记忆」，可以查看当时送给模型的条目。
+- **找原文**　打开顶栏搜索，启用「智能检索」。用引号包住原句可逐字查找，实验编号和指标值按完整内容匹配。自然语言问题可以先查关键词，再按需选择「混合检索」，结合本机向量服务查找相关段落。
+
 ## 从第一篇文献到第二轮返修
 
 在桌面版用左侧导航切换模块，展开侧栏可回到最近打开的文献、笔记和文稿。顶栏中央显示当前项目名。点击这里或按 `⌘K`（Windows 用 `Ctrl+K`）搜索项目内容，点左边的箭头回到上一页或前往下一页。
@@ -78,6 +86,7 @@
 在「写作 → 文稿」中多选源文件，或点文件夹图标导入目录。主文件放在所选目录的顶层。导入时可以改选主文件，原目录里的文件保持不变。
 
 - 点写作区左上角的**文件夹图标**切换主文件、章节和 `.bib` 书目。搜索标题、作者或引用键，点文献条目查看书目原文，点引用次数依次跳到正文引用处。
+- 从 PDF 或笔记把引用插入章节光标处，缺少的条目可追加到选中的书目。从书目打开原文，再按引用顺序回到章节，PDF 阅读位置会保留。
 - 点 **`</>`** 切换源码和段落编辑。点**三角形按钮**在右侧预览 PDF，切换文件时可以继续对照排版稿。桌面端本机编译需安装 XeLaTeX。
 - 预览会读取稿件内 `\input`、`\include` 指定的章节，按引用顺序显示 `\bibliography` 中的文献。预览不运行 Biber 或自定义书目样式。导出 LaTeX 项目 ZIP 会保留源文件的相对路径和原书目样式。
 
@@ -150,7 +159,8 @@ Codex 使用自己的登录凭据和额度。任务说明、获准使用的上�
 
 **共享 Vell**　在「设置 → MCP → 共享 Vell」选择项目与权限。开启后，把连接配置复制给本机客户端，或填写 Streamable HTTP 地址和 `Authorization: Bearer <访问令牌>` 请求头。
 
-- 默认关闭共享。开启后默认只读当前项目，包含 PDF 正文、历史版本和已移除资料。助手对话、实验日志和代码快照需另行勾选。隔离对话始终排除。
+- 默认关闭共享。开启后默认只读当前项目，包含 PDF 正文、历史版本和已移除资料。助手对话、项目记忆、实验日志和代码快照需另行勾选。隔离对话始终排除。
+- 开启上述范围后，客户端可以用 `vell_list_memories` 查阅记忆，传入 `reviewOnly: true` 只查看待核对条目。修改记忆还需要读写权限和本机确认。
 - 授予「读写」后，持有令牌的客户端可直接修改项目，包括绘图和思维导图。分批绘制导图用 `vell_stream_mindmap`，单次新建或修改可给 `vell_create_mindmap` 或 `vell_edit_mindmap` 传入 `speed`。这些可视化操作都需要本机确认，返回 `saved` 时才写入完成。联网、临时阅读、导出、备份和打开技能面板等桌面操作仍需逐次确认。
 - 服务仅监听本机。停止共享、锁定或退出后旧令牌失效，重新开启时请更新客户端配置。
 - Vell 助手和有读写权限的 MCP 客户端可请求 `vell_check_update`。本机确认后返回版本信息、是否可增量更新（`incremental`）、预计下载字节数（`downloadBytes`）和完整更新包字节数（`fullBytes`）。传入 `open: true` 可在有新版时打开更新页面，下载和安装由用户操作。
