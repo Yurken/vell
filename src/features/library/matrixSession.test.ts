@@ -71,6 +71,14 @@ it('reopens only the sent snapshots, including a single surviving non-contiguous
   expect(messageEvidence({ ...failed([a]), error: '任务已停止' })).toEqual([a])
   expect(messageEvidence({ ...m, error: undefined })).toEqual([a, b])
 })
+it('keeps unread retry selections separate from evidence and validates the original labels', () => {
+  const message = { ...failed(), materialSources: undefined, matrixRetry: [a, b] }
+  expect(messageEvidence(message)).toEqual([a, b])
+  expect(messageEvidence({ ...message, error: undefined })).toBeUndefined()
+  expect(messageEvidence({ ...message, source: a })).toBeUndefined()
+  expect(messageEvidence({ ...message, matrixRetry: [b, a] })).toBeUndefined()
+  expect(messageEvidence({ ...message, matrixRetry: [a, a] })).toBeUndefined()
+})
 it('refuses plain Q&A, staged, unfinished, forged, duplicate and mixed references', () => {
   const m = failed()
   for (const fields of [

@@ -169,6 +169,7 @@ const message = shape(
     }),
     materialLabels: strList,
     materialSources: list(anchor),
+    matrixRetry: list(anchor),
     runChoices: (x) =>
       Array.isArray(x) && x.every(runChoice) && new Set(x.map((c) => c.id)).size === x.length,
     web,

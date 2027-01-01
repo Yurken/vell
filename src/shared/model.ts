@@ -388,6 +388,8 @@ export type Message = {
   }
   replyTarget?: ReplyTarget
   matrix?: boolean
+  // A failed comparison can reopen its selection, even if no source was read.
+  matrixRetry?: Source[]
   study?: StudyTarget
   web?: WebExcerpt
   webChoices?: WebExcerpt[]

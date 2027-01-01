@@ -104,7 +104,8 @@ export function paperImpact(project: Project, id: string) {
         (m) =>
           m.source?.paperId === id ||
           m.proposal?.source?.paperId === id ||
-          m.materialSources?.some((s) => s.paperId === id),
+          m.materialSources?.some((s) => s.paperId === id) ||
+          m.matrixRetry?.some((s) => s.paperId === id),
       )
       .map((m) => summary(m.question) || '对话材料'),
   )

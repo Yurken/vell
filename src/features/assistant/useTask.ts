@@ -355,6 +355,7 @@ export function useTask(
     let scope = access
     let usedMemory = false
     let scopedMemory = false
+    let matrixRetry: Source[] | undefined
     try {
       if (
         selection && selection.authorize !== 'temporary' && selectedCount &&
@@ -455,6 +456,8 @@ export function useTask(
           if (recall.conflicts) m.conflictingMemories = recall.conflicts
         }
       })
+      // Keep the approved selection separate from evidence acknowledged by the model.
+      if (matrix && deferSource) matrixRetry = items.flatMap((item) => item.source ?? [])
       await invoke('start_assistant', {
         request: {
           v: 1,
@@ -530,7 +533,10 @@ export function useTask(
         if (readerTaskId && !m.answer.trim() && !m.error) m.error = '没有收到研读结果'
         if (m.error && m.usage) m.usage.partial = true
         if (!m.answer && !m.proposal && !m.visuals?.length && !m.error) m.error = '没有收到模型回复'
-        if (m.error) return
+        if (m.error) {
+          if (matrixRetry && !selectionIssue()) m.matrixRetry = matrixRetry
+          return
+        }
         const completed = read.readMaterials()
         const allRead = !deferSource || read.evidenceComplete()
         if (inspected && runChoices) {

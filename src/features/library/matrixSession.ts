@@ -39,7 +39,8 @@ function selectable(source: Source) {
 export function messageEvidence(message: Message) {
   const { materialLabels: labels, materialSources, source, matrix, question, busy, unsent } = message
   if (!matrix || busy || unsent || !labels || (materialSources && source)) return
-  const items = materialSources ?? (source ? [source] : [])
+  if (message.matrixRetry && (!message.error || materialSources || source)) return
+  const items = message.matrixRetry ?? materialSources ?? (source ? [source] : [])
   if (labels.length !== items.length || !inBounds(items) || !items.every(selectable)) return
   const materials = items.map((s, i) => ({ matrix: true, label: labels[i], text: s.quote, source: s }))
   if (!matrixScope(question, materials, false)) return

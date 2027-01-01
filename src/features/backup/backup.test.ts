@@ -3,6 +3,8 @@ import { createProject, currentProject, emptyWorkspace } from '../../shared/mode
 import { recoverNote } from '../notes/recovery'
 import { parseStoredWorkspace, parseWorkspace } from '../workspace/parse'
 import { createPaper } from '../workspace/shared'
+import { matrixRequest } from '../library/matrixRequest'
+import { messageEvidence } from '../library/matrixSession'
 import { pack, unpack, token } from './archive'
 import { copies, decodeManifest, manifest } from './shared'
 import { convertLegacy, type Legacy } from './legacy'
@@ -108,6 +110,37 @@ it('工作区和备份校验在用及已删除笔记的标题与置顶字段', (
       expect(() => decodeManifest(JSON.stringify({ ...archive, projects }))).toThrow('校验失败')
     }
   }
+})
+
+it('失败的对比任务在本机和备份中保留重选范围，不把未读原句当成引用', () => {
+  const w = emptyWorkspace()
+  const p = currentProject(w)
+  const paper = createPaper('a'.repeat(64), '来源.pdf', 12)
+  p.papers.push(paper)
+  const matrixRetry = [{ paperId: paper.id, page: 7, quote: '待核对的选段' }]
+  const { prompt, materials } = matrixRequest(matrixRetry)
+  p.messages.push({
+    id: 'm',
+    sessionId: p.sessionId,
+    question: prompt,
+    answer: '',
+    error: '连接中断',
+    matrix: true,
+    matrixRetry,
+    materialLabels: materials.map((item) => item.label),
+    excludeFromHistory: true,
+  })
+  const local = currentProject(parseWorkspace(JSON.stringify(w)))
+  const restored = copies(emptyWorkspace(), decodeManifest(manifest(w))).projects[0]
+  for (const project of [local, restored]) {
+    const message = project.messages[0]
+    expect(messageEvidence(message)).toEqual(matrixRetry)
+    expect(message.source).toBeUndefined()
+    expect(message.materialSources).toBeUndefined()
+    expect(historyFor(project)).toEqual([])
+  }
+  matrixRetry[0].page = -1
+  expect(() => decodeManifest(manifest(w))).toThrow()
 })
 
 it('opens copies in isolated sessions without forwarding imported conversations or unsent text', () => {
