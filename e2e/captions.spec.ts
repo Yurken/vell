@@ -74,6 +74,8 @@ test('候选题注仅供核对，双页框选图表后经笔记、文稿和刷�
   await button(page, '标注工具').click()
   await button(page, '图表目录').click()
   await expect(index(page).locator('.rd-index-entry')).toHaveCount(2)
+  // The index must not collapse a spread and replace its drawing surface on close.
+  await expect(page.locator('.rd-book')).toHaveAttribute('data-spread', 'true')
   await expect(index(page)).not.toContainText('shows')
   await index(page).getByLabel('搜索图表题注').fill('Gray')
   await button(page, '框选图表').click()

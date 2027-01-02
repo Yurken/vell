@@ -124,7 +124,7 @@ test('查看研读范围不清除已选择的文件、选区和未发任务', as
   const number = page.getByLabel('页码', { exact: true })
   await number.fill('7')
   await number.press('Enter')
-  const text = page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' })
+  const text = page.locator('.rd-sheet[aria-busy=false] .rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' })
   await expect(text).toBeVisible()
   const selected = page.locator('#right .composer .selected-quote')
   const study = async () => {

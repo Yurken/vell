@@ -49,6 +49,7 @@ function Sheet({
       className="rd-sheet"
       style={{ width: book.sheetWidth, height: book.heightOf(n) }}
       data-page={n}
+      aria-busy={!issue && (!current || scale !== 1)}
       aria-current={page === n ? 'page' : undefined}
       onPointerDownCapture={() => activate(n)}
     >

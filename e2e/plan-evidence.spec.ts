@@ -51,7 +51,8 @@ async function evidence(page: Page, study?: Locator) {
     await n.fill('7')
     await n.press('Enter')
   }
-  await words(study ?? page).selectText()
+  // Closing the plan can resize the sheet and replace its text layer.
+  await words(study ?? page.locator('.rd-sheet[aria-busy=false]')).selectText()
   await button(study ?? page, '更多选区操作').click()
   await button(modal(page, '处理选区'), '添加到研究计划').click()
 }

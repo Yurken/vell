@@ -24,7 +24,7 @@ export function CaptionIndex({
       !needle || source.quote.toLowerCase().includes(needle) || mark?.note.toLowerCase().includes(needle),
   )
   return (
-    <TaskPanel title="图表目录" onClose={tools.close}>
+    <TaskPanel placement="top" title="图表目录" onClose={tools.close}>
       <div className="row">
         <input
           aria-label="搜索图表题注"

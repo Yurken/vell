@@ -1,14 +1,11 @@
-/* Keep the source warning and both actions in sight while long evidence,
-   multiple paragraphs or a bibliography scroll within the dialog. */
-.task-body:has(> .wi-insert-body) {
-  max-height: min(92vh, calc(100vh - 24px));
-}
+/* Only the preview scrolls. Keep the source warning and actions in sight. */
 .task-body:has(> .wi-insert-body) > :is(.actions, [role='alert']) {
   flex: none;
 }
 .wi-insert-body {
   display: flex;
   flex-direction: column;
+  flex-shrink: 1;
   gap: inherit;
   min-height: 0;
   margin-inline: -8px;
@@ -25,6 +22,6 @@
 @media (max-height: 680px) {
   .task-body:has(> .wi-insert-body) {
     gap: 10px;
-    padding-block: 14px;
+    padding-block: 0 14px;
   }
 }
