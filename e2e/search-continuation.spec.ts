@@ -7,6 +7,7 @@ const query = (p: Page) => modal(p).getByRole('searchbox')
 const row = (p: Page, q: string) => modal(p).locator('.search-entry').filter({ hasText: q }).first()
 const action = (p: Page, name: string) => button(modal(p), name).click()
 async function search(p: Page, q?: string) {
+  await p.locator('#shell').waitFor()
   await p.keyboard.press('Control+k')
   await expect(query(p)).toBeFocused()
   if (q) await query(p).fill(q)

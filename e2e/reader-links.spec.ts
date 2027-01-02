@@ -29,7 +29,9 @@ async function start(page: Page) {
   await to(page, 7)
 }
 async function use(page: Page, action: string, words = quote) {
-  await page.locator('.rd-text span').filter({ hasText: words }).first().selectText()
+  // A scaled canvas is the previous frame, pending replacement of its text layer.
+  const text = page.locator('.rd-content:not([style*="scale"]) .rd-text span').filter({ hasText: words }).first()
+  await text.selectText()
   await button(page.locator('.rd-selection'), action).click()
 }
 async function open(page: Page) {

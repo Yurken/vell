@@ -64,6 +64,21 @@ test('表单与原页面并排显示，切换页面前保护草稿，取消离�
   await expect(page.locator('#middle')).toContainText('第三次对照')
 })
 
+test('设置在主页上方占用实际高度，子页面可点击，收起后还原主页', async ({ page }) => {
+  await page.goto('/')
+  const home = page.locator('#middle > .scroller')
+  await expect(home).toBeVisible()
+  const before = (await home.boundingBox())!
+  await button(page, '设置').click()
+  await separate(home, task(page))
+  await button(task(page), '模型与用量').click()
+  await expect(task(page)).toHaveAccessibleName('模型设置')
+  await separate(home, task(page))
+  await page.keyboard.press('Escape')
+  await expect(task(page)).toHaveCount(0)
+  await expect(home).toHaveJSProperty('offsetHeight', Math.round(before.height))
+})
+
 for (const narrow of [false, true]) {
   test(
     '阅读与检索共用工作区，选区操作不覆盖 PDF · ' + (narrow ? '暗色窄窗' : '亮色宽窗'),
@@ -77,11 +92,15 @@ for (const narrow of [false, true]) {
         .setInputFiles(textPaper('Norms.pdf', [[excerpt], ['Proof.']]))
       const reader = page.locator('#middle > .rd-root')
       await reader.locator('.rd-text span').filter({ hasText: excerpt }).selectText()
+      await expect(page.locator('.workspace-status')).not.toContainText('已导入 1 篇文献')
       const bar = reader.getByRole('group', { name: '选区操作' })
-      await expect(bar).toBeInViewport({ ratio: 1 })
+      // WebKit rounds the intersection to device pixels at fractional column widths.
+      await expect(bar).toBeInViewport({ ratio: 0.999 })
       const pane = reader.locator('.rd-viewport')
       const pos = (await pane.boundingBox())!
-      expect((await bar.boundingBox())!.y).toBeGreaterThanOrEqual(pos.y + pos.height - 1)
+      const controls = (await bar.boundingBox())!
+      expect(controls.y).toBeGreaterThanOrEqual(pos.y + pos.height - 1)
+      expect(controls.y + controls.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1)
       await info.attach('选区操作', { body: await page.screenshot(), contentType: 'image/png' })
       await page.keyboard.press('Escape')
       await page.keyboard.press('Control+k')

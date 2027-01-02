@@ -58,6 +58,8 @@ export function usePapers(project: Project, edit: EditProject, go: Go, notify: (
     loading.current = false
     if (!mounted.current) return
     if (first) go(files.length === 1 ? paperTab(first) : 'papers')
+    // A single new paper is already open. A temporary status row would move the PDF.
+    if (files.length === 1 && added === 1) return
     const text = [
       added ? '已导入 ' + added + ' 篇文献' : '',
       restored ? '已恢复 ' + restored + ' 篇文献' : '',

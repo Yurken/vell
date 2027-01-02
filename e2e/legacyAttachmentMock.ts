@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto'
 // The selected SQLite copy is synthetic. The project conversion, image reader,
 // manuscript insertion and return to the run use the desktop implementation.
 export async function mockLegacyAttachments(p: Page, fixture: (image: Row) => Legacy['rows']) {
+  // Boot with IndexedDB before installing the migration-only desktop bridge.
+  await p.locator('#shell').waitFor()
   const bytes = await readFile('src-tauri/icons/32x32.png')
   const id = createHash('sha256').update(bytes).digest('hex')
 

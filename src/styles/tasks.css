@@ -15,12 +15,13 @@
 .task-slot:has(> [data-placement='wide']:last-child) {
   --task-limit: 65vh;
 }
-#middle {
+/* Switching between flex and grid resets the library scroll offset in WebKit. */
+#shell #middle {
   container: workspace / size;
-}
-#middle:has(> .task-slot:not(:empty)) {
   display: grid;
-  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  /* WebKit can collapse an auto-sized row containing an inline-size
+     container to its border, leaving the source on top of the task. */
+  grid-template: auto max-content minmax(0, 1fr) auto / minmax(0, 1fr) auto;
 }
 #middle > .top {
   grid-area: 1 / 1 / 2 / 3;

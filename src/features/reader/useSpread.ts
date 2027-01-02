@@ -16,7 +16,16 @@ import { useReaderZoom } from './useReaderZoom'
 import type { ReaderProps, TextMap } from './shared'
 
 type ViewProps = Pick<ReaderProps, 'page' | 'zoom' | 'spread' | 'scroll' | 'onScrollChange' | 'onZoom'>
-type View = { book: Book; top: number; left: number; x: number; y: number; height: number; restore?: number }
+type View = {
+  book: Book
+  top: number
+  left: number
+  x: number
+  y: number
+  height: number
+  zoom: number
+  restore?: number
+}
 
 export function useSpread(pdf: PDFDocumentProxy, props: ViewProps) {
   const { page, zoom, spread } = props
@@ -96,20 +105,14 @@ function useBookScroll(
     const jumpRow = !row.pages.includes(active.current)
     active.current = page
     const switching = !prev || prev.book.columns !== book.columns
-    // Preserve an explicit destination while placeholder heights are being
-    // replaced by the real dimensions of this page and its neighbours.
-    const restore =
-      switching || jumpRow
-        ? initial.current
-        : prev.book.sheetWidth === book.sheetWidth
-          ? prev.restore
-          : undefined
-    if (restore !== undefined) {
+    // Resizing the workspace can take several frames. Keep the destination
+    // fraction until the reader scrolls or zooms, even across a focus toggle.
+    const restore = switching || jumpRow ? initial.current : prev.zoom === zoom ? prev.restore : undefined
+    if (restore !== undefined && (jumpRow || prev?.book !== book)) {
       host.scrollTop = scrollTarget(book, page, restore, top, host.clientHeight)
-    } else if (prev && (prev.book !== book || height !== prev.height)) {
-      // A task can change the width or the height of the reader. Keep the
-      // previous reading line in view and don't scroll a clamped first page
-      // down when the task closes and the page grows back to full width.
+    } else if (prev && prev.book !== book) {
+      // When only the selection bar appears or disappears, keep the text under
+      // the pointer. Re-anchor the reading line only if the pages themselves resize.
       const previousHeight = prev.height + host.clientHeight - height
       const point = anchor.current ?? { x: host.clientWidth / 2, y: readingLine(previousHeight) }
       const fixed = scalePoint(prev.book, book, prev.x + point.x - prev.left, prev.y + point.y - prev.top)
@@ -125,7 +128,7 @@ function useBookScroll(
         host.scrollLeft = x - left
     }
 
-    const pos = { book, top, left, x: host.scrollLeft, y: host.scrollTop, height, restore }
+    const pos = { book, top, left, x: host.scrollLeft, y: host.scrollTop, height, zoom, restore }
     view.current = pos
     const updateRange = () => {
       // One extra row on either side keeps ordinary wheel scrolling ready
@@ -169,6 +172,6 @@ function useBookScroll(
       cancelAnimationFrame(frame)
       host.removeEventListener('scroll', schedule)
     }
-  }, [pane, book, height, page, initial, publish, anchor])
+  }, [pane, book, height, zoom, page, initial, publish, anchor])
   return { content, rows: book.rows.slice(range.start, range.end), activate }
 }

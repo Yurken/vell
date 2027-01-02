@@ -80,6 +80,7 @@ test('2500 篇文献直接跳页、回原文与切换项目，保留位置、排
   await expect.poll(() => top(page)).toBe(offset)
   await page.locator('.proj').click()
   await page.getByLabel('项目名称').fill('其他研究')
+  await expect.poll(() => top(page)).toBe(offset)
   await page.getByRole('dialog').getByText('新建项目').click()
   await expect(page.locator('.proj')).toContainText('其他研究')
   await page.locator('.proj').click()

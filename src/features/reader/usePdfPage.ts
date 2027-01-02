@@ -47,7 +47,7 @@ export function pageWidth(width: number, zoom: number) {
 
 export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps) {
   const sheet = useRef<HTMLDivElement>(null)
-  const [rendered, setRendered] = useState<RenderedPage | null>(null)
+  const [rendered, setRendered] = useState<(RenderedPage & { pdf: PDFDocumentProxy; dpr: number }) | null>(null)
   const previous = useLatest(rendered)
   const [issue, setIssue] = useState<{ page: number; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -55,6 +55,21 @@ export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps)
   useEffect(() => {
     const host = sheet.current
     if (!host || !width || !page) return
+    const last = previous.current
+    const dpr = window.devicePixelRatio || 1
+    // A task can close before the deferred paint begins. If we're back at the
+    // original size, keep the live text layer and any selection made on it.
+    if (
+      last?.pdf === pdf &&
+      last.page === page &&
+      last.paired === paired &&
+      last.dpr === dpr &&
+      last.map.layer.parentElement === host &&
+      Math.abs(last.width - pageWidth(width, zoom)) < 0.01
+    ) {
+      setIssue(null)
+      return
+    }
     let stopped = false
     let painting: RenderTask | undefined
     let textLayer: TextLayer | undefined
@@ -68,7 +83,7 @@ export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps)
       const w = viewport.width
       const h = viewport.height
       const resolution = Math.min(
-        window.devicePixelRatio || 1,
+        dpr,
         Math.sqrt((paired ? 7_000_000 : 14_000_000) / (w * h)),
         8192 / Math.max(w, h),
       )
@@ -118,7 +133,7 @@ export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps)
       target.style.height = h + 'px'
       target.replaceChildren(canvas, layer)
       restore?.()
-      setRendered({ page, map, problem, paired, width: w, height: h })
+      setRendered({ pdf, dpr, page, map, problem, paired, width: w, height: h })
       setIssue(null)
     }
 
