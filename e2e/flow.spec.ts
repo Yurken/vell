@@ -8,7 +8,8 @@ const action = (root: Page | Locator, name: string) => root.getByRole('button', 
 const nav = (page: Page, text: string) => page.locator('#left .nav').filter({ hasText: text }).first().click()
 const pageNo = (page: Page) => page.getByLabel('页码', { exact: true })
 const phrase = '按需询问时间范围或筛选标准，'
-const words = (page: Page) => page.locator('.rd-text span').filter({ hasText: phrase }).first()
+const words = (page: Page) =>
+  page.locator('.rd-sheet[aria-busy=false] .rd-text span').filter({ hasText: phrase }).first()
 async function jump(page: Page, n: number) {
   const field = pageNo(page)
   await field.fill(String(n))
