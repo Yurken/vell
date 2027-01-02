@@ -2,7 +2,7 @@ import { FileButton } from '../../shared/FileButton'
 import { useInitialFile } from '../imports/useInitialFile'
 import { useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import { CaptureTarget } from '../workspace/CaptureTarget'
 import type { useCaptureTarget } from '../workspace/useCaptureTarget'
 import { uid, type WebExcerpt } from '../../shared/model'
@@ -119,7 +119,7 @@ export function WebClip({ file: dropped, initial, onBack, save, accept, target }
     !!target?.choice.name
   const guarded = !!target && modified && !target.busy
   return (
-    <Dialog
+    <TaskPanel
       title="网页摘录"
       onClose={() => {
         if (!target?.busy) onBack()
@@ -258,6 +258,6 @@ export function WebClip({ file: dropped, initial, onBack, save, accept, target }
       {!allowed && <p role="alert">请使用所选专利的详情网址。</p>}
       {error && <p role="alert">{error}</p>}
       {target?.error && <p role="alert">{target.error}</p>}
-    </Dialog>
+    </TaskPanel>
   )
 }

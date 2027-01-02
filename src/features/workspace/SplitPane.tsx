@@ -1,8 +1,9 @@
+import { TaskArea, TaskSlot } from '../../shared/TaskArea'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
 import { dragRegion } from './useWindowChrome'
 import { useState } from 'react'
 import { ChevronDown, PanelRightOpen } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { currentDraft, blockSources, type Paper, type Project } from '../../shared/model'
 import { PaperView } from './PaperView'
 import { previousPosition } from './splitState'
@@ -27,7 +28,7 @@ function SwitchPaper({ project, paper, choose, close }: Props) {
     })
     .sort((a, b) => rank(a) - rank(b))
   return (
-    <Dialog title="切换分屏文献" onClose={close}>
+    <TaskPanel placement="top" title="切换分屏文献" onClose={close}>
       <input
         className="field"
         type="search"
@@ -69,7 +70,7 @@ function SwitchPaper({ project, paper, choose, close }: Props) {
           </button>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -94,35 +95,38 @@ export function SplitPane({ workflow, paper }: { workflow: ReturnType<typeof use
           <PanelRightOpen />
         </ToolbarIcon>
       </div>
-      <PaperView
-        figureModel={workflow.figureModel}
-        translationModel={workflow.translationModel}
-        studyRunner={workflow.assistant.studyRunner}
-        pick={nav.pick}
-        studyId={nav.study?.paperId === paper.id ? nav.study.id : undefined}
-        studyPage={nav.study?.paperId === paper.id ? nav.study.page : undefined}
-        consumedStudy={nav.consumedStudy}
-        prepare={prepare}
-        key={paper.id}
-        project={project}
-        edit={edit}
-        paper={paper}
-        split
-        onMore={research.setSelected}
-        onAsk={(s) =>
-          prepare({
-            prompt: '解释这段原文，并说明适用条件。',
-            materials: [{ label: paper.title + ' · 第 ' + s.page + ' 页', text: s.quote, source: s }],
-          })
-        }
-        onClip={onClip}
-        onUses={workflow.openUses}
-        onInsert={onQuote}
-        onBack={nav.toggleSplit}
-      />
-      {choosing && (
-        <SwitchPaper project={project} paper={paper} choose={nav.chooseSplit} close={() => show(false)} />
-      )}
+      <TaskArea>
+        <TaskSlot />
+        <PaperView
+          figureModel={workflow.figureModel}
+          translationModel={workflow.translationModel}
+          studyRunner={workflow.assistant.studyRunner}
+          pick={nav.pick}
+          studyId={nav.study?.paperId === paper.id ? nav.study.id : undefined}
+          studyPage={nav.study?.paperId === paper.id ? nav.study.page : undefined}
+          consumedStudy={nav.consumedStudy}
+          prepare={prepare}
+          key={paper.id}
+          project={project}
+          edit={edit}
+          paper={paper}
+          split
+          onMore={research.setSelected}
+          onAsk={(s) =>
+            prepare({
+              prompt: '解释这段原文，并说明适用条件。',
+              materials: [{ label: paper.title + ' · 第 ' + s.page + ' 页', text: s.quote, source: s }],
+            })
+          }
+          onClip={onClip}
+          onUses={workflow.openUses}
+          onInsert={onQuote}
+          onBack={nav.toggleSplit}
+        />
+        {choosing && (
+          <SwitchPaper project={project} paper={paper} choose={nav.chooseSplit} close={() => show(false)} />
+        )}
+      </TaskArea>
     </section>
   )
 }

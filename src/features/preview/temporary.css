@@ -1,9 +1,5 @@
-dialog:has(> .modal > .temporary-reader .rd-root) {
-  width: min(1040px, 94vw);
-}
-dialog:has(> .modal > .temporary-reader .rd-root) > .modal {
+.task-panel:has(> .task-body > .temporary-reader .rd-root) > .task-body {
   height: min(1060px, 94vh);
-  max-height: 94vh;
   gap: 10px;
   padding-block: 14px;
 }
@@ -63,8 +59,8 @@ dialog:has(> .modal > .temporary-reader .rd-root) > .modal {
 .temporary-reader > .actions .muted {
   font-size: 12px;
 }
-@media (max-width: 580px) {
-  dialog:has(> .modal > .temporary-reader .rd-root) > .modal {
+@container task (max-width: 580px) {
+  .task-panel:has(> .task-body > .temporary-reader .rd-root) > .task-body {
     padding: 12px;
   }
   .temporary-reader .rd-toolbar {

@@ -1,5 +1,5 @@
 import type { PlanItem, PlanVersion, Project, Source } from '../../shared/model'
-import { Cite, Dialog } from '../../shared/ui'
+import { Cite, TaskPanel } from '../../shared/ui'
 
 type Sources = { project: Project; openSource: (s: Source) => void }
 
@@ -21,7 +21,7 @@ type Props = Sources & {
 
 export function PlanVersions({ plan, project, openSource, close, revision, openPlan }: Props) {
   return (
-    <Dialog title="计划版本" onClose={close}>
+    <TaskPanel title="计划版本" onClose={close}>
       {plan.versions.map((version, i) => {
         const number = plan.versions.length - i
         if (revision && revision !== number) return null
@@ -42,6 +42,6 @@ export function PlanVersions({ plan, project, openSource, close, revision, openP
           </button>
         </div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -9,13 +9,14 @@ import { type Args, positive, string, tool } from './access'
 
 export const openView = tool(
   'open',
-  '在 Vell 打开指定项目和科研模块。home 可用 id 定位研究计划。notes、write、submission、plots、mindmap 可用 id 定位记录。write 恢复上次编辑位置，或用文稿 id 和 fileName 打开 LaTeX 文件。定位引用时加 citationKey 和文件内序号 occurrence（从 1 开始），可用 paperId 核对原文。位置来自 vell_export_draft 的 citation_uses。pdf 需要 paperId，可选 page。定位笔记的 PDF 摘录时，传 view=pdf、paperId、page 和 noteId，经确认打开笔记所引原文。',
+  '在 Vell 打开指定项目和科研模块。home 可用 id 定位研究计划。notes、write、submission、plots、mindmap 可用 id 定位记录。write 恢复上次编辑位置，或用文稿 id 和 fileName 打开 LaTeX 文件。定位引用时加 citationKey 和文件内序号 occurrence（从 1 开始），可用 paperId 核对原文。位置来自 vell_export_draft 的 citation_uses。pdf 需要 paperId，可选 page。定位笔记的 PDF 摘录时，传 view=pdf、paperId、page 和 noteId，经确认打开笔记所引原文。定位前提时另传 premiseNumber（从 1 开始），page 填前提所在页。',
   {
     projectId: string,
     view: { type: 'string', enum: [...tabs, 'pdf'] },
     paperId: string,
     page: positive,
     noteId: string,
+    premiseNumber: positive,
     id: string,
     fileName: { ...string, maxLength: 255 },
     citationKey: { ...string, maxLength: 255 },
@@ -25,10 +26,13 @@ export const openView = tool(
 )
 
 export function targetNoteSource(p: Project, args: Args) {
-  if (args.noteId === undefined) return
+  if (args.noteId === undefined) {
+    if (args.premiseNumber !== undefined) throw Error('定位前提时请提供笔记编号。')
+    return
+  }
   if (args.view !== 'pdf' || typeof args.noteId !== 'string' || args.id !== undefined)
     throw Error('仅定位 PDF 摘录时使用 noteId，请同时指定文献和页码。')
-  const target = notePdfSource(p, args.noteId)
+  const target = notePdfSource(p, args.noteId, args.premiseNumber as number | undefined)
   if (!target || target.source.paperId !== args.paperId || target.source.page !== args.page)
     throw Error('笔记的原文与指定文献或页码不匹配，请重新核对。')
   const { note, paper, source } = target
@@ -38,6 +42,7 @@ export function targetNoteSource(p: Project, args: Args) {
     ['页码', String(source.page)],
     ['摘录', source.quote],
   ]
+  if (args.premiseNumber) fields.push(['前提序号', String(args.premiseNumber)])
   return {
     source,
     review: { fields, description: '打开这条笔记在 PDF 中引用的原文。' },
@@ -120,6 +125,7 @@ export function open(data: Workspace, p: Project, args: Args, taskId?: string) {
     projectId: p.id,
     view: p.view,
     ...(note && { noteId: args.noteId, paperId: note.source.paperId, page: note.source.page }),
+    ...(args.premiseNumber !== undefined && { premiseNumber: args.premiseNumber }),
     ...(fileName && { fileName }),
     ...(file?.citation && { citationKey: file.citation.key, occurrence: file.citation.occurrence }),
   }

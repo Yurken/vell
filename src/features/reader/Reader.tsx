@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { Lock, RotateCw } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { useAnnotations } from './useAnnotations'
 import { ReaderSheets } from './ReaderSheets'
 import { StoredStudies, useStudySession } from './StudySession'
@@ -145,7 +145,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     return () => clearTimeout(timer)
   }, [hint])
 
-  const { actions, quote, clip } = useSelectionActions({
+  const { actions, quote, clip, premiseRow } = useSelectionActions({
     translate: translations.translate,
     selection,
     reader: props,
@@ -155,7 +155,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
     onMissing: () => setHint(true),
   })
 
-  const notice = mark?.error ?? current?.problem ?? (hint && !selection.popup ? '请先选中原文。' : '')
+  const notice = mark?.error ?? current?.problem ?? (hint && !selection.selected ? '请先选中原文。' : '')
   return (
     <section className="rd-root" aria-label="PDF 阅读器" data-find-remark={find.remark ? true : undefined}>
       <ReaderToolbar
@@ -185,7 +185,6 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
             spread={spread}
             tools={tools}
             marks={marks}
-            notice={notice}
           />
           <ReaderControls
             page={page}
@@ -209,6 +208,12 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
           onUses={props.onUses}
         />
       </div>
+      {notice && (
+        <div className="rd-hint" role="status">
+          {notice}
+        </div>
+      )}
+      {premiseRow}
       {study.dialog}
       {translations.dialog}
       {tools.mode === 'thumbs' && (
@@ -228,7 +233,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
         onUses={props.onUses}
       />
       {outline.open && (
-        <Dialog title="文献目录" onClose={outline.close}>
+        <TaskPanel title="文献目录" onClose={outline.close}>
           {props.onAnnotations && (
             <button
               className="btn"
@@ -258,7 +263,7 @@ function DocumentView(props: ReaderProps & { pdf: PDFDocumentProxy }) {
               </button>
             ))}
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
       {actions}
     </section>

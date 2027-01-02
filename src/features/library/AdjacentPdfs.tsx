@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { useAdjacentPdfs, type AdjacentProps } from './useAdjacentPdfs'
 
 function directory(input: HTMLInputElement | null) {
@@ -26,7 +26,7 @@ export function AdjacentPdfs(props: AdjacentProps) {
   const busy = !!progress
   const pages = Math.ceil(matches.length / 25)
   return (
-    <Dialog title="匹配 PDF" onClose={cancel}>
+    <TaskPanel title="匹配 PDF" onClose={cancel}>
       <div className="row wrap">
         <input
           hidden
@@ -133,6 +133,6 @@ export function AdjacentPdfs(props: AdjacentProps) {
           {progress || '确认关联 · ' + selected.size}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

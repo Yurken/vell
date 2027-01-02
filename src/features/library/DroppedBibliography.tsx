@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { DiscoveryResolution } from './DiscoveryResolution'
 import { usePlanDiscovery } from './usePlanDiscovery'
 import { Choices } from './DiscoveryChoices'
@@ -16,7 +16,7 @@ export function DroppedBibliography({ file, close, ...props }: Props) {
   const cancel = () => close()
   const plan = usePlanDiscovery({ ...props, onClose: cancel }, () => {})
   return (
-    <Dialog title="导入书目" onClose={cancel}>
+    <TaskPanel title="导入书目" onClose={cancel}>
       <div className="cut" title={file.name}>
         {file.name}
       </div>
@@ -49,6 +49,6 @@ export function DroppedBibliography({ file, close, ...props }: Props) {
           </div>
         </>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

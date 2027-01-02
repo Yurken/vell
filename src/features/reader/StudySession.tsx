@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ChevronRight } from 'lucide-react'
 import type { Source, StudyTarget } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { ReaderProps } from './shared'
 import { StudyDialog, StudyProgress } from './StudyDialog'
 import { StudyComparison } from './StudyComparison'
@@ -123,9 +123,9 @@ function useStudyPanels(
       return (
         <Suspense
           fallback={
-            <Dialog title="架构图解" onClose={close}>
+            <TaskPanel title="架构图解" onClose={close}>
               <span role="status">正在加载…</span>
-            </Dialog>
+            </TaskPanel>
           }
         >
           <Diagram
@@ -144,7 +144,7 @@ function useStudyPanels(
     }
     if (record && !source)
       return (
-        <Dialog title="研读记录" onClose={close}>
+        <TaskPanel title="研读记录" onClose={close}>
           <div className="row wrap">
             <button className="ghost" onClick={browse}>
               全部记录
@@ -157,7 +157,7 @@ function useStudyPanels(
           <article className="rd-study-body rd-study-readonly" tabIndex={0}>
             {record.text}
           </article>
-        </Dialog>
+        </TaskPanel>
       )
     if (record && source)
       return (
@@ -179,7 +179,7 @@ function useStudyPanels(
         />
       )
     return (
-      <Dialog title="研读记录" onClose={close}>
+      <TaskPanel title="研读记录" onClose={close}>
         <div className="scroller rd-study-shelf">
           {!shelf.length && <p className="empty">本篇暂无研读记录</p>}
           {shelf.map((entry) => (
@@ -206,7 +206,7 @@ function useStudyPanels(
             </button>
           </div>
         )}
-      </Dialog>
+      </TaskPanel>
     )
   }
   return {

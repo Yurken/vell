@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import type { Paper, Project, Source } from '../../shared/model'
 import { noteTitle } from '../notes/markdown'
 import { columns, type Extract } from './shared'
@@ -86,7 +86,7 @@ export function ComparisonDialog({
     patch({ source, text, noteId: original?.noteId ?? excerpt?.id, checked: false })
   }
   return (
-    <Dialog draft={form} baseline={base} title={'编辑' + columns[field]} onClose={close}>
+    <TaskPanel draft={form} baseline={base} title={'编辑' + columns[field]} onClose={close}>
       <div className="cut" title={paper.title}>
         {paper.title}
       </div>
@@ -206,6 +206,6 @@ export function ComparisonDialog({
           </div>
         </form>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AssistantMaterial, EditProject, Prepare, Project, Submission, Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { Comment } from './shared'
 import { ReviewRunDetails } from './ReviewRun'
@@ -81,7 +81,7 @@ export function ReviewEvidenceDialog({
     })
   }
   return (
-    <Dialog title="核对材料" onClose={close}>
+    <TaskPanel placement="wide" title="核对材料" onClose={close}>
       <blockquote className="sub-text sub-request">{comment.text}</blockquote>
       <div className="row">
         <input
@@ -203,6 +203,6 @@ export function ReviewEvidenceDialog({
           prepare={(data) => prepare({ ...data, onAccepted: close })}
         />
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

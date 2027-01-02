@@ -1,3 +1,5 @@
+import { guardDraftNavigation } from './shared/useDialogDraft'
+import { TaskArea, TaskSlot } from './shared/TaskArea'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { checkAtStartup } from './features/preferences/appUpdates'
 import { useRightAssistant } from './features/codex/session'
@@ -56,13 +58,14 @@ export default function App() {
     <LockBoundary policy={data.privacyLock} theme={data.theme} companion={panel.popup}>
       {error && <SaveAlert error={error} data={data} conflict={status === 'conflict'} />}
       <DirectoryStore.Provider value={store}>
-        <WorkArea
-          key={data.active}
-          workspace={data}
-          panel={panel}
-          {...modelSession}
-          saveStatus={error ? '未保存' : status === 'ready' ? '已保存到本机' : '正在保存…'}
-        />
+        <TaskArea key={data.active}>
+          <WorkArea
+            workspace={data}
+            panel={panel}
+            {...modelSession}
+            saveStatus={error ? '未保存' : status === 'ready' ? '已保存到本机' : '正在保存…'}
+          />
+        </TaskArea>
       </DirectoryStore.Provider>
       <ToolApproval />
     </LockBoundary>
@@ -146,6 +149,21 @@ function WorkArea({
   return (
     <div
       id="shell"
+      onClickCapture={(e) => {
+        // Preserve the active draft if a page or record switch would unmount it.
+        const target = (e.target as Element).closest('button')
+        if (!target || target.closest('dialog, .task-panel')) return
+        if (
+          target.closest(
+            '#left .nav, #rail nav, #rail .rail-main, .top .toolbar-start, .workspace-search, .page-actions, .lib-entry, .nt-item, .split-head',
+          ) &&
+          !target.matches('[data-sidebar-toggle="left"], .lib-detail-toggle') &&
+          guardDraftNavigation()
+        ) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
       data-codex={
         right.mode === 'codex' && assistant.mode === 'assist' ? (right.wide ? 'wide' : 'open') : undefined
       }
@@ -179,7 +197,8 @@ function WorkArea({
           nav={nav}
           tools={workflow.toolLauncher}
           openLeft={layout.sidebar === 'hidden' ? layout.toggleLeft : undefined}
-          openSearch={() => setOverlay('search')}
+          searching={workflow.overlay === 'search'}
+          openSearch={() => setOverlay(workflow.overlay === 'search' ? undefined : 'search')}
           focus={layout.focus}
           toggleFocus={layout.toggleFocus}
           onSplit={() => {
@@ -188,6 +207,7 @@ function WorkArea({
           }}
           rightToggle={layout.narrow && rightOpen ? null : rightToggle}
         />
+        <TaskSlot />
         {paper ? (
           <PaperView
             figureModel={workflow.figureModel}
@@ -309,8 +329,10 @@ function WorkArea({
             )}
           </div>
         )}
+        <div className="workspace-status">
+          {workflow.toast && <div role="status" className="toast">{workflow.toast}</div>}
+        </div>
       </main>
-      <div className="scrim" onClick={layout.after} />
       {comparing ? (
         <Suspense fallback={null}>
           <CompilePane compiler={compiler} project={project} edit={edit} sidebar={layout.sidebar} />

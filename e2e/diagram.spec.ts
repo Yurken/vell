@@ -3,7 +3,7 @@ import { openModelSettings } from './openModelSettings'
 import { readFileSync } from 'node:fs'
 
 const button = (el: Page | Locator, name: string) => el.getByRole('button', { name, exact: true })
-const pop = (p: Page) => p.locator('dialog[open]').last()
+const pop = (p: Page) => p.getByRole('dialog').last()
 const sample = readFileSync('src/features/reader/guide/sample.json', 'utf8')
 const open = async (page: Page) => {
   await page.getByText(/打开示例文献/).click()

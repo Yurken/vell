@@ -1,53 +1,23 @@
-import { useState } from 'react'
 import { Star, Trash2 } from 'lucide-react'
 import type { ModelProfile } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { IconButton } from '../../shared/ui'
 import { modelLabel, providers } from './profiles'
 import type { Profiles } from './useProfiles'
 
 type Props = { state: Profiles; onSelect: (item: ModelProfile) => void }
 
 export function ProfileHistory({ state, onSelect }: Props) {
-  const { profiles, remove, favorite, current } = state
-  const [target, setTarget] = useState<ModelProfile | 'all'>()
-  if (target)
-    return (
-      <Dialog
-        title={target === 'all' ? '清除所有非常用配置？' : '移除此配置？'}
-        onClose={() => setTarget(undefined)}
-      >
-        {target !== 'all' && (
-          <p className="quote">
-            {modelLabel(target)}
-            {target.provider !== 'codex' && (
-              <>
-                <br />
-                {target.baseUrl}
-              </>
-            )}
-          </p>
-        )}
-        <p className="hint">
-          <strong>保存设置后生效。</strong>当前连接、对话和用量记录会保留。
-        </p>
-        <div className="actions">
-          <button className="btn" onClick={() => setTarget(undefined)}>
-            返回
-          </button>
-          <button
-            className="btn red"
-            onClick={() => {
-              remove(target === 'all' ? undefined : target)
-              setTarget(undefined)
-            }}
-          >
-            确认移除
-          </button>
-        </div>
-      </Dialog>
-    )
+  const { profiles, remove, favorite, current, removedCount, undoRemoval } = state
   return (
     <>
+      {removedCount > 0 && (
+        <div className="row between wrap" role="status">
+          <span className="hint">已移除 {removedCount} 项，保存设置后生效。</span>
+          <button type="button" className="link" onClick={undoRemoval}>
+            撤销移除
+          </button>
+        </div>
+      )}
       <div className="scroller results">
         {!profiles.length && <p className="muted">暂未保存模型配置</p>}
         {profiles.map((item) => (
@@ -84,7 +54,7 @@ export function ProfileHistory({ state, onSelect }: Props) {
                 <time className="muted">{new Date(item.updated).toLocaleDateString()}</time>
               )}
             </button>
-            <IconButton label={'移除配置 ' + modelLabel(item)} onClick={() => setTarget(item)}>
+            <IconButton label={'移除配置 ' + modelLabel(item)} onClick={() => remove(item)}>
               <Trash2 />
             </IconButton>
           </div>
@@ -94,7 +64,7 @@ export function ProfileHistory({ state, onSelect }: Props) {
         <div className="row between wrap">
           <span className="hint">配置历史不包含密钥。</span>
           {profiles.some((item) => !item.favorite) && (
-            <button className="ghost red" onClick={() => setTarget('all')}>
+            <button className="ghost red" onClick={() => remove()}>
               清除非常用配置
             </button>
           )}

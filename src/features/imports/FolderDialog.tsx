@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FolderOpen } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
 import type { LibraryProps } from '../library/shared'
 import { topicIndex } from '../library/topics'
@@ -36,7 +36,7 @@ export default function FolderDialog({ project, edit, go, close }: Props) {
     select(next)
   }
   return (
-    <Dialog
+    <TaskPanel placement="wide"
       title="导入文件夹"
       onClose={() => {
         if (!busy) close()
@@ -227,6 +227,6 @@ export default function FolderDialog({ project, edit, go, close }: Props) {
           </>
         )
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

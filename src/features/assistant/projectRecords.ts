@@ -12,6 +12,7 @@ import { duplicateRunNames } from '../experiments/runNames'
 import { validPath } from '../experiments/snapshotData'
 import type { Candidate } from '../library/types'
 import { noteTitle } from '../notes/markdown'
+import { premiseParts, premiseSources } from '../notes/premises'
 import { githubRepository } from '../tools/githubRepository'
 import { publicAddress } from '../web/address'
 
@@ -33,7 +34,7 @@ export const kinds = {
 }
 
 type Kind = keyof typeof kinds
-export type ReadField = MemoryRange['field'] | 'webTitle' | 'interpretation'
+export type ReadField = MemoryRange['field'] | 'webTitle' | 'interpretation' | `premise:${number}`
 export type ReadParts = Partial<Record<ReadField, { offset: number; text: string }>>
 type ReadPart = { field: ReadField; prefix?: string; text?: string }
 type Body = string | (string | ReadPart | undefined)[]
@@ -45,6 +46,7 @@ type Entry = {
   body: () => string
   read: () => { text: string; parts: ReadParts }
   source?: Source
+  extraSources?: Source[]
 }
 
 // The assistant reads a labelled, screened projection. Locate the original
@@ -127,12 +129,28 @@ export type RecordAlias = (kind: Kind, index: number) => string
 export function projectRecords(p: Project, alias: RecordAlias = (kind, index) => kind + ':' + (index + 1)) {
   const entries: Entry[] = []
   const counts: Partial<Record<Kind, number>> = {}
-  function add(kind: Kind, title: string, body: () => Body, source?: Source, explicitNoteTitle?: boolean) {
+  function add(
+    kind: Kind,
+    title: string,
+    body: () => Body,
+    source?: Source,
+    explicitNoteTitle?: boolean,
+    extraSources?: Source[],
+  ) {
     const n = (counts[kind] ?? 0) + 1
     counts[kind] = n
     const id = alias(kind, n - 1)
     const read = () => render(body())
-    entries.push({ id, kind, title: screened(title), body: () => read().text, read, source, explicitNoteTitle })
+    entries.push({
+      id,
+      kind,
+      title: screened(title),
+      body: () => read().text,
+      read,
+      source,
+      explicitNoteTitle,
+      extraSources,
+    })
     return id
   }
   const paperIds = new Map(p.papers.map((f, i) => [f.id, alias('paper', i)]))
@@ -228,6 +246,7 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
   }
   for (const c of p.candidates ?? []) add('candidate', c.title, () => reference(c))
   for (const n of p.notes) {
+    const linked = n.source && paperIds.has(n.source.paperId) && n.premises
     const id = add(
       'note',
       noteTitle(n),
@@ -236,10 +255,17 @@ export function projectRecords(p: Project, alias: RecordAlias = (kind, index) =>
         { field: 'webTitle', prefix: '网页 · ', text: n.web?.title },
         n.web && fields({ 网址: publicAddress(n.web.url) }),
         { field: 'web', prefix: '摘录 · ', text: n.web?.quote },
-        referencePart(n.source),
+        referencePart(n.source, linked ? '主张原文 · ' : ''),
+        ...(linked
+          ? premiseParts(linked).flatMap(({ prefix, text, detail }, i) => [
+              { field: `premise:${i}` as const, prefix, text },
+              detail,
+            ])
+          : []),
       ],
       n.source,
       !!n.title?.trim(),
+      linked ? premiseSources(n) : undefined,
     )
     if (p.view === 'notes' && p.noteId === n.id) place.id = id
   }

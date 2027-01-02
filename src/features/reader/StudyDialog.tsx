@@ -9,7 +9,7 @@ import {
   Workflow,
 } from 'lucide-react'
 import type { StudyRecord, StudyTarget } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { languages } from '../preview/excerpts'
 import type { ReaderProps } from './shared'
 import { maxStudyPages, studyTarget, tasks, type StudyOptions, type Task } from './study'
@@ -70,7 +70,7 @@ export function StudyDialog({
     })
   }
   return (
-    <Dialog
+    <TaskPanel
       title="研读文献"
       onClose={close}
       actions={
@@ -204,7 +204,7 @@ export function StudyDialog({
           </>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -229,7 +229,7 @@ export function StudyProgress({
     close()
   }
   return (
-    <Dialog title={job?.question ?? '研读文献'} onClose={finish}>
+    <TaskPanel title={job?.question ?? '研读文献'} onClose={finish}>
       {job?.busy ? (
         <>
           <div className="row muted" role="status">
@@ -261,6 +261,6 @@ export function StudyProgress({
           </div>
         </>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

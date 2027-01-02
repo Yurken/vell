@@ -6,7 +6,8 @@ import { writeNoteTitle } from '../workspace/edits'
 import { lazy, Suspense, useRef, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { CodeXml, FilePenLine, GitFork, History, Link2, MessageSquare, Quote, Trash2 } from 'lucide-react'
-import { Cite } from '../../shared/ui'
+import { NotePremises } from './NotePremises'
+import { notePayload } from './recovery'
 import { maxNoteTitle, type Note } from '../../shared/model'
 import type { NoteIndex } from './links'
 import { Figure } from '../writing/Figure'
@@ -108,6 +109,16 @@ export function NoteEditor({
           </>,
           tools,
         )}
+      {inserting && (
+        <ChooseNote
+          options={project.notes.filter((n) => n.id !== note.id)}
+          choose={(other) => {
+            insertLink(other)
+            setInserting(false)
+          }}
+          close={() => setInserting(false)}
+        />
+      )}
       <input
         className="nt-title"
         aria-label="笔记标题"
@@ -145,7 +156,7 @@ export function NoteEditor({
         {note.web && <WebCitation source={note.web} />}
         {source && (
           <div className="nt-source">
-            <Cite source={source} project={project} onOpen={openSource} />
+            <NotePremises note={note} project={project} edit={edit} openSource={openSource} />
             {note.annotation && <AnnotationNotice record={note} project={project} edit={edit} />}
             {source.rect && !source.textRegion && hasSource && (
               <>
@@ -155,17 +166,19 @@ export function NoteEditor({
                 {figure && <Figure source={source} />}
               </>
             )}
-            <details open={source.quote !== text}>
-              <summary>原文</summary>
-              <blockquote>
-                {source.quote ||
-                  (source.textRegion
-                    ? '文字标注'
-                    : source.rect
-                      ? '原文框选 · 第 ' + source.page + ' 页'
-                      : '仅记录页码')}
-              </blockquote>
-            </details>
+            {!note.premises?.length && (
+              <details open={source.quote !== text}>
+                <summary>原文</summary>
+                <blockquote>
+                  {source.quote ||
+                    (source.textRegion
+                      ? '文字标注'
+                      : source.rect
+                        ? '原文框选 · 第 ' + source.page + ' 页'
+                        : '仅记录页码')}
+                </blockquote>
+              </details>
+            )}
           </div>
         )}
         <Relations note={note} index={index} follow={follow} visit={visit} tag={tag} />
@@ -193,7 +206,7 @@ export function NoteEditor({
         <ToolbarIcon
           label="用于文稿"
           disabled={!text.trim() || !hasSource}
-          onClick={() => onInsert({ text, source, noteId: note.id })}
+          onClick={() => onInsert(notePayload([note]))}
         >
           <FilePenLine />
         </ToolbarIcon>
@@ -209,16 +222,6 @@ export function NoteEditor({
             close={() => showUsage(false)}
           />
         </Suspense>
-      )}
-      {inserting && (
-        <ChooseNote
-          options={project.notes.filter((n) => n.id !== note.id)}
-          choose={(other) => {
-            insertLink(other)
-            setInserting(false)
-          }}
-          close={() => setInserting(false)}
-        />
       )}
     </div>
   )

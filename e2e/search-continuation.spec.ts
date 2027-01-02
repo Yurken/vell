@@ -153,7 +153,7 @@ test('文献结果使用原阅读页，标注和已绑定笔记则分屏定位�
   await number.fill('7')
   await number.press('Enter')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).first().selectText()
-  await button(page.locator('.rd-popup'), '备注').click()
+  await button(page.locator('.rd-selection'), '备注').click()
   const edit = page.getByRole('dialog', { name: '文字标注' })
   await edit.getByLabel('备注', { exact: true }).fill('检索窗口声明')
   await button(edit, '存为笔记').click()

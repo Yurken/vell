@@ -36,12 +36,12 @@ export function useSearchSelection(picked: Passage[], select: (items: Passage[])
   function close(confirm: boolean) {
     // The counter is removed when all passages are cleared. Keep the search
     // dialog mounted and restore its input without scrolling its results.
-    const parent = trigger.current?.closest('dialog')
+    const parent = trigger.current?.closest('.task-panel')
     const field = parent?.querySelector<HTMLInputElement>('.search-controls input[type=search]')
     setItems(undefined)
     if (confirm && items) select(items)
     queueMicrotask(() => {
-      if (parent?.open && !parent.querySelector('dialog[open]')) field?.focus({ preventScroll: true })
+      if (parent?.isConnected && !parent.querySelector('dialog[open]')) field?.focus({ preventScroll: true })
     })
   }
   return { items, trigger, list, open: () => setItems(picked), move, remove, close }

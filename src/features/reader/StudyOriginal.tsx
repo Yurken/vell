@@ -21,7 +21,7 @@ export function StudyOriginal({ pdf, page, paperId = '', onMore, focus }: Props)
     () => new Map(onMore && paperId && current ? [[page, current.map]] : []),
     [onMore, paperId, current, page],
   )
-  const { popup, clearSelection } = useTextSelection(paperId, maps)
+  const { selected, clearSelection } = useTextSelection(paperId, maps)
   useLayoutEffect(() => {
     if (ref.current) {
       ref.current.scrollTop = 0
@@ -74,20 +74,19 @@ export function StudyOriginal({ pdf, page, paperId = '', onMore, focus }: Props)
           )}
         </div>
       </div>
-      {onMore && popup && (
+      {onMore && selected && (
         <div
-          className="rd-popup"
+          className="rd-selection"
           role="group"
           aria-label="选区操作"
           onMouseDown={(event) => event.preventDefault()}
-          style={{ left: popup.x, top: popup.y }}
         >
           <button
             type="button"
             aria-label="更多选区操作"
             onClick={() => {
               clearSelection()
-              onMore(popup.source)
+              onMore(selected.source)
             }}
           >
             处理选区

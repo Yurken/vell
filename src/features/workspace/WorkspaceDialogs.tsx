@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react'
 import { BookOpen, Check } from 'lucide-react'
 import type { Workspace } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { filterProjects, projectNames } from './projectNames'
 import { projectPosition } from './recentPosition'
 import type { useProjectSwitch } from './useProjectSwitch'
@@ -30,7 +30,7 @@ export function ProjectDialog({
     list.current?.children[next]?.scrollIntoView({ block: 'nearest' })
   }
   return (
-    <Dialog title="项目" onClose={onClose}>
+    <TaskPanel placement="top" title="项目" onClose={onClose}>
       {searchable && (
         <input
           type="search"
@@ -125,6 +125,6 @@ export function ProjectDialog({
         </button>
       </form>
       {blocked && <p>请先停止当前任务或等待导入完成。</p>}
-    </Dialog>
+    </TaskPanel>
   )
 }

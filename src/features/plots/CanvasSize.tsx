@@ -1,5 +1,4 @@
-import { memo, useState } from 'react'
-import { CancelEdit, Dialog } from '../../shared/Dialog'
+import { memo, useRef, useState } from 'react'
 import {
   canvasMinimum,
   canvasSizeError,
@@ -18,19 +17,25 @@ const presets = [
 type Props = { diagram: Diagram; save: (next: Diagram) => void }
 
 export const CanvasSize = memo(function CanvasSize({ diagram: d, save }: Props) {
+  const control = useRef<HTMLSelectElement>(null)
   const [draft, setDraft] = useState<{ width: string; height: string }>()
   const width = canvasWidth(d)
   const min = canvasMinimum(d)
   const current = width + ' × ' + d.height
   const error = draft && canvasSizeError(d, Number(draft.width), Number(draft.height))
+  function close() {
+    setDraft(undefined)
+    control.current?.focus({ preventScroll: true })
+  }
   function apply(w: number, h: number) {
     if (canvasSizeError(d, w, h)) return
     if (w !== width || h !== d.height) save({ ...d, canvasWidth: w, height: h })
-    setDraft(undefined)
+    if (draft) close()
   }
   return (
     <>
       <select
+        ref={control}
         aria-label="画布尺寸"
         value={current}
         onChange={(e) => {
@@ -51,50 +56,51 @@ export const CanvasSize = memo(function CanvasSize({ diagram: d, save }: Props) 
         ))}
       </select>
       {draft && (
-        <Dialog compact title="自定义画布尺寸" onClose={() => setDraft(undefined)}>
-          <form
-            className="diagram-size-form"
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault()
-              apply(Number(draft.width), Number(draft.height))
-            }}
-          >
-            <div className="row">
-              {(['width', 'height'] as const).map((axis) => (
-                <label className="fill" key={axis}>
-                  {axis === 'width' ? '宽度' : '高度'}
-                  <input
-                    className="field"
-                    aria-label={axis === 'width' ? '画布宽度' : '画布高度'}
-                    data-focus={axis === 'width' ? '' : undefined}
-                    type="number"
-                    inputMode="numeric"
-                    min={minCanvasSide}
-                    max={maxCanvasSide}
-                    step={1}
-                    value={draft[axis]}
-                    onChange={(e) => setDraft({ ...draft, [axis]: e.target.value })}
-                    onFocus={(e) => e.target.select()}
-                  />
-                </label>
-              ))}
-            </div>
-            {error ? (
-              <p className="red" role="alert">
-                {error}
-              </p>
-            ) : (
-              <p className="hint">从左上角调整边界，图中元素的位置和大小保持不变。</p>
-            )}
-            <div className="actions">
-              <CancelEdit />
-              <button type="submit" className="btn primary" disabled={!!error}>
-                应用
-              </button>
-            </div>
-          </form>
-        </Dialog>
+        <form
+          aria-label="自定义画布尺寸"
+          className="diagram-size-form row wrap"
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            e.stopPropagation()
+            close()
+          }}
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            apply(Number(draft.width), Number(draft.height))
+          }}
+        >
+          {(['width', 'height'] as const).map((axis) => (
+            <label className="row" key={axis}>
+              {axis === 'width' ? '宽度' : '高度'}
+              <input
+                className="field"
+                aria-label={axis === 'width' ? '画布宽度' : '画布高度'}
+                autoFocus={axis === 'width'}
+                type="number"
+                inputMode="numeric"
+                min={minCanvasSide}
+                max={maxCanvasSide}
+                step={1}
+                value={draft[axis]}
+                onChange={(e) => setDraft({ ...draft, [axis]: e.target.value })}
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+          ))}
+          {error && (
+            <p className="red" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="button" className="btn" onClick={close}>
+            取消
+          </button>
+          <button type="submit" className="btn primary" disabled={!!error}>
+            应用
+          </button>
+        </form>
       )}
     </>
   )

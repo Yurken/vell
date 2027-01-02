@@ -1,13 +1,9 @@
-dialog:has(> .modal > .vp-setup) {
-  width: min(1140px, 95vw);
-}
-.modal:has(> .vp-setup) {
+.task-body:has(> .vp-setup) {
   height: min(690px, 90vh);
-  max-height: 92vh;
   padding: 0;
   gap: 0;
 }
-.modal:has(> .vp-setup) > .modal-head {
+.task-body:has(> .vp-setup) > .modal-head {
   padding: 14px 22px;
   border-bottom: 1px solid var(--line);
   gap: 14px;

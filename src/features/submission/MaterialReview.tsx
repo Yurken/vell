@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Project, EditProject, SubmissionTarget } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { currentEntry, fieldLabels, replaceMaterial } from './materials'
@@ -53,7 +53,7 @@ export function MaterialReview({ project, edit, target, answer, pick }: Props) {
         {label}
       </button>
       {before !== undefined && (
-        <Dialog title={'核对' + label} onClose={close}>
+        <TaskPanel placement="wide" title={'核对' + label} onClose={close}>
           <strong>
             {entry.venue} · 第 {entry.round ?? 1} 轮
           </strong>
@@ -93,7 +93,7 @@ export function MaterialReview({ project, edit, target, answer, pick }: Props) {
               {label}
             </button>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

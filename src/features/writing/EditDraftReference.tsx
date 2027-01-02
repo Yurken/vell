@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Draft, Project, Source } from '../../shared/model'
-import { Dialog } from '../../shared/Dialog'
+import { TaskPanel } from '../../shared/Dialog'
 const ReferenceDialog = lazy(() => import('./ReferenceDialog'))
 
 export type DraftReferenceProps = {
@@ -27,9 +27,9 @@ export function EditDraftReference(props: DraftReferenceProps) {
         createPortal(
           <Suspense
             fallback={
-              <Dialog title="本稿书目" onClose={close}>
+              <TaskPanel title="本稿书目" onClose={close}>
                 <span role="status">正在读取书目…</span>
-              </Dialog>
+              </TaskPanel>
             }
           >
             <ReferenceDialog {...props} close={close} />

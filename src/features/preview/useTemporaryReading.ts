@@ -1,3 +1,4 @@
+import { registerDraft } from '../../shared/useDialogDraft'
 import { useEffect, useState } from 'react'
 import { useLatest } from '../../shared/useLatest'
 import type { Source } from '../../shared/model'
@@ -25,21 +26,12 @@ export function useTemporaryReading(
   const protect = dirty || files.saving
   useEffect(() => {
     if (!protect) return
-    function desktop(e: Event) {
-      if (e.defaultPrevented) return
-      e.preventDefault()
-      if (!files.saving) guard.current()
-    }
-    function unload(e: BeforeUnloadEvent) {
-      e.preventDefault()
-      e.returnValue = true
-    }
-    window.addEventListener('vell-request-close', desktop)
-    window.addEventListener('beforeunload', unload)
-    return () => {
-      window.removeEventListener('vell-request-close', desktop)
-      window.removeEventListener('beforeunload', unload)
-    }
+    return registerDraft({
+      changed: () => true,
+      confirm: () => {
+        if (!files.saving) guard.current()
+      },
+    })
   }, [protect, files.saving, guard])
   function discard() {
     if (!pending || files.saving) return

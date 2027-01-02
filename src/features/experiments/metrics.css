@@ -1,6 +1,3 @@
-dialog:has(.exp-metrics) {
-  width: min(1000px, 94vw);
-}
 .exp-metrics {
   flex: none;
 }
@@ -50,7 +47,7 @@ dialog:has(.exp-metrics) {
 .exp-metrics .exp-table td:last-child button {
   margin-left: 9px;
 }
-@media (max-width: 690px) {
+@container task (max-width: 690px) {
   .exp-metric-picker {
     grid-template-columns: minmax(0, 1fr);
   }

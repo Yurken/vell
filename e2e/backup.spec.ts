@@ -77,6 +77,7 @@ test('损坏备份和预览后的并发写入都不会覆盖现有数据', async
 
 test('WebDAV 按次启用，凭据不进入备份，预览后才允许恢复', async ({ page }) => {
   await page.goto('/')
+  await page.locator('#shell').waitFor()
   await page.evaluate(() => {
     let archive = '',
       attempts = 0

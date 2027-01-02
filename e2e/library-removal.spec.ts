@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
   await pageNumber(page).fill('7')
   await pageNumber(page).press('Enter')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).selectText()
-  await page.locator('.rd-popup').getByText('备注', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('备注', { exact: true }).click()
   const mark = dialog(page, '文字标注')
   await mark.getByLabel('备注', { exact: true }).fill(note)
   await button(mark, '存为笔记').click()

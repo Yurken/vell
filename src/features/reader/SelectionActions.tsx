@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { ImagePlus, Strikethrough, Underline } from 'lucide-react'
 import type { TextStyle } from './markup'
 import type { Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { ReaderProps } from './shared'
 import type { useTextSelection } from './useReaderSelection'
 import type { AnnotationTools } from './useAnnotations'
@@ -19,11 +18,12 @@ type Props = {
   onMissing: () => void
 }
 export function useSelectionActions({ selection, reader, tools, fallback, onMissing, translate }: Props) {
-  const { popup, clearSelection } = selection
+  const { selected, clearSelection } = selection
+  const [premise, setPremise] = useState<Source>()
   const [choice, setChoice] = useState<{ sources: Source[]; action: (s: Source) => void }>()
   const { onClip, onInsert, onMore, onAsk, prepare, title } = reader
   function apply(action: (source: Source) => void, multiple?: (sources: Source[]) => void) {
-    const sources = popup?.sources ?? (fallback ? [fallback] : [])
+    const sources = selected?.sources ?? (fallback ? [fallback] : [])
     if (!sources.length) return onMissing()
     clearSelection()
     if (sources.length === 1) action(sources[0])
@@ -35,16 +35,16 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
       for (const source of [...sources].reverse()) onClip(source)
     })
   const quote = () => {
-    if (reader.split && !popup?.sources.length && !fallback) {
+    if (reader.split && !selected?.sources.length && !fallback) {
       onInsert({ paperId: reader.paperId, page: reader.page, quote: '' })
       return
     }
     apply(onInsert)
   }
   function paint(style: TextStyle) {
-    if (!popup) return
+    if (!selected) return
     clearSelection()
-    tools.paint(popup.sources, style)
+    tools.paint(selected.sources, style)
   }
   const ask = () =>
     apply(
@@ -58,7 +58,7 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
         : undefined,
     )
   const actions = choice ? (
-    <Dialog title="选择原文" onClose={() => setChoice(undefined)}>
+    <TaskPanel placement="top" title="选择原文" onClose={() => setChoice(undefined)}>
       <div className="rd-fragments">
         {choice.sources.map((source) => (
           <button
@@ -73,20 +73,23 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
           </button>
         ))}
       </div>
-    </Dialog>
+    </TaskPanel>
   ) : (
-    popup &&
-    createPortal(
+    selected && (
       <div
-        className="rd-popup"
+        className="rd-selection"
         role="group"
         aria-label="选区操作"
         onMouseDown={(event) => event.preventDefault()}
-        style={{ left: popup.x, top: popup.y }}
       >
         <button type="button" onClick={clip}>
-          {popup.sources.length > 1 ? '按页摘录' : '摘录'}
+          {selected.sources.length > 1 ? '按页摘录' : '摘录'}
         </button>
+        {reader.premiseAction && selected.sources.length === 1 && (
+          <button type="button" onClick={() => apply(setPremise)}>
+            关联前提
+          </button>
+        )}
         {translate && (
           <button type="button" onClick={() => apply((source) => translate([source]), translate)}>
             原位翻译
@@ -132,9 +135,9 @@ export function useSelectionActions({ selection, reader, tools, fallback, onMiss
             更多
           </button>
         )}
-      </div>,
-      document.body,
+      </div>
     )
   )
-  return { actions, quote, clip }
+  const premiseRow = premise && reader.premiseAction?.(premise, () => setPremise(undefined))
+  return { actions, quote, clip, premiseRow }
 }

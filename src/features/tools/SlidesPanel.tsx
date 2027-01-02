@@ -1,6 +1,6 @@
 import { ChevronRight, Image } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Draft } from '../../shared/model'
 import { Figure } from '../writing/Figure'
 import { projectNames } from '../workspace/projectNames'
@@ -79,7 +79,7 @@ export default function SlidesPanel({ project, notify, pick, close }: Props) {
   }
 
   return (
-    <Dialog
+    <TaskPanel placement="wide"
       title="生成 PPT"
       onClose={() => {
         if (!busy) close()
@@ -150,6 +150,6 @@ export default function SlidesPanel({ project, notify, pick, close }: Props) {
           导出 PowerPoint
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

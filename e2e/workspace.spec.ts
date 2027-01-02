@@ -37,7 +37,7 @@ test('切换项目保留修改，重复导入只建一份，搜索限定当前�
   await expect(open).toContainText('另一项研究')
   await expect(page.locator('#left')).not.toContainText('方法学比较')
   await page.getByRole('button', { name: /搜索/ }).first().click()
-  await page.locator('dialog input').fill('方法学比较')
+  await page.getByRole('dialog', { name: '搜索项目' }).getByRole('searchbox').fill('方法学比较')
   await expect(page.getByText('未找到匹配的资料')).toBeVisible()
   await page.keyboard.press('Escape')
   await open.click()

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FolderPlus } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import type { Entry } from './records'
 import { organize } from './organization'
 import { tagsOf, type LibraryProps } from './shared'
@@ -61,7 +61,7 @@ export function BatchDialog({ items, index, selected, edit, notify, close, topic
       />
     )
   return (
-    <Dialog title="批量整理" onClose={close}>
+    <TaskPanel placement="top" title="批量整理" onClose={close}>
       <div className="row">
         <span className="muted fill">
           已选 {ids.size} / {items.length} 篇
@@ -135,6 +135,6 @@ export function BatchDialog({ items, index, selected, edit, notify, close, topic
           应用更改
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

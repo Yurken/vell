@@ -33,7 +33,7 @@ test('下拉菜单在键鼠选择、切换字段与弹窗中保留表单行为',
   const theme = dialog.getByLabel('外观')
   await expect(dialog.locator('.segments')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await theme.click()
-  await expect(dialog.getByRole('listbox')).toBeInViewport({ ratio: 1 })
+  await expect(menu).toBeInViewport({ ratio: 1 })
   const bounds = await dialog.boundingBox()
   const popup = await menu.boundingBox()
   expect(popup!.x + popup!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width)

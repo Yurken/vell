@@ -2,14 +2,15 @@ import { validTaskFields } from '../backup/taskFields'
 import { interruptReceipts } from '../assistant/checkpoints'
 import { emptyWorkspace, paperTab, type Place, type Tab, type Workspace } from '../../shared/model'
 import { tabs } from './find'
-import { assistantMemories, list, noteFields, shape } from '../backup/guards'
+import { assistantMemories, list, noteFields, shape, validNotePremises } from '../backup/guards'
 import { validMindData } from '../backup/mindMapGuard'
 import { validPlotData } from '../backup/plotGuard'
 import { validVisuals } from '../assistant/visualProposal'
 import { validRecentItems } from './recentItems'
 import { validTranslations } from '../reader/lineTranslations'
 
-const note = shape({}, noteFields)
+const fields = shape({}, noteFields)
+const note = (value: unknown) => fields(value) && validNotePremises(value)
 const validNotes = shape({ notes: list(note) }, { deletedNotes: list(shape({ note })) })
 
 // A saved location can disappear independently of the research content.

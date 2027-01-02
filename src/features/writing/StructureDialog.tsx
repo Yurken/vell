@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowUp, ArrowDown, BetweenHorizontalStart, Heading, Merge, Trash2, Pilcrow } from 'lucide-react'
 import type { Draft, Block } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { DraftEditing } from './useDraftEditing'
 import type { StructureAction } from './structure'
 
@@ -29,17 +29,17 @@ export function StructureDialog({
     ['heading', block.section ? '转为正文' : '转为章节标题', block.section ? Pilcrow : Heading, false],
   ]
   return (
-    <Dialog title="段落操作" onClose={close}>
+    <TaskPanel placement="top" title="段落操作" onClose={close}>
       <div className="quote">{block.text || '空白段落'}</div>
       {error && (
         <span role="alert" className="red">
           {error}
         </span>
       )}
-      <div>
+      <div className="row wrap task-actions">
         {options.map(([key, label, Icon, disabled]) => (
           <button
-            className="list-row row"
+            className="btn"
             key={key}
             disabled={disabled}
             onClick={() => {
@@ -54,7 +54,7 @@ export function StructureDialog({
         ))}
         {draft.blocks.length > 1 && (
           <button
-            className="list-row row red"
+            className="btn red"
             onClick={() => {
               close()
               remove()
@@ -65,6 +65,6 @@ export function StructureDialog({
           </button>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

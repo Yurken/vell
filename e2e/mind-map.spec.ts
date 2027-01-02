@@ -100,7 +100,7 @@ test('PDF 选区可作为节点保留第七页原文，并从原文返回同一�
   await num.fill('7')
   await num.press('Enter')
   await p.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).first().selectText()
-  await p.locator('.rd-popup').getByRole('button', { name: '更多选区操作' }).click()
+  await p.locator('.rd-selection').getByRole('button', { name: '更多选区操作' }).click()
   await button(p, '加入思维导图').click()
   await p.getByLabel('导图名称').fill('检索策略')
   await expect(p.getByLabel('节点标题')).toHaveValue(/时间范围/)

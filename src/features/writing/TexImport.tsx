@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { FileButton } from '../../shared/FileButton'
 import { useTexChanges, type TexProps } from './useTexChanges'
 import { customTex } from './texWriter'
@@ -6,7 +6,7 @@ import { customTex } from './texWriter'
 export function TexImport(props: TexProps & { close: () => void }) {
   const { review, selected, toggle, read, save, error, busy } = useTexChanges(props)
   return (
-    <Dialog title="导入 TeX 修改" onClose={props.close}>
+    <TaskPanel placement="wide" title="导入 TeX 修改" onClose={props.close}>
       <div className="row wrap">
         <FileButton select={read} label="TeX 文件" accept=".tex" disabled={busy}>
           {busy ? '正在核对…' : '选择 TeX 文件'}
@@ -50,6 +50,6 @@ export function TexImport(props: TexProps & { close: () => void }) {
           应用修改 · {selected.size}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

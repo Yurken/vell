@@ -58,7 +58,7 @@ test('PDF 标注按页定位，最近记录能返回该文献，对比页提供�
   await number.press('Enter')
   const quote = '按需询问时间范围或筛选标准，'
   await reader.locator('.rd-text span').filter({ hasText: quote }).selectText()
-  await page.locator('.rd-popup').getByText('高亮', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('高亮', { exact: true }).click()
   await expect(reader.locator('.rd-annotation span').first()).toBeVisible()
   await number.fill('1')
   await number.press('Enter')
@@ -104,7 +104,7 @@ test('证据关系右栏与主筛选同步，从引用打开摘录笔记，再�
   await number.press('Enter')
   const quote = '按需询问时间范围或筛选标准，'
   await page.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await expect(page.locator('#right .side-note')).toContainText(quote)
   await go(page, '证据关系')
   await panel(page, '原文').click()

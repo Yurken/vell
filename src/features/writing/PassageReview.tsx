@@ -1,7 +1,7 @@
 import { citationIssue } from './citationEdit'
 import { useState } from 'react'
 import type { EditProject, Message, PassageEdit, Project, Source } from '../../shared/model'
-import { Dialog, Cite } from '../../shared/ui'
+import { TaskPanel, Cite } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { applyPassage, changedPart, passageStatus, previewChange, type EditMode } from './passage'
 
@@ -82,7 +82,7 @@ export function PassageReview({ project, edit, pick, message: m, passage: p, ope
     locate(result.offset, result.length)
   }
   return (
-    <Dialog title={p.action + ' · 核对修改'} onClose={onClose}>
+    <TaskPanel placement="wide" title={p.action + ' · 核对修改'} onClose={onClose}>
       {block && (
         <div className="row">
           <strong className="fill cut">
@@ -184,6 +184,6 @@ export function PassageReview({ project, edit, pick, message: m, passage: p, ope
           {mode === 'replace' ? '确认替换' : '确认插入'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

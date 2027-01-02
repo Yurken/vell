@@ -1,3 +1,4 @@
+import { TaskArea } from '../../shared/TaskArea'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { SelectMenu } from '../../shared/SelectMenu'
@@ -60,7 +61,7 @@ export function PanelHost({ popup, children }: { popup?: Window; children: React
   return (
     <>
       <div ref={slot} className="panel-slot" />
-      {createPortal(children, host)}
+      {createPortal(<TaskArea>{children}</TaskArea>, host)}
       {popup && <SelectMenu owner={popup.document} />}
     </>
   )

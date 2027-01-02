@@ -1,4 +1,4 @@
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import type { RunInput } from './shared'
 import { useOutcomeImport } from './useOutcomeImport'
 import './outcomeImport.css'
@@ -149,7 +149,7 @@ export default function OutcomeDialog({ apply, close }: Props) {
     close()
   }
   return (
-    <Dialog title="从结果表填入" draft={draft} onClose={close}>
+    <TaskPanel placement="wide" title="从结果表填入" draft={draft} onClose={close}>
       <div className="stack exp-outcome">
         {!table ? (
           <Source {...controls} />
@@ -168,6 +168,6 @@ export default function OutcomeDialog({ apply, close }: Props) {
           </>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 
 export function CommentDialog({
   text = '',
@@ -12,7 +12,7 @@ export function CommentDialog({
 }) {
   const [value, setValue] = useState(text)
   return (
-    <Dialog draft={value} title={text ? '编辑审稿意见' : '添加审稿意见'} onClose={onClose}>
+    <TaskPanel draft={value} title={text ? '编辑审稿意见' : '添加审稿意见'} onClose={onClose}>
       <div className="stack">
         <textarea
           data-focus
@@ -29,6 +29,6 @@ export function CommentDialog({
           </button>
         </div>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

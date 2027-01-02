@@ -11,7 +11,7 @@ fn fixture() -> Release {
         body: Some("版本说明".into()),
         assets: [
             "latest.json",
-            "Vell-v0.42.10-macOS-arm64.zip",
+            "Vell-v0.42.10-macOS-arm64.dmg",
             "Vell-v0.42.10-macOS-arm64.app.tar.gz",
             "Vell-v0.42.10-Windows-x64-offline-setup.exe",
             "Vell-v0.42.10-Windows-x64-compact-setup.exe",
@@ -38,7 +38,7 @@ fn compares_stable_versions_numerically_and_never_downgrades() {
     assert!(info
         .download_url
         .unwrap()
-        .ends_with("Vell-v0.42.10-macOS-arm64.zip"));
+        .ends_with("Vell-v0.42.10-macOS-arm64.dmg"));
     for (v, status) in [("0.42.10", Status::Current), ("0.43.0", Status::Ahead)] {
         let info = release_info(fixture(), v, MAC, true).unwrap();
         assert_eq!(info.status, status);
@@ -85,6 +85,10 @@ fn rate_limited_check_only_accepts_a_stable_vell_release_redirect() {
 
 #[test]
 fn matches_only_uploaded_assets_for_this_platform_and_build() {
+    let mut mac = fixture();
+    mac.assets[1].name = "Vell-v0.42.10-macOS-arm64.zip".into();
+    let info = release_info(mac, "0.1.0", MAC, true).unwrap();
+    assert!(info.can_install && info.download_url.is_none());
     let info = release_info(fixture(), "0.1.0", WIN, true).unwrap();
     assert!(info.can_install);
     assert!(info

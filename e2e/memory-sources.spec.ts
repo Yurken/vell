@@ -79,7 +79,7 @@ for (const theme of ['亮色', '暗色']) {
     await number.press('Enter')
     const sheet = reader.locator('.rd-sheet[data-page="7"]')
     await sheet.locator('.rd-text span').filter({ hasText: quote }).selectText()
-    await page.locator('.rd-popup').getByRole('button', { name: '摘录', exact: true }).click()
+    await page.locator('.rd-selection').getByRole('button', { name: '摘录', exact: true }).click()
     await page.locator('#left').getByRole('button', { name: /^笔记/ }).click()
     await expectNote(page, quote)
     // Exercise both an unedited excerpt note and one with a separate summary.

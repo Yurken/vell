@@ -1,3 +1,4 @@
+import { textPaper as file } from './textPaper'
 import { expect, test, type Page } from '@playwright/test'
 
 const unique = 'Unique matched sentence'
@@ -12,46 +13,6 @@ const row = (page: Page, name: string) =>
   page.locator('.lib-entry').filter({ has: page.locator('.lib-open').filter({ hasText: name }) })
 const review = (page: Page) => page.getByRole('dialog', { name: '核对版本', exact: true })
 const fileInput = (page: Page) => page.locator('input[type=file][accept*="pdf" i]')
-
-function file(name: string, pages: string[][]) {
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [' +
-      pages.map((_, i) => 4 + i * 2 + ' 0 R').join(' ') +
-      '] /Count ' +
-      pages.length +
-      ' >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ]
-  for (const lines of pages) {
-    const text =
-      'BT /F1 14 Tf 20 370 Td ' + lines.map((line) => '(' + line + ') Tj').join(' 0 -30 Td ') + ' ET\n'
-    objects.push(
-      '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R >> >> /MediaBox [0 0 390 410] /Contents ' +
-        (objects.length + 2) +
-        ' 0 R >>',
-      '<< /Length ' + text.length + ' >>\nstream\n' + text + 'endstream',
-    )
-  }
-  let pdf = '%PDF-1.4\n'
-  const offsets = ['0000000000 65535 f ']
-  for (const [i, body] of objects.entries()) {
-    offsets.push(String(pdf.length).padStart(10, '0') + ' 00000 n ')
-    pdf += i + 1 + ' 0 obj\n' + body + '\nendobj\n'
-  }
-  const xref = pdf.length
-  pdf +=
-    'xref\n0 ' +
-    offsets.length +
-    '\n' +
-    offsets.join('\n') +
-    '\ntrailer\n<< /Size ' +
-    offsets.length +
-    ' /Root 1 0 R >>\nstartxref\n' +
-    xref +
-    '\n%%EOF\n'
-  return { name, mimeType: 'application/pdf', buffer: Buffer.from(pdf) }
-}
 
 async function openReview(page: Page, pages: string[][]) {
   await fileInput(page).setInputFiles(file('revised.pdf', pages))
@@ -82,7 +43,7 @@ test('两版 PDF 单句移页，核准后复制标注和补充文稿出处，旧
     if (request.url().startsWith('https://')) requests.push(request.url())
   })
   await words(page, unique).selectText()
-  await page.locator('.rd-popup').getByText('用于文稿', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('用于文稿', { exact: true }).click()
   await page.getByLabel('段落预览').fill(paragraph)
   await button(page, '插入段落与引用').click()
   await expect(page.locator('.paragraph .cite')).toContainText('第 1 页')

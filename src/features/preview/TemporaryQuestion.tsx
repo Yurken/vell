@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import type { Prepare, Workspace } from '../../shared/model'
 import { AnswerMarkdown } from '../assistant/AnswerMarkdown'
 import { modelDestination } from '../assistant/profiles'
@@ -48,7 +48,7 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
   })
   const warning = issue || (question.length > 64000 ? '内容超过 64,000 字符，请缩小摘录范围。' : '')
   return (
-    <Dialog
+    <TaskPanel
       title="临时任务"
       onClose={() => {
         if (running) void stop()
@@ -120,6 +120,6 @@ export function TemporaryQuestion({ input, settings, apiKey, blocked, append, cl
           </>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

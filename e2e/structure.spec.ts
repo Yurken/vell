@@ -62,7 +62,7 @@ test('从大纲移动整章，调整与删除后能退回，文稿之间互不�
   await p.first().focus()
   await btn(page, '段落操作').nth(1).click()
   await btn(page, '删除段落').click()
-  await btn(page, '删除段落').click()
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
   await expect(p).toHaveCount(5)
   await btn(page, '撤销编辑').click()
   await expect(p).toHaveCount(6)

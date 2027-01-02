@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { activeRounds } from './materials'
 import { statuses } from './shared'
 import { checklist } from './revisions'
@@ -12,7 +12,7 @@ export function SubmissionBoard({ project, select, close }: Props) {
   const rows = activeRounds(project, all, filter)
   const today = new Date().toLocaleDateString('sv-SE')
   return (
-    <Dialog title="投稿看板" onClose={close}>
+    <TaskPanel placement="wide" title="投稿看板" onClose={close}>
       <div className="row wrap">
         <input
           type="search"
@@ -70,6 +70,6 @@ export function SubmissionBoard({ project, select, close }: Props) {
         })}
         {!rows.length && <p className="muted">没有匹配的投稿</p>}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

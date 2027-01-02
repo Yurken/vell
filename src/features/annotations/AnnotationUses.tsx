@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Project, EditProject } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Hit } from '../workspace/find'
 import { annotationUses, type AnnotationUse } from './trace'
 import { statusText, reviewTarget, type Revision } from './revision'
@@ -32,7 +32,7 @@ export default function AnnotationUses({ project, paperId, id, close, pick, edit
   const [review, show] = useState<Revision>()
   const rows = annotationUses(project, paperId, id)
   return (
-    <Dialog title="标注引用" onClose={close}>
+    <TaskPanel title="标注引用" onClose={close}>
       {rows.length === 0 ? (
         <p className="muted">暂无关联笔记或文稿。</p>
       ) : (
@@ -67,6 +67,6 @@ export default function AnnotationUses({ project, paperId, id, close, pick, edit
         </ul>
       )}
       {review && <RevisionDialog review={review} edit={edit} close={() => show(undefined)} />}
-    </Dialog>
+    </TaskPanel>
   )
 }

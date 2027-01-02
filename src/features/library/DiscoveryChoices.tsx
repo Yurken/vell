@@ -3,7 +3,7 @@ import { AdjacentPdfs } from './AdjacentPdfs'
 import type { EvidenceTarget } from '../research/planEvidence'
 import { DiscoveryRecord } from './DiscoveryRecord'
 import type { ResultsPosition } from './discoveryResume'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { Decisions } from './MergeFields'
 import { citationKey, type ImportRow, type Entry } from './records'
 import { inScope, scopeLabels } from './feedScope'
@@ -51,9 +51,9 @@ export function Choices(
   return (
     <>
       {review && (
-        <Dialog title="核对书目" onClose={() => setReview(undefined)}>
+        <TaskPanel placement="wide" title="核对书目" onClose={() => setReview(undefined)}>
           <Decisions {...review} edit={edit} notify={notify} close={() => setReview(undefined)} incoming />
-        </Dialog>
+        </TaskPanel>
       )}
       {matching && (
         <AdjacentPdfs

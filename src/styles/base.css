@@ -629,7 +629,7 @@ dialog::backdrop {
     display: none;
   }
 }
-.modal .list-row {
+:is(.modal, .task-body) .list-row {
   border-bottom: none;
   border-radius: 9px;
   min-height: 38px;
@@ -649,14 +649,14 @@ dialog::backdrop {
   max-height: 85vh;
   overflow: auto;
 }
-.modal .results {
+:is(.modal, .task-body) .results {
   max-height: 50vh;
   min-height: 40px;
 }
-.modal .quote {
+:is(.modal, .task-body) .quote {
   flex: none;
 }
-.modal h2 {
+:is(.modal, .task-body) h2 {
   font-size: 17px;
 }
 .empty {
@@ -673,7 +673,7 @@ dialog::backdrop {
   display: inline-flex;
   gap: 2px;
 }
-.modal > .segments {
+:is(.modal, .task-body) > .segments {
   margin-inline-start: -8px;
 }
 .segments button {
@@ -702,24 +702,19 @@ dialog::backdrop {
   height: 2px;
   background: currentColor;
 }
-.toast,
-.drop {
-  position: fixed;
-  bottom: 26px;
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: none;
-  border: 1px solid var(--edge);
-  color: var(--on);
-  background: var(--cta);
-  border-radius: 8px;
-  padding: 10px 18px;
-  z-index: 6;
+.toast {
+  border-top: 1px solid var(--line);
+  background: var(--side);
+  color: var(--body);
   font-size: 13px;
-  max-width: 88vw;
+  padding: 6px 16px;
   overflow-wrap: anywhere;
 }
 .drop {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 8px;
+  z-index: 6;
   top: 12px;
   bottom: 12px;
   left: 12px;

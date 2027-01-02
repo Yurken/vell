@@ -50,6 +50,14 @@ export function makeDelta(dir, previous, tag, platform, base, target, fullSize) 
   }
 }
 
+// The Linux release job cannot mount a DMG. Use the previous full update,
+// which was packaged from the same signed Vell.app, without extracting to disk.
+export function macUpdateBase(archive) {
+  return execFileSync('tar', ['-xOzf', archive, 'Vell.app/Contents/MacOS/vell'], {
+    maxBuffer: maxBytes, stdio: 'pipe',
+  })
+}
+
 function prepare(dir, tag) {
   const gh = (...args) => execFileSync('gh', ['release', ...args], { encoding: 'utf8' })
   const { tagName: previous, assets } = JSON.parse(gh('view', '--json', 'tagName,assets'))
@@ -57,23 +65,24 @@ function prepare(dir, tag) {
   const work = mkdtempSync(join(tmpdir(), 'vell-bases-'))
   try {
     const seen = new Set()
-    for (const variant of ['macOS-arm64.zip', 'Windows-x64-compact-setup.exe', 'Windows-x64-offline-setup.exe']) {
+    const variants = ['macOS-arm64.app.tar.gz', 'Windows-x64-compact-setup.exe', 'Windows-x64-offline-setup.exe']
+    for (const variant of variants) {
       const name = `Vell-${previous}-${variant}`
-      const mac = variant.endsWith('.zip')
+      const mac = variant.endsWith('.app.tar.gz')
       if (!assets.some((a) => a.name === name && a.size > 0 && a.size <= 512 * 1024 * 1024)) continue
       try {
         gh('download', previous, '--pattern', name, '--dir', work)
         // Read just one exact member to stdout. Never run a downloaded installer.
-        const base = execFileSync(mac ? 'unzip' : '7z',
-          mac ? ['-p', name, 'Vell.app/Contents/MacOS/vell'] : ['e', '-so', name, 'vell.exe'],
-          { cwd: work, maxBuffer: maxBytes })
+        const base = mac
+          ? macUpdateBase(join(work, name))
+          : execFileSync('7z', ['e', '-so', name, 'vell.exe'], { cwd: work, maxBuffer: maxBytes })
         const hash = sha256(base)
         if (seen.has(hash)) continue
         seen.add(hash)
         const full = join(dir, `Vell-${tag}-${mac ? 'macOS-arm64.app.tar.gz' : 'Windows-x64-compact-setup.exe'}`)
         const target = mac
           ? gunzipSync(readFileSync(full), { maxOutputLength: maxBytes })
-          : readFileSync('artifacts/Vell-Windows-delta-unsigned/Vell-update.exe')
+          : readFileSync('artifacts/Vell-Windows-delta-package/Vell-update.exe')
         const result = makeDelta(dir, previous, tag, mac ? 'darwin-aarch64' : 'windows-x86_64',
           base, target, statSync(full).size)
         console.log(name, result ? `→ ${result} (${statSync(join(dir, result)).size} bytes)` : '→ full package')

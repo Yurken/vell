@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Paper } from '../../shared/model'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import { CellReview } from './CellReview'
 import { columns, keys, type Column } from './shared'
 import { sameAnchor } from './reviewHistory'
@@ -44,7 +44,7 @@ export default function SourceCellDialog({ project, paper, source, note, text, e
     else setStale(true)
   }
   return (
-    <Dialog title="填入对比表" onClose={close} draft={{ field, form, join }}>
+    <TaskPanel title="填入对比表" onClose={close} draft={{ field, form, join }}>
       <div className="stack lib-cell-edit">
         <div className="cut" title={paper.title}>
           {paper.title}
@@ -98,6 +98,6 @@ export default function SourceCellDialog({ project, paper, source, note, text, e
           </button>
         </div>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { FileUp, FlaskConical, ClipboardPaste } from 'lucide-react'
-import { CancelEdit, Dialog } from '../../shared/Dialog'
+import { CancelEdit, TaskPanel } from '../../shared/Dialog'
 import { currentDraft, type EditProject, type Project } from '../../shared/model'
 import { destination, InsertionFields } from '../experiments/InsertionFields'
 import { parsePlotTable, plotBytes, runPlotText } from './data'
@@ -95,7 +95,7 @@ export function DataDialog({
   }
 
   return (
-    <Dialog title={plot ? '编辑绘图数据' : '导入绘图数据'} onClose={close} draft={{ name, manual }}>
+    <TaskPanel placement="wide" title={plot ? '编辑绘图数据' : '导入绘图数据'} onClose={close} draft={{ name, manual }}>
       <div className="segments plot-methods" role="group" aria-label="数据来源">
         {inputs.map(([key, label, Icon]) => (
           <button
@@ -195,7 +195,7 @@ export function DataDialog({
           {plot ? '应用数据' : '创建图表'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -246,7 +246,7 @@ export function OutputDialog({
           Math.round((((plot.width * format) / 25.4) * box.height) / box.width) +
           ' px'
   return (
-    <Dialog
+    <TaskPanel
       compact={!insert}
       title={insert ? '插入文稿' : '导出图片'}
       draft={insert && !busy ? caption : undefined}
@@ -314,6 +314,6 @@ export function OutputDialog({
           {busy ? '正在处理…' : insert ? '插入' : '导出'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

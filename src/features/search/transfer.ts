@@ -1,4 +1,5 @@
 import { linkForHit } from '../annotations/trace'
+import { noteContext, premiseSources } from '../notes/premises'
 import { hasResult } from '../experiments/comparisonData'
 import type { AssistantMaterial, Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -87,7 +88,7 @@ function recordResolver(project: Project) {
     const block = hit.draftId && hit.passage && drafts.get(hit.draftId)?.get(hit.passage.blockId)
     const entry = note || run || block
     const text =
-      (note && note.text) ||
+      (note && noteContext(note)) ||
       (run && hasResult(run) && run.result) ||
       (block && block.text) ||
       (plan && plan.text)
@@ -99,7 +100,13 @@ function recordResolver(project: Project) {
     const label = kind + ' · ' + (run ? run.name : block ? hit.category : (title || text).slice(0, 38))
     return {
       literal: true,
-      extraSources: block ? block.extraSources : plan ? plan.sources.map((x) => x.source) : undefined,
+      extraSources: note
+        ? premiseSources(note)
+        : block
+          ? block.extraSources
+          : plan
+            ? plan.sources.map((x) => x.source)
+            : undefined,
       web: note ? note.web : block ? block.web : undefined,
       id: kind + ':' + location,
       hit,

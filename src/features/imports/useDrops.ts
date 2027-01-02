@@ -19,7 +19,7 @@ type Options = {
   notify: (message: string) => void
 }
 function busy() {
-  return Boolean(document.documentElement.dataset.vellLocked || document.querySelector('dialog[open]'))
+  return Boolean(document.documentElement.dataset.vellLocked || document.querySelector('dialog[open], .task-panel'))
 }
 
 function destination(element?: EventTarget | null) {
@@ -45,7 +45,7 @@ export function useDrops(options: Options) {
       latest.current.disabled ||
       !!latest.current.pending ||
       busy() ||
-      latest.current.popup?.document?.querySelector('dialog[open]')
+      latest.current.popup?.document?.querySelector('dialog[open], .task-panel')
     let mounted = true
     let reading = false
     async function receive(files: Input[], zone: 'chat' | 'workspace') {

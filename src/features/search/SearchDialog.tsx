@@ -4,7 +4,7 @@ import type { useWorkspaceSearch } from '../workspace/useWorkspaceSearch'
 import type { WorkspaceQuery } from './workspaceSearch'
 import { WorkspaceResults } from './WorkspaceResults'
 import { unavailable, type ToolId } from '../tools/catalog'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { Insert } from '../writing/shared'
 import { insertItem, materialForQuestion } from './transfer'
@@ -98,7 +98,8 @@ function ProjectSearch({
     }
   }
   return (
-    <Dialog
+    <TaskPanel
+      placement="top"
       title="搜索项目"
       header={<SearchControls state={state} visit={visit} searchAll={searchAll} />}
       onClose={cancel}
@@ -170,7 +171,7 @@ function ProjectSearch({
         </div>
       )}
       <SearchScopes state={state} />
-    </Dialog>
+    </TaskPanel>
   )
 }
 

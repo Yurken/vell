@@ -1,7 +1,7 @@
 import { TopicEditor } from './TopicEditor'
 import { useState, useRef, useEffect } from 'react'
 import { ChevronRight, ChevronDown, Folder, FolderTree, FolderPlus, Pencil, Plus } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import type { EditProject, Project } from '../../shared/model'
 import { unfiled, type Topic, type TopicIndex } from './topics'
 import { Pager } from './Pager'
@@ -60,7 +60,7 @@ export function TopicTree({ index, edit, close, project }: Props & { project: Pr
       />
     )
   return (
-    <Dialog title="文献主题" onClose={close}>
+    <TaskPanel placement="top" title="文献主题" onClose={close}>
       {(index.rows.length > perPage || query) && (
         <input
           className="field"
@@ -156,6 +156,6 @@ export function TopicTree({ index, edit, close, project }: Props & { project: Pr
           完成
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

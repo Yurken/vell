@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import type { Project } from '../../shared/model'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
-import { Dialog, Title, WarningNote } from '../../shared/ui'
+import { TaskPanel, Title, WarningNote } from '../../shared/ui'
 import { useLatest } from '../../shared/useLatest'
 import { askOnce } from '../actions/approval'
 import type { RunInput } from '../experiments/shared'
@@ -313,7 +313,7 @@ function BoundWorkspace({ project, local, dir, record }: Props & { local: Direct
         </>
       )}
       {form && (
-        <Dialog compact title={operations[form][0]} onClose={() => edit()}>
+        <TaskPanel compact title={operations[form][0]} onClose={() => edit()}>
           <form
             className="stack"
             onSubmit={async (e) => {
@@ -356,7 +356,7 @@ function BoundWorkspace({ project, local, dir, record }: Props & { local: Direct
               </button>
             </div>
           </form>
-        </Dialog>
+        </TaskPanel>
       )}
     </div>
   )

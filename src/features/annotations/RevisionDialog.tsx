@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import type { EditProject } from '../../shared/model'
 import { readingChange } from './readingChange'
 import { useRevision } from './useRevision'
@@ -21,7 +21,7 @@ export default function RevisionDialog({
   const unchanged = text === review.original
   const number = useMemo(() => readingChange(review.adopted, review.latest, review.original), [review])
   return (
-    <Dialog title="核对标注" onClose={close} draft={text} baseline={review.original}>
+    <TaskPanel title="核对标注" onClose={close} draft={text} baseline={review.original}>
       <div className="scroller annotation-compare">
         <section>
           <div className="row">
@@ -69,6 +69,6 @@ export default function RevisionDialog({
           {unchanged ? '保留现文并确认' : note ? '更新笔记' : '更新段落'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

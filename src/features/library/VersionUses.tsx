@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { EditProject, Project, Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import type { VersionAnchor } from './versionImpact'
 import { confirmReview, prepareReview, type Approval, type VersionPair } from './versionReview'
@@ -82,7 +82,7 @@ export function VersionUses({ pair, project, edit, row, candidate, data, pick, c
         </button>
       )}
       {pending && data && candidate && (
-        <Dialog title={isMark ? '复制标注到新版？' : '补充新版引用？'} onClose={() => review(undefined)}>
+        <TaskPanel title={isMark ? '复制标注到新版？' : '补充新版引用？'} onClose={() => review(undefined)}>
           <span>{pending.title}</span>
           <blockquote className="quote">{pending.approval.request.candidate.quote}</blockquote>
           <span>
@@ -100,7 +100,7 @@ export function VersionUses({ pair, project, edit, row, candidate, data, pick, c
               {isMark ? '确认复制' : '确认补充'}
             </button>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </div>
   )

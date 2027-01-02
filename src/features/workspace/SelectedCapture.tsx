@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { Dialog, TaskPanel } from '../../shared/ui'
 import type { Prepare, Project, Workspace } from '../../shared/model'
 import type { Insert } from '../writing/shared'
 import type { QuickSelection } from './quickSelection'
@@ -55,7 +55,7 @@ export function SelectedCapture({
     })
   }
   return (
-    <Dialog
+    <TaskPanel placement="top"
       title="快速摘录"
       onClose={() => {
         if (!target.busy) onClose()
@@ -141,6 +141,6 @@ export function SelectedCapture({
           </div>
         </Dialog>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

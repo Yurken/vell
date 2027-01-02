@@ -1,5 +1,5 @@
 import { Copy, Pencil, RotateCcw } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
 import type { Attachment, EditProject, Go, Prepare, Project, Run, Source } from '../../shared/model'
 import { supplementResults, supplementStatus } from '../submission/supplement'
@@ -60,7 +60,7 @@ export function ExperimentDetails({
     change(item)
   }
   return (
-    <Dialog title="运行记录" onClose={close}>
+    <TaskPanel title="运行记录" onClose={close}>
       <RunDetails
         project={project}
         run={run}
@@ -206,6 +206,6 @@ export function ExperimentDetails({
           </button>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

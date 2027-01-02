@@ -3,6 +3,7 @@ import { texRecords } from './texSearch'
 import { annotationRecords, type AnnotationRecord } from './annotationSearch'
 import { runExcerptText } from './runExcerpt'
 import { markdownTitle } from '../notes/markdown'
+import { noteContext, premiseSources } from '../notes/premises'
 export { sections } from './sections'
 import {
   paperTab,
@@ -172,11 +173,12 @@ export function projectPassages(p: Project, scope: Scope) {
     const first = items.length
     add(
       'note:' + note.id,
-      note.text,
+      noteContext(note),
       '笔记 · ' + (title || note.text.split('\n')[0]).slice(0, 38),
       { tab: 'notes', noteId: note.id },
       note.source,
       note.web,
+      premiseSources(note),
     )
     // Rank a title once, without changing the source text used for quotes and drafts.
     if (title && items[first]) items[first].searchTitle = title

@@ -8,7 +8,7 @@ import { AddToMindMap } from './AddToMindMap'
 import { appendMindNode, createMindMap } from './maps'
 
 vi.mock('../../shared/ui', () => ({
-  Dialog: ({ children }: PropsWithChildren) => children,
+  TaskPanel: ({ children }: PropsWithChildren) => children,
   CancelEdit: () => null,
 }))
 

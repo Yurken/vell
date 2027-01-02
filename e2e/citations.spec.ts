@@ -18,7 +18,7 @@ test('BibTeX 关联全文，摘录入稿时可补全书目且保留编辑中的�
   await num.fill('7')
   await num.press('Enter')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).selectText()
-  await page.locator('.rd-popup').getByText('用于文稿').click()
+  await page.locator('.rd-selection').getByText('用于文稿').click()
   await expect(page.getByRole('dialog')).toContainText('Vell:2026_a')
   await page.getByLabel('段落预览').fill('检索先确定时间范围。')
   await click('补全书目')

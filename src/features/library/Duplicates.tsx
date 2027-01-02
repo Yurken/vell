@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
 import { accessLabel, hasPdf, type Entry } from './records'
 import { Decisions } from './MergeFields'
@@ -98,12 +98,12 @@ export function Duplicates({ items, ...controls }: PairProps) {
   const { close, project } = controls
   if (group)
     return (
-      <Dialog title={group.basis || '关联版本'} onClose={() => setGroup(undefined)}>
+      <TaskPanel placement="wide" title={group.basis || '关联版本'} onClose={() => setGroup(undefined)}>
         <Pair items={group.items} {...controls} />
-      </Dialog>
+      </TaskPanel>
     )
   return (
-    <Dialog title="文献查重" onClose={close}>
+    <TaskPanel placement="wide" title="文献查重" onClose={close}>
       <div className="lib-duplicates">
         {groups.length === 0 && <div className="empty">未发现重复的 DOI 或同年同名文献</div>}
         {groups.map(({ basis, items }) => (
@@ -131,6 +131,6 @@ export function Duplicates({ items, ...controls }: PairProps) {
           完成
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

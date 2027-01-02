@@ -23,7 +23,7 @@ async function linked(page: Page) {
   await number.fill('7')
   await number.press('Enter')
   await page.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
-  await page.locator('.rd-popup').getByText('用于文稿').click()
+  await page.locator('.rd-selection').getByText('用于文稿').click()
   await button(page, '引用到已有段落').click()
   await button(page, '添加引用').click()
   await body.press('Control+Alt+c')

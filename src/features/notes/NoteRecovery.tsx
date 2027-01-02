@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Note, Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { noteTitle } from './markdown'
 import { description } from './links'
 import { impact } from './recovery'
@@ -17,7 +17,7 @@ export function DeleteNote({ project, note, close, confirm }: Props & { note: No
     { name: '引用相同原文', items: shared },
   ].filter((group) => group.items.length)
   return (
-    <Dialog title="删除笔记？" onClose={close}>
+    <TaskPanel title="删除笔记？" onClose={close}>
       <strong className="cut">{noteTitle(note)}</strong>
       {!!groups.length && (
         <div className="nt-impact stack">
@@ -43,7 +43,7 @@ export function DeleteNote({ project, note, close, confirm }: Props & { note: No
           删除笔记
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -56,7 +56,7 @@ export function DeletedNotes({
   const [id, setId] = useState(target ?? project.deletedNotes?.[0]?.note.id)
   const selected = project.deletedNotes?.find((entry) => entry.note.id === id)?.note
   return (
-    <Dialog title="已删除笔记" onClose={close}>
+    <TaskPanel title="已删除笔记" onClose={close}>
       <div className="nt-versions">
         {project.deletedNotes?.map(({ note, deleted }) => (
           <button
@@ -85,6 +85,6 @@ export function DeletedNotes({
           恢复笔记
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

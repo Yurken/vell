@@ -126,8 +126,12 @@ export function NotesSidebar({
               </span>
               {duplicate && <span className="cut muted">{description(note)}</span>}
               {note.source && (
-                <span className="cut muted">
-                  {paperNames.get(note.source.paperId) ?? '缺少文献'} · 第 {note.source.page} 页
+                <span className="row muted nt-note-origin">
+                  <span className="cut">{paperNames.get(note.source.paperId) ?? '缺少文献'}</span>
+                  <span>
+                    第 {note.source.page} 页
+                    {note.premises?.length ? ' · ' + note.premises.length + ' 条前提' : ''}
+                  </span>
                 </span>
               )}
             </button>
@@ -201,7 +205,7 @@ export function NotesSidebar({
               const name = baseName(target.title?.trim() || target.fileName || noteTitle(target))
               download(safeName(name) + '.md', noteMarkdown(target, project.papers), 'text/markdown')
             } else if (action === 'insert') {
-              onInsert({ text: target.text, source: target.source, noteId: target.id })
+              onInsert(notePayload([target]))
             } else onAction(action, target)
           }}
         />

@@ -8,6 +8,7 @@ import { followSearch, savedTerm } from '../../library/savedSearches'
 import { changeText, restoreVersion, saveVersion } from '../../notes/history'
 import { anchorAll, indexNotes } from '../../notes/links'
 import { moveToTrash, recoverNote } from '../../notes/recovery'
+import { changePremise, maxScope } from '../../notes/premises'
 import { linkPlanEvidence } from '../../research/planEvidence'
 import { savePlan, setPlanDone } from '../../research/shared'
 import { foldedName } from '../../workspace/projectNames'
@@ -143,7 +144,7 @@ export const projectTools = [
   ),
   tool(
     'save_note',
-    '保存 Markdown 笔记。新建可附 PDF 原文，传 noteId 修改时保留原始出处与历史。',
+    '保存 Markdown 笔记。新建可附 PDF 原文，传 noteId 修改时保留原始出处、前提与历史。记录定理时以主张原文为 source，再用 vell_set_note_premise 关联前文假设。',
     {
       noteId: id,
       text: text(250000),
@@ -167,6 +168,16 @@ export const projectTools = [
       anchorAll(p.notes)
       return { noteId: row.id, modified: row.modified }
     },
+  ),
+  tool(
+    'set_note_premise',
+    '为摘录笔记中的定理或主张关联同篇 PDF 的前提假设。先查阅笔记及原文。add 需 source，quote 逐字引用，重复句须传页内 UTF-16 起止位置 start、end。scope 是可选的适用范围说明。edit 修改 scope（空字符串清空），remove 仅解除关联，二者均需传从 1 开始的 premiseNumber 和笔记的 modified 作为 expectedModified。逐次确认，取消则停止。可用 vell_export_note 读出带页码的 Markdown。',
+    {
+      noteId: id, action: option('add', 'edit', 'remove'), source,
+      scope: text(maxScope, true), premiseNumber: integer(), expectedModified: expectedUpdated,
+    },
+    ['noteId', 'action'],
+    (p, args) => changePremise(p, args),
   ),
   tool('snapshot_note', '保存可恢复的笔记版本。', { noteId: id, label: text(120) }, ['noteId'], (p, a) => {
     const version = saveVersion(find(p.notes, a.noteId, '笔记'), a.label)

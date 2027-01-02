@@ -160,7 +160,13 @@ function stamp(p: Records, { kind, id, draftId }: HistoryTarget, tex: () => Retu
   const source = record.source
   const anchor = JSON.stringify([source, source && p.papers.some((paper) => paper.id === source.paperId)])
   if ('text' in record)
-    return version([noteTitle(record), record.text, anchor, JSON.stringify(record.web ?? null)])
+    return version([
+      noteTitle(record),
+      record.text,
+      anchor,
+      JSON.stringify(record.web ?? null),
+      ...(record.premises ? [JSON.stringify(record.premises)] : []),
+    ])
   const snapshot = p.codeSnapshots?.find((item) => item.id === record.codeSnapshotId)
   return version([
     record.name,

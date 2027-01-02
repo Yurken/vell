@@ -87,8 +87,14 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
     for (id, data) in [(&hash, &pdf), (&png, &image)] {
         db.folders.store_media(id, data.clone()).await.unwrap();
     }
+    let mut claim = note("第一条");
+    claim["source"] = json!({"paperId":hash,"page":4,"quote":"结论"});
+    claim["premises"] = json!([{
+        "source":{"paperId":hash,"page":1,"quote":"有限维","start":2,"end":5},
+        "scope":"本节"
+    }]);
     let data = json!({"schema":1,"active":"a","theme":"dark","projects":[
-        {"id":"a","name":"HORIZON 中文","notes":[note("第一条")],"papers":[{"id":hash,"size":pdf.len(),"title":"../../xERTE","studies":[{"text":"证据"}],"page":4,
+        {"id":"a","name":"HORIZON 中文","notes":[claim],"papers":[{"id":hash,"size":pdf.len(),"title":"../../xERTE","studies":[{"text":"证据"}],"page":4,
             "lineTranslations":[{"id":"line","source":{"paperId":hash,"page":4,"start":7,"end":14,"quote":"results"},"language":"中文","text":"实验结果","hidden":true}]}],
         "drafts":[{"id":"d","title":"初稿",
             "texProject":{"main":"paper.tex","files":[{"name":"sections/method.tex","text":"方法"},{"name":"refs.bib","text":"@book{x,title={X}}"}]},
@@ -157,6 +163,9 @@ async fn workspace_is_recoverable_from_files_without_either_database() {
         .unwrap()
         .contains("论点"));
     let note_path = file(&a.join("Notes"), "md");
+    let index: Value =
+        serde_json::from_slice(&fs::read(a.join("Notes/Index.json")).unwrap()).unwrap();
+    assert_eq!(index[0]["record"]["premises"], claim["premises"]);
     assert_eq!(fs::read_to_string(&note_path).unwrap(), "第一条");
     assert_eq!(
         fs::read_to_string(file(&b.join("Notes"), "md")).unwrap(),

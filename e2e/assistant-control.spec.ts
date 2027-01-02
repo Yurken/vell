@@ -162,7 +162,7 @@ async function anchoredNote(page: Page) {
   await input.fill('7')
   await input.press('Enter')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await button(page, '打开笔记').click()
   await fillNote(page, '仅发送这段修改后的笔记')
 }

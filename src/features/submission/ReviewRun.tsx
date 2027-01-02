@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { duplicateRunNames } from '../experiments/runNames'
 import { ConditionAccess } from './ConditionAccess'
 import type { Project, Run, Source, EditProject, Submission } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { RunDetails } from '../experiments/RunDialogs'
 import { hasResult } from '../experiments/comparisonData'
 import { appendResult, type Comment } from './shared'
@@ -15,9 +15,9 @@ export function ReviewRunDetails({
   close,
 }: RecordProps & { run: Run; close: () => void }) {
   return (
-    <Dialog title="运行记录" onClose={close}>
+    <TaskPanel title="运行记录" onClose={close}>
       <RunDetails project={project} run={run} openSource={openSource} />
-    </Dialog>
+    </TaskPanel>
   )
 }
 

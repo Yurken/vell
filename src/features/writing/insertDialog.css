@@ -1,9 +1,9 @@
 /* Keep the source warning and both actions in sight while long evidence,
    multiple paragraphs or a bibliography scroll within the dialog. */
-.modal:has(> .wi-insert-body) {
+.task-body:has(> .wi-insert-body) {
   max-height: min(92vh, calc(100vh - 24px));
 }
-.modal:has(> .wi-insert-body) > :is(.actions, [role='alert']) {
+.task-body:has(> .wi-insert-body) > :is(.actions, [role='alert']) {
   flex: none;
 }
 .wi-insert-body {
@@ -23,7 +23,7 @@
   margin-inline-start: -8px;
 }
 @media (max-height: 680px) {
-  .modal:has(> .wi-insert-body) {
+  .task-body:has(> .wi-insert-body) {
     gap: 10px;
     padding-block: 14px;
   }

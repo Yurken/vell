@@ -18,7 +18,7 @@ test('整理笔记支持版本恢复，另存的笔记可回到原文页', async
   await num.fill('7')
   await num.press('Enter')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准' }).first().selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await side(page, '笔记')
   const original = '##方法\n#统计/样本\n[[对照]]'
   const cleaned = '## 方法\n#统计/样本\n[[对照]]'

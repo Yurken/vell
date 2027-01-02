@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, FlaskConical } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Run } from '../../shared/model'
 import { duplicateRunNames } from '../experiments/runNames'
 import type { ToolProps } from './Tools'
@@ -32,7 +32,7 @@ export default function GithubTool({ project, record, pick, notify, close }: Pro
     pick({ tab: 'experiments', title: run.name, category: '实验', runId: run.id })
   }
   return (
-    <Dialog title="GitHub 项目" onClose={close}>
+    <TaskPanel title="GitHub 项目" onClose={close}>
       <form
         className="row"
         onSubmit={(e) => {
@@ -96,7 +96,7 @@ export default function GithubTool({ project, record, pick, notify, close }: Pro
           )}
         </div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }
 

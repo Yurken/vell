@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { projectNames } from '../workspace/projectNames'
 import { currentDraft, type Project } from '../../shared/model'
 import { checkKey } from '../workspace/checkTrail'
@@ -24,7 +24,7 @@ export function DraftCheck({
   const items = reviewIssues(project, draft)
   const { root, rowProps } = useCheckResults(project, draft, items, resume)
   return (
-    <Dialog title="文稿校验" onClose={close}>
+    <TaskPanel placement="wide" title="文稿校验" onClose={close}>
       <select
         aria-label="选择文稿"
         className="field"
@@ -50,6 +50,6 @@ export function DraftCheck({
         ))}
         {!items.length && <p role="status">暂无待核对项。</p>}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

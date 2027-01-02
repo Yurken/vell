@@ -2,14 +2,14 @@ import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArchiveRestore, FileUp, ListChecks, LoaderCircle, Plus, Search, X } from 'lucide-react'
 import type { Note } from '../../shared/model'
-import { Dialog, Title } from '../../shared/ui'
+import { Title } from '../../shared/ui'
 import { editFilter } from '../workspace/edits'
 import { newNote } from '../workspace/shared'
 import { AddToMindMap } from '../mindmap/AddToMindMap'
 import { noteTitle, searchNotes, type NotesProps, type NoteAction } from './shared'
 import { NoteHistory } from './NoteHistory'
 import { DeleteNote, DeletedNotes } from './NoteRecovery'
-import { duplicateNote, moveToTrash, recoverNote } from './recovery'
+import { impact, duplicateNote, moveToTrash, recoverNote } from './recovery'
 import { anchorAll, bindLink, boundId, indexNotes, keyOf } from './links'
 import { NoteEditor } from './NoteEditor'
 import { ChooseNote } from './NoteLinks'
@@ -22,8 +22,9 @@ export function Notes(props: NotesProps) {
   const { notes, papers, noteFilter: filter = '' } = project
   const [trash, setTrash] = useState<{ target?: string }>()
   const [dialog, setDialog] = useState<{ kind: 'delete' | 'history' | 'map'; id: string }>()
+  const [removed, setRemoved] = useState<string>()
   const [created, setCreated] = useState<string>()
-  const [link, setLink] = useState<{ title: string; targets: Note[] }>()
+  const [link, setLink] = useState<{ from: string; title: string; targets: Note[] }>()
   const [chosen, setChosen] = useState<Set<string>>()
   const [searching, setSearching] = useState(false)
   const [tools, setTools] = useState<HTMLDivElement | null>(null)
@@ -80,6 +81,11 @@ export function Notes(props: NotesProps) {
       edit((p) => duplicateNote(p, note.id))
       setCreated(undefined)
       scroll()
+    } else if (
+      action === 'delete' &&
+      !Object.values(impact(project, note, index)).some((items) => items.length)
+    ) {
+      confirmDelete(note)
     } else setDialog({ kind: action, id: note.id })
   }
   function visit(target: Note) {
@@ -96,10 +102,15 @@ export function Notes(props: NotesProps) {
     }
     const targets = index.resolve(active, title)
     if (targets.length === 1) visit(targets[0])
-    else setLink({ title, targets: targets.length ? targets : (index.byTitle.get(keyOf(title)) ?? []) })
+    else
+      setLink({
+        from: active.id,
+        title,
+        targets: targets.length ? targets : (index.byTitle.get(keyOf(title)) ?? []),
+      })
   }
   function connect(target?: Note) {
-    if (!link) return
+    if (!link || link.from !== active.id) return
     const selected = target ?? newNote('# ' + link.title + '\n\n')
     edit((p) => {
       if (!target) {
@@ -124,7 +135,7 @@ export function Notes(props: NotesProps) {
       setSearching(false)
     }
     closeDialog()
-    notify('已移至已删除笔记')
+    setRemoved(target.id)
   }
   function restore(id: string) {
     let recovered = false
@@ -134,7 +145,7 @@ export function Notes(props: NotesProps) {
     if (recovered) {
       setTrash(undefined)
       setCreated(undefined)
-      notify('已恢复笔记')
+      setRemoved(undefined)
       scroll()
     } else notify('原笔记已存在，未覆盖当前内容')
   }
@@ -195,6 +206,17 @@ export function Notes(props: NotesProps) {
       >
         笔记
       </Title>
+      {removed && project.deletedNotes?.some(({ note }) => note.id === removed) && (
+        <div className="row nt-undo" role="status">
+          <span className="muted fill">已移至已删除笔记</span>
+          <button className="link" onClick={() => restore(removed)}>
+            撤销删除
+          </button>
+          <ToolbarIcon label="收起删除提示" onClick={() => setRemoved(undefined)}>
+            <X />
+          </ToolbarIcon>
+        </div>
+      )}
       {!active ? (
         <div className="empty">暂无笔记</div>
       ) : (
@@ -236,6 +258,36 @@ export function Notes(props: NotesProps) {
             />
           </div>
           <div ref={editor} className="nt-main">
+            {link?.from === active.id &&
+              (link.targets.length ? (
+                <ChooseNote
+                  title={link.title}
+                  options={link.targets}
+                  choose={connect}
+                  close={() => setLink(undefined)}
+                />
+              ) : (
+                <div
+                  className="row nt-link-create"
+                  role="group"
+                  aria-label="新建关联笔记"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setLink(undefined)
+                    }
+                  }}
+                >
+                  <span className="cut fill">{link.title}</span>
+                  <button className="btn" onClick={() => setLink(undefined)}>
+                    取消
+                  </button>
+                  <button autoFocus className="btn primary" onClick={() => connect()}>
+                    新建并打开
+                  </button>
+                </div>
+              ))}
             <NoteEditor
               {...props}
               key={JSON.stringify([project.id, active.id])}
@@ -251,27 +303,6 @@ export function Notes(props: NotesProps) {
           </div>
         </div>
       )}
-      {link &&
-        (link.targets.length ? (
-          <ChooseNote
-            title={link.title}
-            options={link.targets}
-            choose={connect}
-            close={() => setLink(undefined)}
-          />
-        ) : (
-          <Dialog title="新建关联笔记？" onClose={() => setLink(undefined)}>
-            <p className="cut">{link.title}</p>
-            <div className="actions">
-              <button className="btn" onClick={() => setLink(undefined)}>
-                取消
-              </button>
-              <button className="btn primary" onClick={() => connect()}>
-                新建并打开
-              </button>
-            </div>
-          </Dialog>
-        ))}
       {target && dialog?.kind === 'map' && (
         <AddToMindMap
           project={project}

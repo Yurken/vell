@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Project, Source } from '../../shared/model'
 import { sameSource } from '../research/shared'
 import { usePaperBytes } from '../workspace/usePapers'
@@ -35,7 +35,7 @@ export function PlanMaterials({ project, choices, selected, add }: Props) {
         关联本轮原文 · {available.length}
       </button>
       {source && (
-        <Dialog title="核对原文" onClose={close}>
+        <TaskPanel title="核对原文" onClose={close}>
           <select
             className="field"
             aria-label="本轮原文"
@@ -57,7 +57,7 @@ export function PlanMaterials({ project, choices, selected, add }: Props) {
           ) : (
             <CheckPage key={source.paperId} source={source} close={close} confirm={confirm} />
           )}
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

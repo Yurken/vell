@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { BookOpenCheck, ChevronDown, ChevronUp, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import type { AssistantMemory, EditProject, MemoryScope, Project, Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { Dialog, TaskPanel } from '../../shared/ui'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import {
   deleteMemory,
@@ -165,7 +165,7 @@ export function MemoryEditor({
     onClose()
   }
   return (
-    <Dialog title={memory ? '编辑项目记忆' : '存为项目记忆'} onClose={onClose}>
+    <TaskPanel title={memory ? '编辑项目记忆' : '存为项目记忆'} onClose={onClose}>
       <textarea
         className="field"
         rows={origins.length || (recall === 'relevant' && expanded) ? 4 : 7}
@@ -270,7 +270,7 @@ export function MemoryEditor({
           保存记忆
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -552,7 +552,7 @@ export function MemoryManager({
   onClose: () => void
 }) {
   return (
-    <Dialog title="长期记忆" onClose={onClose}>
+    <TaskPanel title="长期记忆" onClose={onClose}>
       <MemoryList
         project={project}
         organize={organize}
@@ -575,6 +575,6 @@ export function MemoryManager({
           ? '记忆仅限当前项目，暂停仅限本会话。出处变化后需重新核对。数值有分歧时不会自动使用，可在「本次资料」中手动勾选。'
           : '在对话框输入「记住：」可直接保存项目记忆，供后续对话使用。'}
       </p>
-    </Dialog>
+    </TaskPanel>
   )
 }

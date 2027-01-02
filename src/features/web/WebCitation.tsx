@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, Globe } from 'lucide-react'
 import type { WebExcerpt } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { openResource } from '../tools/useTools'
 import { publicAddress } from './address'
 
@@ -29,7 +29,7 @@ export function WebCitation({ source: s }: { source: WebExcerpt }) {
         网页 · {s.title}
       </button>
       {visible && (
-        <Dialog title="网页来源" onClose={() => show(false)}>
+        <TaskPanel title="网页来源" onClose={() => show(false)}>
           <strong>{s.title}</strong>
           <span className="muted">
             {[s.authors, s.year, s.doi, '访问日期 ' + s.accessed].filter(Boolean).join(' · ')}
@@ -56,7 +56,7 @@ export function WebCitation({ source: s }: { source: WebExcerpt }) {
           )}
           {error && <p role="alert">{error}</p>}
           {s.quote && <blockquote className="quote">{s.quote}</blockquote>}
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

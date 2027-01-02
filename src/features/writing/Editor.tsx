@@ -23,7 +23,7 @@ import {
   type Prepare,
 } from '../../shared/model'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { DraftVersions } from './DraftVersions'
 import type { Hit } from '../workspace/shared'
 import { snapshot } from './shared'
@@ -82,9 +82,8 @@ export function Editor({
   const activeBlock = d.blocks.find((block) => block.id === d.cursor?.blockId)
   const selection = activeBlock && validSelection(range, activeBlock)
   const [dialog, setDialog] = useState<
-    'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'delete' | 'sources'
+    'passage' | 'versions' | 'drafts' | 'actions' | 'export' | 'sources'
   >()
-  const [target, setTarget] = useState<string>()
   const editing = useDraftEditing(project, edit, history, notify, () => setRange(undefined))
   const update = (fn: (draft: Draft) => void) => edit((p) => fn(currentDraft(p)))
   function openParagraphs() {
@@ -107,7 +106,8 @@ export function Editor({
       ref={nav.holder}
       className="writing"
       onKeyDown={(e) => {
-        if (!(e.target as HTMLElement).closest('.tex-files')) editing.keyDown(e)
+        if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest('.tex-files'))
+          editing.keyDown(e)
       }}
       onPaste={(event) => {
         if (
@@ -212,8 +212,18 @@ export function Editor({
               openSourceEditor={openSourceEditor}
               {...{ project, editing, edit, openSource, openRun, pick, setRange, add }}
               remove={(id) => {
-                setTarget(id)
-                setDialog('delete')
+                update((draft) => {
+                  if (draft.id !== d.id || draft.blocks.length < 2) return
+                  const index = draft.blocks.findIndex((block) => block.id === id)
+                  if (index < 0) return
+                  snapshot(draft, project)
+                  draft.blocks.splice(index, 1)
+                  const next = draft.blocks[Math.min(index, draft.blocks.length - 1)]
+                  draft.cursor = { blockId: next.id, offset: 0 }
+                  delete draft.lastInsert
+                  if (draft.lastRewrite?.after.id === id) delete draft.lastRewrite
+                })
+                setRange(undefined)
               }}
             />
           )}
@@ -221,7 +231,7 @@ export function Editor({
       </div>
       <Suspense fallback={null}>
         {dialog === 'sources' && (
-          <Dialog title="文稿来源" onClose={() => setDialog(undefined)}>
+          <TaskPanel title="文稿来源" onClose={() => setDialog(undefined)}>
             <DraftSources
               edit={edit}
               project={project}
@@ -238,33 +248,7 @@ export function Editor({
                 pick(hit)
               }}
             />
-          </Dialog>
-        )}
-        {dialog === 'delete' && (
-          <Dialog title="删除这段内容？" onClose={() => setDialog(undefined)}>
-            <p className="quote">{d.blocks.find((b) => b.id === target)?.text || '空白段落'}</p>
-            <div className="actions">
-              <button className="btn" onClick={() => setDialog(undefined)}>
-                取消
-              </button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  update((x) => {
-                    snapshot(x, project)
-                    x.blocks = x.blocks.filter((b) => b.id !== target)
-                    delete x.cursor
-                    delete x.lastInsert
-                    if (x.lastRewrite?.after.id === target) delete x.lastRewrite
-                  })
-                  setDialog(undefined)
-                  notify('已保留删除前的版本')
-                }}
-              >
-                删除段落
-              </button>
-            </div>
-          </Dialog>
+          </TaskPanel>
         )}
         {dialog === 'versions' && (
           <DraftVersions
@@ -288,7 +272,7 @@ export function Editor({
           />
         )}
         {dialog === 'passage' && selection && activeBlock && (
-          <Dialog title="处理选区" onClose={() => setDialog(undefined)}>
+          <TaskPanel placement="top" title="处理选区" onClose={() => setDialog(undefined)}>
             <PassageControls
               draft={d}
               block={activeBlock}
@@ -296,7 +280,7 @@ export function Editor({
               prepare={prepare}
               onClose={() => setDialog(undefined)}
             />
-          </Dialog>
+          </TaskPanel>
         )}
         {dialog === 'actions' && (
           <WritingActions

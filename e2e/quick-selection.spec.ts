@@ -18,7 +18,7 @@ async function openPdf(p: Page) {
 test('快捷摘录修改笔记内容保留第七页原句，返回后可将相同选区加入文稿', async ({ page: p }) => {
   const text = await openPdf(p)
   await text.selectText()
-  await expect(p.locator('.rd-popup')).toBeVisible()
+  await expect(p.locator('.rd-selection')).toBeVisible()
   await shortcut(p)
   await expect(dialog(p).getByLabel('摘录内容')).toHaveValue(/时间范围/)
   await expect(dialog(p).getByLabel('保存到项目')).toHaveCount(0)

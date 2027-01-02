@@ -2,7 +2,7 @@ import { modelLabel } from './profiles'
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Project } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { Dialog, TaskPanel, IconButton } from '../../shared/ui'
 import { conversations, mixedModels, shorten, summarizeUsage, usageLabel } from './shared'
 import type { Assistant } from './useAssistant'
 
@@ -28,8 +28,9 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
   const totals = summarizeUsage(project.messages)
   const close = () => (target ? setTarget(undefined) : onClose())
 
+  const Panel = target ? Dialog : TaskPanel
   return (
-    <Dialog
+    <Panel
       title={target ? (target.id !== undefined ? '删除这个会话？' : '清空项目任务记录？') : '任务记录'}
       onClose={close}
     >
@@ -128,6 +129,6 @@ export function HistoryDialog({ project, assistant, onClose }: Props) {
           )}
         </>
       )}
-    </Dialog>
+    </Panel>
   )
 }

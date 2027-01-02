@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ArrowLeftRight } from 'lucide-react'
 import type { Paper, Source } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { usePdfDocument } from '../reader/usePdfDocument'
 import { VersionPage } from '../reader/VersionPage'
 import { linked } from './merge'
@@ -171,7 +171,7 @@ export default function VersionReviewDialog(props: Props) {
   const next = project.papers.find((p) => p.id === pair.to)
   const describe = (p: Paper) => p.fileName + ' · ' + p.id.slice(0, 8)
   return (
-    <Dialog title="核对版本" onClose={close}>
+    <TaskPanel placement="wide" title="核对版本" onClose={close}>
       {project.id === pair.projectId && old && next && linked(project, pair.from, pair.to) ? (
         <>
           <div className="row vr-heading">
@@ -190,6 +190,6 @@ export default function VersionReviewDialog(props: Props) {
       ) : (
         <p role="alert">版本关联已变更，请重新选择。</p>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

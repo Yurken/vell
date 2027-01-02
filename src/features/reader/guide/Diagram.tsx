@@ -19,7 +19,7 @@ import {
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { uid, type StudyRecord } from '../../../shared/model'
 import { downloadText } from '../../../shared/files'
-import { Dialog } from '../../../shared/ui'
+import { Dialog, TaskPanel } from '../../../shared/ui'
 import { ToolbarIcon } from '../../../shared/ToolbarButton'
 import type { ReaderProps } from '../shared'
 import { areaRect, type Area } from '../annotations'
@@ -62,12 +62,12 @@ export default function Diagram(props: DiagramProps) {
   const [loaded, show] = useState(() => restore(props.record))
   if (!loaded && props.record)
     return (
-      <Dialog title="图解数据不可用" onClose={props.close}>
+      <TaskPanel title="图解数据不可用" onClose={props.close}>
         <article className="rd-study-body rd-study-readonly">{props.record.text}</article>
         <button className="btn" onClick={props.back}>
           研读记录
         </button>
-      </Dialog>
+      </TaskPanel>
     )
   return loaded ? (
     <Reading
@@ -200,7 +200,7 @@ function Reading({
     }
   }
   return (
-    <Dialog
+    <TaskPanel placement="wide"
       title={guide.meta.title}
       draft={!sample && dirty}
       baseline={false}
@@ -423,6 +423,6 @@ function Reading({
           </div>
         </Dialog>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

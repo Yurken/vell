@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { ConditionPicker } from '../submission/ConditionPicker'
 import { supplementResults } from '../submission/supplement'
 import { SupplementTrack } from './SupplementTrack'
@@ -51,7 +51,7 @@ function Preview({ flow, names }: { flow: Flow; names: Map<string, string> }) {
   if (!preview || !status) return null
   const duplicate = preview.reply === preview.current.reply
   return (
-    <Dialog title="预览审稿回复" onClose={close}>
+    <TaskPanel title="预览审稿回复" onClose={close}>
       <strong>
         {preview.current.venue} · 第 {preview.round} 轮 · 意见 {preview.number}
       </strong>
@@ -101,7 +101,7 @@ function Preview({ flow, names }: { flow: Flow; names: Map<string, string> }) {
           {duplicate ? '确认关联' : preview.replacing ? '更换关联并追加' : '确认追加'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 

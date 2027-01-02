@@ -8,6 +8,8 @@ import { githubRepository } from '../tools/githubRepository'
 import { publicAddress } from '../web/address'
 import { checklist } from '../submission/revisions'
 import { links } from '../research/shared'
+import { sharedNoteMarkdown } from '../notes/shared'
+import { chunk } from '../assistant/projectTools'
 import { searchRecords } from './searchRecords'
 import { literalIdentifierHint } from '../search/identifiers'
 import { find } from '../workspace/find'
@@ -27,7 +29,7 @@ const names = {
   annotations: 'PDF 批注',
   line_translations: 'PDF 原位翻译、原文位置与显示状态',
   studies: '精读、翻译、复现与架构图解记录',
-  notes: '笔记与版本',
+  notes: '笔记、主张原文 source、前提 premises（按顺序从 1 编号）与版本',
   deleted_notes: '已删除笔记',
   plans: '研究计划与任务',
   evidence: '证据关系和原文位置',
@@ -252,6 +254,12 @@ export function readTools(access: Access) {
       ['projectId', 'collection'],
     ),
     tool(
+      'export_note',
+      '读取单条笔记的 Markdown，包含主张原文、前提、各自页码及适用范围。用 nextOffset 续读，不写本机文件。',
+      { ...scoped, noteId: string, offset },
+      ['projectId', 'noteId'],
+    ),
+    tool(
       'export_draft',
       '查看 LaTeX 文稿。files 列出主文件和附属文件，tex 配合 fileName 读取指定源码。bibliography 查看书目、引用位置和匹配原文的 paperId。citation_uses 必须提供 paperId，按 PDF 反查项目内各文稿的 BibTeX 引用，draftId 可限定文稿，occurrence 从 1 开始。references 仅返回关联文献。',
       {
@@ -351,6 +359,12 @@ export async function read(
   if (access.privateRecords && name === 'vell_search_history') return searchHistory(p, args)
   if (access.privateRecords && name === 'vell_task_progress') return taskProgress(p, args)
   if (name === 'vell_get_project') return { ...summary(p), collections: collections(access) }
+  if (name === 'vell_export_note') {
+    const note = p.notes.find((n) => n.id === args.noteId)
+    if (!note) throw Error('找不到指定的笔记。')
+    const markdown = sharedNoteMarkdown(note, p.papers)
+    return { noteId: note.id, modified: note.modified, ...chunk(markdown, Number(args.offset ?? 0)) }
+  }
   if (name === 'vell_export_draft') {
     if (args.format === 'citation_uses') {
       if (args.fileName !== undefined || typeof args.paperId !== 'string')

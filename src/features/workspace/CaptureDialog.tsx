@@ -1,6 +1,6 @@
 import { FileButton } from '../../shared/FileButton'
 import { ImagePlus, X } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { WebClip } from '../web/WebClip'
 import { OcrPanel } from '../reader/OcrPanel'
 import { QuickSelectionSettings } from './QuickSelectionSettings'
@@ -24,7 +24,7 @@ export function CaptureDialog(props: QuickCaptureProps) {
       />
     )
   return (
-    <Dialog
+    <TaskPanel placement="top"
       title="快速摘录"
       onClose={() => {
         if (!target.busy) onClose()
@@ -137,6 +137,6 @@ export function CaptureDialog(props: QuickCaptureProps) {
         </button>
       </div>
       {question && <TemporaryQuestion {...question} append={q.append} />}
-    </Dialog>
+    </TaskPanel>
   )
 }

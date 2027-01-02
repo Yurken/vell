@@ -134,6 +134,7 @@ export function packageIndex(p: Project, scope: PackageScope, images: Map<number
       return join([
         link(label(packageNoteTitle(n)), notes.get(n.id)!.path),
         n.source && cite(n.source, where),
+        ...(n.premises ?? []).map(({ source }, j) => '前提 ' + (j + 1) + ' · ' + cite(source, where)),
         n.web && web(n.web),
         ...refs,
       ])

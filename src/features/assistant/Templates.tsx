@@ -3,7 +3,7 @@ import { suggestedAction } from '../tools/catalog'
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { EditProject, EditWorkspace, Project, PromptTemplate, Workspace } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { skillList, transfer, type Skill, type Destination } from './skills'
 import { FillSkill, SkillEditor } from './SkillForm'
 import { SkillTransfer, type TransferType } from './SkillTransfer'
@@ -74,7 +74,7 @@ export function Templates({
   }
   const title = selected?.template.name ?? (editing ? (editing.creating ? '新建模板' : '编辑模板') : moving)
   return (
-    <Dialog title={manage ? '技能与提示模板' : '选择技能'} onClose={onClose}>
+    <TaskPanel placement="wide" title={manage ? '技能与提示模板' : '选择技能'} onClose={onClose}>
       {title && (
         <div className="row">
           <IconButton label="返回模板列表" onClick={back}>
@@ -146,6 +146,6 @@ export function Templates({
           }}
         />
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

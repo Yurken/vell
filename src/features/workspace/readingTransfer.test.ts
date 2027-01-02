@@ -130,6 +130,9 @@ describe('explicit reading transfer', () => {
     const { target, origin, paper, note } = setup()
     note.title = '实验结论'
     note.pinned = true
+    const assumption = { ...s, page: 1, quote: '假设' }
+    note.premises = [{ source: { ...assumption }, scope: '第二节' }]
+    Object.assign(note.premises[0].source, { extra: 'PRIVATE 扩展' })
     Object.assign(paper.annotations![0], { privateData: 'PRIVATE' })
     origin.notes.push(newNote('PRIVATE unrelated', { ...s, paperId: other }))
     paper.annotations!.push({ id: 'foreign', note: 'PRIVATE unrelated', source: { ...s, paperId: other } })
@@ -149,6 +152,7 @@ describe('explicit reading transfer', () => {
       id: expect.any(String),
       source: s,
       title: '实验结论',
+      premises: [{ source: assumption, scope: '第二节' }],
       text: '# 结论\n证据已核对',
       modified: expect.any(Number),
     })
@@ -157,6 +161,7 @@ describe('explicit reading transfer', () => {
     copy.annotations![0].source.page = 1
     copy.studies![0].text = '改动'
     target.notes[0].source!.quote = '改动'
+    target.notes[0].premises![0].source.quote = '改动'
     expect(origin).toEqual(before)
   })
   it('带入同一摘录下不同标题及仅有标题的笔记，确认前改名需重新选择', async () => {

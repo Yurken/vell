@@ -135,7 +135,7 @@ test('桌面保存文稿副本取消或失败时保留选择，重试只交付�
   await p.locator('.rd-pagenum').fill('7')
   await p.locator('.rd-pagenum').press('Enter')
   await p.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).first().selectText()
-  await p.locator('.rd-popup').getByText('用于文稿').click()
+  await p.locator('.rd-selection').getByText('用于文稿').click()
   await click(p, '引用到已有段落')
   await click(p, '添加引用')
   await expect(p.locator('.paragraph .cite')).toHaveCount(1)

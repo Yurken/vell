@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { EditProject, Project, Submission } from '../../shared/model'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import type { Venue } from '../venues/types'
 import { VenuePicker } from './VenuePicker'
 import { statuses } from './shared'
@@ -31,7 +31,7 @@ export function SubmissionDialog({
     status: initial?.status ?? '准备中',
   })
   return (
-    <Dialog draft={fields} title={initial ? '编辑投稿' : '新建投稿'} onClose={onClose}>
+    <TaskPanel draft={fields} title={initial ? '编辑投稿' : '新建投稿'} onClose={onClose}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -100,6 +100,6 @@ export function SubmissionDialog({
           </button>
         </div>
       </form>
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -89,7 +89,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('备注', { exact: true }).fill(remark)
   await button(page, '保存标注').click()
   await words.selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await expect(page.locator('#left .nav').filter({ hasText: '笔记' }).locator('.count')).toHaveText('1')
   await workspace(page, true)
   await page.reload()

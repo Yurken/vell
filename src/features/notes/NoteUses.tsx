@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight, ChevronLeft } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import type { Note } from '../../shared/model'
 import { changedPart } from '../writing/passage'
 import { DraftVersions } from '../writing/DraftVersions'
@@ -74,7 +74,7 @@ export default function NoteUses({ note, project, close, pick, notify, edit }: P
       />
     )
   return (
-    <Dialog title="稿件引用" onClose={close}>
+    <TaskPanel title="稿件引用" onClose={close}>
       {!row ? (
         <div className="scroller results">
           {rows.map((item, i) => (
@@ -158,6 +158,6 @@ export default function NoteUses({ note, project, close, pick, notify, edit }: P
           )}
         </>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

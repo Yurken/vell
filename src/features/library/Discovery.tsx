@@ -7,7 +7,7 @@ import { DiscoveryTabs, type DiscoveryTab } from './DiscoveryTabs'
 import { usePlanDiscovery } from './usePlanDiscovery'
 import { PlanPapers } from '../research/PlanPapers'
 import { Search, RefreshCw } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { ImportBibliography } from './ImportBibliography'
 import { Choices } from './DiscoveryChoices'
 import { checkedAt, DiscoveryWatch } from './DiscoveryWatch'
@@ -58,7 +58,7 @@ export function Discovery(props: Props) {
     }
   }
   return (
-    <Dialog
+    <TaskPanel placement="wide"
       title="发现文献"
       onClose={() => {
         stop()
@@ -215,6 +215,6 @@ export function Discovery(props: Props) {
           previous={saved ? previous : undefined}
         />
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

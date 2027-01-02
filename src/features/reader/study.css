@@ -1,7 +1,4 @@
-dialog:has(> .modal > .rd-study-launch) {
-  width: min(430px, 94vw);
-}
-dialog:has(> .modal > .rd-study-launch) > .modal {
+.task-panel:has(> .task-body > .rd-study-launch) > .task-body {
   gap: 12px;
   padding: 18px clamp(14px, 4vw, 22px);
 }
@@ -29,7 +26,7 @@ dialog:has(> .modal > .rd-study-launch) > .modal {
 .rd-study-launch .list-row:is(:hover, :focus-visible) {
   background: var(--hover);
 }
-.modal .rd-study-latest {
+.task-body .rd-study-latest {
   font-size: 13px;
   background: var(--side);
 }
@@ -78,7 +75,7 @@ dialog:has(> .modal > .rd-study-launch) > .modal {
   border-radius: 2px;
 }
 @media (forced-colors: none) {
-  dialog:has(> .modal > :is(.rd-study-launch, .rd-study-comparison, .rd-study-shelf, .rd-study-progress))
+  .task-panel:has(> .task-body > :is(.rd-study-launch, .rd-study-comparison, .rd-study-shelf, .rd-study-progress))
     button:focus-visible {
     outline: 1px solid var(--faint);
     outline-offset: 1px;
@@ -93,12 +90,8 @@ dialog:has(> .modal > .rd-study-launch) > .modal {
 .rd-study-shelf [aria-current='page'] .fill {
   color: var(--accent);
 }
-dialog:has(> .modal > .rd-study-comparison) {
-  width: min(1160px, 96vw);
-}
-dialog:has(> .modal > .rd-study-comparison) > .modal {
+.task-panel:has(> .task-body > .rd-study-comparison) > .task-body {
   height: min(870px, 92vh);
-  max-height: 92vh;
   gap: 10px;
 }
 .rd-study-comparison {
@@ -179,8 +172,8 @@ dialog:has(> .modal > .rd-study-comparison) > .modal {
 .rd-study-actions .muted {
   font-size: 12px;
 }
-@media (max-width: 730px) {
-  dialog:has(> .modal > .rd-study-comparison) > .modal {
+@container task (max-width: 730px) {
+  .task-panel:has(> .task-body > .rd-study-comparison) > .task-body {
     padding: 14px;
   }
   .rd-study-tabs.segments {

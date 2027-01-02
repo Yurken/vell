@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { AnnotationTools } from './useAnnotations'
 import { useCaptionIndex } from './useCaptionIndex'
 import { indexedCaptions } from './captions'
@@ -24,7 +24,7 @@ export function CaptionIndex({
       !needle || source.quote.toLowerCase().includes(needle) || mark?.note.toLowerCase().includes(needle),
   )
   return (
-    <Dialog title="图表目录" onClose={tools.close}>
+    <TaskPanel title="图表目录" onClose={tools.close}>
       <div className="row">
         <input
           aria-label="搜索图表题注"
@@ -94,6 +94,6 @@ export function CaptionIndex({
           </button>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { reasons, type VenueRow } from './directory'
 import { kindLabels } from './shared'
 import type { Venue } from './types'
@@ -56,7 +56,7 @@ type Props = {
 
 export function VenueComparison({ rows, today, choose, close, navigation }: Props) {
   return (
-    <Dialog title="刊会比较" onClose={close}>
+    <TaskPanel placement="wide" title="刊会比较" onClose={close}>
       <div className="venues-comparison" tabIndex={0} role="region" aria-label="刊会比较表">
         <table>
           <thead>
@@ -128,6 +128,6 @@ export function VenueComparison({ rows, today, choose, close, navigation }: Prop
           </tbody>
         </table>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

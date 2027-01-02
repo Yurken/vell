@@ -1,3 +1,5 @@
+import { dismissTask } from '../../shared/taskFocus'
+import { guardDraftNavigation } from '../../shared/useDialogDraft'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Theme } from '../../shared/model'
 import { initialSidebar, type SidebarMode } from '../preferences/sidebarMode'
@@ -12,7 +14,7 @@ const nextMode: Record<SidebarMode, SidebarMode> = { full: 'compact', compact: '
 export function useLayout(theme: Theme, split: boolean, popup?: Window, closePreview?: () => void) {
   const [size, setSize] = useState(screenSize)
   const [preferred, setPreferred] = useState(initialSidebar)
-  const [drawer, setDrawer] = useState(false)
+  const [expandedLeft, setExpandedLeft] = useState(false)
   const [right, setRight] = useState(!narrow())
   const [focus, setFocus] = useState(false)
   const [overlay, setOverlay] = useState<
@@ -28,12 +30,18 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
     | 'capture'
     | 'temporary'
   >()
-  // A narrow window temporarily turns the full sidebar into a drawer.
+  // A narrow window only expands the full sidebar on request.
   // Focus mode and resizing never overwrite the user's preferred width.
   let sidebar = preferred
   if (focus) sidebar = 'hidden'
-  else if (size !== 'wide' && !drawer && preferred === 'full')
+  else if (size !== 'wide' && !expandedLeft && preferred === 'full')
     sidebar = size === 'narrow' || split ? 'hidden' : 'compact'
+
+  useLayoutEffect(() => {
+    if (!overlay) return
+    setExpandedLeft(false)
+    if (narrow()) setRight(false)
+  }, [overlay])
 
   const toggleFocus = useCallback(() => setFocus((value) => !value), [])
   const refocusToggle = useRef(false)
@@ -42,7 +50,7 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
     const next = nextMode[sidebar]
     setFocus(false)
     setPreferred(next)
-    setDrawer(size !== 'wide' && next === 'full')
+    setExpandedLeft(size !== 'wide' && next === 'full')
     if (size === 'narrow' && next === 'full') setRight(false)
   }
   useLayoutEffect(() => {
@@ -54,10 +62,10 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
     if (popup) return popup.focus()
     setFocus(false)
     setRight(true)
-    setDrawer(false)
+    setExpandedLeft(false)
   }
   const after = useCallback(() => {
-    setDrawer(false)
+    setExpandedLeft(false)
     if (narrow()) setRight(false)
     setOverlay(undefined)
   }, [])
@@ -66,7 +74,7 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
     return () => {
       setRight(true)
       setFocus(false)
-      setDrawer(false)
+      setExpandedLeft(false)
     }
   }, [popup])
   useEffect(() => {
@@ -83,7 +91,7 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
     const resize = () => {
       setFocus(false)
       setSize(screenSize())
-      setDrawer(false)
+      setExpandedLeft(false)
       setRight(!narrow())
     }
     media.forEach((m) => m.addEventListener('change', resize))
@@ -101,6 +109,7 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
       if (e.metaKey || e.ctrlKey) {
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault()
+          if (guardDraftNavigation()) return
           setOverlay(e.shiftKey ? 'projects' : 'search')
         }
         if (e.key.toLowerCase() === 's') {
@@ -108,14 +117,23 @@ export function useLayout(theme: Theme, split: boolean, popup?: Window, closePre
           void workspaceStore.flush()
         }
       } else if (e.key === 'Escape' && !e.repeat) {
-        if (closePreview && !overlay && !drawer) closePreview()
+        if (expandedLeft) {
+          setExpandedLeft(false)
+          return
+        }
+        if (dismissTask(document)) {
+          // The same Escape must not cancel a discard confirmation we just opened.
+          e.preventDefault()
+          return
+        }
+        if (closePreview && !overlay) closePreview()
         else if (focus) toggleFocus()
         else after()
       }
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
-  }, [after, focus, toggleFocus, overlay, drawer, closePreview])
+  }, [after, focus, toggleFocus, overlay, expandedLeft, closePreview])
   return {
     sidebar,
     left: sidebar === 'full',

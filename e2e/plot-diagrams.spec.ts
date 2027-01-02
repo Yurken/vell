@@ -97,7 +97,7 @@ test('自定义画布尺寸可取消、撤销和重开，竖版画布可画到�
   await open(p)
   const board = canvas(p)
   const size = p.getByLabel('画布尺寸', { exact: true })
-  const dialog = p.getByRole('dialog', { name: '自定义画布尺寸' })
+  const dialog = p.getByRole('form', { name: '自定义画布尺寸' })
   const width = dialog.getByLabel('画布宽度')
   const height = dialog.getByLabel('画布高度')
   await size.click()

@@ -33,6 +33,8 @@ export function readerReferences(project: Project, paperId: string, pageCount: n
     if (note.source?.paperId !== paperId) continue
     notes.set(note.id, note.source)
     add(note.source, note.id, { tab: 'notes', category: '笔记', title: noteTitle(note), noteId: note.id })
+    for (const { source } of note.premises ?? [])
+      add(source, note.id, { tab: 'notes', category: '笔记前提', title: noteTitle(note), noteId: note.id })
   }
   for (const { source, key, hit } of mindMapReferences(project, paperId)) add(source, key, hit)
   const live = new Map(project.runs.map((run) => [run.id, run.source]))

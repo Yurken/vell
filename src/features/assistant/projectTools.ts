@@ -247,21 +247,25 @@ export async function projectTool(
     const segment = chunk(text, offset)
     if (entry.kind === 'note' || entry.kind === 'run')
       onRead?.({ kind: entry.kind, id: entry.id, ...segment }, parts)
-    const source = entry.source
-    const pdf = parts.pdf
-    const located =
-      source &&
-      segment.text.trim() &&
-      project.papers.some((p) => p.id === source.paperId) &&
-      (!source.quote ||
-        (pdf &&
-          pdf.offset >= segment.offset &&
-          pdf.offset + pdf.text.length <= segment.offset + segment.text.length &&
-          (pdf.text === source.quote || pdf.text === source.quote.replace(/\r\n?/g, '\n'))))
+    // Each PDF passage must be present, in full and unscreened, in this particular read.
+    const sources: Source[] = []
+    function include(source: Source | undefined, part: ReadParts['pdf']) {
+      if (!source || !segment.text.trim() || !project.papers.some((p) => p.id === source.paperId)) return
+      if (
+        !source.quote ||
+        (part &&
+          part.offset >= segment.offset &&
+          part.offset + part.text.length <= segment.offset + segment.text.length &&
+          (part.text === source.quote || part.text === source.quote.replace(/\r\n?/g, '\n')))
+      )
+        sources.push(source)
+    }
+    include(entry.source, parts.pdf)
+    entry.extraSources?.forEach((s, i) => include(s, parts[`premise:${i}`]))
     return {
       result: { ...header(entry), ...segment },
       label: '读取' + kinds[entry.kind] + ' · ' + short(entry.title, 48),
-      sources: located ? [source] : undefined,
+      sources: sources.length ? sources : undefined,
     }
   }
 

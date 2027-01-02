@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }))
 vi.mock('./ocr', () => ({ recognize: vi.fn() }))
 vi.mock('../../shared/ui', async () => ({
   ...(await import('../../shared/IconButton')),
-  Dialog: ({ children }: PropsWithChildren) => children,
+  TaskPanel: ({ children }: PropsWithChildren) => children,
 }))
 
 const frame = { paperId: 'p', page: 2, quote: '', rect: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } }

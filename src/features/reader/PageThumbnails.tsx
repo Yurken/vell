@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 
 function Thumbnail({
   pdf,
@@ -65,7 +65,7 @@ export function PageThumbnails({
   const [start, setStart] = useState(Math.floor((page - 1) / size) * size)
   const end = Math.min(pdf.numPages, start + size)
   return (
-    <Dialog title="页面缩略图" onClose={close}>
+    <TaskPanel placement="wide" title="页面缩略图" onClose={close}>
       <div className="rd-thumbs">
         {Array.from({ length: end - start }, (_, i) => start + i + 1).map((n) => (
           <Thumbnail
@@ -93,6 +93,6 @@ export function PageThumbnails({
           </button>
         </div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

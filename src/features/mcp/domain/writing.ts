@@ -1,5 +1,6 @@
 import { texManuscript } from '../../writing/importTex'
 import { reviseSource } from '../../writing/texChanges'
+import { premiseSources } from '../../notes/premises'
 import { renameSource } from '../../writing/sourceDocument'
 import { updateTexFile } from '../../writing/texFiles'
 import { insertTexCitation } from '../../writing/texCitation'
@@ -135,6 +136,7 @@ export const writingTools = [
               projectId: p.id,
               text: a.text,
               source: a.source ?? note?.source,
+              extraSources: note && premiseSources(note),
               noteId: a.noteId,
               web: note?.web,
               run,

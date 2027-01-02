@@ -14,7 +14,6 @@ type Props = Pick<ReaderProps, 'paperId' | 'excerpts' | 'lineTranslations' | 'ch
   spread: ReturnType<typeof useSpread>
   tools?: AnnotationTools
   marks: Map<number, Rect[] | undefined>
-  notice?: string
   onFrame?: (source: Source) => void
 }
 
@@ -118,7 +117,7 @@ function Sheet({
 }
 
 export function ReaderSheets(props: Props) {
-  const { spread, notice } = props
+  const { spread } = props
   const { pane, layout, book, content, page, rows, current } = spread
   return (
     <div className="rd-viewport">
@@ -144,11 +143,6 @@ export function ReaderSheets(props: Props) {
           ))}
         </div>
       </div>
-      {notice && (
-        <div className="rd-hint" role="status">
-          {notice}
-        </div>
-      )}
     </div>
   )
 }

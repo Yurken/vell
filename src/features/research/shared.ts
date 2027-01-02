@@ -76,16 +76,24 @@ export function links(p: Project): Link[] {
         { tab: 'home', planId: plan.id },
         entry.source,
       )
-  for (const note of p.notes)
+  for (const note of p.notes) {
     if (note.source || note.web)
       add(
-        note.title?.trim() ? '笔记 · ' + note.title : '笔记',
+        ['笔记', note.title?.trim(), note.premises?.length && '主张原文'].filter(Boolean).join(' · '),
         note.text,
         { tab: 'notes', noteId: note.id },
         note.source,
         false,
         note.web,
       )
+    for (const [i, { source, scope }] of (note.premises ?? []).entries())
+      add(
+        ['笔记', note.title?.trim(), '前提 ' + (i + 1)].filter(Boolean).join(' · '),
+        [note.text, scope && '适用范围（笔记） · ' + scope].filter(Boolean).join('\n'),
+        { tab: 'notes', noteId: note.id },
+        source,
+      )
+  }
   for (const paper of p.papers)
     for (const k of ['method', 'dataset', 'result'] as const) {
       const source = paper.evidence?.[k]

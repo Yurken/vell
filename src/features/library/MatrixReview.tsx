@@ -2,7 +2,7 @@ import { SourceNotePicker } from './SourceNotePicker'
 import { anchorKey } from '../reader/annotations'
 import { notesBySource } from './sourceNotes'
 import { lazy, Suspense, useMemo, useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { EditProject, Message, Project, Source, Prepare } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { comparisonPapers, messageEvidence } from './matrixSession'
@@ -41,7 +41,7 @@ export function MatrixReview({ project, edit, close, finish, initial, skipped }:
     finish()
   }
   return (
-    <Dialog title="填入对比表" onClose={close}>
+    <TaskPanel title="填入对比表" onClose={close}>
       <div className="scroller results capture-rows">
         {rows.map((row, i) => {
           const paper = project.papers.find((p) => p.id === row.source.paperId)
@@ -105,7 +105,7 @@ export function MatrixReview({ project, edit, close, finish, initial, skipped }:
           填入空白项 · {picked.length}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 

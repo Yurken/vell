@@ -7,7 +7,7 @@ import {
   type EditProject,
   type Snapshot,
 } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { restoreDraft, snapshot } from './shared'
 import { OriginalDraft } from './OriginalDraft'
 import { VersionChanges } from './VersionChanges'
@@ -62,7 +62,7 @@ export function VersionDialog({ project, draft, edit, initial, pick, onClose, no
     })
   }
   return (
-    <Dialog title="文稿版本" onClose={onClose}>
+    <TaskPanel title="文稿版本" onClose={onClose}>
       <div className="stack v-version">
         {copy ? (
           <>
@@ -123,6 +123,6 @@ export function VersionDialog({ project, draft, edit, initial, pick, onClose, no
           </>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -191,6 +191,7 @@ export function originRecord(p: OriginProject, { kind, id }: Target): OriginReco
       web?.authors,
       web?.year,
       web?.accessed,
+      ...(note.premises ?? []).map(({ source: s, scope }) => [s.paperId, s.page, s.quote, s.start, s.end, scope]),
     ])
     const previous = noteVersions.get(note)
     const text = note.text

@@ -211,7 +211,7 @@ test('PDF 附件按预览页入库，重开不重复，移除可恢复标注，�
   await expect(dialog(page, '运行记录')).toHaveCount(0)
   await expect(page.locator('.rd-pagenum')).toHaveValue('7')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).first().selectText()
-  await page.locator('.rd-popup').getByText('高亮', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('高亮', { exact: true }).click()
   await expect(page.locator('.rd-annotation button')).toBeVisible()
   await nav('实验')
   await button(page, '基线').click()

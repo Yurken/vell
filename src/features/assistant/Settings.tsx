@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { ModelConnection } from './ModelConnection'
 import { ProfileHistory } from './ProfileHistory'
 import { ModelUsage } from './ModelUsage'
@@ -14,7 +14,7 @@ export function Settings(props: SettingsProps) {
     if (!state.busy) props.onClose()
   }
   return (
-    <Dialog title="模型设置" onClose={close}>
+    <TaskPanel title="模型设置" onClose={close}>
       <div className="stack" inert={state.busy}>
         <div className="row">
           <div className="segments">
@@ -57,6 +57,6 @@ export function Settings(props: SettingsProps) {
           {state.busy ? '正在保存…' : '保存设置'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

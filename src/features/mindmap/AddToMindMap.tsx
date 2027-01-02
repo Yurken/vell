@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { EditProject, Note, Project, Source } from '../../shared/model'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import { noteTitle } from '../notes/markdown'
 import type { Hit } from '../workspace/shared'
 import { appendMindNode, createMindMap, orderedMindNodes } from './maps'
@@ -60,7 +60,7 @@ export function AddToMindMap({ project, edit, source: selection, note, onAdded, 
     else setStale(true)
   }
   return (
-    <Dialog title="加入思维导图" onClose={onClose} draft={{ name, topic }}>
+    <TaskPanel title="加入思维导图" onClose={onClose} draft={{ name, topic }}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -133,6 +133,6 @@ export function AddToMindMap({ project, edit, source: selection, note, onAdded, 
           </button>
         </div>
       </form>
-    </Dialog>
+    </TaskPanel>
   )
 }

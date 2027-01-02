@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { EditProject, Submission, Project } from '../../shared/model'
-import { Dialog, CancelEdit, WarningNote } from '../../shared/ui'
+import { TaskPanel, CancelEdit, WarningNote } from '../../shared/ui'
 import { VenuePicker } from './VenuePicker'
 import type { NextRound } from './revisions'
 
@@ -26,7 +26,7 @@ export function RoundDialog({
   const pending = entry.comments.filter((c) => !c.resolved).length
   const title = transfer ? '转投' : '新建返修轮次'
   return (
-    <Dialog draft={{ venue, venueUrl, deadline, carry }} title={title} onClose={onClose}>
+    <TaskPanel draft={{ venue, venueUrl, deadline, carry }} title={title} onClose={onClose}>
       {transfer ? (
         <label>
           转投期刊或会议
@@ -81,6 +81,6 @@ export function RoundDialog({
           {transfer ? '建立转投记录' : '开始下一轮'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

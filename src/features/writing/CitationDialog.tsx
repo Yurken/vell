@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { currentDraft, type Block, type Project, type EditProject, type Source } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { anchorKey } from '../reader/annotations'
 import { replaceCitations } from './citationEdit'
 import { blockPreview } from './figureRules'
@@ -49,7 +49,7 @@ export function CitationDialog({ project, edit, block, close }: Props) {
     close()
   }
   return (
-    <Dialog title="段落引用" onClose={close}>
+    <TaskPanel title="段落引用" onClose={close}>
       <div className="cut" title={baseline.text}>
         {blockPreview(baseline)}
       </div>
@@ -126,6 +126,6 @@ export function CitationDialog({ project, edit, block, close }: Props) {
           保存引用
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

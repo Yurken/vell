@@ -1,7 +1,7 @@
 import { useState, lazy, Suspense } from 'react'
 import { X } from 'lucide-react'
 import type { Paper, Source } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { anchorKey } from '../reader/annotations'
 import { matrixRequest } from './matrixRequest'
 import { excerptsFor } from './matrixSuggestions'
@@ -27,9 +27,9 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
   const { paper, items, byPage, keys, add, remove, locate, read, dismiss } = capture
   if (!paper)
     return (
-      <Dialog title="从原文提取" onClose={close}>
+      <TaskPanel title="从原文提取" onClose={close}>
         请先补充全文或选择参与对比的文献。
-      </Dialog>
+      </TaskPanel>
     )
   const options = excerptsFor(
     paper,
@@ -48,7 +48,7 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
       />
     )
   return (
-    <Dialog title="从原文提取" onClose={dismiss}>
+    <TaskPanel title="从原文提取" onClose={dismiss}>
       <div className="stack matrix-capture">
         {!!capture.previous && (
           <div className="row">
@@ -138,6 +138,6 @@ export default function MatrixCapture({ papers, excerpts, controls, close, missi
           </button>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

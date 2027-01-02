@@ -1,6 +1,6 @@
 import { FileButton } from '../../shared/FileButton'
 import { useState } from 'react'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import { accessLabel, screen, statusOf, statusLabels, type Entry } from './records'
 import type { LibraryProps } from './shared'
 import { useAttach, type PairProps } from './useAttach'
@@ -13,7 +13,7 @@ export function ScreeningDialog({ entry, onClose, edit }: Controls & { entry: En
   const [reason, setReason] = useState(entry.screening?.reason ?? '')
   const required = status === 'excluded'
   return (
-    <Dialog draft={{ status, reason }} title="筛选文献" onClose={onClose}>
+    <TaskPanel placement="top" draft={{ status, reason }} title="筛选文献" onClose={onClose}>
       <strong className="lib-title">{entry.title}</strong>
       <div className="lib-meta">
         {[accessLabel(entry), entry.authors, entry.venue, entry.year, entry.doi].filter(Boolean).join(' · ')}
@@ -71,7 +71,7 @@ export function ScreeningDialog({ entry, onClose, edit }: Controls & { entry: En
           保存筛选
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -95,7 +95,7 @@ export function PairDialog(props: PairProps) {
     )
   }
   return (
-    <Dialog
+    <TaskPanel
       title="补充全文"
       onClose={() => {
         if (!busy) onClose()
@@ -161,6 +161,6 @@ export function PairDialog(props: PairProps) {
                 : '确认关联'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

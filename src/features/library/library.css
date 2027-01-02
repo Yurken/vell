@@ -265,7 +265,7 @@
   flex-wrap: wrap;
   gap: 4px;
 }
-.modal:has(.lib-options) > .segments {
+.task-body:has(.lib-options) > .segments {
   align-self: flex-start;
 }
 .lib-watch {
@@ -476,10 +476,7 @@ button.lib-branch {
   max-height: 120px;
   overflow: auto;
 }
-dialog:has(.lib-merge) {
-  width: min(720px, 92vw);
-}
-.modal:has(.lib-pair) h2 {
+.task-body:has(.lib-pair) h2 {
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -500,9 +497,6 @@ dialog:has(.lib-merge) {
 }
 .lib-watch select.field:not(.fill) {
   width: auto;
-}
-dialog:has(.lib-feed, .lib-choice) {
-  width: min(660px, 92vw);
 }
 
 .lib-matrix-progress {
@@ -556,7 +550,7 @@ dialog:has(.lib-feed, .lib-choice) {
   scroll-margin-bottom: 48px;
 }
 @media (max-height: 690px) {
-  dialog:has(.lib-pager) > .modal {
+  .task-panel:has(.lib-pager) > .task-body {
     gap: 9px;
     padding-block: 14px;
   }

@@ -125,7 +125,7 @@ test('复现提纲截取与修订，核对指定原文页后创建计划并记�
 test('历史答复中的摘录保留原句，取消不建计划，也可不附出处', async ({ page }) => {
   await start(page, { pdf: true })
   await page.locator('.rd-text span').filter({ hasText: original }).first().selectText()
-  await button(page.locator('.rd-popup'), '解读选区').click()
+  await button(page.locator('.rd-selection'), '解读选区').click()
   await expect(button(page, '加入研究计划')).toBeVisible()
   await button(page, '新会话').click()
   await button(page, '任务记录').click()

@@ -2,7 +2,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { openProjectFolder } from './projectFolder'
 import { workspaceStore } from './useWorkspace'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import {
   FolderOpen,
   ArrowUpRight,
@@ -21,7 +21,7 @@ import { Timeline, type Journey } from '../research/ActivityTimeline'
 import { useProjectTimeline } from '../research/useProjectTimeline'
 import { agenda } from '../research/agenda'
 import './home.css'
-import { Dialog, Title } from '../../shared/ui'
+import { Title } from '../../shared/ui'
 
 type HomeProps = ContinueProps &
   PlanProps & {
@@ -51,6 +51,14 @@ export function Home(props: HomeProps) {
   }
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(p.name)
+  const renameId = useId()
+  function finishRename() {
+    setRenaming(false)
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        document.getElementById(renameId)?.focus({ preventScroll: true })
+    })
+  }
   const empty =
     !p.papers.length &&
     !p.removedPapers?.length &&
@@ -67,28 +75,72 @@ export function Home(props: HomeProps) {
     p.drafts[0].blocks.length === 1
   return (
     <div className="page home">
-      <Title
-        actions={
-          <>
-            {isTauri() && (
+      {renaming ? (
+        <form
+          className="pagehead row"
+          aria-label="重命名项目"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!name.trim()) return
+            edit((x) => {
+              x.name = name.trim()
+            })
+            finishRename()
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            e.stopPropagation()
+            finishRename()
+          }}
+        >
+          <input
+            autoFocus
+            className="field fill"
+            maxLength={90}
+            value={name}
+            aria-label="新名称"
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button className="btn" type="button" onClick={finishRename}>
+            取消
+          </button>
+          <button className="btn primary" disabled={!name.trim()}>
+            保存
+          </button>
+        </form>
+      ) : (
+        <Title
+          actions={
+            <>
+              {isTauri() && (
+                <ToolbarIcon
+                  label="打开项目目录"
+                  title="打开项目目录"
+                  disabled={opening}
+                  aria-busy={opening}
+                  onClick={() => void revealFolder()}
+                >
+                  <FolderOpen />
+                </ToolbarIcon>
+              )}
               <ToolbarIcon
-                label="打开项目目录"
-                title="打开项目目录"
-                disabled={opening}
-                aria-busy={opening}
-                onClick={() => void revealFolder()}
+                id={renameId}
+                label="重命名项目"
+                onClick={() => {
+                  setName(p.name)
+                  setRenaming(true)
+                }}
               >
-                <FolderOpen />
+                <Pencil />
               </ToolbarIcon>
-            )}
-            <ToolbarIcon label="重命名项目" onClick={() => setRenaming(true)}>
-              <Pencil />
-            </ToolbarIcon>
-          </>
-        }
-      >
-        {p.name}
-      </Title>
+            </>
+          }
+        >
+          {p.name}
+        </Title>
+      )}
       <Plan {...props} />
       {empty && (
         <div className="start-list">
@@ -178,34 +230,6 @@ export function Home(props: HomeProps) {
           </div>
         )}
       </div>
-      {renaming && (
-        <Dialog title="重命名项目" onClose={() => setRenaming(false)}>
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (name.trim()) {
-                edit((x) => {
-                  x.name = name.trim()
-                })
-                setRenaming(false)
-              }
-            }}
-          >
-            <input
-              className="field fill"
-              data-focus
-              maxLength={90}
-              value={name}
-              aria-label="新名称"
-              onChange={(e) => setName(e.target.value)}
-            />
-            <button className="btn primary" disabled={!name.trim()}>
-              保存
-            </button>
-          </form>
-        </Dialog>
-      )}
     </div>
   )
 }

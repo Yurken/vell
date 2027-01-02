@@ -142,7 +142,7 @@ test('错序保留整段，必须手动指定对应页，删除需确认且不�
   await expect(d.locator('.rd-study-body')).toHaveText(wrong)
   await expect(button(d, '用于文稿')).toBeDisabled()
   await d.getByLabel('对应页', { exact: true }).selectOption('8')
-  expect(await d.locator('.modal').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await d.locator('.task-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await button(d, '存为笔记').click()
   await expect(d).toHaveCount(0)
   await page.setViewportSize({ width: 1440, height: 900 })

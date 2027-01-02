@@ -26,7 +26,7 @@ import {
 import { download } from '../../shared/files'
 import type { EditProject, MindMap, Project, Source } from '../../shared/model'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
-import { CancelEdit, Cite, Dialog } from '../../shared/ui'
+import { CancelEdit, Cite, Dialog, TaskPanel } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { appendMindNode, createMindMap, readingTopics } from './maps'
 import { shortTopic } from './references'
@@ -165,9 +165,9 @@ function MapEditor(props: Props) {
     <>
       <Board key={map.id} {...props} map={map} open={open} create={() => setCreating(true)} />
       {creating && (
-        <Dialog title="新建思维导图" onClose={() => setCreating(false)} compact>
+        <TaskPanel title="新建思维导图" onClose={() => setCreating(false)} compact>
           <NewMap onCreate={create} cancel />
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )
@@ -547,7 +547,7 @@ function Board({
         </Dialog>
       )}
       {dialog === 'export' && (
-        <Dialog compact title="导出思维导图" onClose={close}>
+        <TaskPanel compact title="导出思维导图" onClose={close}>
           <div className="stack">
             <button className="btn" disabled={!mind || busy} onClick={png}>
               <Image />
@@ -568,7 +568,7 @@ function Board({
               图片保留当前折叠状态。<strong>大纲包含所有节点。</strong>
             </p>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </section>
   )

@@ -55,7 +55,7 @@ test('切换源码保留反向选区和滚动位置，原文往返与重启不�
   await number.fill('7')
   await number.press('Enter')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).first().selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await btn(page, '打开笔记').click()
   await fillNote(page, long)
   await setNotePosition(page, expected)

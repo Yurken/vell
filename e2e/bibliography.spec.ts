@@ -45,7 +45,7 @@ test('离线识别可取消，逐字段合并后保留筛选记录和原 PDF 摘
   await button(page, '保存筛选').click()
   await importFile(page, 'source.pdf', 'first')
   await page.locator('.rd-text span').filter({ hasText: 'Anchored evidence' }).selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await library(page)
   const row = entries(page).last()
   await row.getByRole('button', { name: '编辑文献信息' }).click()

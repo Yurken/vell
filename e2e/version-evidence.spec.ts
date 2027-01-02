@@ -31,7 +31,7 @@ test('历史书目独立于改名、移除和恢复，按原页核对后可以�
   await number.press('Enter')
   const quote = '按需询问时间范围或筛选标准，'
   await page.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
-  await page.locator('.rd-popup').getByText('用于文稿').click()
+  await page.locator('.rd-selection').getByText('用于文稿').click()
   await button(page, '插入段落与引用').click()
   const cite = page.locator('.manuscript .cite')
   const initial = await cite.innerText()

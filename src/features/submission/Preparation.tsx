@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Project, Draft, Submission, EditProject } from '../../shared/model'
 import type { CheckControls } from '../workspace/useCheckTrail'
 import { PreparationChecks } from './PreparationChecks'
@@ -28,7 +28,7 @@ export function Preparation({ entry, draft, project, edit, initial, trail, close
       if (s && !archived(p, s.id)) (s.materials ??= emptyMaterials())[field] = next
     })
   return (
-    <Dialog title="投稿材料" onClose={close}>
+    <TaskPanel title="投稿材料" onClose={close}>
       <span className="cut">
         {entry.venue} · 第 {entry.round ?? 1} 轮
       </span>
@@ -86,6 +86,6 @@ export function Preparation({ entry, draft, project, edit, initial, trail, close
           完成
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

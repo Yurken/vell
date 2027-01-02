@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight, Library } from 'lucide-react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { WebClip } from '../web/WebClip'
 import { VenueDirectory } from '../venues/VenueDirectory'
 import type { PanelProps } from './ToolPanel'
@@ -61,7 +61,7 @@ export default function ResourceTool({
       />
     )
   return (
-    <Dialog title={toolLabel(mode)!} onClose={close}>
+    <TaskPanel title={toolLabel(mode)!} onClose={close}>
       <form
         className="row"
         onSubmit={(e) => {
@@ -134,6 +134,6 @@ export default function ResourceTool({
           </>
         )
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

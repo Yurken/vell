@@ -20,7 +20,7 @@ async function write(page: Page, excerpt = false) {
   await expect(text).toBeVisible()
   if (excerpt) {
     await text.selectText()
-    await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+    await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
     await button(page, '打开笔记').click()
     await fillNote(page, '私有笔记，不属于原句')
   }

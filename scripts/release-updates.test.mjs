@@ -1,13 +1,28 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { signUpdates } from './release-updates.mjs'
-import { isEarlier, makeDelta } from './prepare-deltas.mjs'
+import { isEarlier, macUpdateBase, makeDelta } from './prepare-deltas.mjs'
+
+test('macOS deltas use only the main executable from the full updater archive', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'vell-mac-base-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const bin = join(dir, 'Vell.app/Contents/MacOS')
+  mkdirSync(bin, { recursive: true })
+  const bytes = randomBytes(1024)
+  writeFileSync(join(bin, 'vell'), bytes)
+  writeFileSync(join(dir, 'vell'), 'unrelated')
+  const archive = join(dir, 'Vell-macOS-arm64.app.tar.gz')
+  execFileSync('tar', ['-czf', archive, '-C', dir, 'vell'])
+  assert.throws(() => macUpdateBase(archive))
+  execFileSync('tar', ['-czf', archive, '-C', dir, 'vell', 'Vell.app'])
+  assert.deepEqual(macUpdateBase(archive), bytes)
+})
 
 test('delta sources must be earlier stable releases', () => {
   assert.equal(isEarlier('v1.2.9', 'v1.2.10'), true)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { columnLabels, type ReviewedRow } from './sheetReview'
 import { statusOf } from './runMetadata'
 import type { ColumnRole, RunSheet } from './shared'
@@ -77,7 +77,7 @@ export function SheetRow({ row, sheet, roles, close, fix }: Props) {
   const [values, setValues] = useState(() => roles.map((_, i) => row.values[i] ?? ''))
   const extra = row.values.slice(roles.length)
   return (
-    <Dialog title={'核对第 ' + (row.index + 1) + ' 条记录'} onClose={close}>
+    <TaskPanel title={'核对第 ' + (row.index + 1) + ' 条记录'} onClose={close}>
       <div className="stack exp-map-edit">
         {row.error && <span className="red">{row.error}</span>}
         {!!extra.length && (
@@ -144,6 +144,6 @@ export function SheetRow({ row, sheet, roles, close, fix }: Props) {
           保存修正
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

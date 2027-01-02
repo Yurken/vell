@@ -4,7 +4,7 @@ import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { originState } from '../assistant/memoryOrigin'
 import { rememberRun } from '../workspace/recentRuns'
 import { hasResult } from './comparisonData'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { paperTab } from '../../shared/model'
 import type { Project, Run, Source, EditProject } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
@@ -47,7 +47,7 @@ export function RunPreview({
       : undefined
   const editable = edit && hasResult(run) && !linkedRun(project, run.id)
   return (
-    <Dialog
+    <TaskPanel
       title="运行记录"
       onClose={onClose}
       actions={
@@ -128,6 +128,6 @@ export function RunPreview({
           </button>
         </div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

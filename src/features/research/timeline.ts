@@ -188,7 +188,7 @@ export function timeline(
         category: '笔记更新',
       },
       detail: n.title?.trim() ? n.text : undefined,
-      sources: n.source ? [n.source] : [],
+      sources: n.source ? [n.source, ...(n.premises ?? []).map((r) => r.source)] : [],
     })
   // Maps and figures each store only their most recent update time.
   for (const map of p.mindMaps ?? []) {

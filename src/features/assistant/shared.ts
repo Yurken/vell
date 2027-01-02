@@ -1,5 +1,5 @@
 import { analysisRequest } from '../experiments/comparisonData'
-import { noteTitle } from '../notes/shared'
+import { noteMaterial, noteTitle } from '../notes/shared'
 import { texFileList } from '../writing/texFiles'
 import { draftFileText } from '../writing/texWriter'
 import type { AssistantMaterial, Message, Project, PromptTemplate, Source } from '../../shared/model'
@@ -39,14 +39,13 @@ export function projectMaterials(project: Project, selectedIds?: ReadonlySet<str
   for (const n of project.notes) {
     const id = 'note-' + n.id
     if (!include(id)) continue
-    const text = n.text.trim() || n.source?.quote
+    const { text, ...links } = noteMaterial(n)
     if (text)
       items.push({
         id,
         label: '笔记 · ' + shorten(noteTitle(n), 48),
         text,
-        source: n.source,
-        web: n.web,
+        ...links,
       })
   }
   for (const run of project.runs) {

@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Database } from 'lucide-react'
-import { Dialog, HelpDetails, WarningNote } from '../../shared/ui'
+import { TaskPanel, HelpDetails, WarningNote } from '../../shared/ui'
 import { useBackup } from './useBackup'
 import { DraftPicker } from './DraftPicker'
 import { WebDavPanel } from './WebDavPanel'
@@ -24,7 +24,7 @@ export function BackupDialog({ onClose, initial }: { onClose: () => void; initia
   const selection = b.exportSelection
   const disabled = !selection.selected.size || !!selection.error
   return (
-    <Dialog title={title} onClose={b.close}>
+    <TaskPanel title={title} onClose={b.close}>
       {b.drafts.draft ? (
         <DraftPicker
           draft={b.drafts.draft}
@@ -142,6 +142,6 @@ export function BackupDialog({ onClose, initial }: { onClose: () => void; initia
         </div>
       )}
       {b.error && <div role="alert">{b.error}</div>}
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,6 +1,3 @@
-dialog:has(.folder-files) {
-  width: min(590px, 94vw);
-}
 .folder-files {
   overflow: auto;
   min-height: 50px;

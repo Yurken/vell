@@ -54,8 +54,7 @@ export function useWritingHandoff({ project, edit, nav, layout, assistant, notif
       if (assistant.tabs.includes('notes')) {
         assistant.setMode('notes')
         layout.showRight()
-      }
-      notify('已存为笔记')
+      } else notify('已存为笔记')
     } else go('notes')
   }
   const onClip = (source: Source, text?: string, annotation?: AnnotationLink) =>

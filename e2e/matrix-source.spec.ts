@@ -46,7 +46,7 @@ test('原文选区直接填表，取消不写入，替换依据前确认影响�
   await expect(paragraph).not.toContainText('笔记 ·')
   await paragraph.locator('.cite').click()
   await select(page, second)
-  await page.locator('.rd-popup').getByText('备注', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('备注', { exact: true }).click()
   const annotation = dialog(page, '文字标注')
   await annotation.getByLabel('备注', { exact: true }).fill('解释参数选择。')
   await button(annotation, '填入对比表').click()
@@ -72,7 +72,7 @@ test('原文选区直接填表，取消不写入，替换依据前确认影响�
 })
 
 test('同源笔记只按选定的身份关联，连续核对后分别写入综述并能回到选中的笔记', async ({ page }) => {
-  const clip = page.locator('.rd-popup').getByText('摘录', { exact: true })
+  const clip = page.locator('.rd-selection').getByText('摘录', { exact: true })
   await clip.click()
   await page.locator('.rd-text span').filter({ hasText: first }).first().selectText()
   await clip.click()

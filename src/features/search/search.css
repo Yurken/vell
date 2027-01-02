@@ -1,7 +1,4 @@
-dialog:has(> .modal > .modal-head > .search-controls) {
-  width: min(760px, 94vw);
-}
-.modal:has(> .modal-head > .search-controls) {
+.task-body:has(> .modal-head > .search-controls) {
   padding: 0;
   gap: 0;
 }
@@ -55,7 +52,7 @@ dialog:has(> .modal > .modal-head > .search-controls) {
 }
 .search-fulltext,
 .search-actions,
-.modal:has(> .modal-head > .search-controls) > [role='status'] {
+.task-body:has(> .modal-head > .search-controls) > [role='status'] {
   padding: 8px 17px;
   flex: none;
 }
@@ -65,10 +62,10 @@ dialog:has(> .modal > .modal-head > .search-controls) {
 .search-actions {
   border-top: 1px solid var(--line);
 }
-.modal .search-results {
+.task-body .search-results {
   padding: 5px;
-  min-height: 90px;
-  height: min(400px, 50vh);
+  min-height: 46px;
+  max-height: min(400px, 36vh);
 }
 .search-results > p {
   margin: 12px;

@@ -85,7 +85,7 @@ test('多选笔记依勾选顺序入稿，原始引文与笔记链接独立定�
     await text.scrollIntoViewIfNeeded()
     await expect(text).toBeInViewport()
     await text.selectText()
-    await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+    await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   }
   await side(page, '笔记')
   await item(page, '按需询问').click()
@@ -131,7 +131,7 @@ test('已有未决同名链接在删除后仍需确认，草稿和最后一条�
   await item(page, '目录').click()
   await links(page).getByText('主题 · 待选择').click()
   await page
-    .getByRole('dialog', { name: '选择同名笔记' })
+    .getByRole('region', { name: '选择同名笔记' })
     .getByText(/第二个/)
     .click()
   await fillNote(page, '# 改名\n第二个')
@@ -139,10 +139,10 @@ test('已有未决同名链接在删除后仍需确认，草稿和最后一条�
   await expect(page.getByText('自动草稿')).toBeVisible()
   await button(page, '恢复此版本').click()
   await expectNote(page, '# 主题\n第二个')
-  for (let i = 0; i < 2; i++) {
-    await remove(page)
-    await confirm(page)
-  }
+  await remove(page)
+  await confirm(page)
+  await remove(page)
+  await expect(button(page, '撤销删除')).toBeVisible()
   await expect(page.locator('.nt-list')).toHaveCount(0)
   await button(page, '已删除笔记').click()
   await button(page, '恢复笔记').click()

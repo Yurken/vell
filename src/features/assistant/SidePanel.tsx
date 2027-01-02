@@ -1,8 +1,10 @@
+import { TaskSlot } from '../../shared/TaskArea'
 import type { ToolAccess } from '../tools/Tools'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { dragRegion } from '../workspace/useWindowChrome'
 import { WebCitation } from '../web/WebCitation'
 import { noteTitle } from '../notes/markdown'
+import { notePayload } from '../notes/recovery'
 import type { Hit } from '../workspace/shared'
 import { DraftSources } from '../writing/DraftSources'
 import {
@@ -139,6 +141,7 @@ export function SidePanel({
           </div>
         </nav>
       )}
+      <TaskSlot />
       {a.mode === 'notes' && (
         <div key={p.view} className="scroller side-list">
           {notes.length === 0 && <p className="muted">暂无摘录</p>}
@@ -148,6 +151,13 @@ export function SidePanel({
               <p>{n.text || n.source?.quote}</p>
               {n.web && <WebCitation source={n.web} />}
               {n.source && <Cite project={p} source={n.source} onOpen={openSource} />}
+              {n.premises?.map(({ source, scope }, i) => (
+                <div key={i}>
+                  <Cite project={p} source={source} title={'前提 ' + (i + 1)} onOpen={openSource} />
+                  <p>{source.quote}</p>
+                  {scope && <p className="muted">适用范围 · {scope}</p>}
+                </div>
+              ))}
               <div className="row reply-actions" role="group" aria-label="摘录操作">
                 <ToolbarIcon
                   label="打开笔记"
@@ -157,9 +167,7 @@ export function SidePanel({
                 </ToolbarIcon>
                 <ToolbarIcon
                   label="用于文稿"
-                  onClick={() =>
-                    onInsert({ text: n.text || n.source?.quote || '', source: n.source, noteId: n.id })
-                  }
+                  onClick={() => onInsert(notePayload([n]))}
                 >
                   <FilePenLine />
                 </ToolbarIcon>

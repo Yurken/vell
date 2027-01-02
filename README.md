@@ -34,19 +34,19 @@
 
 ## 下载桌面版
 
-**[Vell v0.44.1](https://github.com/Yurken/vell/releases/tag/v0.44.1)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.44.1/SHA256SUMS.txt)
+**[Vell v0.45.0](https://github.com/Yurken/vell/releases/tag/v0.45.0)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.45.0/SHA256SUMS.txt)
 
 | 平台 | 安装包 | 怎么选 |
 | --- | --- | --- |
-| macOS · Apple 芯片 | [下载 ZIP](https://github.com/Yurken/vell/releases/download/v0.44.1/Vell-v0.44.1-macOS-arm64.zip) | 解压后将 Vell.app 拖进「应用程序」 |
-| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.44.1/Vell-v0.44.1-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
-| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.44.1/Vell-v0.44.1-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
+| macOS · Apple 芯片 | [下载 DMG](https://github.com/Yurken/vell/releases/download/v0.45.0/Vell-v0.45.0-macOS-arm64.dmg) | 打开磁盘映像，将 Vell 拖进「应用程序」 |
+| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.45.0/Vell-v0.45.0-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
+| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.45.0/Vell-v0.45.0-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
 
 使用 0.42.0 或更早版本的用户，需要先从 [Releases](https://github.com/Yurken/vell/releases/latest) 手动安装一次支持更新的桌面版。之后打开 **设置 → 关于 → 检查更新** 查看最新正式版的发布说明，点「下载更新」，通过签名和版本校验后再点「安装并重启」。「启动时检查更新」默认关闭。
 
 从上一正式版更新时，Vell 优先下载匹配本机程序的增量包，并显示预计节省的流量。无需保留旧安装包。跨版本更新、程序不匹配或增量包校验失败时，会改用独立签名的完整更新包。两种下载均可取消。
 
-当前开发版安装包未经操作系统开发者证书签名，macOS 版未公证。
+开发版安装包未经操作系统开发者证书签名。macOS 的 DMG 内使用临时签名来校验应用和资源的完整性，未经 Apple 公证，系统可能阻止打开。`.app.tar.gz` 和 `.delta` 供应用内更新使用。
 
 ## 读完这篇，接着画出来
 
@@ -127,6 +127,8 @@ Projects/
 
 ## 使用指南
 
+项目改名直接编辑标题，回车保存，Esc 取消。搜索和较长的表单在工作区内展开，原文仍可滚动。删除普通笔记后可点「撤销删除」。
+
 <details>
 <summary><strong>Vell 助手 · 资料范围、任务记录与技能</strong></summary>
 
@@ -177,6 +179,7 @@ Codex 使用自己的登录凭据和额度。任务说明、获准使用的上�
 - **导入资料**　可按引用键或题名在指定文件夹中查找全文，核对后关联。小妍旧库可按顶层主题拆成多个项目。
 - **架构图解**　在「研读文献」中点「架构图解」，Vell 会查阅当前页的正文和图注。也可点「选图或导入图解」，让视觉模型查看选定的图像和关注点，或导入 PaperScope 图解。
 - **Markdown 笔记**　标题、列表、表格和公式随输入排版。用工具栏的 `</>` 切换源码。清空标题可恢复自动命名。右键笔记可置顶、复制、重命名、导出 Markdown、查看版本或加入思维导图。
+- **定理与前提**　在带 PDF 出处的笔记里点「关联前提」，选择同篇论文中的前文假设。每条前提都可以补充适用范围。点页码回到原文，导出 Markdown 时保留主张、前提及各自的页码。
 - **研究历程**　在项目概览按时间回看文献、计划修订、笔记、导图、绘图、实验、文稿和送审稿。点历史图标检索完整时间线。
 
 </details>
@@ -219,6 +222,8 @@ pnpm desktop
 ```
 
 只预览前端可用 `pnpm dev`。运行 `pnpm test` 执行前端单元测试，运行 `pnpm build` 做类型检查并构建前端。
+
+**在 Mac 上打包**　运行 `APPLE_SIGNING_IDENTITY=- pnpm tauri build --ci --bundles app,dmg` 即可生成临时签名的应用和 DMG。使用 Developer ID 证书时，将 `APPLE_SIGNING_IDENTITY` 设为钥匙串中的完整身份名称，运行 `pnpm package:signed`。应用内更新的签名密钥与 macOS 的应用签名相互独立。
 
 **发布应用内更新**　推送 `v主版本.次版本.修订号` 标签时，工作流将公钥编入客户端，并把签名更新包和 `latest.json` 上传到同一个 Release。后续发布须沿用同一密钥，已安装的客户端只信任构建时写入的公钥。
 

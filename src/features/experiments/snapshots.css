@@ -1,6 +1,3 @@
-dialog:has(.exp-code) {
-  width: min(880px, 94vw);
-}
 .exp-code {
   flex: none;
 }

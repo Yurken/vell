@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { currentDraft, type EditProject, type Project, type Run } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { insertRuns, runParagraph } from './comparisonData'
 
 import { InsertionFields, destination } from './InsertionFields'
@@ -37,7 +37,7 @@ export function ComparisonInsert({
     onInserted()
   }
   return (
-    <Dialog title="插入实验对比" onClose={close}>
+    <TaskPanel title="插入实验对比" onClose={close}>
       <InsertionFields project={project} target={target} setTarget={setTarget} />
       {entries.map((item) => (
         <label key={item.id}>
@@ -69,6 +69,6 @@ export function ComparisonInsert({
           插入 {entries.length} 段
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { type Source, type Workspace } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { useLatest } from '../../shared/useLatest'
 import { AnswerMarkdown } from '../assistant/AnswerMarkdown'
 import { modelDestination } from '../assistant/profiles'
@@ -42,7 +42,7 @@ export function TemporaryTranslation(props: Props) {
   const { language, choose, send, stop, running, issue, error, text, reply, showEndpoint } =
     useTranslation(props)
   return (
-    <Dialog
+    <TaskPanel
       title="翻译选区"
       onClose={() => {
         if (running) void stop()
@@ -125,6 +125,6 @@ export function TemporaryTranslation(props: Props) {
           </>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

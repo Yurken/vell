@@ -4,7 +4,7 @@ import { Plus, FileUp, FolderOpen } from 'lucide-react'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { importTexProject, readTexFiles, texExtensions } from './texFiles'
 import type { TexFile } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { newDraft, type EditProject, type Project } from '../../shared/model'
 import { readText, addManuscript, type ImportPreview } from './importText'
 
@@ -57,7 +57,7 @@ export function DraftManager({ initial, project, edit, close }: Props) {
   }
   if (preview)
     return (
-      <Dialog title="导入文稿" onClose={cancel}>
+      <TaskPanel title="导入文稿" onClose={cancel}>
         <label>
           文稿标题
           <input className="field" value={title} onChange={(e) => name(e.target.value)} maxLength={250} />
@@ -117,21 +117,21 @@ export function DraftManager({ initial, project, edit, close }: Props) {
             导入为新文稿
           </button>
         </div>
-      </Dialog>
+      </TaskPanel>
     )
   if (initial)
     return (
-      <Dialog title="导入文稿" onClose={cancel}>
+      <TaskPanel title="导入文稿" onClose={cancel}>
         {error ? <p role="alert">{error}</p> : <span className="muted">正在读取…</span>}
         <div className="actions">
           <button className="btn" onClick={cancel}>
             取消
           </button>
         </div>
-      </Dialog>
+      </TaskPanel>
     )
   return (
-    <Dialog title="项目文稿" onClose={() => close()}>
+    <TaskPanel title="项目文稿" onClose={() => close()}>
       <div className="scroller results">
         {project.drafts.map((item) => (
           <button
@@ -208,6 +208,6 @@ export function DraftManager({ initial, project, edit, close }: Props) {
           新建文稿
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

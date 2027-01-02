@@ -1,11 +1,7 @@
-dialog:has(.survey-preview) {
-  width: min(690px, 94vw);
-}
-.modal:has(.survey-preview) {
-  max-height: 92vh;
+.task-body:has(.survey-preview) {
   gap: 12px;
 }
-.modal:has(.survey-preview) > :not(.survey-preview) {
+.task-body:has(.survey-preview) > :not(.survey-preview) {
   flex-shrink: 0;
 }
 .survey-destination label {
@@ -42,7 +38,7 @@ dialog:has(.survey-preview) {
   font-size: 13px;
 }
 @media (max-height: 670px) {
-  .modal:has(.survey-preview) {
+  .task-body:has(.survey-preview) {
     gap: 8px;
     padding-block: 14px;
   }

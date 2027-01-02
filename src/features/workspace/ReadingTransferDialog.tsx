@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import type { Project, EditProject, Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { PaperCopy } from './globalPapers'
 import { ReadingChoices, describe } from './ReadingChoices'
 import {
@@ -88,7 +88,7 @@ export function ReadingTransferDialog({ copies, initial, names, ...props }: Prop
   const { target, close, open } = props
   const from = copies.find((c) => c.project.id === id)
   return (
-    <Dialog title="带入阅读记录" onClose={close}>
+    <TaskPanel placement="wide" title="带入阅读记录" onClose={close}>
       {done ? (
         <>
           <div role="status">
@@ -153,6 +153,6 @@ export function ReadingTransferDialog({ copies, initial, names, ...props }: Prop
           )}
         </>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

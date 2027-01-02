@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { maxChatBytes, totalImageBytes, type ChatImage, type ReservedImage } from './useImagePaste'
 
 export function ChatImages({
@@ -44,9 +44,9 @@ export function ChatImages({
         ))}
       </div>
       {selected && (
-        <Dialog title={selected.label} onClose={() => setPreview(undefined)}>
+        <TaskPanel title={selected.label} onClose={() => setPreview(undefined)}>
           <img className="chat-picture" src={selected.image} alt={selected.label} />
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

@@ -1,6 +1,7 @@
 import { maxNoteTitle, uid, type Block, type Note, type Project, type Source } from '../../shared/model'
 import { anchorAll, boundId, description, indexNotes, keyOf } from './links'
 import { noteTitle } from './markdown'
+import { premiseSources } from './premises'
 
 export function duplicateNote(p: Project, id: string) {
   const original = p.notes.find((n) => n.id === id)
@@ -27,6 +28,7 @@ export function duplicateNote(p: Project, id: string) {
     text,
     modified: Date.now(),
     ...(source && { source: structuredClone(source) }),
+    ...(original.premises && { premises: structuredClone(original.premises) }),
     ...(web && { web: structuredClone(web) }),
     ...(annotation && { annotation: structuredClone(annotation) }),
     ...(wikiTargets && { wikiTargets: structuredClone(wikiTargets) }),
@@ -122,6 +124,7 @@ export function notePayload(notes: Note[]) {
   const items = notes.map((note) => ({
     text: note.text.trim() ? note.text : note.source?.quote || '',
     source: note.source,
+    extraSources: premiseSources(note),
     noteId: note.id,
   }))
   return items.length === 1 ? items[0] : { text: '', items }

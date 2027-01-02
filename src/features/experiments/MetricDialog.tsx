@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Project, EditProject } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { download } from '../../shared/files'
 import { groupOptions, metricOptions, rules, summarize, type Rule } from './metricSummary'
 import { reportCSV } from './metricReport'
@@ -54,7 +54,7 @@ export function MetricDialog({ project, edit, close, done }: Props) {
     setSelected(ids)
   }
   return (
-    <Dialog title={preview ? '插入指标汇总' : '指标汇总'} onClose={close}>
+    <TaskPanel placement="wide" title={preview ? '插入指标汇总' : '指标汇总'} onClose={close}>
       <div className="stack exp-metrics">
         {preview ? (
           <MetricInsert
@@ -183,6 +183,6 @@ export function MetricDialog({ project, edit, close, done }: Props) {
           </>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

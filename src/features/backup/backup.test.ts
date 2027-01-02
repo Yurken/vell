@@ -255,6 +255,7 @@ describe('project archive', () => {
       text: '摘录',
       modified: 1,
       source: { paperId: paper.id, page: 3, quote: '原文' },
+      premises: [{ source: { paperId: paper.id, page: 1, quote: '有限维', start: 1, end: 4 }, scope: '本节' }],
     })
     currentProject(original).history = { back: [{ tab: 'papers', offset: 12 }], forward: [] }
     const raw = manifest(original)
@@ -270,6 +271,20 @@ describe('project archive', () => {
     expect(restored.active).not.toBe(original.active)
     expect(restored.projects[0].name).toBe('我的研究（副本）')
     expect(restored.projects[0].notes[0].source?.paperId).toBe(paper.id)
+    const claim = restored.projects[0].notes[0]
+    expect(claim.premises).toEqual(currentProject(original).notes[0].premises)
+    for (const bad of [
+      [{ source: claim.source }],
+      [{ source: { ...claim.source, paperId: 'a'.repeat(64) } }],
+      [{ source: { ...claim.source, page: 2, start: 8 } }],
+      [{ source: { ...claim.source, page: 1 }, scope: 3 }],
+      [claim.premises![0], claim.premises![0]],
+    ]) {
+      const invalid = JSON.parse(raw)
+      invalid.projects[0].notes[0].premises = bad
+      expect(() => decodeManifest(JSON.stringify(invalid))).toThrow()
+      expect(() => parseWorkspace(JSON.stringify({ ...original, projects: invalid.projects }))).toThrow()
+    }
     expect(restored.projects[0].papers[0].lineTranslations).toEqual(paper.lineTranslations)
     const line = paper.lineTranslations[0]
     for (const bad of [

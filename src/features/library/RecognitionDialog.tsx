@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Paper } from '../../shared/model'
 import { usePaperBytes } from '../workspace/usePapers'
 import { usePdfDocument } from '../reader/usePdfDocument'
@@ -57,7 +57,7 @@ function LibraryRecognition(props: Props) {
 }
 function RecognitionPreview({ data, ...props }: Props & { data?: { bytes?: Uint8Array; error?: string } }) {
   return (
-    <Dialog title="离线识别书目" onClose={props.close}>
+    <TaskPanel title="离线识别书目" onClose={props.close}>
       {data?.bytes ? (
         <ReadMetadata {...props} bytes={data.bytes} />
       ) : data?.error ? (
@@ -65,6 +65,6 @@ function RecognitionPreview({ data, ...props }: Props & { data?: { bytes?: Uint8
       ) : (
         <p role="status">正在打开文献…</p>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

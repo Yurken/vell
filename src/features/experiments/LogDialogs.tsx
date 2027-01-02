@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, CancelEdit } from '../../shared/ui'
+import { TaskPanel, CancelEdit } from '../../shared/ui'
 import { parseRunSheet } from './shared'
 import type { useLogImport } from './useLogImport'
 
@@ -9,7 +9,7 @@ export function LogDialogs({ logs }: { logs: Logs }) {
   if (logs.paste) return <PasteDialog close={() => logs.setPaste(false)} preview={logs.preview} />
   if (logs.problem)
     return (
-      <Dialog title="读取日志失败" onClose={logs.closeProblem}>
+      <TaskPanel title="读取日志失败" onClose={logs.closeProblem}>
         <span role="alert">{logs.problem.message}</span>
         <div className="actions">
           <button
@@ -26,7 +26,7 @@ export function LogDialogs({ logs }: { logs: Logs }) {
             重试读取
           </button>
         </div>
-      </Dialog>
+      </TaskPanel>
     )
   return null
 }
@@ -46,7 +46,7 @@ function PasteDialog({ close, preview }: { close: () => void; preview: Logs['pre
     }
   }
   return (
-    <Dialog draft={text} title="粘贴实验表格" onClose={close}>
+    <TaskPanel draft={text} title="粘贴实验表格" onClose={close}>
       <textarea
         aria-label="实验表格内容"
         className="field exp-paste"
@@ -83,6 +83,6 @@ function PasteDialog({ close, preview }: { close: () => void; preview: Logs['pre
           预览导入
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

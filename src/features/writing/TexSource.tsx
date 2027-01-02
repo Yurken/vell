@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { currentDraft } from '../../shared/model'
 import { applyInsert } from './shared'
 import { equationLabels } from './texSyntax'
@@ -48,7 +48,7 @@ export function TexExamples({ draft, project, edit, done, close }: TexProps & { 
     else fail('插入位置已变化，请重新选择。')
   }
   return (
-    <Dialog title="公式与表格" onClose={close}>
+    <TaskPanel title="公式与表格" onClose={close}>
       <div className="scroller results stack">
         {options.map(([title, text]) => (
           <div className="stack" key={title}>
@@ -73,6 +73,6 @@ export function TexExamples({ draft, project, edit, done, close }: TexProps & { 
           {error}
         </div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

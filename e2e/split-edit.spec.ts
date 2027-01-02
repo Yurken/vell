@@ -18,6 +18,7 @@ async function open(p: Page) {
     mimeType: 'application/pdf',
     buffer: Buffer.concat([file, Buffer.from('\n% Test copy\n')]),
   })
+  await expect(p.getByRole('main', { name: '论文乙' })).toBeVisible()
   await jump(p, 3)
   await click(p, '分屏写作')
   await expect(p.locator('.split-head')).toContainText('论文乙')

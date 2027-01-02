@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { useLatest } from '../../shared/useLatest'
 import { indexPage } from './shared'
 import { pdfLines } from './pdfLines'
+import { selectionAfterRepaint } from './selection'
 import type { GlyphRun, TextMap } from './shared'
 
 export type RenderedPage = {
@@ -46,6 +48,7 @@ export function pageWidth(width: number, zoom: number) {
 export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps) {
   const sheet = useRef<HTMLDivElement>(null)
   const [rendered, setRendered] = useState<RenderedPage | null>(null)
+  const previous = useLatest(rendered)
   const [issue, setIssue] = useState<{ page: number; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -107,11 +110,14 @@ export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps)
 
       // Commit the canvas and selectable text together, so a resize never shows
       // a text layer from a different page or zoom level.
+      const lines = pdfLines(content?.items ?? [], indexed, viewport)
+      const map = { text: indexed.text, runs, layer, lines }
+      const last = previous.current
+      const restore = last?.page === page ? selectionAfterRepaint(last.map, map) : undefined
       target.style.width = w + 'px'
       target.style.height = h + 'px'
       target.replaceChildren(canvas, layer)
-      const lines = pdfLines(content?.items ?? [], indexed, viewport)
-      const map = { text: indexed.text, runs, layer, lines }
+      restore?.()
       setRendered({ page, map, problem, paired, width: w, height: h })
       setIssue(null)
     }
@@ -130,7 +136,7 @@ export function useSheet({ pdf, page, zoom, width, paired, measure }: PageProps)
       painting?.cancel()
       textLayer?.cancel()
     }
-  }, [pdf, page, zoom, width, attempt, paired, measure])
+  }, [pdf, page, zoom, width, attempt, paired, measure, previous])
 
   return {
     page,

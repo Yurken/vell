@@ -1,6 +1,8 @@
 import { readerPosition } from './edits'
 import { lazy, Suspense, useState } from 'react'
 import { SourceCellAction } from '../library/SourceCellAction'
+import { ReaderPremise } from '../notes/PremisePicker'
+import { textExcerpt } from '../notes/premises'
 import { Reader, type ReaderProps } from '../reader/Reader'
 import { changeTranslations } from '../reader/lineTranslations'
 import { ReaderLinks } from '../reader/ReaderLinks'
@@ -113,6 +115,20 @@ export function PaperContent({
         matrixAction={(source, text) => (
           <SourceCellAction project={project} edit={edit} source={source} text={text} />
         )}
+        premiseAction={
+          project.notes.some((n) => n.source?.paperId === paper.id && textExcerpt(n.source) && !n.web)
+            ? (source, close) => (
+                <ReaderPremise
+                  key={JSON.stringify([source.page, source.start, source.end, source.quote])}
+                  project={project}
+                  edit={edit}
+                  selection={source}
+                  close={close}
+                  pick={pick}
+                />
+              )
+            : undefined
+        }
         studyAction={
           pick &&
           ((record, page, close) => (
@@ -158,7 +174,9 @@ export function PaperContent({
               const f = p.papers.find((x) => x.id === paper.id)
               if (f) f.annotations = next
             }),
-          excerpts: project.notes.flatMap((n) => (n.source?.paperId === paper.id ? [n.source] : [])),
+          excerpts: project.notes.flatMap((n) =>
+            n.source?.paperId === paper.id ? [n.source, ...(n.premises ?? []).map((item) => item.source)] : [],
+          ),
         }}
         page={paper.page}
         zoom={paper.zoom}

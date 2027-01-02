@@ -16,7 +16,10 @@ export function savedExcerpts(project: Project, block: Block) {
     const title = (titles.get(source.paperId) || '文献') + ' · 第 ' + source.page + ' 页'
     excerpts.set(key, { key, title, source })
   }
-  for (const note of project.notes) add(note.source)
+  for (const note of project.notes) {
+    add(note.source)
+    for (const item of note.premises ?? []) add(item.source)
+  }
   for (const paper of project.papers) {
     for (const mark of paper.annotations ?? []) add(mark.source)
     for (const entry of Object.values(paper.evidence ?? {})) add(entry)

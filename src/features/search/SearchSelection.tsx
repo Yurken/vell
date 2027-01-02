@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react'
 import type { Project } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { duplicateRunNames } from '../experiments/runNames'
 import type { Passage } from './corpus'
 import { useSearchSelection } from './useSearchSelection'
@@ -20,14 +20,14 @@ export function SearchSelection({ project, picked, select }: Props) {
       <button
         className="link fill search-selection"
         ref={trigger}
-        aria-haspopup="dialog"
+        aria-expanded={!!items}
         title={picked.map((item) => (item.hit.noteId ? item.material.label : label(item))).join('\n')}
         onClick={open}
       >
         已选 {picked.length} 段资料 <ChevronRight aria-hidden />
       </button>
       {items && (
-        <Dialog title="已选资料" onClose={() => close(false)}>
+        <TaskPanel placement="top" title="已选资料" onClose={() => close(false)}>
           <ol className="scroller results search-picked" ref={list}>
             {items.map((item, i) => (
               <li key={item.id}>
@@ -76,7 +76,7 @@ export function SearchSelection({ project, picked, select }: Props) {
               确认选择
             </button>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

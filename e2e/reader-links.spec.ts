@@ -30,7 +30,7 @@ async function start(page: Page) {
 }
 async function use(page: Page, action: string, words = quote) {
   await page.locator('.rd-text span').filter({ hasText: words }).first().selectText()
-  await button(page.locator('.rd-popup'), action).click()
+  await button(page.locator('.rd-selection'), action).click()
 }
 async function open(page: Page) {
   const toolbar = page.locator('.rd-toolbar')
@@ -40,7 +40,7 @@ async function open(page: Page) {
   await expect
     .poll(() =>
       links(page)
-        .locator('.modal')
+        .locator('.task-body')
         .evaluate((el) => el.scrollWidth - el.clientWidth),
     )
     .toBeLessThanOrEqual(1)
@@ -300,7 +300,7 @@ test('从 PDF 在章节光标处追加书目时可核对内容，一次撤销两
   await expect(modal).toContainText('合并引用')
   const cmd = await modal.locator('strong code').textContent()
   expect(cmd).toMatch(/^\\cite\{trial,[\w-]+\}$/)
-  expect(await modal.locator('.modal').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+  expect(await modal.locator('.task-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
     1,
   )
   await button(modal, '添加书目并引用').click()

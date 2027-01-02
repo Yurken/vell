@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import type { Source, Paper } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { anchorKey } from '../reader/annotations'
 
 type Row = { source: Source; title: string; code: string }
@@ -18,9 +18,9 @@ function Originals({ rows, locate, close }: { rows: Row[]; locate: (s: Source) =
   const b = rows.find((r) => r.code === right)
   if (!a || !b || a.source.paperId === b.source.paperId)
     return (
-      <Dialog title="原文对照" onClose={close}>
+      <TaskPanel placement="wide" title="原文对照" onClose={close}>
         选材已变更，请重新选择。
-      </Dialog>
+      </TaskPanel>
     )
   function side(row: Row, label: string, other: Row, choose: (code: string) => void) {
     return (
@@ -55,12 +55,12 @@ function Originals({ rows, locate, close }: { rows: Row[]; locate: (s: Source) =
     )
   }
   return (
-    <Dialog title="原文对照" onClose={close}>
+    <TaskPanel placement="wide" title="原文对照" onClose={close}>
       <div className="matrix-originals">
         {side(a, '左侧原文', b, first)}
         {side(b, '右侧原文', a, second)}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 

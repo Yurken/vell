@@ -1,4 +1,5 @@
 import { duplicateRunNames } from '../experiments/runNames'
+import { premiseText } from '../notes/premises'
 import { paperTab, type Project } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { texRecords } from './texSearch'
@@ -46,7 +47,7 @@ export function* workspaceRecords(project: Project, namesOnly: boolean): Generat
     yield {
       id: 'note:' + n.id,
       title: title || n.text || n.source?.quote || n.web?.title || '空白笔记',
-      fields: [title ? n.text : undefined, n.web?.title, n.web?.quote, n.source?.quote],
+      fields: [title ? n.text : undefined, n.web?.title, n.web?.quote, n.source?.quote, premiseText(n.premises)],
       excerpt: !title,
       hit: { category: '笔记', tab: 'notes', noteId: n.id },
     }

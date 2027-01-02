@@ -1,5 +1,5 @@
 import type { EditProject } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { ConditionPicker } from './ConditionPicker'
 import type { ConditionSelection } from './conditionReply'
 import { useConditionReply } from './useConditionReply'
@@ -27,7 +27,7 @@ export function ConditionDialog({ selection, comment, edit, cancel, done }: Prop
     initial.resolved && '意见改为待回复',
   ].filter(Boolean)
   return (
-    <Dialog title="引用实验条件" onClose={cancel}>
+    <TaskPanel title="引用实验条件" onClose={cancel}>
       <div className="sub-condition-body scroller">
         <blockquote className="sub-text sub-condition-question">{initial.text}</blockquote>
         <span className="sub-condition-source">{run.displayTitle ?? run.title}</span>
@@ -59,6 +59,6 @@ export function ConditionDialog({ selection, comment, edit, cancel, done }: Prop
           追加到回复
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

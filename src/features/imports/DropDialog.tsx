@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Project, EditProject, Prepare, Workspace, Go, Tab } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { DraftManager } from '../writing/DraftManager'
 import { CaptureDialog } from '../workspace/CaptureDialog'
 import { DroppedBibliography } from '../library/DroppedBibliography'
@@ -87,7 +87,7 @@ function TextFile({
     go('notes')
   }
   return (
-    <Dialog title="导入文本" onClose={close}>
+    <TaskPanel title="导入文本" onClose={close}>
       <div className="row">
         <span className="cut fill">{file.name}</span>
         <span className="muted cut">{project.name}</span>
@@ -123,6 +123,6 @@ function TextFile({
       ) : (
         <span className="muted">正在读取…</span>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

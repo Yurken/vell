@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { EditProject, Message, Project, Submission } from '../../shared/model'
 import type { Hit } from '../workspace/shared'
 import { replyContext } from './replyOrigin'
@@ -35,7 +35,7 @@ export function ReplyPreview(props: Props) {
   const [id, setId] = useState(eligible[0]?.id)
   const selected = eligible.find((m) => m.id === id)
   return (
-    <Dialog title={message ? '核对审稿回复' : '选用对话回复'} onClose={close}>
+    <TaskPanel title={message ? '核对审稿回复' : '选用对话回复'} onClose={close}>
       <strong>
         {entry.venue} · 第 {entry.round ?? 1} 轮 · 意见{' '}
         {entry.comments.findIndex((c) => c.id === comment.id) + 1}
@@ -60,7 +60,7 @@ export function ReplyPreview(props: Props) {
       ) : (
         <div role="alert">回复已移除，请重新选择。</div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }
 

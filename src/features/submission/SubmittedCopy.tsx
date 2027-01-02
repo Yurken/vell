@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import type { Project, Submission, Snapshot, Source, EditProject } from '../../shared/model'
 import { download } from '../../shared/files'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { Figure } from '../writing/Figure'
 import { inlineFigures } from '../writing/figures'
 import { VersionChanges } from '../writing/VersionChanges'
@@ -56,7 +56,7 @@ export function SubmittedCopy({
     }
   }
   return (
-    <Dialog title="送审稿" onClose={onClose}>
+    <TaskPanel title="送审稿" onClose={onClose}>
       <div className="stack sub-copy">
         <div className="row">
           <span className="muted fill">
@@ -118,6 +118,6 @@ export function SubmittedCopy({
           </details>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

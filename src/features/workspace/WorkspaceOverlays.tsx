@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Workspace } from '../../shared/model'
 import type { ApplySettings } from './useModelSession'
 import type { useWorkflow } from './useWorkflow'
@@ -59,7 +59,6 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
     research,
     insert,
     apply,
-    toast,
     assistant,
     setOverlay,
     configure,
@@ -175,7 +174,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
           />
         )}
         {nav.removedSource && (
-          <Dialog title="恢复文献？" onClose={nav.cancelRestore}>
+          <TaskPanel title="恢复文献？" onClose={nav.cancelRestore}>
             <strong>
               {project.removedPapers?.find((x) => x.paper.id === nav.removedSource?.paperId)?.paper.title}
             </strong>
@@ -190,7 +189,7 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
                 恢复并定位
               </button>
             </div>
-          </Dialog>
+          </TaskPanel>
         )}
         {nav.run && (
           <RunPreview
@@ -225,9 +224,9 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
       {insert && (
         <Suspense
           fallback={
-            <Dialog title="用于文稿" onClose={() => setInsert(undefined)}>
+            <TaskPanel title="用于文稿" onClose={() => setInsert(undefined)}>
               <span role="status">正在打开文稿…</span>
-            </Dialog>
+            </TaskPanel>
           }
         >
           <InsertDialog
@@ -252,11 +251,6 @@ export function WorkspaceOverlays({ workspace, apiKey, applySettings, workflow }
         }}
       />
       {workflow.drops.dropping && <div className="drop">松开以打开文件</div>}
-      {toast && (
-        <div role="status" className="toast">
-          {toast}
-        </div>
-      )}
     </>
   )
 }

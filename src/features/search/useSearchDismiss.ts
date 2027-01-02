@@ -10,7 +10,7 @@ function selection(project: Project) {
   return { id, cursor, modified }
 }
 
-// Chromium may collapse a restored selection when the native dialog gives
+// Chromium may collapse a restored selection when search gives
 // focus back to the editor. Only restore on explicit dismissal after a return.
 export function useSearchDismiss(project: Project, returned: boolean, close: () => void) {
   const [saved] = useState(() => (returned ? selection(project) : undefined))

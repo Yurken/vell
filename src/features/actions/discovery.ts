@@ -19,6 +19,10 @@ const groups: [string, RegExp][] = [
   ['记忆出处 关联出处 多份出处 多来源 交叉核对 摘录原文 原文选段 找回选段 重新定位 保留选段 reviewrange sourcequote sources 解除关联 重新核对 待核对 溯源', /save_memory|list_memories/],
   ['长期记忆 记住 忘记 偏好 模块 适用范围 memory memories scope', /memory|memories/],
   ['笔记 notes', /note|memory|memories|capture|markdown/],
+  [
+    '定理前提 定理假设 定理原文 前提条件 前文假设 适用范围 关联前提 笔记原文 知识主张 命题 theorem assumption premise',
+    /^vell_(?:set_note_premise|export_note|list_notes|open)$/,
+  ],
   ['绘图 绘画 图表 框架图 画布 plots', /visual|diagram|plot/],
   ['多光标 多鼠标 可视化 并行 绘图 回放 cursors', /_diagram$/],
   ['实时 分批 逐步 边画 live stream', /stream_(diagram|mindmap)$/],

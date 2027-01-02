@@ -44,8 +44,13 @@ export function versionImpact(p: Project, paper: Paper) {
   for (const note of p.notes) {
     if (note.source) notes.set(note.id, note.source)
     add(note.source, '笔记', excerpt(noteTitle(note)), { tab: 'notes', noteId: note.id })
+    for (const { source } of note.premises ?? [])
+      add(source, '笔记前提', excerpt(noteTitle(note)), { tab: 'notes', noteId: note.id })
   }
-  for (const { note } of p.deletedNotes ?? []) add(note.source, '已删除笔记', excerpt(noteTitle(note)))
+  for (const { note } of p.deletedNotes ?? []) {
+    add(note.source, '已删除笔记', excerpt(noteTitle(note)))
+    for (const { source } of note.premises ?? []) add(source, '已删除笔记前提', excerpt(noteTitle(note)))
+  }
   for (const { source, hit } of mindMapReferences(p, paper.id)) add(source, hit.category, hit.title, hit)
   for (const k of keys) {
     const source = paper.evidence?.[k]

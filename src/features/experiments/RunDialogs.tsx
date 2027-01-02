@@ -3,7 +3,7 @@ import { useRecordDraft } from './useRecordDraft'
 import { RunSources } from './RunSources'
 import { OutcomeInput } from './OutcomeInput'
 import type { Project, Run } from '../../shared/model'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import { RunConditions } from './RunConditions'
 export { RunDetails } from './RunDetails'
 import type { RunInput } from './shared'
@@ -25,7 +25,7 @@ export function RecordDialog({
 }) {
   const { run, setRun, status, error, submit } = useRecordDraft(record, onSave)
   return (
-    <Dialog
+    <TaskPanel
       draft={{ ...run, status: run.status ?? '已记录' }}
       title={plan ? '登记结果' : planning ? '筹备实验' : 'id' in record ? '编辑实验' : '记录实验'}
       onClose={onClose}
@@ -131,6 +131,6 @@ export function RecordDialog({
           </button>
         </div>
       </form>
-    </Dialog>
+    </TaskPanel>
   )
 }

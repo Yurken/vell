@@ -1,6 +1,6 @@
 import { MaterialPicker } from './MaterialPicker'
 import { useMemo, useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Project, EditProject, Workspace } from '../../shared/model'
 import { activeMaterials, materialConflicts, projectMaterials, toggleMaterial, type Material } from './shared'
 import type { Assistant } from './useAssistant'
@@ -64,7 +64,7 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
   }
 
   return (
-    <Dialog title="本次资料" onClose={onClose}>
+    <TaskPanel title="本次资料" onClose={onClose}>
       <div className="row between wrap">
         <div className="segments wrap">
           {['项目资料', '项目记忆', '文件', '范围预览'].map((name) => (
@@ -139,6 +139,6 @@ export function Materials({ incoming, project, assistant: a, settings, edit, onC
           确认范围
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

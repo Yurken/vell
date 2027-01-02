@@ -33,9 +33,6 @@
   margin-top: 2px;
   font-size: 12px;
 }
-dialog:has(> .modal > .exp-file-preview) {
-  width: min(820px, 94vw);
-}
 .exp-file-preview {
   min-height: 0;
 }
@@ -74,7 +71,7 @@ dialog:has(> .modal > .exp-file-preview) {
     width: 27px;
     height: 30px;
   }
-  .exp-attachments .modal {
+  .exp-attachments .task-body {
     padding: 14px;
   }
 }

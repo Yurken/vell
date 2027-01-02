@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import { BibliographicFields } from './BibliographicFields'
 import { bibliographyForm, bibliographyValue } from './bibliographicForm'
 import { hasPdf, type Entry } from './records'
@@ -46,7 +46,7 @@ export function MetadataDialog({
       />
     )
   return (
-    <Dialog draft={form} baseline={initial} title="编辑文献信息" onClose={onClose}>
+    <TaskPanel draft={form} baseline={initial} title="编辑文献信息" onClose={onClose}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -98,6 +98,6 @@ export function MetadataDialog({
           </button>
         </div>
       </form>
-    </Dialog>
+    </TaskPanel>
   )
 }

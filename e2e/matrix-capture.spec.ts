@@ -54,7 +54,7 @@ test('提取只发送勾选原句的位置且剔除未匹配项，跨重启核�
   await act(p, '保存设置')
   const text = await open(p)
   await text.selectText()
-  await p.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await p.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await p.locator('#left .nav').filter({ hasText: '笔记' }).click()
   await fillNote(p, '私密观点不能发')
   await show(p)

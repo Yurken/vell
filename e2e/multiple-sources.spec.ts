@@ -5,7 +5,7 @@ const click = (p: Page, name: string) => button(p, name).click()
 const first = '按需询问时间范围或筛选标准，'
 async function select(p: Page, quote: string) {
   await p.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
-  await p.locator('.rd-popup').getByText('用于文稿').click()
+  await p.locator('.rd-selection').getByText('用于文稿').click()
   await click(p, '引用到已有段落')
 }
 test('给已有正文附上 PDF 选区并管理其他页；导出、撤销、重启和反查不改原文', async ({ page: p }) => {

@@ -1,5 +1,30 @@
 import type { GlyphRun, Rect, Span, TextMap } from './shared'
 
+// Repainting a PDF at a new width replaces its text nodes. Move only the
+// endpoints on this page, keeping reversed and multi-page selections intact.
+export function selectionAfterRepaint(before: TextMap, after: TextMap) {
+  const selection = before.layer.ownerDocument.getSelection()
+  if (!selection || selection.isCollapsed || before.text !== after.text) return
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+  if (!anchorNode || !focusNode || (!before.layer.contains(anchorNode) && !before.layer.contains(focusNode)))
+    return
+  function endpoint(node: Node, offset: number) {
+    if (!before.layer.contains(node)) return { node, offset }
+    if (node === before.layer && offset <= after.layer.childNodes.length) return { node: after.layer, offset }
+    const index = before.runs.findIndex((run) => run.node === node || run.node.parentNode === node)
+    const run = after.runs[index]
+    if (!run || run.start !== before.runs[index].start || run.end !== before.runs[index].end) return
+    const position = node === before.runs[index].node ? offset : offset ? run.node.length : 0
+    if (position <= run.node.length) return { node: run.node, offset: position }
+  }
+  const a = endpoint(anchorNode, anchorOffset)
+  const b = endpoint(focusNode, focusOffset)
+  return () => {
+    if (a?.node.isConnected && b?.node.isConnected)
+      selection.setBaseAndExtent(a.node, a.offset, b.node, b.offset)
+  }
+}
+
 // DOM Range boundaries sometimes refer to the layer or a span, not its Text
 // node. Resolve the first and last intersected runs instead of matching text.
 export function selectedOffsets(map: TextMap, range: Range): Span | null {

@@ -1,5 +1,5 @@
 import type { EditProject, Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { RecordDialog } from '../experiments/RunDialogs'
 import { SourceCellAction } from '../library/SourceCellAction'
 import { AddToMindMap } from '../mindmap/AddToMindMap'
@@ -19,33 +19,35 @@ export function ResearchDialogs({
   return (
     <>
       {s && (
-        <Dialog title="处理选区" onClose={r.dismissPlan}>
+        <TaskPanel placement="top" title="处理选区" onClose={r.dismissPlan}>
           <p className="quote">{s.quote || '第 ' + s.page + ' 页框选'}</p>
-          {s.quote.trim() && (
-            <button className="list-row" onClick={() => r.action(s, 'translate')}>
-              翻译选区
+          <div className="row wrap task-actions">
+            {s.quote.trim() && (
+              <button className="btn" onClick={() => r.action(s, 'translate')}>
+                翻译选区
+              </button>
+            )}
+            <button className="btn" onClick={() => r.action(s, 'mindmap')}>
+              加入思维导图
             </button>
-          )}
-          <button className="list-row" onClick={() => r.action(s, 'mindmap')}>
-            加入思维导图
-          </button>
-          <button className="list-row" onClick={() => r.action(s, 'plan')}>
-            添加到研究计划
-          </button>
-          <SourceCellAction
-            className="list-row"
-            project={project}
-            edit={edit}
-            source={s}
-            onSaved={() => r.setSelected(undefined)}
-          />
-          <button className="list-row" onClick={() => r.action(s, 'experiment')}>
-            记录复现实验
-          </button>
-          <button className="list-row" onClick={() => r.action(s, 'evidence')}>
-            查看证据关系
-          </button>
-        </Dialog>
+            <button className="btn" onClick={() => r.action(s, 'plan')}>
+              添加到研究计划
+            </button>
+            <SourceCellAction
+              className="btn"
+              project={project}
+              edit={edit}
+              source={s}
+              onSaved={() => r.setSelected(undefined)}
+            />
+            <button className="btn" onClick={() => r.action(s, 'experiment')}>
+              记录复现实验
+            </button>
+            <button className="btn" onClick={() => r.action(s, 'evidence')}>
+              查看证据关系
+            </button>
+          </div>
+        </TaskPanel>
       )}
       {r.mapSource && (
         <AddToMindMap

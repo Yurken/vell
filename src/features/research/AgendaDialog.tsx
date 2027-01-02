@@ -1,6 +1,6 @@
 import { CalendarDays } from 'lucide-react'
 import type { Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { horizon, periods, relativeDay, titleLimit } from './agenda'
 import { useAgenda } from './useAgenda'
@@ -10,7 +10,7 @@ type Props = { project: Project; open: (hit: Hit) => void; close: () => void }
 export function AgendaDialog({ project, open, close }: Props) {
   const { rows, period, select, includeTitles, include, busy, error, save } = useAgenda(project)
   return (
-    <Dialog title="研究日程" onClose={close}>
+    <TaskPanel title="研究日程" onClose={close}>
       <div className="row wrap">
         <div className="segments" role="group" aria-label="按期限筛选">
           {periods.map((name) => (
@@ -68,6 +68,6 @@ export function AgendaDialog({ project, open, close }: Props) {
           未能生成日历，请重试。
         </div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

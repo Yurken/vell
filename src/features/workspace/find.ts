@@ -1,4 +1,5 @@
 import { duplicateRunNames } from '../experiments/runNames'
+import { premiseText } from '../notes/premises'
 import { texRecords, type TexMatch } from '../search/texSearch'
 import { literalPattern, findAnnotations } from '../search/annotationSearch'
 import { paperTab, currentDraft, type MemoryOrigin, type Project, type Source, type Tab } from '../../shared/model'
@@ -118,7 +119,7 @@ export function find(p: Project, query: string): Hit[] {
     const title = n.title?.trim()
     if (
       (title && includes(title)) ||
-      includes([n.text, n.source?.quote, n.web?.title, n.web?.url, n.web?.quote].join(' '))
+      includes([n.text, n.source?.quote, n.web?.title, n.web?.url, n.web?.quote, premiseText(n.premises)].join(' '))
     )
       hits.push({
         title: title || n.text || n.source?.quote || '空白笔记',

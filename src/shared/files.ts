@@ -5,7 +5,9 @@ function reportExportError(reason: unknown) {
   toast.className = 'toast'
   toast.setAttribute('role', 'alert')
   toast.textContent = typeof reason === 'string' ? reason : '导出失败，请重试。'
-  document.body.appendChild(toast)
+  const status = document.querySelector('.workspace-status')
+  if (status) status.appendChild(toast)
+  else document.body.appendChild(toast)
   setTimeout(() => toast.remove(), 6000)
 }
 

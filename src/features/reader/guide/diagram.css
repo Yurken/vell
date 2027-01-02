@@ -1,27 +1,20 @@
-dialog:has(> .modal > .fg) {
-  width: min(1240px, 96vw);
-  max-width: 96vw;
-  max-height: 95vh;
-  overflow: hidden;
-}
-dialog:has(> .modal > .fg) > .modal {
+.task-panel:has(> .task-body > .fg) > .task-body {
   height: min(865px, 92vh);
-  max-height: 92vh;
   padding: 0;
   gap: 0;
   overflow: hidden;
 }
-dialog:has(> .modal > .fg) > .modal > .row {
+.task-panel:has(> .task-body > .fg) > .task-body > .row {
   padding: 10px 14px 10px 22px;
   gap: 4px;
   border-bottom: 1px solid var(--line);
 }
-dialog:has(> .modal > .fg) > .modal > .row h2 {
+.task-panel:has(> .task-body > .fg) > .task-body > .row h2 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-dialog:has(> .modal > .fg) .icon[aria-pressed='true'] {
+.task-panel:has(> .task-body > .fg) .icon[aria-pressed='true'] {
   color: var(--accent);
   background: var(--soft);
 }
@@ -396,7 +389,7 @@ dialog:has(> .modal > .fg) .icon[aria-pressed='true'] {
 .fg-send .ghost {
   padding-inline: 0;
 }
-@media (max-width: 760px) {
+@container task (max-width: 760px) {
   .fg,
   .fg-setup {
     grid-template-columns: minmax(0, 1fr);

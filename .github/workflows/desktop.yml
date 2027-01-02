@@ -93,7 +93,7 @@ jobs:
   desktop:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: verify
-    name: ${{ matrix.label }} · unsigned
+    name: ${{ matrix.label }} · installer
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -106,6 +106,7 @@ jobs:
             arch: x64
             bundle: nsis
             resources: unpacked
+            extra: --no-sign
             artifact: bundle/nsis/*-setup.exe
           # Keep the offline installer available for machines without WebView2.
           - label: Windows-x64-compact
@@ -114,15 +115,16 @@ jobs:
             arch: x64
             bundle: nsis
             resources: unpacked
-            extra: --config src-tauri/windows-compact.json
+            extra: --no-sign --config src-tauri/windows-compact.json
             artifact: bundle/nsis/*-setup.exe
           - label: macOS-arm64
             runner: macos-15
             target: aarch64-apple-darwin
             arch: arm64
-            bundle: app
+            bundle: app,dmg
+            identity: "-"
             resources: bundle/macos/Vell.app/Contents/Resources
-            artifact: Vell-macOS-arm64-unsigned.*
+            artifact: Vell-macOS-arm64.*
     env:
       RUSTUP_TOOLCHAIN: stable
       OUTPUT_DIR: src-tauri/target/${{ matrix.target }}/release
@@ -146,8 +148,11 @@ jobs:
         shell: bash
         run: |
           node -e 'require("node:fs").writeFileSync("updater.json", JSON.stringify({ plugins: { updater: { pubkey: (process.env.VELL_UPDATER_PUBLIC_KEY || "").trim() } } }))'
-      - name: Build unsigned desktop package
-        run: pnpm tauri build --ci --no-sign --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} --config updater.json ${{ matrix.extra }} -- --locked
+      # Tauri must sign the complete .app, not just the arm64 executable.
+      - name: Build desktop installer
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ matrix.identity }}
+        run: pnpm tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} --config updater.json ${{ matrix.extra }} -- --locked
       - name: Test local storage and IPC
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release --target ${{ matrix.target }} --lib
       - name: Test the assistant against a loopback model
@@ -171,22 +176,19 @@ jobs:
           cmp "$notice" "$GITHUB_WORKSPACE/src-tauri/notices/THIRD_PARTY_LICENSES.txt"
           test -z "$(find . \( -iname runtime -o -iname node -o -iname node.exe -o -iname vell.mjs \) -print -quit)"
 
-      - name: Preserve macOS executables and bundle structure
+      - name: Verify the signed app, DMG and updater payload
         if: runner.os == 'macOS'
         working-directory: ${{ env.OUTPUT_DIR }}
         run: |
           app=bundle/macos/Vell.app
           test -x "$app/Contents/MacOS/vell"
           lipo "$app/Contents/MacOS/vell" -verify_arch arm64
-          ditto -c -k --keepParent "$app" Vell-macOS-arm64-unsigned.zip
-          if [[ -n "$VELL_UPDATER_PUBLIC_KEY" ]]; then
-            COPYFILE_DISABLE=1 tar -czf Vell-macOS-arm64-unsigned.app.tar.gz -C bundle/macos Vell.app
-          fi
+          bash "$GITHUB_WORKSPACE/scripts/package-macos.sh" bundle Vell-macOS-arm64
 
       # Keep the two identically named NSIS installers in separate artifacts.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Vell-${{ matrix.label }}-unsigned
+          name: Vell-${{ matrix.label }}-package
           path: ${{ env.OUTPUT_DIR }}/${{ matrix.artifact }}
           if-no-files-found: error
           compression-level: 0
@@ -209,7 +211,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.delta.outcome == 'success'
         with:
-          name: Vell-Windows-delta-unsigned
+          name: Vell-Windows-delta-package
           path: ${{ env.OUTPUT_DIR }}/Vell-update.exe
           if-no-files-found: error
           retention-days: 1
@@ -235,7 +237,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: Vell-*-unsigned
+          pattern: Vell-*-package
           path: artifacts
 
       - name: Prepare manual downloads and updater packages
@@ -243,13 +245,13 @@ jobs:
         run: |
           mkdir release
           prefix="release/Vell-$GITHUB_REF_NAME"
-          cp artifacts/Vell-Windows-x64-unsigned/*-setup.exe "$prefix-Windows-x64-offline-setup.exe"
-          cp artifacts/Vell-Windows-x64-compact-unsigned/*-setup.exe "$prefix-Windows-x64-compact-setup.exe"
-          cp artifacts/Vell-macOS-arm64-unsigned/Vell-macOS-arm64-unsigned.zip "$prefix-macOS-arm64.zip"
+          cp artifacts/Vell-Windows-x64-package/*-setup.exe "$prefix-Windows-x64-offline-setup.exe"
+          cp artifacts/Vell-Windows-x64-compact-package/*-setup.exe "$prefix-Windows-x64-compact-setup.exe"
+          cp artifacts/Vell-macOS-arm64-package/Vell-macOS-arm64.dmg "$prefix-macOS-arm64.dmg"
           if [[ -n "$VELL_UPDATER_PUBLIC_KEY" ]]; then
-            cp artifacts/Vell-macOS-arm64-unsigned/Vell-macOS-arm64-unsigned.app.tar.gz "$prefix-macOS-arm64.app.tar.gz"
+            cp artifacts/Vell-macOS-arm64-package/Vell-macOS-arm64.app.tar.gz "$prefix-macOS-arm64.app.tar.gz"
           fi
-          for file in release/*.exe release/*.zip; do test -s "$file"; done
+          for file in release/*.exe release/*.dmg; do test -s "$file"; done
 
       - name: Build and round-trip smaller updates from the previous stable release
         if: env.VELL_UPDATER_PUBLIC_KEY != ''
@@ -257,7 +259,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          command -v zstd && command -v 7z && command -v unzip
+          command -v zstd && command -v 7z && command -v tar
           node scripts/prepare-deltas.mjs
 
       # Only this tag-only step receives the updater private key.
@@ -286,9 +288,9 @@ jobs:
           shopt -s nullglob
           gh release create "$GITHUB_REF_NAME" --verify-tag --target "$GITHUB_SHA" \
             --title "Vell $GITHUB_REF_NAME" --generate-notes --notes-file - \
-            *.exe *.zip *.app.tar.gz *.delta *.sig *.json SHA256SUMS.txt <<'NOTES'
+            *.exe *.dmg *.app.tar.gz *.delta *.sig *.json SHA256SUMS.txt <<'NOTES'
           - **Windows x64**　离线版（offline）内含 WebView2。精简版（compact）在缺少 WebView2 时需要联网安装。
-          - **macOS**　适用于 Apple 芯片，解压后将 Vell.app 拖到“应用程序”。
+          - **macOS（Apple 芯片）**　下载 `macOS-arm64.dmg` 结尾的安装包，打开后将 Vell 拖到「应用程序」。`.app.tar.gz` 和 `.delta` 供应用内更新使用。
 
-          本次构建未经开发者证书签名，macOS 版未公证。可用 SHA256SUMS.txt 校验下载文件。
+          本次构建未经开发者证书签名。macOS 版使用临时签名，未通过 Apple 公证，系统可能阻止打开。可用 SHA256SUMS.txt 校验下载文件。
           NOTES

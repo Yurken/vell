@@ -4,6 +4,7 @@ import { checkedId, importOne } from '../workspace/original'
 import { createPaper } from '../workspace/shared'
 import { database } from '../workspace/storage'
 import { pdfLines, translationSource } from '../reader/pdfLines'
+import { locateSource } from '../reader/shared'
 import {
   maxStudyPages,
   studyPrompt,
@@ -112,7 +113,9 @@ export async function pages(p: Project, args: Args, withLines = false) {
   }
 }
 
-export async function checkSource(p: Project, source: Source, inPlace = false) {
+export async function checkSource(p: Project, source: Source, action: string) {
+  const inPlace = action === 'vell_save_line_translation'
+  const premise = action === 'vell_set_note_premise'
   if (
     !source.paperId ||
     !Number.isSafeInteger(source.page) ||
@@ -127,14 +130,27 @@ export async function checkSource(p: Project, source: Source, inPlace = false) {
     throw Error('无法在该页核实引文，请先用 vell_read_pdf 核对原文')
   if (source.start !== undefined || source.end !== undefined) {
     if (
+      source.start === undefined ||
+      source.end === undefined ||
       !Number.isSafeInteger(source.start) ||
       !Number.isSafeInteger(source.end) ||
+      source.start < 0 ||
+      source.end <= source.start ||
+      source.end > item.text.length ||
       (item.text.slice(source.start, source.end) !== source.quote &&
-        !(inPlace && item.text.slice(source.start, source.end).replace(/\s+/gu, ' ') === source.quote))
+        !(
+          (inPlace || premise) &&
+          item.text.slice(source.start, source.end).replace(/\s+/gu, ' ') === source.quote
+        ))
     )
       throw Error('原文位置和引文不一致')
   }
   if (inPlace) return translationSource(source, item)
+  if (premise) {
+    const { span } = locateSource(item.text, source)
+    if (!span) throw Error('请提供前提在该页的唯一摘录或准确的起止位置。')
+    return { ...source, ...span, quote: item.text.slice(span.start, span.end) }
+  }
 }
 
 type Upload = {

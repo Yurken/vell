@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Crop, Scan, SlidersHorizontal } from 'lucide-react'
-import { Dialog } from '../../../shared/ui'
+import { TaskPanel } from '../../../shared/ui'
 import { ToolbarIcon } from '../../../shared/ToolbarButton'
 import { Figure, useFigure, whole } from './Figure'
 import { guidePrompt, parseGuide } from './guide'
@@ -92,7 +92,7 @@ export function FigureSetup({
     turn(n)
   }
   return (
-    <Dialog
+    <TaskPanel placement="wide"
       title="架构图解"
       onClose={close}
       actions={
@@ -247,6 +247,6 @@ export function FigureSetup({
           </div>
         </div>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

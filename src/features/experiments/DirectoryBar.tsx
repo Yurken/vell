@@ -1,7 +1,7 @@
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { FileInput, FolderOpen, FolderSync, GitBranch, Terminal, Unlink } from 'lucide-react'
 import { useState } from 'react'
-import { Dialog, WarningNote } from '../../shared/ui'
+import { TaskPanel, WarningNote } from '../../shared/ui'
 import type { CodeFile } from '../../shared/model'
 import { fileSize } from './snapshotData'
 import { useCodeSnapshot } from './useCodeSnapshot'
@@ -72,7 +72,7 @@ export function DirectoryBar({ local, importLog, openGit }: Props) {
         </div>
       )}
       {(logs.listing || logs.busy || logs.error) && (
-        <Dialog title="导入目录日志" onClose={logs.cancel}>
+        <TaskPanel title="导入目录日志" onClose={logs.cancel}>
           {logs.listing && (
             <>
               <input
@@ -107,7 +107,7 @@ export function DirectoryBar({ local, importLog, openGit }: Props) {
             </div>
           )}
           {logs.busy && <div role="status">{logs.busy}</div>}
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

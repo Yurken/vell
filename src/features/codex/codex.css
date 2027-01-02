@@ -7,9 +7,6 @@
   }
 }
 @media (max-width: 760px) {
-  #shell[data-codex] #right {
-    width: min(100%, 430px);
-  }
   .cx-nav .codex-expand {
     display: none;
   }
@@ -428,7 +425,7 @@
   margin-top: 4px;
 }
 @media (max-height: 560px) {
-  .modal:has(.cx-directory) {
+  .task-body:has(.cx-directory) {
     padding-block: 12px;
     gap: 8px;
   }

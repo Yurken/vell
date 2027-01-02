@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FolderOpen, FolderOutput } from 'lucide-react'
-import { Dialog, WarningNote } from '../../shared/ui'
+import { TaskPanel, WarningNote } from '../../shared/ui'
 import type { CodeFile, CodeSnapshot, EditProject, Project } from '../../shared/model'
 import { CaptureFiles } from './CaptureFiles'
 import { SnapshotFiles } from './SnapshotFiles'
@@ -62,7 +62,7 @@ export function SnapshotDialog({ project, directory, edit, onClose, record, open
     select('')
   }
   return (
-    <Dialog title={preview ? '确认快照' : listing ? '选择文件' : '代码快照'} onClose={onClose}>
+    <TaskPanel placement="wide" title={preview ? '确认快照' : listing ? '选择文件' : '代码快照'} onClose={onClose}>
       <div className="stack exp-code">
         {listing ? (
           <CaptureFiles
@@ -270,6 +270,6 @@ export function SnapshotDialog({ project, directory, edit, onClose, record, open
           </div>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Project, Run } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { trackedRuns } from '../submission/supplementTrack'
 import { hasResult } from './comparisonData'
 import type { useSupplement } from './useSupplement'
@@ -103,7 +103,7 @@ export function SupplementTrack({ project, flow, names, results, openRelated }: 
       </div>
       {runs && runs.length > 1 && <div className="row wrap exp-tracking">{progressView}</div>}
       {pending && (
-        <Dialog title="更改实验跟踪" onClose={cancelTrack}>
+        <TaskPanel title="更改实验跟踪" onClose={cancelTrack}>
           <span>{pending.planRunId ? '将跟踪「' + pending.label + '」。' : '解除这条意见的实验跟踪？'}</span>
           {pending.previousCandidateId && <span>已选结果将清空，原回复和实验记录保留。</span>}
           <div className="actions">
@@ -114,7 +114,7 @@ export function SupplementTrack({ project, flow, names, results, openRelated }: 
               {pending.planRunId ? '确认更改' : '确认解除'}
             </button>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

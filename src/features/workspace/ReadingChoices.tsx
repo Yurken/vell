@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { premiseText } from '../notes/premises'
 import type { Source } from '../../shared/model'
 import { rangeLabel, taskLabel } from '../reader/studyRecords'
 import { styleOf, labels } from '../reader/markup'
@@ -30,7 +31,7 @@ export function describe(item: ReadingItem) {
     case 'notes':
       return {
         label: page,
-        text: [item.value.title?.trim(), item.value.text].filter(Boolean).join('\n'),
+        text: [item.value.title?.trim(), item.value.text, premiseText(item.value.premises)].filter(Boolean).join('\n'),
         quote: item.value.title?.trim() && item.value.text === item.source.quote ? '' : item.source.quote,
       }
   }

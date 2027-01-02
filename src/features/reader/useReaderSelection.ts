@@ -9,70 +9,66 @@ import { readingLine } from './pageRows'
 import { useLatest } from '../../shared/useLatest'
 import { areaRect } from './annotations'
 
-type Popup = { source: Source; sources: Source[]; x: number; y: number; layers: Element[] }
+type Passages = { source: Source; sources: Source[]; layers: Element[] }
 
 export function useTextSelection(
   paperId: string,
   maps: Map<number, TextMap>,
   activate?: (n: number) => void,
 ) {
-  const [selection, setSelection] = useState<Popup | null>(null)
+  const [selection, setSelection] = useState<Passages | null>(null)
   const onActive = useLatest(activate)
-  const current = useLatest(maps)
+  const selecting = useRef(false)
   useEffect(() => {
     const layers = [...maps.values()].map((map) => map.layer)
     return registerSelection(layers, (range) => selectionSources(paperId, maps, range))
   }, [paperId, maps])
   useEffect(() => {
-    let selecting = false
     function capture() {
-      if (selecting) return
+      if (selecting.current) return
       const selected = window.getSelection()
       const range = selected?.rangeCount ? selected.getRangeAt(0) : null
-      const sources = range ? selectionSources(paperId, current.current, range) : []
+      const sources = range ? selectionSources(paperId, maps, range) : []
       const source = sources[0]
       if (!range || !source) {
         setSelection(null)
         return
       }
-      const r = range.getBoundingClientRect()
       if (sources.length === 1) onActive.current?.(source.page)
       setSelection({
-        layers: sources.map((item) => current.current.get(item.page)!.layer),
+        layers: sources.map((item) => maps.get(item.page)!.layer),
         sources,
         source,
-        x: innerWidth < 520 ? innerWidth / 2 : clamp(r.left + r.width / 2, 260, innerWidth - 260),
-        y: r.top > 53 ? r.top - 47 : Math.min(r.bottom + 7, innerHeight - 47),
       })
     }
     function clear() {
       setSelection(null)
     }
     const down = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest('.rd-toolbar,.rd-controls,.rd-popup')) return
-      selecting = true
+      if (event.target instanceof Element && event.target.closest('.rd-toolbar,.rd-controls,.rd-selection')) return
+      selecting.current = true
       clear()
     }
     const up = () => {
-      if (!selecting) return
-      selecting = false
+      if (!selecting.current) return
+      selecting.current = false
       capture()
     }
+    // A repaint can restore the DOM range before its new text map is registered.
+    if (!window.getSelection()?.isCollapsed) capture()
     document.addEventListener('pointerdown', down)
     document.addEventListener('pointerup', up)
     document.addEventListener('pointercancel', up)
     document.addEventListener('selectionchange', capture)
-    document.addEventListener('scroll', clear, true)
     return () => {
       document.removeEventListener('pointerdown', down)
       document.removeEventListener('pointerup', up)
       document.removeEventListener('pointercancel', up)
       document.removeEventListener('selectionchange', capture)
-      document.removeEventListener('scroll', clear, true)
     }
-  }, [current, paperId, onActive])
+  }, [maps, paperId, onActive])
   return {
-    popup: selection?.layers.every((layer) => layer.isConnected) ? selection : null,
+    selected: selection?.layers.every((layer) => layer.isConnected) ? selection : null,
     clearSelection: () => {
       const selected = window.getSelection()
       const active = selected && !selected.isCollapsed && [...maps.values()].some((map) => map.layer.contains(selected.anchorNode))

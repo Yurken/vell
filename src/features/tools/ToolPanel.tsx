@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { ToolProps } from './Tools'
 import { type ToolMode, toolLabel } from './catalog'
 import { DraftCheck } from './DraftCheck'
@@ -42,7 +42,7 @@ function Packages({
 }: Pick<ToolProps, 'project' | 'notify'> & { mode: 'package' | 'verify'; close: () => void }) {
   const t = useTools(project, notify)
   return (
-    <Dialog
+    <TaskPanel
       title={toolLabel(mode)!}
       onClose={() => {
         if (!t.busy) close()
@@ -59,6 +59,6 @@ function Packages({
           {t.error}
         </p>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

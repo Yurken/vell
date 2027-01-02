@@ -18,13 +18,6 @@
   padding-inline-start: var(--window-inset);
 }
 
-@media (max-width: 1030px) {
-  /* The sidebar floats over the toolbar at this width. */
-  :root[data-macos='windowed'] #shell:has(> #left) .top {
-    --toolbar-start: var(--window-inset);
-  }
-}
-
 :is(.lefttop, .rail-top, .top, .split-head, .panel-tabs)[data-tauri-drag-region] {
   -webkit-user-select: none;
   user-select: none;

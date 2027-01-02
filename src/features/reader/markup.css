@@ -45,10 +45,10 @@
 .rd-annotation button {
   color: var(--rd-ink-light, var(--rd-ink));
 }
-.rd-popup .rd-highlight {
+.rd-selection .rd-highlight {
   position: relative;
 }
-.rd-popup .rd-highlight::after {
+.rd-selection .rd-highlight::after {
   content: '';
   position: absolute;
   left: 8px;

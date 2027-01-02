@@ -1,5 +1,5 @@
 import type { Project, Submission } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { responseText } from './reviewState'
 import { useResponseExport, type LetterOptions } from './useResponseExport'
 
@@ -21,7 +21,7 @@ export function ResponseDialog({
   const { content, ready, pending, locked, missing } = preview
   const text = responseText(content, options.format === 'md')
   return (
-    <Dialog
+    <TaskPanel
       title="审稿回复"
       onClose={() => {
         if (!busy) onClose()
@@ -115,6 +115,6 @@ export function ResponseDialog({
           {busy ? '正在导出…' : '导出回复信'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

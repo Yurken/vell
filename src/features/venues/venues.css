@@ -1,6 +1,3 @@
-dialog:has(> .modal > .venues) {
-  width: min(720px, 94vw);
-}
 .venues,
 .venues-form,
 .venues-comparison {
@@ -69,9 +66,6 @@ dialog:has(> .modal > .venues) {
   min-width: 0;
   color: var(--red);
 }
-dialog:has(> .modal > .venues-comparison) {
-  width: min(860px, 94vw);
-}
 .venues-comparison {
   overflow: auto;
   max-height: 64vh;
@@ -115,7 +109,7 @@ dialog:has(> .modal > .venues-comparison) {
   font-size: 12px;
   padding: 6px 8px;
 }
-@media (max-width: 560px) {
+@container task (max-width: 560px) {
   .venues-comparison th,
   .venues-comparison td {
     padding: 9px 5px;

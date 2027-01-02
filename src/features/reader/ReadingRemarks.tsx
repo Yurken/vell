@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { FilePenLine, Link2, NotebookPen, PanelLeft, PanelRight, Pencil, Plus, X } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { anchorKey } from './annotations'
 import { annotationExcerpt } from './annotationExcerpt'
 import { colorOf, groupAnnotations, labels, styleOf } from './markup'
@@ -118,11 +118,11 @@ export function ReadingRemarks(props: Props) {
   const { tools } = props
   if (tools.mode === 'list')
     return (
-      <Dialog title="阅读备注" onClose={tools.close}>
+      <TaskPanel title="阅读备注" onClose={tools.close}>
         <div className="rd-remarks rd-floating">
           <RemarkList {...props} />
         </div>
-      </Dialog>
+      </TaskPanel>
     )
   if (!tools.dock) return null
   const right = tools.dock === 'right'

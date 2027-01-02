@@ -1,3 +1,4 @@
+import { guardDraftNavigation } from '../../shared/useDialogDraft'
 import { useEffect } from 'react'
 import { currentDraft, paperTab, type Project, type Tab } from '../../shared/model'
 import { noteTitle } from '../notes/markdown'
@@ -35,6 +36,7 @@ export function usePageNavigation(project: Project, nav: ReturnType<typeof useNa
     function onKey(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open],[aria-modal="true"]'))
         return
+      if (e.target instanceof Element && e.target.closest('.task-panel')) return
       const ctrl = e.ctrlKey && !e.altKey && !e.metaKey
       const cmd = e.metaKey && !e.altKey && !e.ctrlKey
       const bracket = e.code === 'BracketLeft' ? -1 : e.code === 'BracketRight' ? 1 : 0
@@ -45,6 +47,7 @@ export function usePageNavigation(project: Project, nav: ReturnType<typeof useNa
       else if (cmd && e.shiftKey) cycle = bracket
       if (cycle) {
         e.preventDefault()
+        if (guardDraftNavigation()) return
         const { tabs: order, view } = project
         const next = order[(order.indexOf(view) + cycle + order.length) % order.length]
         if (next && next !== view) nav.activate(next)
@@ -58,6 +61,7 @@ export function usePageNavigation(project: Project, nav: ReturnType<typeof useNa
       const step = cmd ? bracket : alt && e.key === 'ArrowLeft' ? -1 : alt && e.key === 'ArrowRight' ? 1 : 0
       if (!step) return
       e.preventDefault()
+      if (guardDraftNavigation()) return
       if (step < 0 && nav.back) nav.goBack()
       if (step > 0 && nav.forward) nav.goForward()
     }

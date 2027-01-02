@@ -3,7 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useState } from 'react'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { Workflow, Ellipsis, FilePenLine, Link2, NotebookPen, Trash2 } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { AreaPreview } from './AreaPreview'
 import type { AnnotationTools } from './useAnnotations'
 import type { PdfAnnotation, ReaderProps, TextMap } from './shared'
@@ -62,7 +62,7 @@ function AnnotationEditor({
     else tools.close()
   }
   return (
-    <Dialog
+    <TaskPanel
       title={isPage ? '第 ' + source.page + ' 页备注' : shape ? '框选标注' : '文字标注'}
       draft={{ note, source, style, color, recognized }}
       onClose={tools.close}
@@ -165,7 +165,7 @@ function AnnotationEditor({
           保存标注
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 

@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { LibraryProps } from './shared'
 import type { usePlanDiscovery } from './usePlanDiscovery'
 import { PairDialog } from './RecordDialogs'
@@ -12,7 +12,7 @@ export function DiscoveryResolution({ plan, ...props }: Props) {
   return (
     <>
       {choice && item && (
-        <Dialog title="选择匹配的项目文献" onClose={plan.closeChoice}>
+        <TaskPanel title="选择匹配的项目文献" onClose={plan.closeChoice}>
           <div className="lib-title">
             <strong>{item.title}</strong>
             <div className="lib-meta">
@@ -34,7 +34,7 @@ export function DiscoveryResolution({ plan, ...props }: Props) {
               </button>
             )}
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
       {plan.pair && (
         <PairDialog

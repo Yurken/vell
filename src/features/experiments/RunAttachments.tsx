@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { BookOpen, BookPlus, Download, ImagePlus, Paperclip } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { Dialog, TaskPanel, IconButton } from '../../shared/ui'
 import type { Attachment, EditProject, Run, Project } from '../../shared/model'
 import { libraryAction } from './attachmentLinks'
 import { AttachmentRow } from './AttachmentRow'
@@ -100,7 +100,7 @@ export function RunAttachments({ project, openPaper, run, edit, insertImage }: P
       )}
       {!current && issues}
       {current && view && (
-        <Dialog title="附件预览" onClose={() => show(undefined)}>
+        <TaskPanel title="附件预览" onClose={() => show(undefined)}>
           <div className="exp-file-preview stack">
             <div className="row">
               <strong className="fill cut" title={current.name}>
@@ -131,7 +131,7 @@ export function RunAttachments({ project, openPaper, run, edit, insertImage }: P
               )}
             </div>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
       {review && (
         <Dialog

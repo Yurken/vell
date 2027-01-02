@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { currentDraft, type EditProject, type Project, type Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { applyUpdates, updates } from './versionEvidence'
 import { VersionCitation } from './VersionSources'
 
@@ -26,7 +26,7 @@ export function VersionUpdates({ project, edit, close, done, open }: Props) {
     else fail(true)
   }
   return (
-    <Dialog title="更新版本依据" onClose={close}>
+    <TaskPanel title="更新版本依据" onClose={close}>
       <div className="v-update scroller results">
         {review.rows.map((row) => (
           <div className="stack" key={row.key}>
@@ -82,6 +82,6 @@ export function VersionUpdates({ project, edit, close, done, open }: Props) {
           确认更新{selected.length ? ' ' + selected.length + ' 项' : ''}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

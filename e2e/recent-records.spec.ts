@@ -99,7 +99,7 @@ test('概览区分查引原句与正常阅读位置，选择原页不会改变�
   await number.fill('7')
   await number.press('Enter')
   await page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准' }).first().selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await number.fill('6')
   await number.press('Enter')
   await expect(number).toHaveValue('6')

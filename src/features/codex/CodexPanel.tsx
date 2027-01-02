@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
-import { Dialog, HelpDetails, WarningNote } from '../../shared/ui'
+import { TaskPanel, HelpDetails, WarningNote } from '../../shared/ui'
 import type { Project } from '../../shared/model'
 import type { Assistant } from '../assistant/useAssistant'
 import { ChatImages } from '../assistant/ChatImages'
@@ -285,7 +285,7 @@ function Panel({
         </div>
       </div>
       {sheet && (
-        <Dialog title={titles[sheet]} onClose={close} compact={sheet !== 'review'}>
+        <TaskPanel title={titles[sheet]} onClose={close} compact={sheet !== 'review'}>
           <div className="stack cx-sheet">
             {settings && (
               <div className="cx-directory">
@@ -481,7 +481,7 @@ function Panel({
               </>
             )}
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </section>
   )

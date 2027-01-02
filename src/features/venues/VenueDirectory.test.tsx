@@ -45,7 +45,7 @@ async function mount() {
     render(next)
   }
   function active() {
-    return [...host.querySelectorAll('dialog[open]')].at(-1)!
+    return [...host.querySelectorAll('.task-panel, dialog[open]')].at(-1)!
   }
   async function click(text: string) {
     const button = [...active().querySelectorAll<HTMLElement>('button,input[type="checkbox"]')].find(

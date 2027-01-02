@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import type { Workspace } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { Dialog, TaskPanel } from '../../shared/ui'
 import { usePdfDocument } from '../reader/usePdfDocument'
 import { PreviewSheet } from './PreviewSheet'
 import { useTemporaryReading, type TemporaryReading } from './useTemporaryReading'
@@ -82,7 +82,7 @@ export function TemporaryReader({ workspace, onClose, initial, blocked, apiKey }
   const destination = (target ? names.get(target) : name.trim()) ?? ''
   return (
     <>
-      <Dialog title="临时阅读" onClose={reading.requestClose}>
+      <TaskPanel placement="wide" title="临时阅读" onClose={reading.requestClose}>
         <div
           data-temporary-reader
           className="temporary-reader stack"
@@ -151,7 +151,7 @@ export function TemporaryReader({ workspace, onClose, initial, blocked, apiKey }
           )}
           {opened && <Document key={opened.id} {...{ reading, destination, blocked }} />}
         </div>
-      </Dialog>
+      </TaskPanel>
       {translation && (
         <TemporaryTranslation
           source={translation}

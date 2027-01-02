@@ -3,7 +3,7 @@ import { FileText, Link2, Link2Off, NotebookText, FlaskConical, Plus, Quote } fr
 import type { AssistantMemory, MemoryOrigin, MemoryRange, Project, Source } from '../../shared/model'
 import { resultKeyDown } from '../../shared/resultNavigation'
 import { ToolbarIcon, ToolbarText } from '../../shared/ToolbarButton'
-import { Cite, Dialog } from '../../shared/ui'
+import { Cite, TaskPanel } from '../../shared/ui'
 import { hasResult } from '../experiments/comparisonData'
 import { duplicateRunNames } from '../experiments/runNames'
 import { noteTitle } from '../notes/markdown'
@@ -75,7 +75,7 @@ function OriginPicker({
     onClose()
   }
   return (
-    <Dialog title="关联出处" onClose={onClose}>
+    <TaskPanel title="关联出处" onClose={onClose}>
       <input
         className="field"
         data-focus
@@ -130,7 +130,7 @@ function OriginPicker({
           </p>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -200,7 +200,7 @@ function QuotePicker({ project, record, origin, onChange, onClose }: QuoteProps)
   }
   const label = record.kind === 'run' ? '实测结果' : '笔记原文'
   return (
-    <Dialog title="选择原文" onClose={onClose}>
+    <TaskPanel title="选择原文" onClose={onClose}>
       <span className="muted cut">
         {label} · {record.title}
       </span>
@@ -250,7 +250,7 @@ function QuotePicker({ project, record, origin, onChange, onClose }: QuoteProps)
           使用选段
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 

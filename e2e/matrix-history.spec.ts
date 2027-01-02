@@ -30,7 +30,7 @@ test.beforeEach(async ({ page }) => {
     await num.fill(String(n))
     await num.press('Enter')
     await page.locator('.rd-text span').filter({ hasText: quote }).first().selectText()
-    await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+    await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   }
   await openComparison(page)
   for (const field of ['方法', '结果']) {

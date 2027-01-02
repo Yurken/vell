@@ -24,8 +24,8 @@ export function useRestoreQuote(paper: Paper, target: QuoteTarget, bytes: Uint8A
         : current?.error)
   useLayoutEffect(() => {
     const field = el.current
-    const owner = field?.closest('dialog')
-    if (field && owner && document.activeElement?.closest('dialog') === owner) field.focus()
+    const owner = field?.closest('.task-panel')
+    if (field && owner && document.activeElement?.closest('.task-panel') === owner) field.focus()
   }, [el, current])
   const issue = current && selected ? quoteSelectionIssue(target, current.text, selected) : ''
   function selection() {

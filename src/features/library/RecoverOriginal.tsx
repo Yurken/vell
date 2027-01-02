@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { FilePlus2 } from 'lucide-react'
-import { Dialog } from '../../shared/Dialog'
+import { TaskPanel } from '../../shared/Dialog'
 import type { Project } from '../../shared/model'
 import { canSupply, type OriginalRequest } from './originals'
 
@@ -32,9 +32,9 @@ export function RecoverOriginals({ project, rows, citation, onRecovered }: Props
       {open && (
         <Suspense
           fallback={
-            <Dialog title="补入原件" onClose={close}>
+            <TaskPanel title="补入原件" onClose={close}>
               <span role="status">正在核对本机文献…</span>
-            </Dialog>
+            </TaskPanel>
           }
         >
           <Recovery projectId={project.id} rows={rows} close={close} onRecovered={onRecovered} />

@@ -1,3 +1,4 @@
+import { guardDraftNavigation } from '../../shared/useDialogDraft'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -48,6 +49,7 @@ export function useCapture(
       }
       const { enabled, selection } = state.current
       if (reader && desktop && (!enabled || !mayCapture(false))) return
+      if (guardDraftNavigation()) return
       const value = reader ? selectedText() : externalText(payload, enabled && selection && mayCapture(true))
       opening.current = value?.external ? 'external' : 'local'
       setSeed(value)

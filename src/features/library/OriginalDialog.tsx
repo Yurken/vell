@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/Dialog'
+import { TaskPanel } from '../../shared/Dialog'
 import { size } from '../backup/backupSummary'
 import type { OriginalRequest } from './originals'
 import { useOriginalRecovery } from './useOriginalRecovery'
@@ -15,7 +15,7 @@ export default function OriginalDialog({ projectId, rows, close, onRecovered }: 
   const ready = local?.size === rows.length
   const single = rows.length === 1
   return (
-    <Dialog title="补入原件" onClose={cancel}>
+    <TaskPanel title="补入原件" onClose={cancel}>
       <div className="scroller results">
         {rows.map(({ reference, title, source, order }) => {
           const match = local?.get(source.paperId)
@@ -84,6 +84,6 @@ export default function OriginalDialog({ projectId, rows, close, onRecovered }: 
           </button>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

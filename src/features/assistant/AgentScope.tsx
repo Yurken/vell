@@ -1,6 +1,6 @@
 import { Brain, ChevronDown, Folder, FolderPlus, Link2Off, Paperclip } from 'lucide-react'
 import { useState } from 'react'
-import { Dialog, HelpDetails, WarningNote } from '../../shared/ui'
+import { Dialog, TaskPanel, HelpDetails, WarningNote } from '../../shared/ui'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import type { AgentWorkspace } from './useAgentWorkspace'
 
@@ -31,15 +31,15 @@ export function AgentScope({
         <button
           className="ghost"
           aria-label={'工作范围 · ' + label}
-          aria-haspopup="dialog"
+          aria-expanded={open}
           disabled={running || busy}
-          onClick={() => show(true)}
+          onClick={() => show(!open)}
         >
           {limited ? <Paperclip /> : <Folder />}
           <span className="cut">{label}</span>
           <ChevronDown />
         </button>
-        {!folder && enabled && !limited && (
+        {!open && !folder && enabled && !limited && (
           <ToolbarIcon
             label="关联项目文件夹"
             disabled={running || busy}
@@ -59,7 +59,7 @@ export function AgentScope({
         </ToolbarIcon>
       </div>
       {open && (
-        <Dialog title="工作范围" compact onClose={() => show(false)}>
+        <TaskPanel title="工作范围" compact onClose={() => show(false)}>
           <div className="field-group">
             <label className="row">
               <input
@@ -127,7 +127,7 @@ export function AgentScope({
                 每个远端模型在本次会话中首次查阅项目或接收相关上下文前会请求确认。
               </p>
             ))}
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

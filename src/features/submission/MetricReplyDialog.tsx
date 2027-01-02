@@ -1,5 +1,5 @@
 import type { Project, EditProject, Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { displayValue } from '../experiments/metricMath'
 import MetricDetails from '../experiments/MetricDetails'
 import { canExpandMetric } from './metricReply'
@@ -28,11 +28,11 @@ export default function MetricReplyDialog({ project, selection, edit, openSource
   )
   if (!context || !proposal)
     return (
-      <Dialog title="引用指标汇总" onClose={cancel}>
+      <TaskPanel title="引用指标汇总" onClose={cancel}>
         <span className="red" role="alert">
           意见已变化或汇总无法核验，请重新选择段落。
         </span>
-      </Dialog>
+      </TaskPanel>
     )
   const { report, text } = proposal.selected
   const { live, sent, comment, position } = context
@@ -47,7 +47,7 @@ export default function MetricReplyDialog({ project, selection, edit, openSource
   const formula = canExpandMetric(report, { calculation: true, samples: choice.samples })
   const samples = canExpandMetric(report, { ...choice, samples: true })
   return (
-    <Dialog title="引用指标汇总" onClose={cancel}>
+    <TaskPanel placement="wide" title="引用指标汇总" onClose={cancel}>
       <div className="sub-metric-body scroller">
         <blockquote className="sub-text">{comment.text}</blockquote>
         <div className="sub-metric-comparison">
@@ -150,6 +150,6 @@ export default function MetricReplyDialog({ project, selection, edit, openSource
           追加到回复
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

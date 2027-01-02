@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import type { Project, Draft } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { download } from '../../shared/files'
 import { downloadPackage } from '../tools/packages'
 import { asBib } from './texWriter'
@@ -42,7 +42,7 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
   if (copy)
     return <ManuscriptCopyDialog project={project} draft={d} back={() => setCopy(false)} done={onClose} />
   return (
-    <Dialog
+    <TaskPanel
       title="导出文稿"
       onClose={() => {
         if (!busy) onClose()
@@ -81,6 +81,6 @@ export function ExportDraft({ project, draft: d, onClose }: Props) {
         <X />
         取消
       </button>
-    </Dialog>
+    </TaskPanel>
   )
 }

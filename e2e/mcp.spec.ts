@@ -6,6 +6,7 @@ import { expectNote, fillNote } from './noteEditor'
 import { button, send } from './assistantFixture'
 import { setupShortcut } from './shortcutHost'
 import { metadataPaper, doi } from './metadataPaper'
+import { textPaper } from './textPaper'
 import { linkedBib, linkedChapter, linkedMain, selectedCitation } from './texPaperLinks'
 import { texHost } from './texHost'
 import { diagramReference } from './diagramReference'
@@ -44,7 +45,7 @@ async function setup(page: Page, reloadWorkspace = false) {
           return { status: 'available', currentVersion: '1.0.0', latestVersion: '1.1.0', canInstall: first,
             deltaBytes: first ? 1048576 : null, fullBytes: first ? 8388608 : null,
             notes: '版本说明', releaseUrl: 'https://github.com/Yurken/vell/releases/tag/v1.1.0',
-            downloadUrl: 'https://github.com/Yurken/vell/releases/download/v1.1.0/Vell-v1.1.0-macOS-arm64.zip' }
+            downloadUrl: 'https://github.com/Yurken/vell/releases/download/v1.1.0/Vell-v1.1.0-macOS-arm64.dmg' }
         }
         if (cmd === 'export_package' && args instanceof Uint8Array && args[0] === 137 && args[1] === 80) {
           const png = new DataView(args.buffer, args.byteOffset, args.byteLength)
@@ -765,6 +766,39 @@ test('MCP 复核记忆所引 PDF，原句和笔记同文仍可定位，取消后
   await expect(reader.locator('.rd-marks span').first()).toBeInViewport()
   await reader.getByRole('button', { name: '返回笔记' }).click()
   await expectNote(page, quote)
+})
+
+test('MCP 关联前提核对两页原文，取消不写入，确认后可导出带页码的 Markdown', async ({ page }) => {
+  await setup(page)
+  await preferences(page)
+  const projectId = await page.getByLabel('共享范围').inputValue()
+  await page.getByLabel('访问权限').selectOption('write')
+  await button(page, '开启共享').click()
+  await expect(button(page, '停止共享')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const premise = 'Let V be finite dimensional.'
+  const claim = 'All norms on V are equivalent.'
+  const file = textPaper('Theorem.pdf', [[premise], [claim]])
+  const upload = await call(page, 'import_pdf', {
+    projectId, fileName: file.name, base64: file.buffer.toString('base64'),
+  })
+  const paperId = upload.structuredContent!.paperId
+  const note = await call(page, 'save_note', { projectId, text: '范数等价', source: { paperId, page: 2, quote: claim } })
+  const noteId = note.structuredContent!.noteId
+  const args = { projectId, noteId, action: 'add', source: { paperId, page: 1, quote: premise } }
+  const markdown = async () => (await call(page, 'export_note', { projectId, noteId })).structuredContent!.text
+  expect((await call(page, 'set_note_premise', { ...args, projectId: 'other' })).isError).toBe(true)
+  const request = page.getByRole('dialog', { name: '管理笔记前提' })
+  const cancelled = call(page, 'set_note_premise', args)
+  await expect(request).toContainText(claim)
+  await expect(request).toContainText(premise)
+  await request.getByText('取消', { exact: true }).click()
+  expect((await cancelled).structuredContent?.status).toBe('cancelled')
+  expect(await markdown()).not.toContain(premise)
+  const accepted = call(page, 'set_note_premise', args)
+  await request.getByRole('button', { name: '关联前提' }).click()
+  expect((await accepted).structuredContent).toMatchObject({ noteId, paperId, status: 'saved', page: 1 })
+  expect(await markdown()).toMatch(/第 2 页[^]*All norms[^]*第 1 页[^]*finite dimensional/)
 })
 
 test('共享当前项目导入 PDF，按页核对证据，保存后导航至笔记，锁定撤销共享', async ({ page }) => {

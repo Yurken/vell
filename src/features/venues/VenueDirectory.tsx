@@ -1,5 +1,5 @@
 import { Pencil, Plus, Star } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { scopes, views, type VenueScope, type VenueView } from './directory'
 import { kindLabels } from './shared'
 import { useVenueDirectory, type DirectoryProps } from './useVenueDirectory'
@@ -39,7 +39,7 @@ function DirectoryContent(props: DirectoryProps) {
   const close = () => setOverlay(undefined)
   return (
     <>
-      <Dialog title="刊会目录" onClose={dismiss}>
+      <TaskPanel placement="wide" title="刊会目录" onClose={dismiss}>
         <div className="stack venues">
           <div className="row wrap">
             <div className="segments">
@@ -159,7 +159,7 @@ function DirectoryContent(props: DirectoryProps) {
         {overlay?.type === 'editor' && (
           <VenueEditor row={overlay.row} today={today} save={save} remove={remove} close={close} />
         )}
-      </Dialog>
+      </TaskPanel>
       {overlay?.type === 'compare' && (
         <VenueComparison
           rows={selected}

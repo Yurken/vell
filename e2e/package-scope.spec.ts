@@ -30,7 +30,7 @@ test('窄窗核对资料包范围，按勾选分别附标注、复现和原文�
   await number.press('Enter')
   const words = page.locator('.rd-text span').filter({ hasText: '按需询问时间范围或筛选标准，' }).first()
   await words.selectText()
-  await page.locator('.rd-popup').getByText('备注', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('备注', { exact: true }).click()
   await page.getByLabel('备注', { exact: true }).fill('内部评注')
   await button(page, '保存标注').click()
   await nav(page, '实验')

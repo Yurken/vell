@@ -21,7 +21,7 @@ export function Wordmark() {
 }
 
 export { IconButton } from './IconButton'
-export { Dialog, CancelEdit } from './Dialog'
+export { Dialog, TaskPanel, CancelEdit } from './Dialog'
 
 export function HelpDetails({ summary, children }: { summary: ReactNode; children: ReactNode }) {
   return (

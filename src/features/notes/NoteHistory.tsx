@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Note } from '../../shared/model'
 import { anchorLinks, indexNotes } from './links'
 import { restoreVersion, sameContent, saveVersion } from './history'
 import type { NotesProps } from './shared'
+import { premiseText } from './premises'
 
 type Props = Pick<NotesProps, 'edit' | 'notify'> & { note: Note; close: () => void }
 
@@ -31,7 +32,7 @@ export function NoteHistory({ note, edit, notify, close }: Props) {
     close()
   }
   return (
-    <Dialog title="笔记版本" onClose={close}>
+    <TaskPanel title="笔记版本" onClose={close}>
       <div className="row">
         <input
           data-focus
@@ -69,6 +70,7 @@ export function NoteHistory({ note, edit, notify, close }: Props) {
           </div>
           <div className="nt-revision" aria-label="版本预览">
             {selected.text || '空白笔记'}
+            {selected.premises && '\n\n' + premiseText(selected.premises)}
           </div>
           <div className="actions">
             <span className="fill muted">
@@ -80,6 +82,6 @@ export function NoteHistory({ note, edit, notify, close }: Props) {
           </div>
         </>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

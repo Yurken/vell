@@ -622,7 +622,7 @@ test('多份出处在亮暗窄窗可选段、核对和取消解关联，关联�
   const editor = page.getByRole('dialog', { name: '存为项目记忆' })
   expect(
     await editor
-      .locator('.modal')
+      .locator('.task-body')
       .first()
       .evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1)

@@ -102,11 +102,15 @@ test('左右栏图标只填充已展开的一侧，专注模式下均为空心',
   await check('right', '打开 Vell', false)
 })
 
-test('窄窗展开右栏后，切换按钮在浮层内可直接收起右栏', async ({ page }) => {
+test('窄窗展开右栏后文档仍可见，可直接收起右栏', async ({ page }) => {
   await page.setViewportSize({ width: 680, height: 630 })
   await page.goto('/')
   await button(page, '打开 Vell').click()
   await expect(button(page, '收起右栏')).toHaveCount(1)
+  const source = (await page.locator('#middle').boundingBox())!
+  const assistant = (await page.locator('#right').boundingBox())!
+  expect(source.y + source.height).toBeLessThanOrEqual(assistant.y + 1)
+  await expect(page.locator('.scrim')).toHaveCount(0)
   await page.locator('#right').getByRole('button', { name: '收起右栏' }).click()
   await expect(button(page, '打开 Vell')).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('#right')).toHaveCount(0)
@@ -141,7 +145,7 @@ test('精简侧栏保留模块与项目切换，专注模式退出后恢复', as
   await expect(page.locator('#left .nav[aria-current]')).toHaveText('笔记')
 })
 
-test('搜索弹窗将范围放在结果下方，切换范围后可直接继续输入', async ({ page }) => {
+test('展开搜索后范围位于结果下方，切换范围后可直接继续输入', async ({ page }) => {
   await page.goto('/')
   await page.locator('header.top').getByRole('button', { name: '搜索', exact: true }).click()
   const search = page.getByRole('dialog', { name: '搜索项目' })
@@ -217,7 +221,7 @@ for (const mac of [true, false]) {
     }
     const search = button(page, '搜索')
     const toolbar = page.locator('header.top')
-    await expect(search).toHaveAttribute('aria-haspopup', 'dialog')
+    await expect(search).toHaveAttribute('aria-expanded', 'false')
     await expect(search).toHaveAttribute('aria-keyshortcuts', 'Control+K Meta+K')
     await expect(page.locator('#rail, #left').getByRole('button', { name: '搜索', exact: true })).toHaveCount(
       0,
@@ -246,6 +250,7 @@ for (const mac of [true, false]) {
       await search.hover()
       await expect(page.getByRole('tooltip')).toHaveText('搜索 · 我的研究')
       await search.click()
+      await expect(search).toHaveAttribute('aria-expanded', 'true')
       await expect(page.getByRole('searchbox')).toBeFocused()
       await page.keyboard.press('Escape')
       await toggle.click()

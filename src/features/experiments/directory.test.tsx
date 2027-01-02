@@ -92,7 +92,7 @@ it('只在显式点击时打开关联目录和终端，按次读取目录日志�
     ])
     await click('logs/run.csv')
     expect(invoke.mock.calls.at(-1)).toEqual(['read_code_files', { token: 'grant', paths: ['logs/run.csv'] }])
-    expect(host.querySelector('dialog')?.textContent).toContain('synthetic')
+    expect(host.querySelector('.task-panel')?.textContent).toContain('synthetic')
     await click('取消')
     await click('代码快照')
     await click('使用关联目录')

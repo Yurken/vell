@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Trash2 } from 'lucide-react'
 import type { LineTranslation, Source } from '../../shared/model'
-import { Dialog, WarningNote } from '../../shared/ui'
+import { TaskPanel, WarningNote } from '../../shared/ui'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { useLatest } from '../../shared/useLatest'
 import { modelDestination } from '../assistant/profiles'
@@ -61,7 +61,7 @@ function Translate({
       ? '译文与选区数量或编号不符，未保存。'
       : error || (!model.settings.model ? '请先连接翻译模型。' : issue)
   return (
-    <Dialog title="原位翻译" onClose={close}>
+    <TaskPanel title="原位翻译" onClose={close}>
       <div className="row">
         <span className="fill">
           {lines.length === 1 ? '第 ' + lines[0].page + ' 页' : '已选 ' + lines.length + ' 页'}
@@ -168,7 +168,7 @@ function Translate({
           </>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -188,7 +188,7 @@ function Translations({
       a.source.start - b.source.start,
   )
   return (
-    <Dialog
+    <TaskPanel
       title="原位译文"
       onClose={close}
       actions={
@@ -268,7 +268,7 @@ function Translations({
           </div>
         ))}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -299,9 +299,9 @@ export function useLineTranslations(
       controls &&
       panel &&
       (typeof panel === 'string' ? (
-        <Dialog title="原位翻译" onClose={close}>
+        <TaskPanel title="原位翻译" onClose={close}>
           <span role="alert">{panel}</span>
-        </Dialog>
+        </TaskPanel>
       ) : Array.isArray(panel) ? (
         model && <Translate {...controls} model={model} lines={panel} />
       ) : (

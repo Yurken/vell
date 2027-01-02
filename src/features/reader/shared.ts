@@ -13,6 +13,7 @@ export interface ReaderProps {
   studyPage?: number
   studyUsage?: (record: StudyRecord) => number
   matrixAction?: (source: Source, text: string) => ReactNode
+  premiseAction?: (source: Source, close: () => void) => ReactNode
   studyAction?: (record: StudyRecord, page: number | undefined, close: () => void) => ReactNode
   consumedStudy?: () => void
   figureModel?: import('./guide/request').FigureModel

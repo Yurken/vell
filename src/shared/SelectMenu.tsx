@@ -37,6 +37,7 @@ export function SelectMenu({ owner = document }: { owner?: Document }) {
       return !target.multiple && target.size <= 1 && !target.matches(':disabled') ? target : null
     }
     let open: Menu | undefined
+    let anchorRect: DOMRect | undefined
     let prefix = ''
     let typed = 0
     let observer: MutationObserver | undefined
@@ -61,6 +62,7 @@ export function SelectMenu({ owner = document }: { owner?: Document }) {
       const options = optionsFor(field)
       if (!options.length) return
       field.focus({ preventScroll: true })
+      anchorRect = field.getBoundingClientRect()
       field.setAttribute('aria-expanded', 'true')
       field.setAttribute('aria-controls', menuId)
       const selected = options.findIndex((row) => row.option.selected && !row.disabled)
@@ -154,7 +156,11 @@ export function SelectMenu({ owner = document }: { owner?: Document }) {
       )
     }
     function scroll(e: Event) {
-      if (!inside(e.target)) close()
+      if (!open || inside(e.target)) return
+      // Tabbing into a scrolled form can deliver the focus scroll after
+      // the keyboard has already opened the list at its new position.
+      const rect = open.field.getBoundingClientRect()
+      if (rect.top !== anchorRect?.top || rect.left !== anchorRect?.left) close()
     }
     function blur(e: FocusEvent) {
       if (e.target === open?.field || e.target === view) close()
@@ -190,7 +196,7 @@ export function SelectMenu({ owner = document }: { owner?: Document }) {
     const up = below < panel.offsetHeight && above > below
     panel.style.maxHeight = Math.min(320, up ? above : below) + 'px'
     panel.style.top = (up ? rect.top - panel.offsetHeight - 4 : rect.bottom + 4) + 'px'
-    const edge = anchor.closest('dialog[open]')?.getBoundingClientRect().right ?? innerWidth
+    const edge = anchor.closest('dialog[open], .task-panel')?.getBoundingClientRect().right ?? innerWidth
     const left = rect.left + panel.offsetWidth > edge - 8 ? rect.right - panel.offsetWidth : rect.left
     panel.style.left = Math.max(8, Math.min(left, innerWidth - panel.offsetWidth - 8)) + 'px'
   }, [anchor])

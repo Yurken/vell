@@ -1,3 +1,4 @@
+import { guardDraftNavigation } from '../../shared/useDialogDraft'
 import { useLayoutEffect } from 'react'
 import { createProject, type Place, type Project } from '../../shared/model'
 import { workspaceStore as store } from './useWorkspace'
@@ -23,7 +24,7 @@ export function useProjectSwitch(
   }, [project, resume])
 
   function activate(id: string, restore = false) {
-    if (blocked) return
+    if (blocked || guardDraftNavigation()) return
     const data = store.get().data
     const target = data?.projects.find((p) => p.id === id)
     if (!target || data?.active !== project.id) return notify('项目已变更，请重新选择。')
@@ -41,7 +42,7 @@ export function useProjectSwitch(
     close()
   }
   function create(name: string) {
-    if (blocked || !name.trim() || store.get().data?.active !== project.id) return
+    if (blocked || guardDraftNavigation() || !name.trim() || store.get().data?.active !== project.id) return
     store.edit((w) => {
       const next = createProject(name.trim())
       w.projects.unshift(next)

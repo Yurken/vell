@@ -113,7 +113,7 @@ test('重名笔记由用户选定，跨重启保留关联并仅将选中资料�
   ])
   await links(page).getByText('混合检索 · 2').click()
   await page
-    .getByRole('dialog', { name: '选择同名笔记' })
+    .getByRole('region', { name: '选择同名笔记' })
     .getByText(/版本二/)
     .click()
   await expectNote(page, /版本二/)
@@ -140,7 +140,7 @@ test('从编辑器插入链接，普通无来源笔记可用于文稿或直接�
   await noteInput(page).press('ControlOrMeta+a')
   await noteInput(page).press('ArrowRight')
   await button(page, '插入笔记链接').click()
-  await page.getByRole('dialog', { name: '插入笔记链接' }).getByText('附录', { exact: true }).click()
+  await page.getByRole('region', { name: '插入笔记链接' }).getByText('附录', { exact: true }).click()
   await expectNote(page, /正文\[\[附录\]\]/)
   await links(page).getByText('附录').click()
   await expectNote(page, '独立正文')

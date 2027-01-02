@@ -67,7 +67,7 @@ test('双页按组跳转，目录、缩略图、查找和右页引文准确定�
   await button(page, '转到第 7 页').click()
   await words(page).selectText()
   await expect(number(page)).toHaveValue('8')
-  await page.locator('.rd-popup').getByText('用于文稿').click()
+  await page.locator('.rd-selection').getByText('用于文稿').click()
   await expect(page.getByLabel('段落预览')).toHaveValue(quote)
   await button(page, '插入段落与引用').click()
   const cite = page.locator('.paragraph .cite')

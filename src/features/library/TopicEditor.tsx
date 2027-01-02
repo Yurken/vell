@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import { Dialog, CancelEdit, IconButton } from '../../shared/ui'
+import { Dialog, TaskPanel, CancelEdit, IconButton } from '../../shared/ui'
 import type { EditProject } from '../../shared/model'
 import { removeTopic, saveTopic, type Topic, type TopicIndex } from './topics'
 type Props = { index: TopicIndex; edit: EditProject; close: () => void }
@@ -56,7 +56,7 @@ export function TopicEditor({
     )
   }
   return (
-    <Dialog draft={{ name, parentId }} title={topic ? '编辑主题' : '新建主题'} onClose={close}>
+    <TaskPanel draft={{ name, parentId }} title={topic ? '编辑主题' : '新建主题'} onClose={close}>
       <label>
         主题名称
         <input
@@ -107,6 +107,6 @@ export function TopicEditor({
           保存主题
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

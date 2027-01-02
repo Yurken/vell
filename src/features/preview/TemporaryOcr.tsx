@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { AreaPreview } from '../reader/AreaPreview'
 import { OcrPanel } from '../reader/OcrPanel'
 import type { TextMap } from '../reader/shared'
@@ -18,7 +18,7 @@ type Props = {
 export function TemporaryOcr({ source, pdf, map, add, close }: Props) {
   const [text, set] = useState<string>()
   return (
-    <Dialog title="框选识字" draft={{ text }} onClose={close}>
+    <TaskPanel title="框选识字" draft={{ text }} onClose={close}>
       {map && source.rect && <AreaPreview map={map} area={source.rect} />}
       <OcrPanel
         image={{ pdf, source }}
@@ -30,6 +30,6 @@ export function TemporaryOcr({ source, pdf, map, add, close }: Props) {
           close()
         }}
       />
-    </Dialog>
+    </TaskPanel>
   )
 }

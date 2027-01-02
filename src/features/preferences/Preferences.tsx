@@ -2,7 +2,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { McpSettings } from '../mcp/McpSettings'
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { Dialog, HelpDetails } from '../../shared/ui'
+import { TaskPanel, HelpDetails } from '../../shared/ui'
 import { currentProject, type Workspace, type EditWorkspace, type Tab } from '../../shared/model'
 import { confirmPanel, useRightAssistant, type Mode } from '../codex/session'
 import { pages } from './navigation'
@@ -39,7 +39,7 @@ export function Preferences({ initial, busy, workspace, update, onClose, configu
     })
   }
   return (
-    <Dialog title="设置" onClose={() => !installing && onClose()}>
+    <TaskPanel placement="wide" title="设置" onClose={() => !installing && onClose()}>
       <div className="segments wrap">
         {tabs
           .filter((name) => name !== 'MCP' || isTauri())
@@ -203,6 +203,6 @@ export function Preferences({ initial, busy, workspace, update, onClose, configu
         {tab === 'MCP' && <McpSettings workspace={workspace} />}
         {tab === '关于' && <Diagnostics workspace={workspace} busy={busy || !!right.port} />}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

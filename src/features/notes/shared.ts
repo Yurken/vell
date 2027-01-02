@@ -3,6 +3,7 @@ import type { Hit } from '../workspace/shared'
 import type { Insert } from '../writing/shared'
 import { noteTitle } from './markdown'
 import { keyOf, type NoteIndex } from './links'
+import { noteContext, premiseSources, premiseText } from './premises'
 export { noteTitle, previewBlocks } from './markdown'
 
 export type NoteAction = (action: 'history' | 'map' | 'delete' | 'duplicate' | 'source', note: Note) => void
@@ -21,7 +22,7 @@ export interface NotesProps {
   pick: (hit: Hit) => void
 }
 
-import { referenceText } from '../web/address'
+import { publicAddress, referenceText } from '../web/address'
 export function searchNotes(notes: Note[], papers: Paper[], query: string, index?: NoteIndex) {
   if (index && query.startsWith('#') && index.tagCounts.has(keyOf(query.slice(1)))) {
     return notes.filter((n) => index.parsed.get(n.id)?.tags.has(keyOf(query.slice(1))))
@@ -40,6 +41,7 @@ export function searchNotes(notes: Note[], papers: Paper[], query: string, index
         note.web?.url,
         note.web?.quote,
         source?.quote,
+        premiseText(note.premises),
         source ? titles.get(source.paperId) : '',
       ].join('\n'),
     )
@@ -49,6 +51,14 @@ export function searchNotes(notes: Note[], papers: Paper[], query: string, index
         : text.includes(word),
     )
   })
+}
+
+function quoteBlock(text: string) {
+  return text
+    .trim()
+    .split(/\r\n?|\n/)
+    .map((line) => '> ' + line)
+    .join('\n')
 }
 
 export function noteMarkdown(note: Note, papers: Paper[]) {
@@ -68,11 +78,20 @@ export function noteMarkdown(note: Note, papers: Paper[]) {
   ]
     .filter(Boolean)
     .join(' · ')
-  const original = source.quote
-    .trim()
-    .split(/\r\n?|\n/)
-    .map((line) => '> ' + line)
-    .join('\n')
+  const original = quoteBlock(source.quote)
+  if (note.premises?.length) {
+    const sections = note.premises.map(({ source: s, scope }, i) =>
+      [
+        '**前提 ' + (i + 1) + '** · 第 ' + s.page + ' 页',
+        quoteBlock(s.quote),
+        scope && '适用范围（笔记） · ' + scope,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    )
+    const body = text.trim() && text.trim() !== source.quote ? [text, '---'] : []
+    return [...body, '**主张原文** · ' + citation, original, ...sections].join('\n\n') + '\n'
+  }
   const rect = !source.textRegion && source.rect
   const region = rect
     ? '框选区域（左、上、宽、高） · ' +
@@ -81,13 +100,24 @@ export function noteMarkdown(note: Note, papers: Paper[]) {
   return [text, '---', '来源　' + citation, region || original].join('\n\n') + '\n'
 }
 
+export function sharedNoteMarkdown(note: Note, papers: Paper[]) {
+  const web = note.web && { ...note.web, url: publicAddress(note.web.url) }
+  return noteMarkdown({ ...note, web }, papers)
+}
+
+export function noteMaterial(note: Note) {
+  const text = noteContext(note).trim() || note.source?.quote
+  const extraSources = premiseSources(note)
+  return { text, source: note.source, web: note.web, ...(extraSources && { extraSources }) }
+}
+
 export function toAssistant(notes: Note[]) {
   const materials = notes.flatMap((note) => {
-    const text = note.text.trim() || note.source?.quote
+    const { text, ...links } = noteMaterial(note)
     if (!text) return []
     const title = noteTitle(note)
     const short = title.length > 48 ? title.slice(0, 48).replace(/[\uD800-\uDBFF]$/, '') + '…' : title
-    return [{ label: '笔记 · ' + short, text, source: note.source, web: note.web }]
+    return [{ label: '笔记 · ' + short, text, ...links }]
   })
   return {
     prompt:

@@ -3,6 +3,7 @@ import {
   assistantMemories,
   str,
   noteFields,
+  validNotePremises,
   bool,
   number,
   page,
@@ -97,7 +98,7 @@ const noteVersion = shape(
   { id: str, created: number, text: str },
   { annotation: annotationLink, label: str, automatic: bool, wikiTargets, ambiguousLinks: strList },
 )
-const note = shape(
+const noteRecord = shape(
   { modified: number, id: str, text: str },
   {
     ...noteFields,
@@ -110,6 +111,7 @@ const note = shape(
     ambiguousLinks: strList,
   },
 )
+const note: Guard = (value) => noteRecord(value) && validNotePremises(value)
 const run = shape(
   { created: number },
   {

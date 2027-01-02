@@ -90,7 +90,7 @@ test('补配 PDF 后从两条已核对结论写入带原文的综述，可一次
   await num.fill('7')
   await num.press('Enter')
   await reader.locator('.rd-text span').filter({ hasText: quote }).selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await openComparison(page)
   for (const [field, text] of [
     ['方法', '先明确时间范围。'],

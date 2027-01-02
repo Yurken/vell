@@ -63,6 +63,15 @@ function links(p: Project): PanelContent {
       detail: ['第 ' + source.page + ' 页', shortTopic(source.quote)].filter(Boolean).join(' · '),
       target: { source },
     })
+  if (paper)
+    for (const [i, { source, scope }] of (note.premises ?? []).entries())
+      rows.push({
+        id: 'premise:' + note.id + ':' + i,
+        group: '前提',
+        title: '第 ' + source.page + ' 页 · ' + shortTopic(source.quote),
+        detail: scope,
+        target: { source },
+      })
 
   function addNote(other: Note, group: string) {
     const title = shortTopic(noteTitle(other))

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import type { Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Hit } from '../workspace/shared'
 import { readerReferences, referencePages } from './references'
 import './links.css'
@@ -70,7 +70,7 @@ export function ReaderLinks({ project, paperId, page, count, pick, close }: Prop
   const [whole, setWhole] = useState(!here.length && !!all.length)
   const rows = whole ? all : here
   return (
-    <Dialog title="引用位置" onClose={close}>
+    <TaskPanel title="引用位置" onClose={close}>
       <div className="segments rd-reference-scope" role="group" aria-label="引用范围">
         <button aria-pressed={!whole} onClick={() => setWhole(false)}>
           当前页 · {here.length}
@@ -92,6 +92,6 @@ export function ReaderLinks({ project, paperId, page, count, pick, close }: Prop
       ) : (
         <div className="empty">{all.length ? '本页暂无引用' : '本篇暂无引用'}</div>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

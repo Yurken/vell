@@ -107,9 +107,14 @@ function useBookScroll(
     if (restore !== undefined) {
       host.scrollTop = scrollTarget(book, page, restore, top, host.clientHeight)
     } else if (prev && (prev.book !== book || height !== prev.height)) {
-      const point = anchor.current ?? { x: host.clientWidth / 2, y: readingLine(host.clientHeight) }
+      // A task can change the width or the height of the reader. Keep the
+      // previous reading line in view and don't scroll a clamped first page
+      // down when the task closes and the page grows back to full width.
+      const previousHeight = prev.height + host.clientHeight - height
+      const point = anchor.current ?? { x: host.clientWidth / 2, y: readingLine(previousHeight) }
       const fixed = scalePoint(prev.book, book, prev.x + point.x - prev.left, prev.y + point.y - prev.top)
-      host.scrollTop = top + fixed.y - point.y
+      const line = anchor.current?.y ?? readingLine(host.clientHeight)
+      host.scrollTop = !anchor.current && prev.y === 0 ? 0 : top + fixed.y - line
       host.scrollLeft = left + fixed.x - point.x
     }
     const zoomed = !!anchor.current

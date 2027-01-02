@@ -1,5 +1,5 @@
 import type { Draft, Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { size } from '../backup/backupSummary'
 import { useManuscriptCopy, type CopyPicker } from './useManuscriptCopy'
 import '../backup/backup.css'
@@ -62,7 +62,7 @@ type Props = { project: Project; draft: Draft; back: () => void; done: () => voi
 export function ManuscriptCopyDialog({ project, draft, back, done }: Props) {
   const { scope, pdfs, runs, error, busy, submit } = useManuscriptCopy(project, draft, done)
   return (
-    <Dialog
+    <TaskPanel
       title="可编辑文稿"
       onClose={() => {
         if (!busy) back()
@@ -106,6 +106,6 @@ export function ManuscriptCopyDialog({ project, draft, back, done }: Props) {
           {busy ? '正在打包…' : '保存副本'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

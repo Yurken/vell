@@ -50,7 +50,7 @@ test('空日程、逾期和临近，本地日期切换后仍可定位计划并�
   await expect(rows(page).nth(1)).toContainText('今天')
   await dialog.screenshot({ path: test.info().outputPath('agenda-narrow.png') })
   expect(
-    await dialog.locator('.modal').evaluate((el) => el.scrollWidth - el.clientWidth),
+    await dialog.locator('.task-body').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1)
   await button(dialog, '逾期').click()
   await expect(rows(page)).toHaveCount(1)

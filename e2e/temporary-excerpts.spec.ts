@@ -56,7 +56,7 @@ async function start(page: Page, model = false) {
     d,
     select: async (name: string) => {
       await words.selectText()
-      await button(d.locator('.rd-popup'), name).click()
+      await button(d.locator('.rd-selection'), name).click()
     },
   }
 }

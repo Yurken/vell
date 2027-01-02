@@ -99,7 +99,7 @@ fn release_info(
             .map(|asset| asset.size)
     };
     let installers: &[&str] = match target {
-        ("macos", "aarch64") => &["macOS-arm64.zip"],
+        ("macos", "aarch64") => &["macOS-arm64.dmg"],
         ("windows", "x86_64") => &[
             "Windows-x64-compact-setup.exe",
             "Windows-x64-offline-setup.exe",

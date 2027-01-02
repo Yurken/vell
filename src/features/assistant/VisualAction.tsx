@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Network, Workflow } from 'lucide-react'
 import type { EditProject, Message, Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { runMindDrawing } from '../mindmap/mindDrawing'
 import { orderedMindNodes } from '../mindmap/maps'
 import { DiagramSvg } from '../plots/DiagramSvg'
@@ -103,7 +103,7 @@ export default function VisualAction({ proposal, message, project, edit, pick }:
         <span className="muted">{action}</span>
       </button>
       {preview && (
-        <Dialog title={'预览' + label} onClose={() => show(undefined)}>
+        <TaskPanel placement="wide" title={'预览' + label} onClose={() => show(undefined)}>
           <div
             className="scroller visual-preview"
             role="region"
@@ -151,7 +151,7 @@ export default function VisualAction({ proposal, message, project, edit, pick }:
               {diagram ? '新建画布并打开' : '新建导图并打开'}
             </button>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

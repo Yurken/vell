@@ -5,7 +5,7 @@ import type { Project, Place } from '../../shared/model'
 import type { Hit } from './shared'
 import { TabIcon } from './Navigation'
 import { recentPlaces, pendingChecks } from './recentWork'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import './continuation.css'
 
 export type ContinueProps = {
@@ -65,7 +65,7 @@ export function Continuation({ project, pick, resume, choose }: ContinueProps) {
         </div>
       ))}
       {open && (
-        <Dialog title="待核对" onClose={close}>
+        <TaskPanel title="待核对" onClose={close}>
           <input
             className="field"
             type="search"
@@ -92,7 +92,7 @@ export function Continuation({ project, pick, resume, choose }: ContinueProps) {
             ))}
             {!matches.length && <p className="muted">没有匹配项</p>}
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

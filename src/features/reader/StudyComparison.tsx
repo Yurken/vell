@@ -4,7 +4,7 @@ import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { Workflow, ChevronLeft, ChevronRight, Trash2, List } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { StudyRecord, StudyTarget } from '../../shared/model'
-import { Dialog, IconButton } from '../../shared/ui'
+import { Dialog, TaskPanel, IconButton } from '../../shared/ui'
 import { StudyOriginal } from './StudyOriginal'
 import { endPage, nextStudy, rangeLabel, studySections, studySource, taskLabel } from './studyRecords'
 import type { ReaderProps } from './shared'
@@ -83,7 +83,7 @@ export function StudyComparison({
     action(source, result)
   }
   return (
-    <Dialog title="研读对照" onClose={close}>
+    <TaskPanel placement="wide" title="研读对照" onClose={close}>
       <div className="rd-study-comparison" data-original={original}>
         <div className="row wrap rd-study-navigation">
           <IconButton label="研读记录" onClick={browse}>
@@ -213,6 +213,6 @@ export function StudyComparison({
           </div>
         </Dialog>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

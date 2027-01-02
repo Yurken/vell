@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { HistoricalReviewRound, EditProject, Submission } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { bringReview, findReviews } from './reviewHistory'
 
 const verdicts = new Map([
@@ -68,7 +68,7 @@ export default function ReviewHistoryDialog({ submission, edit, rounds, original
     else fail(true)
   }
   return (
-    <Dialog title="历史审稿" onClose={close}>
+    <TaskPanel title="历史审稿" onClose={close}>
       <div className="stack sub-copy">
         <div className="hint">旧库未区分模拟审稿与正式审稿，原记录只读。</div>
         <input
@@ -150,6 +150,6 @@ export default function ReviewHistoryDialog({ submission, edit, rounds, original
           </div>
         )}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

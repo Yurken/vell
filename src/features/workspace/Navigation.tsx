@@ -155,6 +155,7 @@ export function WorkspaceToolbar({
   tools,
   openLeft,
   openSearch,
+  searching,
   focus,
   toggleFocus,
   rightToggle,
@@ -165,6 +166,7 @@ export function WorkspaceToolbar({
   nav: ReturnType<typeof useNavigation> & { searchReturn?: SearchReturn; checkReturn?: CheckReturn }
   tools: ToolAccess
   openLeft?: () => void
+  searching: boolean
   openSearch: () => void
   rightToggle: ReactNode
   focus: boolean
@@ -201,7 +203,7 @@ export function WorkspaceToolbar({
         className="workspace-search"
         label="搜索"
         title={'搜索 · ' + displayName}
-        aria-haspopup="dialog"
+        aria-expanded={searching}
         aria-keyshortcuts="Control+K Meta+K"
         onClick={openSearch}
       >

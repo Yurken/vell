@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Paper } from '../../shared/model'
 import { paperImpact, removePaper, restorePaper } from './removal'
 import { keys, groupExcerpts, type LibraryProps } from './shared'
@@ -41,7 +41,7 @@ export function ConfirmRemoval({
     notify(removed ? '文献已从当前项目移除' : '文献已变更，请重新选择')
   }
   return (
-    <Dialog title="从项目移除文献？" onClose={back}>
+    <TaskPanel title="从项目移除文献？" onClose={back}>
       <div>
         <strong className="lib-title">{paper.title}</strong>
         <p className="lib-meta">{[paper.fileName, details(paper)].join(' · ')}</p>
@@ -84,7 +84,7 @@ export function ConfirmRemoval({
           确认移除
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }
 
@@ -112,7 +112,7 @@ export function RemovedPapers({ project, edit, notify, close }: Props) {
   }
   const topics = new Set(project.topics?.map((t) => t.id))
   return (
-    <Dialog title="已移除文献" onClose={close}>
+    <TaskPanel title="已移除文献" onClose={close}>
       <input
         className="field"
         type="search"
@@ -145,6 +145,6 @@ export function RemovedPapers({ project, edit, notify, close }: Props) {
         })}
         {!rows.length && <p className="empty">未找到文献</p>}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

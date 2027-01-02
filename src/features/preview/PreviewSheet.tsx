@@ -39,7 +39,7 @@ export function PreviewSheet({
   const { current, pane } = spread
   const find = usePdfFind(pdf, page, setPage)
   const { marks } = useReaderHighlights(spread, { paperId, focus }, find)
-  const { popup, clearSelection } = useTextSelection(paperId, spread.maps, spread.activate)
+  const { selected, clearSelection } = useTextSelection(paperId, spread.maps, spread.activate)
   function move(page: number) {
     locate(undefined)
     if (Number.isInteger(page)) setPage(clamp(page, 1, pdf.numPages))
@@ -82,15 +82,14 @@ export function PreviewSheet({
               : undefined
           }
         />
-        {popup && !saving && !drawing && (
+        {selected && !saving && !drawing && (
           <div
-            className="rd-popup"
+            className="rd-selection"
             role="group"
             aria-label="选区操作"
             onMouseDown={(e) => e.preventDefault()}
-            style={{ left: popup.x, top: popup.y }}
           >
-            {popup.sources.every((source) =>
+            {selected.sources.every((source) =>
               items.some((item) => excerptKey(item) === excerptKey({ source })),
             ) ? (
               <button
@@ -104,17 +103,17 @@ export function PreviewSheet({
             ) : (
               <button
                 onClick={() => {
-                  for (const source of popup.sources) add({ source })
+                  for (const source of selected.sources) add({ source })
                   clearSelection()
                 }}
               >
-                {popup.sources.length > 1 ? '按页摘录' : '摘录'}
+                {selected.sources.length > 1 ? '按页摘录' : '摘录'}
               </button>
             )}
-            {popup.sources.length === 1 && (
+            {selected.sources.length === 1 && (
               <button
                 onClick={() => {
-                  translate(popup.source)
+                  translate(selected.source)
                   clearSelection()
                 }}
               >

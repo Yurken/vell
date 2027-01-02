@@ -1,4 +1,4 @@
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, Dialog, TaskPanel } from '../../shared/ui'
 import { useTextTool, type TextProps } from './useTextTool'
 import './textTool.css'
 
@@ -13,7 +13,7 @@ export default function TextTool(props: TextProps) {
     grouped.set(choice.group, group)
   }
   return (
-    <Dialog
+    <TaskPanel
       title={translation ? '学术翻译' : 'Markdown 整理'}
       onClose={close}
       draft={t.dirty ? { text: t.text } : ''}
@@ -117,6 +117,6 @@ export default function TextTool(props: TextProps) {
           </div>
         </Dialog>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { Project, Message } from '../../shared/model'
 import type { AnswerEvidence } from '../writing/answerEvidence'
 import { useAnswerEvidence } from './useAnswerEvidence'
@@ -10,7 +10,7 @@ export default function EvidencePicker({ project, message, close, accept }: Prop
   const papers = message.materialSources ?? (message.source ? [message.source] : [])
   const pages = message.webChoices ?? (message.web ? [message.web] : [])
   return (
-    <Dialog title="选择出处" onClose={close}>
+    <TaskPanel title="选择出处" onClose={close}>
       <div className="scroller results stack answer-evidence">
         <label className="row">
           <input type="radio" name="attribution" checked={!s.count} onChange={s.none} />
@@ -78,6 +78,6 @@ export default function EvidencePicker({ project, message, close, accept }: Prop
           确认选择
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

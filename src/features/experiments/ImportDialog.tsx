@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { SheetColumns, SheetRow } from './SheetFields'
 import { scopes, useSheetReview, type ImportProps } from './useSheetReview'
 import type { RunInput } from './shared'
@@ -38,7 +38,7 @@ export function ImportDialog(props: ImportProps) {
     applied,
   } = state
   return (
-    <Dialog title="导入实验记录" onClose={onClose}>
+    <TaskPanel placement="wide" title="导入实验记录" onClose={onClose}>
       <div className="stack exp-sheet">
         <div className="row">
           <span className="fill cut" title={sheet.filename}>
@@ -161,6 +161,6 @@ export function ImportDialog(props: ImportProps) {
       {review && (
         <SheetRow sheet={sheet} roles={roles} row={review} close={() => setReview(undefined)} fix={correct} />
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

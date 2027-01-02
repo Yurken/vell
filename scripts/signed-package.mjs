@@ -78,7 +78,7 @@ function build() {
       'build',
       '--ci',
       '--bundles',
-      plan.format,
+      plan.format === 'app' ? 'app,dmg' : plan.format,
       '--config',
       JSON.stringify({ bundle: plan.bundle }),
       '--',
@@ -86,7 +86,15 @@ function build() {
     ],
     { cwd: root, stdio: 'inherit', env: { ...process.env, CARGO_TARGET_DIR: target } },
   )
-  const artifact = verify(join(target, 'release', 'bundle'), plan)
+  const bundle = join(target, 'release', 'bundle')
+  const artifact = verify(bundle, plan)
   console.log('Verified local signature on ' + artifact)
+  if (plan.format === 'app') {
+    const prefix = join(target, 'Vell')
+    execFileSync('/bin/bash', [join(root, 'scripts/package-macos.sh'), bundle, prefix], {
+      stdio: 'inherit',
+    })
+    console.log('Verified macOS installer at ' + prefix + '.dmg')
+  }
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) build()

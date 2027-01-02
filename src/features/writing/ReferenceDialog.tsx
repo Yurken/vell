@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { DraftReferenceProps } from './EditDraftReference'
-import { CancelEdit, Dialog } from '../../shared/Dialog'
+import { CancelEdit, TaskPanel } from '../../shared/Dialog'
 import { BibliographicFields } from '../library/BibliographicFields'
 import { MetadataChoices } from '../library/MetadataChoices'
 import { Recognition } from '../library/RecognizeMetadata'
@@ -23,7 +23,7 @@ function ReferenceDialog({ project, draft, base, close, onSaved, editLibrary }: 
   const paper = base.live && project.papers.find((p) => p.id === base.reference.id)
   return (
     <>
-      <Dialog title="本稿书目" draft={form} baseline={initial} onClose={close}>
+      <TaskPanel title="本稿书目" draft={form} baseline={initial} onClose={close}>
         <form
           className="stack"
           onSubmit={(e) => {
@@ -71,9 +71,9 @@ function ReferenceDialog({ project, draft, base, close, onSaved, editLibrary }: 
             </button>
           </div>
         </form>
-      </Dialog>
+      </TaskPanel>
       {mode === 'library' && (
-        <Dialog title="对照文献库" onClose={back}>
+        <TaskPanel title="对照文献库" onClose={back}>
           <MetadataChoices
             items={proposals}
             form={form}
@@ -83,7 +83,7 @@ function ReferenceDialog({ project, draft, base, close, onSaved, editLibrary }: 
             }}
             close={back}
           />
-        </Dialog>
+        </TaskPanel>
       )}
       {mode === 'pdf' && paper && (
         <Recognition
@@ -105,9 +105,9 @@ export default function OpenReference(props: DraftReferenceProps & { close: () =
   const [base] = useState(() => draftReference(props.project, props.draft, props.source.paperId))
   if (!base)
     return (
-      <Dialog title="本稿书目" onClose={props.close}>
+      <TaskPanel title="本稿书目" onClose={props.close}>
         <span role="alert">文稿或书目已变更，请重新核对。</span>
-      </Dialog>
+      </TaskPanel>
     )
   return <ReferenceDialog {...props} base={base} />
 }

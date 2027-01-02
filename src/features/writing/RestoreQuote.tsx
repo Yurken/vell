@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import type { Project, Draft, Block, Paper, Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { quoteRepairTarget, quoteSlot } from './quoteRepair'
 
 const RestoreQuotePage = lazy(() => import('./RestoreQuotePage'))
@@ -42,7 +42,7 @@ export function RestoreQuote({ project, draft, blockId, block, source, onSaved }
         补选原句
       </button>
       {opened && (
-        <Dialog title="补选原句" onClose={close}>
+        <TaskPanel title="补选原句" onClose={close}>
           <div className="row">
             <strong className="fill cut" title={opened.target.title}>
               {opened.target.title}
@@ -58,7 +58,7 @@ export function RestoreQuote({ project, draft, blockId, block, source, onSaved }
               }}
             />
           </Suspense>
-        </Dialog>
+        </TaskPanel>
       )}
     </>
   )

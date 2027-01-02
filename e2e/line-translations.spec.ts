@@ -137,7 +137,7 @@ test('跨行原位翻译不移动任一栏，按住临时查看，切换、删�
   await page.screenshot({ path: info.outputPath('swapped.png'), clip: { ...before.at(-1)!, height: 320 } })
   await first.selectText()
   await expect(rows.first()).toBeHidden()
-  await expect(page.locator('.rd-popup')).toBeVisible()
+  await expect(page.locator('.rd-selection')).toBeVisible()
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(left[0])
   await page.keyboard.press('Escape')
   await expect(rows.first()).toBeVisible()
@@ -269,7 +269,7 @@ test('行内短语跟随起点，长译文可查看全文，检索和跨行选�
     window.getSelection()!.addRange(range)
     return target
   }, split)
-  await page.locator('.rd-popup').getByText('原位翻译').click()
+  await page.locator('.rd-selection').getByText('原位翻译').click()
   await expect(page.locator('.rd-line-preview')).toHaveText('independent')
   await host(page, '独立')
   await button(page, '确认翻译').click()

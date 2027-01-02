@@ -205,7 +205,7 @@ test('研读对照只允许关联 PDF 原句，取消发现或切换项目不会
   const study = modal(page, '研读对照')
   await expect(words(study)).toBeVisible()
   await study.locator('.rd-study-body').selectText()
-  await expect(study.locator('.rd-popup')).toHaveCount(0)
+  await expect(study.locator('.rd-selection')).toHaveCount(0)
   await evidence(page, study)
   await link(page, '支持')
   await expect(detail(page).locator('.cite')).toHaveAttribute('title', /按需询问时间范围或筛选标准/)

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Source } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { Dialog, TaskPanel } from '../../shared/ui'
 import { excerptKey, excerptText, type Excerpt } from './excerpts'
 
 type Props = {
@@ -21,7 +21,7 @@ export function ExcerptReview({ destination, items, back, locate, retain, select
     if (!blocked && destination) retain(checked)
   }
   return (
-    <Dialog title="临时摘录" onClose={back}>
+    <TaskPanel title="临时摘录" onClose={back}>
       <div className="row">
         <label className="row">
           <input
@@ -104,6 +104,6 @@ export function ExcerptReview({ destination, items, back, locate, retain, select
           </div>
         </Dialog>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

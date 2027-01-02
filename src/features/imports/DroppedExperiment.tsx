@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Project, EditProject } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { RecordDialog } from '../experiments/RunDialogs'
 import { ImportDialog } from '../experiments/ImportDialog'
 import { useLogImport } from '../experiments/useLogImport'
@@ -35,7 +35,7 @@ export function DroppedExperiment({ file, project, edit, close, notify }: Props)
     return <RecordDialog project={project} record={record} onClose={cancel} onSave={(row) => save([row])} />
   if (sheet) return <ImportDialog runs={project.runs} sheet={sheet} onClose={cancel} onSave={save} />
   return (
-    <Dialog title="导入实验记录" onClose={cancel}>
+    <TaskPanel title="导入实验记录" onClose={cancel}>
       {problem ? (
         <>
           <span role="alert">{problem.message}</span>
@@ -51,6 +51,6 @@ export function DroppedExperiment({ file, project, edit, close, notify }: Props)
       ) : (
         <span className="muted">正在读取…</span>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

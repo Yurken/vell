@@ -5,6 +5,7 @@ import { localSearchModel, localSearchRequests } from './localSearchModel'
 import { fillNote } from './noteEditor'
 import { openModelSettings } from './openModelSettings'
 import { metadataPaper } from './metadataPaper'
+import { textPaper } from './textPaper'
 import { linkManuscript, selectedCitation } from './texPaperLinks'
 import { texHost } from './texHost'
 import { diagramReference } from './diagramReference'
@@ -348,6 +349,25 @@ async function bridge(page: Page) {
                 : '未找到导图'
             }
             const focus = request.workspace?.focus
+            if (request.actionTools && focus && request.prompt === '核对定理前提') {
+              const list = await tool('list_actions', { query: '定理前提' })
+              const name = list.result.actions?.find(([id]) => id === 'vell_set_note_premise')?.[0]
+              if (!name) throw Error('未找到前提操作')
+              const paperId = 'paper:' + focus.paper
+              const original = await tool('read_paper', { id: paperId, page: 1 })
+              const notes = await tool('run_action', { name: 'vell_list_notes', args: {} })
+              const noteId = notes.result.items?.[0]?.id
+              const args = { noteId, action: 'add', source: { paperId, page: 1, quote: original.result.text?.trim() } }
+              if ((await tool('run_action', { name, args: { ...args, projectId: 'other' } })).ok)
+                throw Error('未拒绝跨项目写入')
+              const saved = await tool('run_action', { name, args })
+              if (saved.result.status === 'cancelled') text = '取消关联'
+              else if (saved.result.status === 'saved' && saved.result.noteId === noteId) {
+                const md = await tool('run_action', { name: 'vell_export_note', args: { noteId } })
+                if (md.result.text?.match(/第 2 页[^]*All norms[^]*第 1 页[^]*finite dimensional/))
+                  text = '已核对定理与前提的页码'
+              }
+            }
             if (request.actionTools && focus && request.prompt === '在第一行下翻译原文') {
               const list = await tool('list_actions', { query: '原位翻译' })
               const name = list.result.actions?.find(([id]) => id === 'vell_save_line_translation')?.[0]
@@ -1241,6 +1261,29 @@ test('窄窗暗色下可拒绝读取，切换项目不沿用文件夹，返回�
   await expect(button(page, '关联项目文件夹')).toBeVisible()
 })
 
+test('助手发现关联前提，按页核对并接续读取 Markdown，拒绝越权并尊重取消', async ({ page }) => {
+  await setup(page)
+  const file = textPaper('Norms.pdf', [['Let V be finite dimensional.'], ['All norms on V are equivalent.']])
+  await page.locator('input[type=file][accept*="pdf" i]').setInputFiles(file)
+  await page.locator('.rd-pagenum').fill('2')
+  await page.locator('.rd-pagenum').press('Enter')
+  await page.locator('.rd-text span').filter({ hasText: 'All norms' }).selectText()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
+  await page.locator('#right').getByRole('button', { name: 'Vell', exact: true }).click()
+  await bridge(page)
+  const review = page.getByRole('dialog', { name: '管理笔记前提' })
+  await send(page, '核对定理前提')
+  await expect(review).toContainText('finite dimensional')
+  await review.getByText('取消', { exact: true }).click()
+  await expect(page.locator('.exchange').last()).toContainText('取消关联')
+  await send(page, '核对定理前提')
+  await review.getByRole('button', { name: '关联前提' }).click()
+  await expect(page.locator('.exchange').last()).toContainText('已核对定理与前提的页码')
+  const { results } = await trace(page)
+  expect(results.filter((r) => !r.ok)).toHaveLength(2)
+  expect(results.at(-2)?.result).toMatchObject({ status: 'saved', noteId: 'note:1', page: 1 })
+})
+
 test('助手发现原位翻译、核对原文和写入结果，在同一轮用译文编号继续操作并尊重取消', async ({ page }) => {
   await setup(page)
   await page.locator('input[type=file][accept*="pdf" i]').setInputFiles(metadataPaper('article.pdf', 'v1'))
@@ -1320,7 +1363,7 @@ test('论文选区只传定位，工具无法扩大范围到相邻文字或整�
   await bridge(page)
   await question(page).fill('保留未执行的任务')
   await span.selectText()
-  await page.locator('.rd-popup').getByText('解读选区').click()
+  await page.locator('.rd-selection').getByText('解读选区').click()
   await expect(question(page)).toHaveValue('保留未执行的任务')
   await expect(page.locator('.exchange')).toContainText(words)
   const { calls, results } = await trace(page)

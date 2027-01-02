@@ -1,4 +1,5 @@
 import { citationReview } from '../actions/citationReview'
+import { premiseReview } from '../actions/premiseReview'
 import { isMemoryWrite, memoryReview, memoryRevision } from '../assistant/memories'
 import { requestedOrigins, sameOrigins } from '../assistant/memoryOrigin'
 import { filterActions } from '../actions/discovery'
@@ -317,8 +318,34 @@ export function createServer(store: WorkspaceStore, access: Access, active: () =
       }
       if (name === 'vell_add_study') await checkStudyRange(p, args)
       if (object(args.source)) {
-        const line = await checkSource(p, args.source as Source, name === 'vell_save_line_translation')
-        if (line) args = { ...args, source: line }
+        const source = await checkSource(p, args.source as Source, name)
+        if (source) args = { ...args, source }
+      }
+      if (name === 'vell_set_note_premise') {
+        if (data.active !== p.id) throw Error('请先在 Vell 打开目标项目。')
+        const writer = writeTools.find((t) => t.name === name)!
+        writer.apply({ ...data, projects: [structuredClone(p)] }, args)
+        const approved = await askOnce(
+          {
+            projectId: p.id,
+            project: p.name,
+            origin: '外部 MCP 客户端',
+            title: titleOf(writer),
+            destructive: args.action === 'remove',
+            ...premiseReview(p, args),
+          },
+          new AbortController().signal,
+        )
+        if (!approved) return { status: 'cancelled' }
+        return commit((w) => {
+          const live = project(w, access, p.id)
+          const before = p.notes.find((n) => n.id === args.noteId)!
+          const after = live.notes.find((n) => n.id === args.noteId)
+          const title = (q: typeof p) => q.papers.find((f) => f.id === before.source!.paperId)?.title
+          if (w.active !== p.id || JSON.stringify(after) !== JSON.stringify(before) || title(p) !== title(live))
+            throw Error('项目或笔记出处已变化，请重新核对。')
+          return { status: 'saved', ...(writer.apply(w, args) as Args) }
+        })
       }
       if (name === 'vell_insert_tex_citation' || isMemoryWrite(name)) {
         if (data.active !== p.id) throw Error('请先在 Vell 打开目标项目。')

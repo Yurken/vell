@@ -59,10 +59,6 @@
     --edge: var(--muted);
   }
 }
-#shell:has(.rd-controls) > .toast,
-.rd-document .rd-hint {
-  bottom: 56px;
-}
 .rd-toolbar > div,
 .rd-controls > div {
   display: flex;
@@ -222,40 +218,28 @@ button.rd-scale {
 .rd-password .btn {
   width: 100%;
 }
-.rd-popup,
+.rd-selection,
 .rd-hint {
-  position: fixed;
-  z-index: 50;
   display: flex;
-  padding: 4px;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  padding: 4px 10px;
+  gap: 2px;
+  color: var(--body);
+  font-size: 13px;
   background: var(--base);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  width: max-content;
-  box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
-  transform: translateX(-50%);
+  border-top: 1px solid var(--line);
   user-select: none;
   -webkit-user-select: none;
 }
-.rd-popup button {
+.rd-selection button {
   font-size: 13px;
   padding: 5px 8px;
   line-height: 18px;
 }
-.rd-popup {
-  max-width: calc(100vw - 12px);
-  overflow-x: auto;
-}
 .rd-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 15px;
-  font-size: 13px;
-  padding: 7px 13px;
-  pointer-events: none;
-  max-width: 90%;
-  color: var(--body);
-  z-index: 2;
+  padding: 7px 14px;
 }
 
 /* Mirror PDF.js text run metrics independently of the canvas output resolution. */

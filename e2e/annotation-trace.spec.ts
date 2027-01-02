@@ -190,6 +190,7 @@ test('删除标注后在原处重画同文框选，旧笔记和段落不改绑',
   await edit(page, original)
   await button(frame(page), '删除标注').click()
   await expect(page.locator('.rd-annotation .rd-area')).toHaveCount(0)
+  await expect(page.locator('.rd-pane')).toHaveJSProperty('scrollTop', 0)
   await draw(page)
   await button(frame(page), '保存标注').click()
   await edit(page, original)

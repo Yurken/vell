@@ -79,6 +79,18 @@ it('资料包索引和文件名优先采用笔记标题，保留 Markdown 正文
   expect(strFromU8(files['Notes/1-方法复核.md'])).toContain(project.notes[0].text)
 })
 
+it('资料包在笔记正文区分主张与假设，索引分别链接到 PDF 的两页', async () => {
+  vi.spyOn(database, 'readPdf').mockResolvedValue(bytes)
+  const p = fixture()
+  p.notes[0].premises = [{ source: { paperId: p.papers[0].id, page: 1, quote: '有限维' }, scope: '本节' }]
+  const files = unzipSync(await exportProject(p, true))
+  const index = strFromU8(files['README.md'])
+  expect(index).toMatch(/1-方法\.md\).*#page=3.*前提 1.*#page=1/)
+  const md = strFromU8(files['Notes/1-方法.md'])
+  expect(md).toMatch(/主张原文.*第 3 页\n\n> 原文片段\n\n.*前提 1.*第 1 页\n\n> 有限维/)
+  expect(md).toContain('适用范围（笔记） · 本节')
+})
+
 it('用相对路径把文献页码、笔记、计划、实验和稿件连起来，列出未绑定出处', async () => {
   const read = vi.spyOn(database, 'readPdf').mockResolvedValue(bytes)
   const p = fixture()

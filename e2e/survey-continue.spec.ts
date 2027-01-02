@@ -173,7 +173,7 @@ test('小窗口跨页筛选保留选择，新建章节与正文可一并撤销',
   await dialog.getByLabel('新章节标题').fill('近期进展')
   await expect(submit).toBeInViewport()
   expect(
-    await dialog.locator('.modal').evaluate((el) => el.scrollWidth - el.clientWidth),
+    await dialog.locator('.task-body').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1)
   await submit.click()
   await expect(page.getByLabel('章节标题', { exact: true })).toHaveValue('近期进展')

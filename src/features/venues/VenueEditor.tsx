@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { Dialog, TaskPanel } from '../../shared/ui'
 import type { VenueRow } from './directory'
 import { kindLabels, venueKey, venueError } from './shared'
 import type { Venue } from './types'
@@ -33,7 +33,7 @@ export function VenueEditor({ row, today, close, save, remove }: Props) {
     }
   }
   return (
-    <Dialog
+    <TaskPanel
       draft={{ ...fields, followed: !!fields.followed }}
       title={row ? '编辑刊会' : '添加刊会'}
       onClose={close}
@@ -142,6 +142,6 @@ export function VenueEditor({ row, today, close, save, remove }: Props) {
           </div>
         </Dialog>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

@@ -1,4 +1,5 @@
-import { maxNoteTitle, type MemoryOrigin } from '../../shared/model'
+import { maxNoteTitle, type MemoryOrigin, type NotePremise, type Source } from '../../shared/model'
+import { premiseIssue, validScope } from '../notes/premises'
 import { isMemoryScope } from '../assistant/memoryScope'
 import { distinctOrigins, maxMemorySources, maxSourceQuote } from '../assistant/memoryOrigin'
 import { quoteWidth } from '../assistant/memoryQuoteKey'
@@ -92,6 +93,27 @@ export const anchor = shape(
   { paperId: (x) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x), page, quote: str },
   { start: number, end: number, rect, textRegion: bool },
 )
+const premise = shape({ source: anchor }, { scope: validScope })
+// A restored version must refer to the same immutable PDF excerpt as the live note.
+export function validNotePremises(value: unknown) {
+  if (!object(value)) return false
+  const valid = (rows: unknown) => {
+    if (rows === undefined) return true
+    if (!Array.isArray(rows) || !rows.length || value.web || !anchor(value.source)) return false
+    const prior: NotePremise[] = []
+    for (const row of rows) {
+      if (!premise(row) || premiseIssue({ source: value.source as Source, premises: prior }, row.source))
+        return false
+      prior.push(row)
+    }
+    return true
+  }
+  return (
+    valid(value.premises) &&
+    (value.versions === undefined ||
+      (Array.isArray(value.versions) && value.versions.every((v) => object(v) && valid(v.premises))))
+  )
+}
 const offset: Guard = (x) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
 const texPosition = shape({ name: str, offset }, { end: offset, backward: bool })
 export const cursor = shape(

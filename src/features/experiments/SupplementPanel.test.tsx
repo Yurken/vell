@@ -54,9 +54,9 @@ function setup(text: string) {
   const button = (label: string) =>
     Array.from(host.querySelectorAll('button')).find((b) => b.textContent === label)!
   const check = (label: string) =>
-    host.querySelector<HTMLInputElement>('dialog input[aria-label="' + label + '"]')!
+    host.querySelector<HTMLInputElement>('.task-panel input[aria-label="' + label + '"]')!
   const open = () => act(async () => button('预览回复').click())
-  const addition = () => Array.from(host.querySelectorAll('dialog dd')).at(-1)?.textContent
+  const addition = () => Array.from(host.querySelectorAll('.task-panel dd')).at(-1)?.textContent
   return { project, comment, go, host, check, open, button, addition, render, dispose }
 }
 
@@ -67,8 +67,8 @@ it('同名实验只在本地标明次序，选择条件更新将追加的文字�
     await render()
     expect(host.querySelector('option:checked')?.textContent).toContain('跨域 · 第 2 次 · 种子 13')
     await open()
-    expect(host.querySelector('dialog')?.textContent).not.toContain('私有')
-    expect(host.querySelector('dialog')?.textContent).toContain('跨域 · 第 1 次 · 种子 12')
+    expect(host.querySelector('.task-panel')?.textContent).not.toContain('私有')
+    expect(host.querySelector('.task-panel')?.textContent).toContain('跨域 · 第 1 次 · 种子 12')
     expect(check('样本数').checked).toBe(false)
     expect(check('随机种子').checked).toBe(false)
     expect(check('样本数').closest('details')).toBeNull()
@@ -99,7 +99,7 @@ it('未请求的条件初始收起，意见与实验变动时不能借改选条�
     await render()
     await open()
     expect(check('样本数').closest('details')?.open).toBe(false)
-    const approved = host.querySelector<HTMLInputElement>('dialog input:not([aria-label])')!
+    const approved = host.querySelector<HTMLInputElement>('.task-panel input:not([aria-label])')!
     expect(button('更换关联并追加').disabled).toBe(true)
     await act(async () => approved.click())
     expect(button('更换关联并追加').disabled).toBe(false)
@@ -114,7 +114,7 @@ it('未请求的条件初始收起，意见与实验变动时不能借改选条�
     await act(async () => button('取消').click())
     await open()
     expect(check('样本数').checked).toBe(false)
-    expect(host.querySelector('dialog input:not([aria-label]):checked')).toBeNull()
+    expect(host.querySelector('.task-panel input:not([aria-label]):checked')).toBeNull()
     expect(button('更换关联并追加').disabled).toBe(true)
   } finally {
     await dispose()

@@ -1,6 +1,6 @@
 import { WebCitation } from '../web/WebCitation'
 import { lazy, Suspense, useState } from 'react'
-import { Cite, Dialog } from '../../shared/ui'
+import { Cite, TaskPanel } from '../../shared/ui'
 import type { Message, Project, Source, WebExcerpt } from '../../shared/model'
 
 const AnswerRuns = lazy(() => import('./AnswerRuns'))
@@ -62,7 +62,7 @@ type ChoiceProps = {
 export function SourceChoice({ project, choices, pages = [], onClose, onChoose }: ChoiceProps) {
   const [selected, setSelected] = useState<number>()
   return (
-    <Dialog title="选择出处" onClose={onClose}>
+    <TaskPanel title="选择出处" onClose={onClose}>
       <div className="scroller results stack">
         <label className="row">
           <input
@@ -122,6 +122,6 @@ export function SourceChoice({ project, choices, pages = [], onClose, onChoose }
           确认选择
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

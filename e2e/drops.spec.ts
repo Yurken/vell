@@ -42,6 +42,7 @@ test('Markdown 只存为笔记，TeX 导入文稿并识别章节，混合拖入�
   await button(p, '存为笔记').click()
   await expect(p.locator('.toast')).toHaveText('已打开相同笔记')
   await drop(p, 'article.mdown', raw)
+  await expect(p.getByLabel('文件预览')).toHaveValue(raw)
   await expect(button(p, '作为文稿')).toHaveCount(0)
   await p.keyboard.press('Escape')
   await drop(

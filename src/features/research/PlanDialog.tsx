@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react'
-import { CancelEdit, Dialog } from '../../shared/ui'
+import { CancelEdit, TaskPanel } from '../../shared/ui'
 import type { Project, EditProject, Source, PlanItem, PlanVersion } from '../../shared/model'
 import { sameSource, savePlan } from './shared'
 import { noteTitle } from '../notes/markdown'
@@ -87,7 +87,7 @@ export function PlanDialog({
     ) : null
   if (target && source && onLinked)
     return (
-      <Dialog title="关联研究计划" onClose={onClose}>
+      <TaskPanel title="关联研究计划" onClose={onClose}>
         {picker}
         <Suspense fallback={null}>
           <PlanEvidencePanel
@@ -101,10 +101,10 @@ export function PlanDialog({
             onClose={onClose}
           />
         </Suspense>
-      </Dialog>
+      </TaskPanel>
     )
   return (
-    <Dialog
+    <TaskPanel
       key="plan"
       baseline={baseline}
       draft={{ kind, date, text, sources }}
@@ -224,6 +224,6 @@ export function PlanDialog({
           {initial ? '保存修订' : '保存计划'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

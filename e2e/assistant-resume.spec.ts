@@ -144,7 +144,7 @@ test('查看研读范围不清除已选择的文件、选区和未发任务', as
   await expect(selected).toContainText('第 7 页')
   await question(page).fill(original)
   await text.selectText()
-  await page.locator('.rd-popup').getByText('解读选区').click()
+  await page.locator('.rd-selection').getByText('解读选区').click()
   await expect(page.locator('.exchange')).toContainText('合成回复 1')
   expect((await reads(page)).map((p) => p.text)).toEqual([await text.textContent()])
   await study()

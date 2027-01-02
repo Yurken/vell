@@ -12,7 +12,7 @@ import {
   type Source,
   type Draft,
 } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { MetadataDialog } from '../library/LibraryDialogs'
 import { Bibliography } from './Bibliography'
 import { CitationReview } from './CitationReview'
@@ -89,7 +89,7 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
       />
     )
   return (
-    <Dialog title="写作工具" onClose={onClose}>
+    <TaskPanel placement="top" title="写作工具" onClose={onClose}>
       <div className="segments wrap">
         {(['大纲', '便签', '书目', '核对引用', '模板'] as const).map((name) => (
           <button aria-pressed={tab === name} key={name} onClick={() => setTab(name)}>
@@ -177,6 +177,6 @@ export function WritingActions({ act, project, edit, prepare, selection, onClose
             新建{title}
           </button>
         ))}
-    </Dialog>
+    </TaskPanel>
   )
 }

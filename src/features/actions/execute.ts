@@ -1,4 +1,5 @@
 import { citationReview } from './citationReview'
+import { premiseReview } from './premiseReview'
 import { isMemoryWrite, memoryRetry, memoryReview, memoryRevision } from '../assistant/memories'
 import { memoryModule, scopeName } from '../assistant/memoryScope'
 import { operationKey, type Receipt } from '../assistant/checkpoints'
@@ -42,8 +43,8 @@ function switchModel(decision: Decision, shared?: () => boolean) {
 // The action result must refer to the actual committed record, not a preview ID.
 async function validateTarget(p: Project, name: string, a: Args) {
   if (object(a.source)) {
-    const line = await checkSource(p, a.source as Source, name === 'vell_save_line_translation')
-    if (line) a.source = line
+    const source = await checkSource(p, a.source as Source, name)
+    if (source) a.source = source
   }
   if (name === 'vell_add_study') await checkStudyRange(p, a)
   if (name === 'vell_open' && a.view === 'pdf' && a.page && !a.noteId) await pages(p, a)
@@ -356,6 +357,7 @@ export function actionSession(
       const output = writer.apply(copy, resolved)
       if (name === 'vell_insert_tex_citation')
         review = citationReview(project, copy.projects.find((p) => p.id === project.id)!, resolved, output)
+      else if (name === 'vell_set_note_premise') review = premiseReview(project, resolved)
       else if (isMemoryWrite(name)) review = memoryReview(project, resolved)
     }
     guard()
@@ -399,6 +401,7 @@ export function actionSession(
                 destructive:
                   /trash|restore/.test(name) ||
                   name === 'vell_delete_memory' ||
+                  (name === 'vell_set_note_premise' && args.action === 'remove') ||
                   (name === 'vell_set_line_translation' && args.action === 'delete') ||
                   (Array.isArray(args.changes) && args.changes.some((c) => c.remove)),
                 button:

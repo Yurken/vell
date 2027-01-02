@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { Dialog, IconButton } from '../../shared/ui'
+import { TaskPanel, IconButton } from '../../shared/ui'
 import { TabIcon } from '../workspace/Navigation'
 import type { useWorkspaceSearch } from '../workspace/useWorkspaceSearch'
 import type { WorkspaceQuery, WorkspaceResult } from './workspaceSearch'
@@ -30,7 +30,7 @@ export function WorkspaceResults({
     visit(row, { query, current: row.key, top: list.current?.scrollTop ?? 0 })
   }
   return (
-    <Dialog
+    <TaskPanel placement="wide"
       title="搜索全部项目"
       onClose={onClose}
       header={
@@ -104,6 +104,6 @@ export function WorkspaceResults({
             : '资料较多，仅检索了部分内容。'}
         </p>
       )}
-    </Dialog>
+    </TaskPanel>
   )
 }

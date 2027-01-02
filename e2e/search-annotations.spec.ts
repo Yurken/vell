@@ -131,7 +131,7 @@ test('限定单篇并按关键词排序，勾选标注原句后按位置查阅�
   const phrase = '按需询问时间范围或筛选标准'
   const remark = '私有备注，筛选标准需另行复核'
   await page.locator('.rd-text span').filter({ hasText: phrase }).first().selectText()
-  await page.locator('.rd-popup').getByText('备注', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('备注', { exact: true }).click()
   const view = dialog(page, '文字标注')
   await view.getByLabel('备注', { exact: true }).fill(remark)
   await button(view, '保存标注').click()

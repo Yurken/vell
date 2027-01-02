@@ -563,7 +563,7 @@ test('附件和听写只写入本地草稿，关闭面板中止听写', async ({
   await expect(page.locator('.cx-history-row')).toHaveCount(3)
   await button(page, '添加上下文').click()
   await page
-    .locator('dialog input[type="file"]')
+    .locator('.task-panel input[type="file"]')
     .setInputFiles({ name: 'settings.py', mimeType: 'text/plain', buffer: Buffer.from('seed=44') })
   await button(page, '填入 Codex').click()
   await expect(input).toHaveValue(/seed=44/)

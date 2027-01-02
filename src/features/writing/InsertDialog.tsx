@@ -1,7 +1,7 @@
 import { useImagePreview } from '../attachments/useImagePreview'
 import { useMemo, useState } from 'react'
 import type { EditProject, Project } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import './insertDialog.css'
 import { useInsertTarget } from './useInsertTarget'
 import { blockPreview } from './figureRules'
@@ -150,7 +150,7 @@ export function InsertDialog({ project, edit, insert, apply, onCited, onClose }:
   )
   if (citing)
     return (
-      <Dialog title="用于文稿" onClose={onClose}>
+      <TaskPanel title="用于文稿" onClose={onClose}>
         <CursorCitation
           key={draft.id}
           project={project}
@@ -166,10 +166,10 @@ export function InsertDialog({ project, edit, insert, apply, onCited, onClose }:
           {modes}
           {documents}
         </CursorCitation>
-      </Dialog>
+      </TaskPanel>
     )
   return (
-    <Dialog title="用于文稿" onClose={onClose}>
+    <TaskPanel title="用于文稿" onClose={onClose}>
       {warning && (
         <p className="red" role="alert">
           {warning}
@@ -302,6 +302,6 @@ export function InsertDialog({ project, edit, insert, apply, onCited, onClose }:
                   : '插入段落'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

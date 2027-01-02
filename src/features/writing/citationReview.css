@@ -1,6 +1,3 @@
-dialog:has(> .modal > .cr-review) {
-  width: min(890px, 94vw);
-}
 .cr-review {
   display: grid;
   grid-template-columns: minmax(220px, 31%) minmax(0, 1fr);
@@ -82,8 +79,8 @@ dialog:has(> .modal > .cr-review) {
   text-align: left;
   display: block;
 }
-@media (max-width: 700px) {
-  dialog:has(> .modal > .cr-review) > .modal {
+@container task (max-width: 700px) {
+  .task-panel:has(> .task-body > .cr-review) > .task-body {
     padding: 14px;
     gap: 9px;
     max-height: 93vh;

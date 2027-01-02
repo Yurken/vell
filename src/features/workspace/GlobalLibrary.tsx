@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import {
   currentProject,
   paperTab,
@@ -77,7 +77,7 @@ export function GlobalLibrary({
   }
   return (
     <>
-      <Dialog title="全部项目的文献" onClose={onClose}>
+      <TaskPanel placement="wide" title="全部项目的文献" onClose={onClose}>
         <input
           data-focus
           className="field"
@@ -112,7 +112,7 @@ export function GlobalLibrary({
           })}
           {!results.length && <p className="muted">未找到文献</p>}
         </div>
-      </Dialog>
+      </TaskPanel>
       {selected && selected.targetId === p.id && (
         <ReadingTransferDialog
           target={p}

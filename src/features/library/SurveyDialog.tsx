@@ -1,4 +1,4 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { LibraryProps } from './shared'
 import type { Finding } from './surveyFindings'
 import { useSurveyPreview } from './useSurveyPreview'
@@ -26,7 +26,7 @@ export function SurveyDialog({
         ? '追加到现稿'
         : '追加到文稿'
   return (
-    <Dialog title="综述预览" onClose={onClose}>
+    <TaskPanel placement="wide" title="综述预览" onClose={onClose}>
       <div className="segments">
         <button aria-pressed={creating} onClick={() => target('new')}>
           新建文稿
@@ -141,6 +141,6 @@ export function SurveyDialog({
           {append} · {chosen.length} 段
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

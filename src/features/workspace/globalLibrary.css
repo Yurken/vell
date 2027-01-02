@@ -1,7 +1,3 @@
-dialog:has(> .modal > .gl-results),
-dialog:has(> .modal > .gl-origin) {
-  width: min(660px, 94vw);
-}
 .gl-meta {
   display: grid;
   gap: 7px;

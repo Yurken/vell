@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import type { MindMap } from '../../shared/model'
-import { Dialog } from '../../shared/Dialog'
+import { Dialog, TaskPanel } from '../../shared/Dialog'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { validPicture } from './content'
 import { formula } from './NodeContent'
@@ -260,8 +260,9 @@ export function Presentation({ map, onChange, onClose }: Props) {
     e.stopPropagation()
   }
 
+  const Panel = playing ? Dialog : TaskPanel
   return (
-    <Dialog
+    <Panel placement="wide"
       key={playing ? 'play' : 'setup'}
       title={playing ? '导图放映' : '演示导图'}
       onClose={() => (playing ? play(false) : onClose())}
@@ -373,6 +374,6 @@ export function Presentation({ map, onChange, onClose }: Props) {
           />
         )}
       </div>
-    </Dialog>
+    </Panel>
   )
 }

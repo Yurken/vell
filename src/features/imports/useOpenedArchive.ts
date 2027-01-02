@@ -78,7 +78,7 @@ export function useOpenedArchive(options: Intake) {
     let dialog: Element | null = null
     function resume() {
       if (channel.resume !== resume || !ready) return
-      dialog = document.querySelector('dialog[open]')
+      dialog = document.querySelector('dialog[open], .task-panel')
       const { disabled, open, notify } = latest.current
       if (disabled || document.documentElement.dataset.vellLocked || dialog) {
         opening = false
@@ -117,7 +117,7 @@ export function useOpenedArchive(options: Intake) {
         return false
       })
       if (changed || (dialog && !dialog.isConnected)) signal()
-      else if (opening && document.querySelector('dialog[open]')) resume()
+      else if (opening && document.querySelector('dialog[open], .task-panel')) resume()
     })
     observer.observe(document.documentElement, {
       subtree: true,

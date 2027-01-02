@@ -157,7 +157,10 @@ export type AnnotationLink = {
   text: string
   start?: number
 }
+// Each premise freezes a PDF selection. Scope is the reader's own interpretation.
+export type NotePremise = { source: Source; scope?: string }
 export type NoteVersion = {
+  premises?: NotePremise[]
   annotation?: AnnotationLink
   id: string
   created: number
@@ -186,6 +189,7 @@ export type Reference = Pick<
 }
 export const maxNoteTitle = 200
 export interface Note {
+  premises?: NotePremise[]
   title?: string
   pinned?: boolean
   annotation?: AnnotationLink

@@ -20,7 +20,11 @@ export function sourceOptions(p: Project) {
     rows.set(key, { source, title, clip, kind, key, query })
   }
   if (p.split) add(p.split.focus ?? { paperId: p.split.paperId, page: p.split.page, quote: '' }, '分屏')
-  for (const n of p.notes) add(n.source, '笔记', noteTitle(n))
+  for (const n of p.notes) {
+    add(n.source, '笔记', noteTitle(n))
+    for (const { source, scope } of n.premises ?? [])
+      add(source, '笔记前提', [noteTitle(n), scope].filter(Boolean).join(' · '))
+  }
   for (const f of p.papers) {
     for (const a of f.annotations ?? []) add(a.source, '标注', a.note)
     for (const source of Object.values(f.evidence ?? {})) add(source, '对比')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Note } from '../../shared/model'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { boundId, description, keyOf, needsChoice, type NoteIndex } from './links'
 import { noteTitle } from './markdown'
 
@@ -85,7 +85,7 @@ export function ChooseNote({
   const [term, setTerm] = useState('')
   const matches = options.filter((n) => keyOf(noteTitle(n) + ' ' + description(n)).includes(keyOf(term)))
   return (
-    <Dialog title={title ? '选择同名笔记' : '插入笔记链接'} onClose={close}>
+    <TaskPanel placement="inline" title={title ? '选择同名笔记' : '插入笔记链接'} onClose={close}>
       <input
         data-focus
         className="field"
@@ -104,6 +104,6 @@ export function ChooseNote({
         ))}
         {!matches.length && <span className="muted">未找到笔记</span>}
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

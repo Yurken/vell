@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import { CommentDialog } from './CommentDialog'
 import type { ReviewPanelProps } from './ReviewPanel'
 import type { useReviewComment } from './useReviewComment'
@@ -16,7 +16,7 @@ export function ReviewDialogs({ panel, state }: Props) {
   return (
     <>
       {dialog === 'switch' && comment && !locked && switchTask && (
-        <Dialog title="切换补充实验" onClose={close}>
+        <TaskPanel title="切换补充实验" onClose={close}>
           <p>将结束以下意见的补充实验，已有记录和回复保持不变。</p>
           <blockquote className="quote">{switchTask.initial.text}</blockquote>
           {switchStale && (
@@ -32,7 +32,7 @@ export function ReviewDialogs({ panel, state }: Props) {
               切换到意见 {current.number}
             </button>
           </div>
-        </Dialog>
+        </TaskPanel>
       )}
       {(dialog === 'new' || dialog === 'edit') && (
         <CommentDialog text={dialog === 'edit' ? comment?.text : ''} onSave={saveComment} onClose={close} />

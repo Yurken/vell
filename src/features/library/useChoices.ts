@@ -43,8 +43,7 @@ export function useChoices({
   useLayoutEffect(() => {
     const node = list.current
     if (!node || !top.current) return
-    // The parent opens its native dialog after child layout effects. A hidden
-    // list has no scroll range until showModal() has run.
+    // Wait for the results to occupy their row in the workspace.
     queueMicrotask(() => {
       if (list.current === node) node.scrollTop = top.current
     })

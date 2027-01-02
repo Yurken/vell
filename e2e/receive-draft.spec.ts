@@ -20,7 +20,7 @@ async function draft(p: Page, withPdf = true) {
   await expect(p.getByText('开始写作')).toBeVisible()
   await p.locator('input[accept*="pdf" i]').first().setInputFiles(source)
   await p.locator('.rd-text span').filter({ hasText: 'Anchored evidence' }).first().selectText()
-  await p.locator('.rd-popup').getByText('用于文稿').click()
+  await p.locator('.rd-selection').getByText('用于文稿').click()
   await p.getByLabel('段落预览').fill('联系原始研究')
   await button(p, '插入段落与引用').click()
   await title(p).fill('校对稿')

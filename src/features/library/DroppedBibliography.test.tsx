@@ -80,7 +80,7 @@ const bib = [
 it('直接预览文件，已入库、重复和不完整记录不可选，勾选及取消不触发编辑、导航或网络', async () => {
   const ui = await mount(file('拖入.BIB', bib))
   try {
-    expect(ui.el.querySelector('dialog[open]')?.getAttribute('aria-label')).toBe('导入书目')
+    expect(ui.el.querySelector('.task-panel')?.getAttribute('aria-label')).toBe('导入书目')
     const text = ui.el.textContent!
     for (const hint of [
       '拖入.BIB',

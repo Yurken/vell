@@ -12,6 +12,7 @@ import { type Args } from '../mcp/access'
 import { links, type Link } from '../research/shared'
 import { checklist } from '../submission/revisions'
 import { noteTitle } from '../notes/markdown'
+import { sharedNoteMarkdown } from '../notes/shared'
 import { references } from '../writing/shared'
 import { draftFileText } from '../writing/texWriter'
 import { texFileList } from '../writing/texFiles'
@@ -95,6 +96,19 @@ function rows(p: Project, ids: TaskAliases, kind: string, args: Args): RecordRow
             label: v.label,
             created: v.created,
           }))
+        }
+        if (kind === 'notes') {
+          const note = p.notes[i]
+          const excerpt = (s: Source) => ({
+            paperId: ref('paper', s.paperId), page: s.page, quote: s.quote, start: s.start, end: s.end,
+          })
+          row.modified = note.modified
+          if (note.source && p.papers.some((f) => f.id === note.source?.paperId)) {
+            row.source = excerpt(note.source)
+            row.premises = note.premises?.map(({ source, scope }, i) => ({
+              premiseNumber: i + 1, source: excerpt(source), scope,
+            }))
+          }
         }
         return row
       })
@@ -240,6 +254,15 @@ export async function readAction(
     }
     capture?.(p, { id: args.paperId }, ids)
     return { pages }
+  }
+  if (name === 'vell_export_note') {
+    const id = ids.resolve(args.noteId, ['note'])
+    const note = p.notes.find((n) => n.id === id)
+    if (!note) throw Error('找不到指定的笔记。')
+    const text = safe(sharedNoteMarkdown(note, p.papers))
+    const paper = p.papers.find((f) => f.id === note.source?.paperId)
+    capture?.(p, { id: args.noteId }, ids, paper ? [{ kind: 'paper', id: paper.id }] : [])
+    return { noteId: args.noteId, modified: note.modified, ...chunk(text, offset) }
   }
   if (name === 'vell_export_draft') {
     if (args.format === 'citation_uses') {

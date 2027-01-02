@@ -20,7 +20,7 @@ import {
   Play,
 } from 'lucide-react'
 import { uid, type EditProject, type Go, type Prepare, type Project } from '../../shared/model'
-import { CancelEdit, Dialog } from '../../shared/Dialog'
+import { CancelEdit, Dialog, TaskPanel } from '../../shared/Dialog'
 import { ToolbarIcon } from '../../shared/ToolbarButton'
 import { writePlot } from '../workspace/edits'
 import type { Hit } from '../workspace/find'
@@ -203,9 +203,9 @@ function ProjectPlots(props: Props) {
         start={start}
       />
       {mode === 'templates' && (
-        <Dialog title="从模板新建" onClose={() => start(undefined)}>
+        <TaskPanel placement="wide" title="从模板新建" onClose={() => start(undefined)}>
           <Gallery create={create} />
-        </Dialog>
+        </TaskPanel>
       )}
       {mode === 'import' && (
         <DataDialog project={project} mode="file" save={create} close={() => start(undefined)} />

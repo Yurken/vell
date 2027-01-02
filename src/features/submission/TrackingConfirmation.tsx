@@ -1,11 +1,11 @@
-import { Dialog } from '../../shared/ui'
+import { TaskPanel } from '../../shared/ui'
 import type { TrackingOffer } from './reviewTracking'
 
 type Props = { offer: TrackingOffer; close: () => void; confirm: () => void }
 export function TrackingConfirmation({ offer, close, confirm }: Props) {
   const { switching, number, row, priorText, priorRun, priorResult } = offer
   return (
-    <Dialog title={switching ? '切换补充实验' : '更改实验跟踪'} onClose={close}>
+    <TaskPanel title={switching ? '切换补充实验' : '更改实验跟踪'} onClose={close}>
       {switching && <blockquote className="sub-text sub-request">{priorText}</blockquote>}
       {priorRun && <span className="sub-text">当前跟踪 · {priorRun}</span>}
       {priorResult && <span className="sub-text">将取消选中 · {priorResult}</span>}
@@ -23,6 +23,6 @@ export function TrackingConfirmation({ offer, close, confirm }: Props) {
           {switching ? '切换到意见 ' + number : '确认更改'}
         </button>
       </div>
-    </Dialog>
+    </TaskPanel>
   )
 }

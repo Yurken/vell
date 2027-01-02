@@ -28,7 +28,7 @@ test('分屏写作、跳回引文和检索全文不会覆盖独立阅读位置',
   await page.getByLabel('文稿标题').fill('实验依据')
   await expect(words(page)).toBeVisible()
   await words(page).selectText()
-  await page.locator('.rd-popup').getByText('用于文稿').click()
+  await page.locator('.rd-selection').getByText('用于文稿').click()
   await action(page, '插入段落与引用').click()
   await expect(page.locator('.manuscript .cite')).toContainText('第 7 页')
   await jump(page, 3)
@@ -113,7 +113,7 @@ test('原句建立假设、查看历史、关联实验，证据关系可从原�
 test('同一 PDF 加入新项目，不复制旧项目笔记', async ({ page }) => {
   await seed(page)
   await words(page).selectText()
-  await page.locator('.rd-popup').getByText('摘录', { exact: true }).click()
+  await page.locator('.rd-selection').getByText('摘录', { exact: true }).click()
   await page.locator('.proj').click()
   await page.getByLabel('项目名称').fill('平行项目')
   await page.getByRole('dialog').getByText('新建项目').click()

@@ -26,6 +26,7 @@ export type SettingsProps = {
 export function useProfiles({ workspace, initial, apiKey, apply, onClose }: SettingsProps) {
   const [settings, set] = useState(() => cleanSettings(initial))
   const [profiles, update] = useState(() => initialProfiles(workspace, apiKey))
+  const [removed, setRemoved] = useState<ModelProfile[]>([])
   const [draft, setDraft] = useState<string | undefined>(apiKey || undefined)
   const [stored, setStored] = useState<{ value: string; error?: string }>()
   const endpoint = cleanSettings(settings)
@@ -90,8 +91,14 @@ export function useProfiles({ workspace, initial, apiKey, apply, onClose }: Sett
     else update(profiles.map((p) => (p.id === item.id ? { ...p, favorite: !p.favorite } : p)))
   }
   function remove(item?: ModelProfile) {
-    update(profiles.filter((p) => (item ? p.id !== item.id : p.favorite)))
+    const matches = (p: ModelProfile) => (item ? p.id === item.id : !p.favorite)
+    setRemoved([...removed, ...profiles.filter(matches)])
+    update(profiles.filter((p) => !matches(p)))
     setPin(false)
+  }
+  function undoRemoval() {
+    update([...profiles, ...removed])
+    setRemoved([])
   }
   async function save() {
     if (busy || !canSave) return
@@ -135,6 +142,8 @@ export function useProfiles({ workspace, initial, apiKey, apply, onClose }: Sett
     favorite,
     pinned: current?.favorite ?? pin,
     remove,
+    removedCount: removed.length,
+    undoRemoval,
     key,
     loading,
     busy,
