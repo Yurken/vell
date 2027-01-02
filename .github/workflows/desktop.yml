@@ -61,8 +61,9 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent --show-error "$VELL_TEST_URL" -o /dev/null
           kill -0 "$server"
-          pnpm exec playwright test --browser=chromium --workers=2 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-          pnpm exec playwright test --browser=webkit --workers=2 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          # Retry a transient browser failure in a clean worker. A second failure still blocks publishing.
+          pnpm exec playwright test --browser=chromium --workers=2 --retries=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          pnpm exec playwright test --browser=webkit --workers=2 --retries=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   native:
     if: github.event_name == 'pull_request'

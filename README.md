@@ -34,13 +34,13 @@
 
 ## 下载桌面版
 
-**[Vell v0.45.2](https://github.com/Yurken/vell/releases/tag/v0.45.2)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.45.2/SHA256SUMS.txt)
+**[Vell v0.45.3](https://github.com/Yurken/vell/releases/tag/v0.45.3)**　·　[最新版本](https://github.com/Yurken/vell/releases/latest)　·　[SHA256 校验文件](https://github.com/Yurken/vell/releases/download/v0.45.3/SHA256SUMS.txt)
 
 | 平台 | 安装包 | 怎么选 |
 | --- | --- | --- |
-| macOS · Apple 芯片 | [下载 DMG](https://github.com/Yurken/vell/releases/download/v0.45.2/Vell-v0.45.2-macOS-arm64.dmg) | 打开磁盘映像，将 Vell 拖进「应用程序」 |
-| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.45.2/Vell-v0.45.2-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
-| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.45.2/Vell-v0.45.2-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
+| macOS · Apple 芯片 | [下载 DMG](https://github.com/Yurken/vell/releases/download/v0.45.3/Vell-v0.45.3-macOS-arm64.dmg) | 打开磁盘映像，将 Vell 拖进「应用程序」 |
+| Windows x64 | [精简版 EXE](https://github.com/Yurken/vell/releases/download/v0.45.3/Vell-v0.45.3-Windows-x64-compact-setup.exe) | 已有 WebView2，或安装时可以联网 |
+| Windows x64 | [离线版 EXE](https://github.com/Yurken/vell/releases/download/v0.45.3/Vell-v0.45.3-Windows-x64-offline-setup.exe) | 内含 WebView2，适合离线安装 |
 
 使用 0.42.0 或更早版本的用户，需要先从 [Releases](https://github.com/Yurken/vell/releases/latest) 手动安装一次支持更新的桌面版。之后打开 **设置 → 关于 → 检查更新** 查看最新正式版的发布说明，点「下载更新」，通过签名和版本校验后再点「安装并重启」。「启动时检查更新」默认关闭。
 
